@@ -136,9 +136,6 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
   if (token) headers["Authorization"] = `Bearer ${token}`;
   const res = await fetch("/api/v1" + path, { method, headers, body: payload, credentials: "same-origin", signal });
-  if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-    if (await refresh()) return api<T>(method, path, body, false, signal);
-  }
   let data: unknown;
   try { data = await parse(res); }
   catch (error) {
@@ -146,6 +143,11 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     // and Retry-After; a successful but unreadable upload remains ambiguous.
     if (res.ok) throw error;
     data = null;
+  }
+  // Consume the rejected response before retrying. Leaving its body unread
+  // keeps the original request alive even after the retry succeeds.
+  if (res.status === 401 && retry && !path.startsWith("/auth/")) {
+    if (await refresh()) return api<T>(method, path, body, false, signal);
   }
   if (!res.ok) {
     const e = (data as ApiErrorBody | null)?.error;

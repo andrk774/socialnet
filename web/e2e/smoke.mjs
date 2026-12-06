@@ -1078,9 +1078,9 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await p.getByText('Двухфакторная защита включена',{exact:true}).waitFor();
   // A 204 has no response stream: fetch resolves before Chromium dispatches
   // loadingFinished. Wait for that event before reloading the document.
-  const disabled = p.waitForEvent('requestfinished', r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/users/me/2fa/disable');
+  const disabled = p.waitForResponse(r => r.request().method() === 'POST' && r.status() === 204 && new URL(r.url()).pathname === '/api/v1/users/me/2fa/disable');
   await p.evaluate(async backup=>{const api=await import('/static/app/api.js');await api.post('/users/me/2fa/disable',{password:'password-anna',backup_code:backup});},backup);
-  await disabled;
+  assert.equal(await (await disabled).finished(), null, '2FA disable response completed');
   await p.reload();await p.getByText('Защиту можно усилить',{exact:true}).waitFor();
 }
 {

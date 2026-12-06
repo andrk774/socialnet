@@ -113,10 +113,6 @@ export async function api(method, path, body, retry = true, signal) {
     if (token)
         headers["Authorization"] = `Bearer ${token}`;
     const res = await fetch("/api/v1" + path, { method, headers, body: payload, credentials: "same-origin", signal });
-    if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-        if (await refresh())
-            return api(method, path, body, false, signal);
-    }
     let data;
     try {
         data = await parse(res);
@@ -127,6 +123,12 @@ export async function api(method, path, body, retry = true, signal) {
         if (res.ok)
             throw error;
         data = null;
+    }
+    // Consume the rejected response before retrying. Leaving its body unread
+    // keeps the original request alive even after the retry succeeds.
+    if (res.status === 401 && retry && !path.startsWith("/auth/")) {
+        if (await refresh())
+            return api(method, path, body, false, signal);
     }
     if (!res.ok) {
         const e = data?.error;

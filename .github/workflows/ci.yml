@@ -81,6 +81,8 @@ jobs:
       - name: Собранный фронтенд соответствует исходникам
         run: cd web && tsc -p . && node tools/bundle.cjs && git diff --exit-code static/app
       - run: npx playwright install --with-deps chromium
+      - name: Повтор запроса после восстановления сеанса
+        run: node web/tools/test-api-retry.cjs
       - name: Сквозной тест в браузере
         env:
           TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/socialnet_test?sslmode=disable
