@@ -60,7 +60,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(current)
+	data, err := os.ReadFile(current) // #nosec G304,G703 -- Store.Path validates the track UUID and cover filename under the administrator-selected media root.
 	if err != nil {
 		return err
 	}

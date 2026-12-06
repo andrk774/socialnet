@@ -83,7 +83,8 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
-	if (!validAIURL(c.BaseURL) && !(c.Mode == "gateway" && trustedAIGateway(c.BaseURL))) || len(c.BaseURL) > 512 || len(c.APIKey) > 4096 || len(c.TextModel) > 128 || len(c.ImageModel) > 128 || strings.ContainsAny(c.APIKey, "\r\n") {
+	validEndpoint := validAIURL(c.BaseURL) || (c.Mode == "gateway" && trustedAIGateway(c.BaseURL))
+	if !validEndpoint || len(c.BaseURL) > 512 || len(c.APIKey) > 4096 || len(c.TextModel) > 128 || len(c.ImageModel) > 128 || strings.ContainsAny(c.APIKey, "\r\n") {
 		writeError(w, 422, "validation", "invalid AI configuration")
 		return
 	}
@@ -137,6 +138,7 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	c.APIKey = ""
 	c.ClearKey = false
 	c.KeySet = false
+	// #nosec G117 -- APIKey was explicitly cleared above; the key is stored separately as authenticated ciphertext.
 	raw, _ := json.Marshal(c)
 	_, e = s.store.Pool().Exec(r.Context(), `INSERT INTO ai_settings VALUES(true,$1,$2) ON CONFLICT(id) DO UPDATE SET settings=EXCLUDED.settings,key_enc=EXCLUDED.key_enc`, raw, enc)
 	if e != nil {
@@ -372,7 +374,7 @@ func (s *Server) reserveAI(ctx context.Context, c aiSettings, uid int64, id stri
 	if e != nil {
 		return e
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var raw, enc []byte
 	if e = tx.QueryRow(ctx, "SELECT settings,key_enc FROM ai_settings WHERE id=true FOR UPDATE").Scan(&raw, &enc); e != nil {
 		return e

@@ -97,7 +97,7 @@ func (s *Server) tickets(staff bool) http.HandlerFunc {
 				s.internalError(w, r, err)
 				return
 			}
-			defer tx.Rollback(ctx)
+			defer func() { _ = tx.Rollback(ctx) }()
 			err = tx.QueryRow(ctx, `INSERT INTO support_tickets(owner_id,subject) VALUES($1,$2) RETURNING id`, uid, req.Subject).Scan(&id)
 			if err == nil {
 				_, err = tx.Exec(ctx, `INSERT INTO support_replies(ticket_id,author_id,body) VALUES($1,$2,$3)`, id, uid, req.Message)
@@ -117,7 +117,7 @@ func (s *Server) tickets(staff bool) http.HandlerFunc {
 			s.internalError(w, r, err)
 			return
 		}
-		defer tx.Rollback(ctx)
+		defer func() { _ = tx.Rollback(ctx) }()
 		var t supportTicket
 		err = tx.QueryRow(ctx, `SELECT id,owner_id,subject,status,created_at,updated_at FROM support_tickets WHERE id=$1 AND ($2 OR owner_id=$3) FOR UPDATE`, id, staff, uid).Scan(&t.ID, &t.OwnerID, &t.Subject, &t.Status, &t.CreatedAt, &t.UpdatedAt)
 		if errors.Is(err, pgx.ErrNoRows) {

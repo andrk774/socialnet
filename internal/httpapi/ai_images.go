@@ -22,7 +22,7 @@ func (s *Server) aiSourceImage(ctx context.Context, owner int64, id string) ([]b
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, media.MaxBytes+1))
 	if err != nil || len(data) > media.MaxBytes {
 		return nil, errors.New("source too large")

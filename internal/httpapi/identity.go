@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -76,7 +77,7 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 	}
 	client, clientErr := identityClient(cfg)
 	if clientErr != nil {
-		http.Error(w, "invalid identity transport", 503)
+		http.Error(w, "invalid identity transport", http.StatusServiceUnavailable)
 		return
 	}
 	ctx := oidc.ClientContext(r.Context(), client)
@@ -115,6 +116,7 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: browser, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 300})
 		http.Redirect(w, r, oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
 		return
@@ -129,6 +131,7 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nonce, verifier, linkUser, linkSession, err := s.store.ConsumeOIDCTransaction(ctx, oidcHash(r.URL.Query().Get("state")), oidcHash(cookie.Value), id)
+	// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	if err != nil {
 		writeError(w, 400, "invalid_state", "Запрос входа истёк или уже использован")
@@ -136,7 +139,7 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 	}
 	var mobile mobileLogin
 	mobileErr := s.store.Pool().QueryRow(ctx, `DELETE FROM mobile_oidc_flows WHERE state_hash=$1 AND expires_at>now() RETURNING challenge,client_state`, oidcHash(r.URL.Query().Get("state"))).Scan(&mobile.Challenge, &mobile.State)
-	if mobileErr != nil && mobileErr != pgx.ErrNoRows {
+	if mobileErr != nil && !errors.Is(mobileErr, pgx.ErrNoRows) {
 		s.internalError(w, r, mobileErr)
 		return
 	}

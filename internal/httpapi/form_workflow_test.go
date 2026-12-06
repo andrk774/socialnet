@@ -140,7 +140,10 @@ func requireFormsTestDB(t *testing.T) {
 	if dsn == "" {
 		t.Skip("isolated TEST_DATABASE_URL required")
 	}
-	if !strings.Contains(dsn, "127.0.0.1:") || !strings.Contains(dsn, "/mango_workflow_social_test?") {
+	u, err := url.Parse(dsn)
+	loopback := err == nil && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")
+	real := os.Getenv("WORKFLOW_REAL_CLOUD") != "" || os.Getenv("WORKFLOW_REAL_MESSENGER") != ""
+	if !loopback || (u.Path != "/mango_workflow_social_test" && (real || u.Path != "/socialnet_test")) {
 		t.Fatal("dedicated loopback workflow database required")
 	}
 }

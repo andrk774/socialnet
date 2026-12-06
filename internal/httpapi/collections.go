@@ -183,7 +183,7 @@ func (s *Server) handleCollections(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, e)
 			return
 		}
-		defer tx.Rollback(r.Context())
+		defer func() { _ = tx.Rollback(r.Context()) }()
 		_, err = tx.Exec(r.Context(), `SELECT id FROM collections WHERE id=$1 FOR UPDATE`, id)
 		if err == nil {
 			var n int

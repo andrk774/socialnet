@@ -10,9 +10,9 @@ import (
 	"unicode/utf8"
 )
 
-var ErrForbidden = errors.New("Нет доступа к этому действию")
-var ErrConflict = errors.New("Состояние звонка изменилось. Обновите страницу")
-var ErrInvalid = errors.New("Проверьте параметры действия")
+var ErrForbidden = errors.New("нет доступа к этому действию")
+var ErrConflict = errors.New("состояние звонка изменилось. Обновите страницу")
+var ErrInvalid = errors.New("проверьте параметры действия")
 
 const MaxSpeakers = 8
 const MaxViewers = 8
@@ -177,20 +177,20 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 		n := 0
 		for _, q := range r.People {
 			if q.ID == uid {
-				return errors.New("Звонок уже открыт на другом устройстве или вкладке")
+				return errors.New("звонок уже открыт на другом устройстве или вкладке")
 			}
 			if q.Viewer == a.Viewer {
 				n++
 			}
 		}
 		if (!a.Viewer && n >= maxSpeakers) || (a.Viewer && n >= maxViewers) {
-			return errors.New("Комната заполнена")
+			return errors.New("комната заполнена")
 		}
 		if a.Viewer && r.Broadcast == "" {
-			return errors.New("Эфир ещё не начался")
+			return errors.New("эфир ещё не начался")
 		}
 		if !a.Viewer && ((r.Recording != "" && !a.RecordConsent) || (r.Broadcast != "" && !a.BroadcastConsent)) {
-			return errors.New("Для входа нужно согласие на текущую запись или эфир")
+			return errors.New("для входа нужно согласие на текущую запись или эфир")
 		}
 		r.People = append(r.People, Person{ID: uid, Name: name, Session: session, Client: a.Client, Seen: now, Viewer: a.Viewer, Mic: a.Mic && !a.Viewer, Camera: a.Camera && !a.Viewer, RecordConsent: a.RecordConsent, BroadcastConsent: a.BroadcastConsent})
 		return nil
@@ -338,7 +338,7 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 			return ErrForbidden
 		}
 		if !r.consent(true) {
-			return errors.New("Не все участники общего зала разрешили запись")
+			return errors.New("не все участники общего зала разрешили запись")
 		}
 		r.Recording = a.Client
 	case "broadcast":
@@ -353,7 +353,7 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 			return ErrInvalid
 		}
 		if !r.consent(false) {
-			return errors.New("Не все участники общего зала разрешили эфир")
+			return errors.New("не все участники общего зала разрешили эфир")
 		}
 		r.Broadcast = a.Client
 		r.BroadcastTitle = a.Text

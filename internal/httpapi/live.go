@@ -254,7 +254,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	err = tx.QueryRow(ctx, `SELECT status FROM live_streams WHERE id=$1 FOR UPDATE`, id).Scan(&v.Status)
 	if err != nil {
 		s.internalError(w, r, err)

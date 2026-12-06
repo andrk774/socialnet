@@ -66,7 +66,7 @@ func (s *Server) handleResumable(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		defer tx.Rollback(ctx)
+		defer func() { _ = tx.Rollback(ctx) }()
 		if _, err = tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, me); err != nil {
 			s.internalError(w, r, err)
 			return
@@ -105,7 +105,7 @@ func (s *Server) handleResumable(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var name, title string
 	var size int64
 	var response []byte
@@ -175,8 +175,8 @@ func (s *Server) handleResumable(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, e)
 			return
 		}
-		defer os.Remove(tmp.Name())
-		defer tmp.Close()
+		defer func() { _ = os.Remove(tmp.Name()) }()
+		defer func() { _ = tmp.Close() }()
 		writer := multipart.NewWriter(tmp)
 		e = writer.WriteField("title", title)
 		var file io.Writer

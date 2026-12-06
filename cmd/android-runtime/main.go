@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ func main() {
 	if configPath == "" || keyPath == "" {
 		log.Fatal("ANDROID_RUNTIME_CONFIG and ANDROID_RUNTIME_KEY_FILE are required")
 	}
+	// #nosec G304,G703 -- operator-selected config path, never request input.
 	data, e := os.ReadFile(configPath)
 	if e != nil {
 		log.Fatal("Cannot read runtime configuration")
@@ -28,7 +30,7 @@ func main() {
 	if json.Unmarshal(data, &cfg) != nil {
 		log.Fatal("Invalid runtime configuration")
 	}
-	key, e := os.ReadFile(keyPath)
+	key, e := os.ReadFile(keyPath) // #nosec G304,G703 -- operator-selected local key file, never request input.
 	if e != nil {
 		log.Fatal("Cannot read service key")
 	}
@@ -67,7 +69,7 @@ func main() {
 		_ = server.Shutdown(c)
 	}()
 	log.Print("Android runtime listening on loopback; URL logging disabled")
-	if e = server.ListenAndServe(); e != nil && e != http.ErrServerClosed {
+	if e = server.ListenAndServe(); e != nil && !errors.Is(e, http.ErrServerClosed) {
 		log.Fatal(e)
 	}
 }

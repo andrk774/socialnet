@@ -101,6 +101,7 @@ func (s *Server) handleAndroidRuntime(w http.ResponseWriter, r *http.Request) {
 		}
 		body, _ = json.Marshal(map[string]any{"app": strconv.FormatInt(id, 10), "owner": runtimeSubject(cfg.Key, "user:"+strconv.FormatInt(v.ID, 10)), "login": runtimeSubject(cfg.Key, "session:"+v.SID), "root": root})
 	}
+	// #nosec G704 -- origin is operator configuration; path is fixed with a validated hex session ID, and redirects are disabled.
 	req, err := http.NewRequestWithContext(r.Context(), method, cfg.URL+path, bytes.NewReader(body))
 	if err != nil {
 		writeError(w, 503, "android_unavailable", "Сервер Android недоступен")
@@ -108,12 +109,13 @@ func (s *Server) handleAndroidRuntime(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.Key)
 	req.Header.Set("Content-Type", "application/json")
+	// #nosec G704 -- operator-configured runtime origin only; fixed paths/validated session ID and no redirects.
 	res, err := runtimeHTTP.Do(req)
 	if err != nil {
 		writeError(w, 503, "android_unavailable", "Не удалось подключиться к серверу Android")
 		return
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		code := http.StatusServiceUnavailable
 		if res.StatusCode == 404 {

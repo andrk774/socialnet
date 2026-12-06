@@ -15,15 +15,15 @@ import (
 
 type Config struct {
 	AndroidRuntime AndroidRuntime
-	Identity     IdentityConfig
-	HTTPAddr     string
-	DatabaseURL  string
-	AutoMigrate  bool // false: migration job runs /api migrate separately from runtime.
-	JWTSecret    []byte
-	AccessTTL    time.Duration
-	RefreshTTL   time.Duration
-	CookieSecure bool // false только для локальной разработки по http://
-	TrustProxy   bool // true, если API стоит за Nginx и ему можно верить в X-Forwarded-For
+	Identity       IdentityConfig
+	HTTPAddr       string
+	DatabaseURL    string
+	AutoMigrate    bool // false: migration job runs /api migrate separately from runtime.
+	JWTSecret      []byte
+	AccessTTL      time.Duration
+	RefreshTTL     time.Duration
+	CookieSecure   bool // false только для локальной разработки по http://
+	TrustProxy     bool // true, если API стоит за Nginx и ему можно верить в X-Forwarded-For
 	// TrustedProxies — подсети своих прокси (CIDR). IP клиента — первый справа
 	// адрес в X-Forwarded-For не из этих подсетей. Пусто — ровно один прокси
 	// (Nginx перед API): берётся последний адрес, который он сам дописал.
@@ -124,11 +124,11 @@ type Config struct {
 func Load() (Config, error) {
 	c := Config{
 		AndroidRuntime: AndroidRuntime{URL: strings.TrimRight(os.Getenv("ANDROID_RUNTIME_URL"), "/"), Key: os.Getenv("ANDROID_RUNTIME_KEY"), AppIDs: os.Getenv("ANDROID_RUNTIME_APP_IDS")},
-		HTTPAddr:     getenv("HTTP_ADDR", ":8080"),
-		MediaDir:     getenv("MEDIA_DIR", "./data/media"),
-		DatabaseURL:  os.Getenv("DATABASE_URL"),
-		JWTSecret:    []byte(os.Getenv("JWT_SECRET")),
-		CookieSecure: true,
+		HTTPAddr:       getenv("HTTP_ADDR", ":8080"),
+		MediaDir:       getenv("MEDIA_DIR", "./data/media"),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		JWTSecret:      []byte(os.Getenv("JWT_SECRET")),
+		CookieSecure:   true,
 	}
 
 	if c.DatabaseURL == "" {

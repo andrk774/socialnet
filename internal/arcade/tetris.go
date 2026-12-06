@@ -91,12 +91,28 @@ func (g *game) lock() {
 			}
 		}
 		if !full {
-			b[dest] = g.board[y]
+			b[dest] = g.board[y] // #nosec G602 -- dest starts at 19 and decreases at most once for each of the 20 visited rows; dest >= y >= 0.
 			dest--
 		}
 	}
 	n := dest + 1
-	g.score += []int{0, 100, 300, 500, 800}[n] * g.level()
+	points := 0
+	switch n {
+	case 0:
+	case 1:
+		points = 100
+	case 2:
+		points = 300
+	case 3:
+		points = 500
+	case 4:
+		points = 800
+	default:
+		// A legal tetromino clears at most four rows.
+		g.over = true
+		return
+	}
+	g.score += points * g.level()
 	g.lines += n
 	g.board = b
 	g.canHold = true

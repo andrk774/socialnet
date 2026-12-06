@@ -124,7 +124,7 @@ func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	// A buyer lock serializes replayed checkouts; products are locked in stable order.
 	var lock int64
 	if err = tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, uid).Scan(&lock); err != nil {
@@ -231,7 +231,7 @@ func (s *Server) marketStatus(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var buyer, seller, product, total int64
 	var qty int
 	var status string
@@ -318,7 +318,7 @@ func (s *Server) loyaltyRedeem(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var lock int64
 	if err = tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, uid).Scan(&lock); err != nil {
 		s.internalError(w, r, err)

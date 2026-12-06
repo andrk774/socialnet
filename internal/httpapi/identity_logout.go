@@ -48,13 +48,13 @@ func (s *Server) handleOIDCBackchannel(w http.ResponseWriter, r *http.Request) {
 	}
 	client, clientErr := identityClient(cfg)
 	if clientErr != nil {
-		http.Error(w, "invalid identity transport", 503)
+		http.Error(w, "invalid identity transport", http.StatusServiceUnavailable)
 		return
 	}
 	ctx := oidc.ClientContext(r.Context(), client)
 	p, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
-		http.Error(w, "provider unavailable", 503)
+		http.Error(w, "provider unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	// Logout tokens need not contain exp. Signature, exact issuer and audience are still verified.
@@ -74,7 +74,7 @@ func (s *Server) handleOIDCBackchannel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleOIDCLogout(w http.ResponseWriter, r *http.Request) {
 	v := viewerFrom(r.Context())
 	if v.API || v.SID == "" {
-		http.Error(w, "session required", 403)
+		http.Error(w, "session required", http.StatusForbidden)
 		return
 	}
 	id, lookupErr := s.store.OIDCSessionProvider(r.Context(), v.SID)
@@ -88,7 +88,7 @@ func (s *Server) handleOIDCLogout(w http.ResponseWriter, r *http.Request) {
 		if cfg, ok := s.cfg.Identity.Provider(id); ok {
 			client, clientErr := identityClient(cfg)
 			if clientErr != nil {
-				http.Error(w, "invalid identity transport", 503)
+				http.Error(w, "invalid identity transport", http.StatusServiceUnavailable)
 				return
 			}
 			ctx := oidc.ClientContext(r.Context(), client)

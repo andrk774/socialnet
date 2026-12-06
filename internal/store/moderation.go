@@ -328,7 +328,7 @@ func (s *Store) SetRole(ctx context.Context, userID int64, role string) error {
 			return err
 		}
 		if managed {
-			return errors.New("Права этого аккаунта управляются через Mango ID")
+			return errors.New("права этого аккаунта управляются через Mango ID")
 		}
 
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(83019244)`); err != nil {

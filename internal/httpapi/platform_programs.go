@@ -90,7 +90,7 @@ func (s *Server) platformPrograms(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var p platformProject
 	err = tx.QueryRow(ctx, `SELECT p.id,p.owner_id,p.kind,p.title,p.instructions,p.version,p.status FROM platform_projects p JOIN users u ON u.id=p.owner_id WHERE p.id=$1 AND p.kind=$2 AND u.banned_at IS NULL FOR UPDATE OF p`, id, kind).Scan(&p.ID, &p.Owner, &p.Kind, &p.Title, &p.Instructions, &p.Version, &p.Status)
 	if errors.Is(err, pgx.ErrNoRows) {

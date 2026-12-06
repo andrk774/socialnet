@@ -78,7 +78,7 @@ newest=$(sql "SELECT COALESCE(extract(epoch FROM max(t))::bigint, 0) FROM (
 	UNION ALL SELECT max(created_at) FROM messages) x")
 age_h=$(( ($(date +%s) - newest) / 3600 ))
 check "свежесть данных: последняя запись $age_h ч назад (допустимо ≤ $max_age_h)" "$(( age_h <= max_age_h ))"
-pw=$(sql "SELECT count(*) FROM users WHERE password_hash NOT LIKE '\$argon2id\$%'")
+pw=$(sql "SELECT count(*) FROM users WHERE password_hash NOT LIKE '\$argon2id\$%' AND NOT COALESCE((system_identity IN ('service','team') AND password_hash='!bot' AND role='user' AND email::text LIKE '%@notifications.invalid'), false)")
 check "пароли только в виде Argon2id-хэшей" "$(( pw == 0 ))"
 migr=$(sql "SELECT count(*) FROM schema_migrations" 2>/dev/null || echo "?")
 

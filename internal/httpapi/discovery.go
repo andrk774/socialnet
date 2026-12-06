@@ -139,7 +139,7 @@ func (s *Server) datingLike(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var visible bool
 	err = tx.QueryRow(ctx, `SELECT visible FROM dating_profiles WHERE user_id=$1 FOR UPDATE`, uid).Scan(&visible)
 	if err != nil || !visible {

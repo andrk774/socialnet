@@ -95,7 +95,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.cfg.Key)) != 1 {
-		http.Error(w, "unauthorized", 401)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	if r.URL.Path == "/v1/health" && r.Method == "GET" {
@@ -115,7 +115,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != "POST" && r.Method != "DELETE" {
-		http.Error(w, "method", 405)
+		http.Error(w, "method", http.StatusMethodNotAllowed)
 		return
 	}
 	var req struct {
@@ -123,13 +123,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Root              bool
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil || !safeID.MatchString(req.Owner) || !safeID.MatchString(req.Login) || !appID.MatchString(req.App) {
-		http.Error(w, "invalid request", 400)
+		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
 	id := strings.TrimPrefix(r.URL.Path, "/v1/sessions/")
 	if r.URL.Path == "/v1/sessions" {
 		if r.Method != "POST" {
-			http.Error(w, "method", 405)
+			http.Error(w, "method", http.StatusMethodNotAllowed)
 			return
 		}
 		a, ok := s.cfg.Apps[req.App]
@@ -139,26 +139,26 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.Root {
 			if a.RootImage == "" {
-				http.Error(w, "guest root unavailable", 403)
+				http.Error(w, "guest root unavailable", http.StatusForbidden)
 				return
 			}
 			a.Image = a.RootImage
 			a.GuestRoot = true
 		}
 		if !s.driver.Available() {
-			http.Error(w, "runtime unavailable", 503)
+			http.Error(w, "runtime unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		s.mu.Lock()
 		if len(s.sessions) >= s.cfg.MaxSessions {
 			s.mu.Unlock()
-			http.Error(w, "capacity", 409)
+			http.Error(w, "capacity", http.StatusConflict)
 			return
 		}
 		for _, existing := range s.sessions {
 			if existing.owner == req.Owner {
 				s.mu.Unlock()
-				http.Error(w, "session exists", 409)
+				http.Error(w, "session exists", http.StatusConflict)
 				return
 			}
 		}
@@ -203,7 +203,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "DELETE" {
 		s.mu.Unlock()
 		if s.retire(id) != nil {
-			http.Error(w, "cleanup pending", 503)
+			http.Error(w, "cleanup pending", http.StatusServiceUnavailable)
 			return
 		}
 		jsonReply(w, 200, map[string]string{"state": "stopped"})
@@ -237,7 +237,7 @@ func (s *Service) screen(w http.ResponseWriter, r *http.Request) {
 	}
 	// noVNC opens a WebSocket from its own origin, never from an arbitrary site.
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && r.Header.Get("Origin") != s.cfg.Origin {
-		http.Error(w, "origin", 403)
+		http.Error(w, "origin", http.StatusForbidden)
 		return
 	}
 	s.mu.Lock()
@@ -253,13 +253,13 @@ func (s *Service) screen(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := url.Parse(target)
 	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" {
-		http.Error(w, "upstream", 502)
+		http.Error(w, "upstream", http.StatusBadGateway)
 		return
 	}
-	proxy := httputil.NewSingleHostReverseProxy(u)
-	original := proxy.Director
-	proxy.Director = func(req *http.Request) {
-		original(req)
+	proxy := &httputil.ReverseProxy{}
+	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
+		pr.SetURL(u)
+		req := pr.Out
 		req.URL.Path = "/" + parts[1]
 		req.URL.RawPath = ""
 		req.Header.Del("Cookie")
@@ -275,7 +275,7 @@ func (s *Service) screen(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) {
-		http.Error(w, "Android display unavailable", 502)
+		http.Error(w, "Android display unavailable", http.StatusBadGateway)
 	}
 	proxy.ServeHTTP(w, r)
 }

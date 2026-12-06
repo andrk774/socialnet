@@ -55,7 +55,7 @@ func TestFrontendServing(t *testing.T) {
 	}
 	sw, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(sw), `"/static/app/main.js"`) || strings.Contains(string(sw), "__ASSETS__") ||
+	if resp.StatusCode != 200 || !strings.Contains(string(sw), `"/static/app/bundle.js"`) || strings.Contains(string(sw), `"/static/app/main.js"`) || strings.Contains(string(sw), "__ASSETS__") ||
 		strings.Contains(string(sw), "__VERSION__") || strings.Contains(string(sw), "index.html") || resp.Header.Get("Cache-Control") != "no-cache" {
 		t.Fatalf("sw.js: %d %v %.300s", resp.StatusCode, resp.Header, sw)
 	}

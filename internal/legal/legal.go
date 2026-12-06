@@ -127,6 +127,7 @@ func inlineLinks(text string) template.HTML {
 	escaped := template.HTMLEscapeString(text)
 	escaped = strings.ReplaceAll(escaped, "Пользовательское соглашение", `<a href="/legal/terms">Пользовательское соглашение</a>`)
 	escaped = strings.ReplaceAll(escaped, "Политикой обработки персональных данных", `<a href="/legal/privacy">Политикой обработки персональных данных</a>`)
+	// #nosec G203 -- all input is HTMLEscapeString-escaped before replacing literal labels with constant local links.
 	return template.HTML(strings.ReplaceAll(escaped, "Политика обработки персональных данных", `<a href="/legal/privacy">Политика обработки персональных данных</a>`))
 }
 

@@ -110,7 +110,7 @@ func (s *Server) arcadeRun(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context()) //nolint:errcheck
+	defer func() { _ = tx.Rollback(r.Context()) }() //nolint:errcheck
 	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock($1)`, uid+8120000000); err != nil {
 		s.internalError(w, r, err)
 		return
@@ -153,7 +153,7 @@ func (s *Server) arcadeFinish(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context()) //nolint:errcheck
+	defer func() { _ = tx.Rollback(r.Context()) }() //nolint:errcheck
 	var seed int64
 	var mode string
 	var created time.Time

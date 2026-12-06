@@ -97,7 +97,7 @@ func (s *Server) handleAppDirectory(w http.ResponseWriter, r *http.Request) {
 				s.internalError(w, r, err)
 				return
 			}
-			defer tx.Rollback(ctx)
+			defer func() { _ = tx.Rollback(ctx) }()
 			if _, err = tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, me); err != nil {
 				s.internalError(w, r, err)
 				return

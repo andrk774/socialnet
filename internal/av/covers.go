@@ -30,13 +30,13 @@ func (s *Store) CoverDimensions(ctx context.Context, id, version string) (int, i
 		if err != nil {
 			return 0, 0, err
 		}
-		file, err := os.Open(path)
+		file, err := os.Open(path) // #nosec G304 -- Store.Path validates UUID and cover filename under the configured media root.
 		if err != nil {
 			return 0, 0, err
 		}
 		reader = file
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	cfg, _, err := image.DecodeConfig(io.LimitReader(reader, media.MaxBytes))
 	return cfg.Width, cfg.Height, err
 }
@@ -78,7 +78,7 @@ func writeCoverFile(dir, path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	if _, err = f.Write(data); err != nil {
 		_ = f.Close()
 		return err

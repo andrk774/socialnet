@@ -120,7 +120,7 @@ func (s *Server) handleCommunityPeople(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		defer tx.Rollback(ctx)
+		defer func() { _ = tx.Rollback(ctx) }()
 		var uid int64
 		if err = tx.QueryRow(ctx, `SELECT id FROM users WHERE username=$1 AND banned_at IS NULL AND bot_community_id IS NULL FOR UPDATE`, strings.ToLower(strings.TrimSpace(v.Username))).Scan(&uid); err != nil {
 			writeError(w, 404, "not_found", "user not found")
@@ -332,7 +332,7 @@ func (s *Server) handleAcceptCommunityInvitation(w http.ResponseWriter, r *http.
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	var uid int64
 	err = tx.QueryRow(r.Context(), `DELETE FROM community_invitations WHERE community_id=$1 AND user_id=$2 RETURNING user_id`, id, userIDFrom(r.Context())).Scan(&uid)
 	if err != nil {

@@ -150,7 +150,7 @@ func (s *Server) handleCommunitySection(w http.ResponseWriter, r *http.Request) 
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if pid == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO community_pages(community_id,section,title,body,editor_id) VALUES($1,$2,$3,$4,$5) RETURNING id,revision,updated_at`, id, section, p.Title, p.Body, me).Scan(&p.ID, &p.Revision, &p.UpdatedAt)
 	} else {

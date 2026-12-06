@@ -277,7 +277,7 @@ await anna.page.getByRole("button", { name: "Опубликовать" }).click(
 const post = anna.page.locator("article.post").first();
 await post.waitFor();
 assert.equal(await post.locator('a[href="/tag/%D1%83%D1%80%D0%B0%D0%BB"]').count(), 1, "hashtag link");
-assert.equal(await post.locator('a[href="https://example.com/route?a=1"]').getAttribute("rel"), "noopener noreferrer nofollow ugc");
+assert.equal(await post.locator('a[href="/away#' + encodeURIComponent('https://example.com/route?a=1') + '"]').getAttribute("rel"), "noopener noreferrer nofollow ugc");
 
 // XSS через текст записи не исполняется
 await openComposer(anna.page);

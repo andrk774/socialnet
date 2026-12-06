@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -102,7 +103,7 @@ func (s *Server) formSubmit(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, e)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	// Serialize rate-limit and idempotency checks for a sender across all API instances.
 	if _, e = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock($1)`, uid+8700000000); e != nil {
 		s.internalError(w, r, e)
@@ -119,7 +120,7 @@ func (s *Server) formSubmit(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"id": v.ID})
 		return
 	}
-	if e != pgx.ErrNoRows {
+	if !errors.Is(e, pgx.ErrNoRows) {
 		s.internalError(w, r, e)
 		return
 	}
@@ -198,12 +199,12 @@ func (s *Server) processForm(ctx context.Context) (bool, error) {
 	if e != nil {
 		return false, e
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var id string
 	var raw []byte
 	var attempts int
 	e = tx.QueryRow(ctx, `SELECT id,payload,attempts FROM form_submissions WHERE recipient_id=$1 AND status IN ('queued','retry') AND next_attempt<=now() ORDER BY next_attempt FOR UPDATE SKIP LOCKED LIMIT 1`, c.Owner).Scan(&id, &raw, &attempts)
-	if e == pgx.ErrNoRows {
+	if errors.Is(e, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if e != nil {
@@ -247,7 +248,7 @@ func deliverForm(ctx context.Context, c workflowConfig, v workflowInput) (map[st
 		if e != nil {
 			return e
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		if res.StatusCode < 200 || res.StatusCode > 299 {
 			return fmt.Errorf("destination returned HTTP %d", res.StatusCode)
 		}

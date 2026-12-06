@@ -245,7 +245,7 @@ func (s *Server) adEvent(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	var id, rate, spent, budget int64
 	var viewed, clicked, enabled bool
 	var status string

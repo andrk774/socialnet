@@ -28,6 +28,7 @@ func New(path string) (*Client, error) {
 	if path == "" {
 		return nil, nil
 	}
+	// #nosec G304 -- credential path is selected by the operator configuration, never by a request.
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read FCM credentials: %w", err)
@@ -43,6 +44,7 @@ func New(path string) (*Client, error) {
 		return nil, errors.New("invalid FCM service account configuration")
 	}
 	// Endpoints are fixed, never taken from the supplied credentials document.
+	// #nosec G101 -- credentials are read from the operator key file; only the OAuth endpoint and scope are constants.
 	cfg := jwt.Config{Email: key.Email, PrivateKey: []byte(key.Key), PrivateKeyID: key.KeyID, Scopes: []string{"https://www.googleapis.com/auth/firebase.messaging"}, TokenURL: "https://oauth2.googleapis.com/token"}
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Timeout: 15 * time.Second})
 	client := cfg.Client(ctx)
@@ -64,7 +66,7 @@ func (c *Client) Send(ctx context.Context, token, binding, user string) (string,
 	if err != nil {
 		return "", errors.New("FCM transport failed")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 65536))
 	if err != nil {
 		return "", err

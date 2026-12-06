@@ -187,7 +187,8 @@ func setupConferenceTest(t *testing.T) (*httptest.Server, *Server) {
 	srv.mailer = &mailer.Memory{}
 	var ts *httptest.Server
 	if listen := os.Getenv("CONFERENCE_LISTEN"); listen != "" {
-		if !strings.HasPrefix(listen, "127.0.0.1:") && !(os.Getenv("CONFERENCE_IN_DOCKER") == "1" && listen == "0.0.0.0:55480") {
+		allowed := strings.HasPrefix(listen, "127.0.0.1:") || (os.Getenv("CONFERENCE_IN_DOCKER") == "1" && listen == "0.0.0.0:55480")
+		if !allowed {
 			t.Fatal("test listener must be loopback")
 		}
 		listener, e := net.Listen("tcp", listen)

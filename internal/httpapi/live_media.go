@@ -46,6 +46,11 @@ func liveSessionPath(location string, id int64) (string, error) {
 	return u.Path, nil
 }
 func mediaRequest(ctx context.Context, method, origin, path, body string) (*http.Response, error) {
+	relative, err := url.Parse(path)
+	if !validLiveOrigin(origin) || err != nil || relative.IsAbs() || relative.Host != "" || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return nil, errors.New("invalid media endpoint")
+	}
+	// #nosec G704 -- private helper targets only configured media/recording origins; paths are fixed or validated same-origin sessions.
 	req, e := http.NewRequestWithContext(ctx, method, origin+path, strings.NewReader(body))
 	if e != nil {
 		return nil, e
@@ -55,14 +60,14 @@ func mediaRequest(ctx context.Context, method, origin, path, body string) (*http
 		req.Header.Set("Content-Type", "application/sdp")
 	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	return client.Do(req)
+	return client.Do(req) // #nosec G704 -- operator-configured media/recording origin only, validated path and no redirects.
 }
 func removeMediaSession(ctx context.Context, path string) error {
 	resp, e := mediaRequest(ctx, "DELETE", liveMediaOrigin(), path, "")
 	if e != nil {
 		return errors.New("media service unavailable")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 && resp.StatusCode != 204 && resp.StatusCode != 404 {
 		return errors.New("media session cleanup failed")
 	}
@@ -85,7 +90,7 @@ func (s *Server) handleLiveMedia(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, e)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var owner int64
 	var state, transport string
 	e = tx.QueryRow(ctx, `SELECT owner_id,status,transport FROM live_streams WHERE id=$1 FOR UPDATE`, id).Scan(&owner, &state, &transport)
@@ -171,7 +176,7 @@ func (s *Server) handleLiveMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "media_unavailable", "Сервер трансляций недоступен")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 201 {
 		writeError(w, 503, "media_unavailable", "Поток ещё не готов или сервер отклонил подключение")
 		return
@@ -236,7 +241,7 @@ func (s *Server) cleanupLiveMedia(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			defer tx.Rollback(ctx)
+			defer func() { _ = tx.Rollback(ctx) }()
 			var state string
 			if err = tx.QueryRow(ctx, `SELECT status FROM live_streams WHERE id=$1 FOR UPDATE`, x.id).Scan(&state); errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -281,7 +286,7 @@ func (s *Server) handleLiveHealth(w http.ResponseWriter, r *http.Request) {
 		resp, e := mediaRequest(r.Context(), "OPTIONS", liveMediaOrigin(), "/live-0/whep", "")
 		if e == nil {
 			result["media_reachable"] = resp.StatusCode == 204 || resp.StatusCode == 200
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 	}
 	var live, scheduled int
@@ -335,7 +340,7 @@ func (s *Server) handleLiveRecordings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "recordings_unavailable", "Записи временно недоступны")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == 404 {
 		writeJSON(w, 200, map[string]any{"items": []any{}})
 		return
@@ -400,19 +405,19 @@ func (s *Server) handleLiveRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := url.Values{"path": {fmt.Sprintf("live-%d", id)}, "start": {start.Format(time.RFC3339Nano)}, "duration": {fmt.Sprint(duration)}, "format": {"fmp4"}}
-	req, e := http.NewRequestWithContext(r.Context(), "GET", origin+"/get?"+q.Encode(), nil)
+	req, e := http.NewRequestWithContext(r.Context(), "GET", origin+"/get?"+q.Encode(), nil) // #nosec G704 -- operator recording origin and fixed /get path; parameters encoded with url.Values, no redirects.
 	if e != nil {
 		s.internalError(w, r, e)
 		return
 	}
 	req.SetBasicAuth("socialnet", os.Getenv("LIVE_MEDIA_PASSWORD"))
 	client := &http.Client{Timeout: 30 * time.Minute, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, e := client.Do(req)
+	resp, e := client.Do(req) // #nosec G704 -- fixed recording service from operator configuration, never a caller-selected origin; no redirects.
 	if e != nil {
 		writeError(w, 503, "unavailable", "recording unavailable")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 {
 		writeError(w, 404, "not_found", "recording not found")
 		return

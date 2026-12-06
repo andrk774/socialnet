@@ -90,6 +90,7 @@ func (s *Server) handleHostedContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(a.HostedCode.Files) > 0 {
+		// #nosec G710 -- fixed same-origin prefix, numeric app ID, signed capability and escaped entry path; no client origin.
 		http.Redirect(w, r, hostedEntryURL(fmt.Sprintf("/mini-app-files/%d/%s/", id, raw), a.HostedCode), http.StatusFound)
 		return
 	}
@@ -113,5 +114,5 @@ func serveHostedApp(w http.ResponseWriter, a appListing) {
 	// Data URLs keep closing tags in CSS/JS from escaping their own containers.
 	css := base64.StdEncoding.EncodeToString([]byte(c.CSS))
 	js := base64.StdEncoding.EncodeToString([]byte(c.JS))
-	fmt.Fprintf(w, "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>%s</title><link rel=\"stylesheet\" href=\"data:text/css;base64,%s\"></head><body>%s<script src=\"data:text/javascript;base64,%s\"></script></body></html>", html.EscapeString(a.Name), css, c.HTML, js)
+	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>%s</title><link rel=\"stylesheet\" href=\"data:text/css;base64,%s\"></head><body>%s<script src=\"data:text/javascript;base64,%s\"></script></body></html>", html.EscapeString(a.Name), css, c.HTML, js)
 }

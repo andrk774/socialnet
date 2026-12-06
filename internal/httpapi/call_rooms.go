@@ -170,7 +170,7 @@ func (s *Server) handleCallRooms(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var raw []byte
 	var convID int64
 	err = tx.QueryRow(ctx, `SELECT conversation_id,state FROM call_rooms WHERE id=$1 AND expires_at>now() FOR UPDATE`, id).Scan(&convID, &raw)

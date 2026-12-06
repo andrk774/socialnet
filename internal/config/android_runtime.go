@@ -32,7 +32,7 @@ func (c AndroidRuntime) Validate() error {
 	}
 	u, err := url.Parse(c.URL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || len(c.Key) < 32 {
-		return fmt.Errorf("Android runtime requires an HTTPS origin and a separate secret of at least 32 characters")
+		return fmt.Errorf("android runtime requires an HTTPS origin and a separate secret of at least 32 characters")
 	}
 	return nil
 }

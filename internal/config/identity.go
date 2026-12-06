@@ -52,7 +52,7 @@ func (c IdentityConfig) Validate() error {
 		return fmt.Errorf("invalid AUTH_MODE")
 	}
 	if (c.Mode == "standalone" || c.Mode == "") && c.Mango.Enabled {
-		return fmt.Errorf("Mango ID requires hybrid or ecosystem mode")
+		return fmt.Errorf("mango ID requires hybrid or ecosystem mode")
 	}
 	if c.Mode == "ecosystem" && (!c.Mango.Enabled || c.Custom.Enabled) {
 		return fmt.Errorf("ecosystem requires Mango ID and disables Custom OIDC")

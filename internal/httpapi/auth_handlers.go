@@ -337,6 +337,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 // и не уходит с чужих сайтов (SameSite=Strict): это защита от XSS-кражи и CSRF.
 func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, ttl time.Duration) {
 	s.clearLegacyRefreshCookie(w)
+	// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly и SameSite=Strict всегда; Secure выключается только COOKIE_SECURE=false для разработки по http
 		Name:     s.refreshCookieName(),
 		Value:    value,
@@ -351,6 +352,7 @@ func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, ttl time.
 func (s *Server) clearRefreshCookie(w http.ResponseWriter) {
 	s.clearLegacyRefreshCookie(w)
 	s.setMediaCookie(w, "", -1)
+	// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly и SameSite=Strict всегда; Secure выключается только COOKIE_SECURE=false для разработки по http
 		Name:     s.refreshCookieName(),
 		Value:    "",
@@ -398,8 +400,10 @@ func (s *Server) refreshCookieName() string {
 	return refreshCookie
 }
 func (s *Server) clearLegacyRefreshCookie(w http.ResponseWriter) {
+	// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 	http.SetCookie(w, &http.Cookie{Name: refreshCookie, Path: "/api/v1/auth", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteStrictMode})
 	if s.cfg.CookieSecure {
+		// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 		http.SetCookie(w, &http.Cookie{Name: refreshCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	}
 }

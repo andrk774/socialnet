@@ -273,7 +273,7 @@ func fetchNews(ctx context.Context, source string) ([]newsItem, error) {
 			if e != nil {
 				return nil, e
 			}
-			defer res.Body.Close()
+			defer func() { _ = res.Body.Close() }()
 			if res.StatusCode != 200 {
 				return nil, errors.New("source unavailable")
 			}

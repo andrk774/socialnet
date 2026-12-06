@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -42,7 +43,7 @@ func (s *Store) OIDCUser(ctx context.Context, provider, issuer, subject string) 
 	}
 	var id int64
 	err = tx.QueryRow(ctx, `SELECT local_user_id FROM identity_links WHERE issuer=$1 AND subject=$2`, issuer, subject).Scan(&id)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,first_name) VALUES($1,$2,'!oidc-only','Mango') RETURNING id`, suffix+"@identity.invalid", "id_"+suffix[:29]).Scan(&id)
 		if err != nil {
 			return nil, err

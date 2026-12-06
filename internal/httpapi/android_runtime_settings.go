@@ -41,7 +41,7 @@ func (s *Server) androidCapabilities(ctx context.Context) (androidruntime.Capabi
 	if err != nil {
 		return c, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != 200 {
 		return c, fmt.Errorf("runtime unavailable")
 	}

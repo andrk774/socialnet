@@ -24,7 +24,7 @@ func TestAndroidNativeSmoke(t *testing.T) {
 			return
 		}
 		if offline.Load() {
-			http.Error(w, "test outage", 503)
+			http.Error(w, "test outage", http.StatusServiceUnavailable)
 			return
 		}
 		original.ServeHTTP(w, r)

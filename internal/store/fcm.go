@@ -9,7 +9,7 @@ func (s *Store) SaveFCMDevice(ctx context.Context, user int64, token, binding st
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	// Serialize the per-user device limit.
 	if _, err = tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, user); err != nil {
 		return err

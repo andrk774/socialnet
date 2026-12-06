@@ -139,7 +139,7 @@ func (s *Server) handleCallRecordings(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "call-recording:"+id); err != nil {
 		s.internalError(w, r, err)
 		return
@@ -184,8 +184,17 @@ func (s *Server) handleCallRecordings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 413, "quota", "На комнату: до 8 записей и 512 МБ")
 		return
 	}
-	dir, _ := s.avStore.Dir("recordings", id)
-	dst, _ := s.avStore.Path("recordings", id, "file.bin")
+	dir, err := s.avStore.Dir("recordings", id)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	dst, err := s.avStore.Path("recordings", id, "file.bin")
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	// #nosec G703 -- Store.Dir validates kind and UUID and confines the directory to the media root; errors checked above.
 	if err = os.MkdirAll(dir, 0750); err != nil {
 		s.internalError(w, r, err)
 		return
@@ -196,6 +205,7 @@ func (s *Server) handleCallRecordings(w http.ResponseWriter, r *http.Request) {
 			_ = s.avStore.Delete("recordings", id)
 		}
 	}()
+	// #nosec G703 -- source is a server-created upload temp file; destination is validated by Store.Path with fixed file.bin.
 	if err = os.Rename(up.Path, dst); err != nil {
 		s.internalError(w, r, err)
 		return

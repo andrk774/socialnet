@@ -13,7 +13,7 @@ import (
 func (s *Server) handleOIDCLink(w http.ResponseWriter, r *http.Request) {
 	v := viewerFrom(r.Context())
 	if v.API || v.SID == "" {
-		http.Error(w, "local session required", 403)
+		http.Error(w, "local session required", http.StatusForbidden)
 		return
 	}
 	id := chi.URLParam(r, "provider")
@@ -47,19 +47,19 @@ func (s *Server) handleOIDCLink(w http.ResponseWriter, r *http.Request) {
 	}
 	client, clientErr := identityClient(cfg)
 	if clientErr != nil {
-		http.Error(w, "invalid identity transport", 503)
+		http.Error(w, "invalid identity transport", http.StatusServiceUnavailable)
 		return
 	}
 	ctx := oidc.ClientContext(r.Context(), client)
 	p, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
-		http.Error(w, "provider unavailable", 503)
+		http.Error(w, "provider unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	endpoint := p.Endpoint()
 	u, e := url.Parse(endpoint.AuthURL)
 	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		http.Error(w, "invalid provider", 503)
+		http.Error(w, "invalid provider", http.StatusServiceUnavailable)
 		return
 	}
 	state, browser, nonce, verifier := oidcRandom(), oidcRandom(), oidcRandom(), oauth2.GenerateVerifier()
@@ -71,7 +71,7 @@ func (s *Server) handleOIDCLink(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.CookieSecure {
 		name = "__Host-" + name
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: browser, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 300})
+	http.SetCookie(w, &http.Cookie{Name: name, Value: browser, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 300}) // #nosec G124 -- Secure defaults to true; explicit HTTP development follows CookieSecure. HttpOnly and SameSite are set.
 	o := oauth2.Config{ClientID: cfg.ClientID, Endpoint: endpoint, RedirectURL: s.cfg.AppURL + "/api/v1/auth/oidc/" + id + "/callback", Scopes: []string{oidc.ScopeOpenID, "profile", "email"}}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]string{"url": o.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))})

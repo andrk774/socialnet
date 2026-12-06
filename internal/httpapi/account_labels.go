@@ -73,7 +73,7 @@ func (s *Server) handleSetAccountLabel(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	var exists bool
 	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND system_identity IS NULL AND deleted_at IS NULL AND banned_at IS NULL)`, id).Scan(&exists); err != nil {
 		s.internalError(w, r, err)

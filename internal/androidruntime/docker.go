@@ -25,6 +25,7 @@ func (Docker) Available() bool {
 }
 func (Docker) KVM() KVMStatus { return ProbeKVM() }
 func docker(ctx context.Context, args ...string) (string, error) {
+	// #nosec G204 -- private helper; fixed subcommands and validated IDs, image digests, activities; no host shell.
 	out, e := exec.CommandContext(ctx, "docker", args...).Output()
 	return strings.TrimSpace(string(out)), e
 }
@@ -52,7 +53,7 @@ func (Docker) Start(ctx context.Context, id string, a App) (string, error) {
 		return "", fmt.Errorf("invalid display port")
 	}
 	target := "http://127.0.0.1:" + p
-	client := http.Client{Timeout: 2 * time.Second}
+	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -60,7 +61,11 @@ func (Docker) Start(ctx context.Context, id string, a App) (string, error) {
 		// The image contains an operator-approved /opt/socialnet/app.apk.
 		boot, err := docker(ctx, "exec", n, "adb", "-e", "shell", "getprop", "sys.boot_completed")
 		if err == nil && strings.TrimSpace(boot) == "1" {
-			res, err := client.Get(target + "/vnc.html")
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, target+"/vnc.html", nil)
+			if err != nil {
+				return "", err
+			}
+			res, err := client.Do(req)
 			if err == nil {
 				_ = res.Body.Close()
 				if res.StatusCode == 200 {
@@ -76,7 +81,7 @@ func (Docker) Start(ctx context.Context, id string, a App) (string, error) {
 					}
 					output, err := docker(ctx, "exec", n, "adb", "-e", "shell", "am", "start", "-W", "-n", a.Activity)
 					if err != nil || strings.Contains(output, "Error:") {
-						return "", fmt.Errorf("Android activity failed")
+						return "", fmt.Errorf("android activity failed")
 					}
 					return target, nil
 				}
@@ -99,11 +104,11 @@ func (Docker) Stop(id string) error {
 	_, _ = docker(ctx, "network", "rm", name(id))
 	containers, e := docker(ctx, "ps", "-aq", "--filter", "name=^/"+name(id)+"$")
 	if e != nil || containers != "" {
-		return fmt.Errorf("Android container cleanup pending")
+		return fmt.Errorf("android container cleanup pending")
 	}
 	networks, e := docker(ctx, "network", "ls", "-q", "--filter", "name=^"+name(id)+"$")
 	if e != nil || networks != "" {
-		return fmt.Errorf("Android network cleanup pending")
+		return fmt.Errorf("android network cleanup pending")
 	}
 	return nil
 }

@@ -18,7 +18,7 @@ func ProbeKVM() KVMStatus {
 		}
 		return KVMStatus{Reason: reason}
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	version, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), 0xAE00, 0)
 	if errno != 0 || version != 12 {
 		return KVMStatus{Reason: "api_unavailable"}
@@ -27,6 +27,8 @@ func ProbeKVM() KVMStatus {
 	if errno != 0 {
 		return KVMStatus{Reason: "vm_creation_denied"}
 	}
-	syscall.Close(int(vm))
+	if err := syscall.Close(int(vm)); err != nil {
+		return KVMStatus{Reason: "vm_close_failed"}
+	}
 	return KVMStatus{Available: true, Reason: "ready"}
 }

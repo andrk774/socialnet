@@ -130,7 +130,7 @@ func serveHostedFile(w http.ResponseWriter, r *http.Request, c *hostedCode, name
 		for _, f := range c.Files {
 			if f.Name == name {
 				w.Header().Set("Content-Type", hostedMIME(name))
-				fmt.Fprint(w, f.Content)
+				_, _ = fmt.Fprint(w, f.Content)
 				return
 			}
 		}

@@ -79,7 +79,7 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	input := filepath.Join(tmp, "input.mp4")
 	if err = s.avStore.Fetch(r.Context(), "videos", v.ID, filepath.Base(v.MP4URL), input); err != nil {
 		s.internalError(w, r, err)
@@ -102,14 +102,14 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "edit_failed", "could not trim video")
 		return
 	}
-	f, err := os.Open(output)
+	f, err := os.Open(output) // #nosec G304 -- output is a fixed filename inside the server-created temporary transcoding directory.
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	hash := sha256.New()
 	_, err = io.Copy(hash, f)
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		s.internalError(w, r, err)
 		return

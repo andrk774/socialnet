@@ -103,7 +103,7 @@ func (s *Server) checkMapTile(ctx context.Context, template string) string {
 	if err != nil {
 		return "Не удалось подключиться к серверу карт"
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 {
 		return "Сервер отклонил запрос: проверьте ключ, ограничения домена и квоту"
 	}

@@ -40,7 +40,7 @@ func (s *Server) handleAppPreviews(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	// Serialize creation per app to enforce the snapshot quota atomically.
 	a, err := readListing(tx.QueryRow(ctx, `SELECT `+listingCols+` FROM oauth_apps a JOIN users u ON u.id=a.owner_id LEFT JOIN app_listings l ON l.app_id=a.id WHERE a.id=$2 AND u.banned_at IS NULL FOR UPDATE OF a`, v.ID, id))
 	if err != nil || a.HostedCode == nil || (a.OwnerID != v.ID && !a.Editor) {
@@ -169,6 +169,7 @@ func (s *Server) handleAppPreviewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasSuffix(r.URL.Path, "/content") {
 		if len(a.HostedCode.Files) > 0 {
+			// #nosec G710 -- redirect is a fixed same-origin prefix plus a validated capability and individually escaped path segments.
 			http.Redirect(w, r, hostedEntryURL("/mini-app-preview/"+token+"/files/", a.HostedCode), http.StatusFound)
 			return
 		}
@@ -184,5 +185,5 @@ func servePreviewShell(w http.ResponseWriter, name, source string, expires time.
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
-	fmt.Fprintf(w, `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Предпросмотр · %s</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#18304b;font:16px system-ui;height:100dvh;display:flex;flex-direction:column}header{padding:16px 24px;background:white;border-bottom:1px solid #dce4ef}h1{font-size:20px;margin:6px 0}p{font-size:14px;margin:6px 0;color:#58677c}small{color:#1677ef}iframe{flex:1;width:100%%;min-height:320px;border:0;background:white}a{color:#1677ef}@media(max-width:480px){header{padding:12px 16px}}</style><header><small>SOCIALNET · ТЕСТОВАЯ ВЕРСИЯ</small><h1>%s</h1><p>Приложение разработчика. Доступ к аккаунту не предоставляется. Ссылка действует до %s UTC.</p><a href="/developers?tab=apps">Кабинет разработчика</a></header><iframe src="%s" title="Предпросмотр приложения" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe></html>`, html.EscapeString(name), html.EscapeString(name), expires.UTC().Format("02.01.2006 15:04"), html.EscapeString(source))
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Предпросмотр · %s</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#18304b;font:16px system-ui;height:100dvh;display:flex;flex-direction:column}header{padding:16px 24px;background:white;border-bottom:1px solid #dce4ef}h1{font-size:20px;margin:6px 0}p{font-size:14px;margin:6px 0;color:#58677c}small{color:#1677ef}iframe{flex:1;width:100%%;min-height:320px;border:0;background:white}a{color:#1677ef}@media(max-width:480px){header{padding:12px 16px}}</style><header><small>SOCIALNET · ТЕСТОВАЯ ВЕРСИЯ</small><h1>%s</h1><p>Приложение разработчика. Доступ к аккаунту не предоставляется. Ссылка действует до %s UTC.</p><a href="/developers?tab=apps">Кабинет разработчика</a></header><iframe src="%s" title="Предпросмотр приложения" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe></html>`, html.EscapeString(name), html.EscapeString(name), expires.UTC().Format("02.01.2006 15:04"), html.EscapeString(source))
 }
