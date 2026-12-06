@@ -10,7 +10,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
 
 # --- рантайм: Alpine с ffmpeg (музыка и видео) и клиентом PostgreSQL 17
 # (pg_dump/pg_restore для резервных копий), запуск не от root ---
-FROM alpine:3.21
+FROM alpine:3.25
 # apk upgrade: исправления безопасности, вышедшие после сборки базового образа
 RUN apk upgrade --no-cache \
     && apk add --no-cache ffmpeg ca-certificates postgresql17-client \
