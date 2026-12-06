@@ -1,9 +1,32 @@
+import { FriendsPage } from "./friends.js";
+import { DataProtectionPage } from "./dataprotection.js";
+import { VideoHub } from "./videohub.js";
+import { AdvertisingPage } from "./advertising.js";
+import { LinkCheckPage } from "./link-check.js";
+import { installLinkGuard } from "./link-safety.js";
+import {DatingPage,MarketPage,SpokenPage,GamesPage,LoyaltyPage} from "./discover.js";
+import { ProfileEditor } from "./profileedit.js";
+import { ClipsPage } from "./clips.js";
+import { CommunityAdmin } from "./communityadmin.js";
+import { productEvent } from "./productevents.js";
+import { CollectionsPage } from "./collections.js";
+import { LivePage } from "./live.js";
+import { AuthorStudio } from "./authorstudio.js";
+import { QuickChats } from "./quickchats.js";
+import { ServicesPage } from "./services.js";
+import { FormsPage } from "./forms.js";
+import { FileManager } from "./filemanager.js";
+import { UsersPage } from "./users.js";
+import { TicketsPage } from "./tickets.js";
 import { NotificationMenu } from "./notificationmenu.js";
+import { playNotificationSound } from "./notificationsound.js";
 import { NearbyPage } from "./nearby.js";
 import { StatisticsPage } from "./statistics.js";
 import { CommentArchivePage } from "./commentarchive.js";
 import { CallsPage, CallManager } from "./calls.js";
+import { ConferencePage } from "./conference.js";
 import { DevelopersPage } from "./developers.js";
+import {AppLaunch} from "./appdirectory.js";
 import { SettingsHub } from "./settingshub.js";
 import { hiddenSections } from "./navprefs.js";
 import { HelpPage, InfoPage, LegalIndex, SidebarFooter } from "./helpcenter.js";
@@ -15,9 +38,10 @@ import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, logout, onAuthChange, post, refresh, signedIn } from "./api.js";
 import { AuthPage } from "./auth.js";
 import { ChatPage, ConversationsPage, DirectPage } from "./messages.js";
+import { AIChatPage } from "./ai-chat.js";
 import { CommunitiesPage, CommunityPage, FeedPage, NotificationsPage, OAuthPage, PostPage, TagPage, WalletPage } from "./pages.js";
 import { ProfilePage } from "./profile.js";
-import { VideosPage } from "./uploads.js";
+
 import { EventPage, HikeForm, HikesPage } from "./hikes.js";
 import { CompanionsPage } from "./companions.js";
 import { ConsentGate } from "./legal.js";
@@ -30,10 +54,10 @@ import { PlusPage } from "./plus.js";
 import { FundraisersPage } from "./fundraisers.js";
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accountlinks.js";
 import { AdminPage } from "./admin.js";
-import { BookmarksPage, DocumentsPage, ScheduledPage } from "./library.js";
+import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, navigate, query, usePath } from "./router.js";
-import { loadMe, setMe, useMe } from "./session.js";
+import { loadMe, me, setMe, useMe } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { SearchPage } from "./search.js";
@@ -43,16 +67,36 @@ import { QRApprovePage } from "./qrlogin.js";
 import { AccountMenu, FeedAside, Icon, navIcon } from "./shellparts.js";
 
 function routes(path: string, onRead: () => void, myId: number): ComponentChildren {
+  if (match("/data_protection", path)) return <DataProtectionPage/>;
+  if (match("/friends", path)) return <FriendsPage userId={myId}/>;
+  if (match("/ads", path)) return <AdvertisingPage key={myId}/>;
+  if (match("/dating", path)) return <DatingPage key={myId}/>;
+  if (match("/market", path)) return <MarketPage key={myId}/>;
+  if (match("/spoken", path)) return <SpokenPage key={myId}/>;
+  if (match("/games", path)) return <GamesPage key={myId}/>;
+  if (match("/loyalty", path)) return <LoyaltyPage key={myId}/>;
   if (match("/nearby", path)) return <NearbyPage />;
+  if (match("/support",path)) return <TicketsPage/>;
+  if (match("/admin/users",path)) return <UsersPage/>;
+  if (match("/services",path)) return <ServicesPage/>;
+  if (match("/forms",path)) return <FormsPage key={myId}/>;
   let p;
+  if ((p=match("/services/:slug",path))) return <ServicesPage key={p.slug} slug={p.slug}/>;
+  if (match("/studio",path)) return <AuthorStudio/>;
+  if (match("/live",path)) return <LivePage/>;
+  if ((p=match("/live/:id",path))) return <LivePage id={+p.id}/>;
+  if (match("/collections",path)) return <CollectionsPage/>;
+  if ((p=match("/collections/:id",path))) return <CollectionsPage id={+p.id}/>;
   if (match("/help",path)) return <HelpPage/>;
   if (match("/legal-info",path)) return <LegalIndex/>;
   for (const kind of ["about","authors","business","safety"]) if(match(`/${kind}`,path)) return <InfoPage kind={kind}/>;
   if (path === "/" || path.startsWith("/?")) return <FeedPage />;
   if ((p = match("/u/:name", path))) return <ProfilePage username={p.name} />;
   if ((p = match("/p/:id", path))) return <PostPage id={+p.id} />;
+  if (match("/clips", path)) return <ClipsPage />;
   if ((p = match("/tag/:tag", path))) return <TagPage tag={p.tag} />;
   if (match("/im", path)) return <ConversationsPage />;
+  if (match("/assistant", path)) return <AIChatPage key={myId}/>;
   if ((p = match("/im/u/:id", path))) return <DirectPage userId={+p.id} />;
   if ((p = match("/im/:id", path))) return <ChatPage id={+p.id} />;
   if (match("/notifications", path)) return <NotificationsPage onRead={onRead} />;
@@ -75,18 +119,22 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/articles/new", path)) return <ArticleEditor />;
   if ((p = match("/articles/:id/edit", path))) return <ArticleEditor id={+p.id} />;
   if ((p = match("/articles/:id", path))) return <ArticlePage id={+p.id} />;
+  if ((p = match("/c/:slug/manage", path))) return <CommunityAdmin slug={p.slug}/>;
   if ((p = match("/c/:slug", path))) return <CommunityPage slug={p.slug} />;
-  if (match("/music", path)) return null;
-  if (match("/videos", path)) return <VideosPage userId={myId} />;
+  if (match("/music", path) || match("/music/artist", path)) return null;
+  if (match("/videos", path)) return <VideoHub key={myId} userId={myId} />;
   if (match("/wallet", path)) return <WalletPage />;
   if (match("/statistics", path)) return <StatisticsPage />;
+  if ((p=match("/calls/room/:id",path))) return <ConferencePage key={p.id} id={p.id}/>;
   if (match("/calls", path)) return <CallsPage />;
   if (match("/developers", path)) return <DevelopersPage />;
+  if ((p=match("/mini-apps/:id",path))) return <AppLaunch key={p.id} id={Number(p.id)}/>;
   if (match("/help/comments", path)) return <CommentArchivePage />;
+  if (match("/edit", path)) return <ProfileEditor/>;
   if (match("/settings", path)) return <SettingsHub />;
   if (match("/search", path)) return <SearchPage />;
   if (match("/bookmarks", path)) return <BookmarksPage />;
-  if (match("/documents", path)) return <DocumentsPage />;
+  if (match("/documents", path)) return <FileManager />;
   if (match("/scheduled", path)) { const c = query("community"); return <ScheduledPage communityId={c ? +c : undefined} />; }
   if (match("/admin", path)) return <AdminPage />;
   if (match("/oauth/authorize", path)) return <OAuthPage />;
@@ -97,24 +145,39 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
 // телефоне — нижняя панель из главных разделов и экран «Ещё».
 type NavItem = [string, string];
 const navGroups: [string, NavItem[]][] = [
-  ["Общение", [["/", "Лента"], ["/feeds", "Мои ленты"], ["/im", "Сообщения"], ["/nearby", "Люди рядом"], ["/calls", "Звонки"], ["/notifications", "Уведомления"], ["/communities", "Сообщества"]]],
+  ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
   ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
-  ["Моё", [["/photos", "Фото"], ["/music", "Музыка"], ["/videos", "Видео"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
-    ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
+  ["Ещё", [["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
+    ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label
-const tabs: [string, string, string][] = [["/", "Лента", "Лента"], ["/hikes", "Походы", "Походы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
+const tabs: [string, string, string][] = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
 
 function Shell() {
   const path = usePath();
   const user = useMe();
+  useEffect(() => {
+    if (!user || user.consent_required) return;
+    const track = () => { if (document.visibilityState === "visible") productEvent("session"); };
+    track();
+    const timer = window.setInterval(track, 900000);
+    document.addEventListener("visibilitychange", track);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", track); };
+  }, [user?.id, user?.consent_required]);
   const [unread, setUnread] = useState(0);
   const [q, setQ] = useState("");
   const [more, setMore] = useState(false);
-  const musicActive=path.split("?")[0]==="/music";
-  const [musicLoaded,setMusicLoaded]=useState(musicActive);
+  const musicActive=["/music","/music/artist"].includes(path.split("?")[0]);
+
   const [player,setPlayer]=useState<MiniPlayerState|null>(null);
-  useEffect(()=>{if(musicActive)setMusicLoaded(true);},[musicActive]);
+  useEffect(()=>{
+    const icon=document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if(!icon||!player)return;
+    const original=icon.getAttribute("href");
+    icon.href=player.paused?"/static/music-play.svg":"/static/music-pause.svg";
+    return ()=>{if(original!==null)icon.setAttribute("href",original);else icon.removeAttribute("href");};
+  },[player!==null,player?.paused]);
+
   const [hidden,setHidden] = useState<string[]>([]);
   useEffect(()=>{const update=()=>setHidden(user?hiddenSections(user.id):[]);update();window.addEventListener("sn-navigation",update);return()=>window.removeEventListener("sn-navigation",update);},[user?.id]);
   useEffect(() => setMore(false), [path]);
@@ -122,11 +185,13 @@ function Shell() {
   const countUnread = () => get<{ unread: number }>("/notifications?limit=1").then((r) => setUnread(r.unread), () => {});
   useEffect(() => {
     countUnread();
-    return on("notification", () => setUnread((n) => n + 1));
-  }, []);
+    const notification = on("notification", () => { setUnread((n) => n + 1); playNotificationSound(); });
+    const message = on("message", (m) => { if (!m.silent && user && m.sender_id && m.sender_id !== user.id) playNotificationSound(); });
+    return () => { notification(); message(); };
+  }, [user?.id]);
 
   if (!user) return <Loading />;
-  if (user.consent_required && !path.startsWith("/settings")) return <ConsentGate />;
+  if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection")) return <ConsentGate />;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const allGroups: [string, NavItem[]][] = user.role === "user" ? navGroups
     : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
@@ -143,7 +208,7 @@ function Shell() {
         <a href="/" class="wordmark" aria-label="socialnet — лента"><span class="brand-mark" aria-hidden="true">s</span>socialnet</a>
         <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
           <label class="sr-only" for="q">Поиск</label>
-          <Icon name="search" /><input id="q" type="search" placeholder="Поиск: походы, маршруты, люди" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+          <Icon name="search" /><input id="q" type="search" placeholder="Люди, публикации, музыка и видео" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         </form>
         <div class="topbar-actions"><NotificationMenu unread={unread} onRead={countUnread}/><a href="/music" class="header-action" aria-label="Открыть музыку"><Icon name="music" /></a></div>
         <MiniPlayer player={player}/>
@@ -152,13 +217,10 @@ function Shell() {
       <div class={path === "/" || path.startsWith("/?") ? "layout layout-feed" : "layout"}>
       <nav class="sidenav" aria-label="Разделы">
         <a href={`/u/${user.username}`} aria-label="Мой профиль" aria-current={active(`/u/${user.username}`) ? "page" : undefined}><Icon name="profile" /><span>Профиль</span></a>
-        {groups.map(([title, items]) => (
-          <section key={title} class="nav-group">
-            <h2 class="nav-title">{title}</h2>
-            <ul>{items.map(([href, label]) => <li key={href}>{link(href, label)}</li>)}</ul>
-          </section>
-        ))}
-        <ul><li><button class="link" onClick={() => logout()}>Выйти</button></li></ul>
+        {groups.map(([title, items], index) => index === 0 ? (
+          <section key={title} class="nav-group"><h2 class="nav-title">{title}</h2><ul>{items.map(([href,label])=><li key={href}>{link(href,label)}</li>)}</ul></section>
+        ) : <details class="nav-group nav-secondary" key={title} open={items.some(([href])=>active(href))}><summary>{title}<Icon name="chevron"/></summary><ul>{items.map(([href,label])=><li key={href}>{link(href,label)}</li>)}</ul></details>)}
+        <ul><li><button class="link" onClick={() => void logout().catch(() => {})}>Выйти</button></li></ul>
         <SidebarFooter/>
       </nav>
       <nav class="tabbar" aria-label="Главные разделы">
@@ -170,15 +232,16 @@ function Shell() {
           {groups.map(([title, items]) => (
             <section key={title}><h2 class="nav-title">{title}</h2><div class="more-grid">{items.map(([href, label]) => link(href, label, "more-item"))}</div></section>
           ))}
-          <button class="ghost" onClick={() => logout()}>Выйти</button>
+          <button class="ghost" onClick={() => void logout().catch(() => {})}>Выйти</button>
           <SidebarFooter/>
         </div>
       )}
       <main class="content" id="main">
         {!user.email_verified && <VerifyBanner email={user.email} />}
-        {(musicLoaded||musicActive)&&<div hidden={!musicActive}><MusicPage key={user.id} userId={user.id} active={musicActive} onPlayerChange={setPlayer}/></div>}
+        {<div hidden={!musicActive}><MusicPage key={user.id} userId={user.id} active={musicActive} onPlayerChange={setPlayer}/></div>}
         {routes(path, () => setUnread(0), user.id)}
       </main>
+      <QuickChats key={user.id} path={path}/>
       {(path === "/" || path.startsWith("/?")) && <FeedAside />}
       </div>
     </div>
@@ -199,22 +262,50 @@ function VerifyBanner({ email }: { email: string }) {
 }
 
 function App() {
-  const [state, setState] = useState<"loading" | "in" | "out">("loading");
+  const [state, setState] = useState<"loading" | "in" | "out" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
   const lp = usePath().split("?")[0];
   useEffect(() => {
-    const off = onAuthChange(async (inNow) => {
-      if (inNow) { await loadMe().catch(() => {}); startRealtime(); setState("in"); }
-      else { stopRealtime(); setMe(null); setState("out"); }
+    let active = true, restoring = false, generation = 0;
+    const identify = async () => {
+      const run = ++generation;
+      setState("loading");
+      try {
+        await loadMe();
+        if (!active || run !== generation) return;
+        if (!signedIn()) { setMe(null); setState("out"); return; }
+        startRealtime(); setState("in");
+      } catch {
+        if (active && run === generation) setState("error");
+      }
+    };
+    const off = onAuthChange((inNow) => {
+      if (inNow) { if (!restoring) void identify(); }
+      else { ++generation; stopRealtime(); setMe(null); if (active) setState("out"); }
     });
-    // сеанс восстанавливается из HttpOnly-cookie
-    refresh().then((ok) => { if (!ok && !signedIn()) setState("out"); });
-    return () => { off(); };
-  }, []);
+    const restore = async () => {
+      if (restoring) return;
+      restoring = true;
+      setState("loading");
+      try {
+        const ok = signedIn() || await refresh();
+        if (!active) return;
+        if (ok) await identify(); else setState("out");
+      } catch { if (active) setState("error"); }
+      finally { restoring = false; }
+    };
+    const online = () => { if (!me()) void restore(); };
+    window.addEventListener("online", online);
+    void restore();
+    return () => { active = false; ++generation; off(); window.removeEventListener("online", online); };
+  }, [attempt]);
   // ссылки из писем и восстановление пароля — без входа
   if (lp === "/verify-email") return <VerifyEmailPage />;
+  if (lp === "/data_protection" && state !== "in") return <DataProtectionPage standalone/>;
   if (lp === "/reset-password") return <ResetPasswordPage />;
   if (lp === "/forgot-password" && state !== "in") return <ForgotPasswordPage />;
   if (state === "loading") return <Loading />;
+  if (state === "error") return <main class="content"><h1>Восстановление входа</h1><p role="status">Не удалось связаться с сервером. Проверьте подключение — повторно вводить пароль пока не нужно.</p><button class="primary" onClick={() => setAttempt(n => n + 1)}>Повторить вход</button><p><a href="/offline">Сохранённые материалы</a></p>{lp === "/offline" && <OfflinePage />}</main>;
   // без сети войти нельзя, но сохранённые маршруты доступны
   if (state === "out" && (!navigator.onLine || location.pathname === "/offline")) return <main class="content offline-only"><OfflinePage /><p><a href="/">Войти</a></p></main>;
   if (state === "in") return <Shell />;
@@ -223,7 +314,11 @@ function App() {
 }
 
 setupNative(); // в приложении для Android — фоновая запись трека
-render(<App />, document.getElementById("app")!);
+installLinkGuard();
+// A standalone public screen: no account lookup, previews or destination network requests.
+const appRoot = document.getElementById("app")!;
+appRoot.replaceChildren();
+render(location.pathname === "/away" ? <LinkCheckPage /> : <App />, appRoot);
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("service worker", e));

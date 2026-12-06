@@ -250,7 +250,7 @@ func (s *Store) KnownDevice(ctx context.Context, userID int64, meta SessionMeta)
 func (s *Store) SecurityEvents(ctx context.Context, userID, before int64, limit int) ([]SecurityEvent, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, type, ip, user_agent, created_at FROM security_events
-		WHERE user_id = $1 AND id < $2 ORDER BY id DESC LIMIT $3`, userID, before, limit)
+		WHERE user_id = $1 AND cleared_at IS NULL AND id < $2 ORDER BY id DESC LIMIT $3`, userID, before, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,15 @@
+const fs=require('node:fs'),path=require('node:path');
+const dir=__dirname;
+const bridge=fs.readFileSync(path.join(dir,'transfer-client.js'),'utf8');
+if(!bridge.includes('socialnet-vk:request'))throw Error('Bridge source not found');
+const repair=fs.readFileSync(path.join(dir,'cover-repair.js'),'utf8');
+const body=fs.readFileSync(path.join(dir,'auto-import-body.js'),'utf8');
+const review=fs.readFileSync(path.join(dir,'import-tools.js'),'utf8');
+const queue=fs.readFileSync(path.join(dir,'import-queue.js'),'utf8');
+fs.writeFileSync(path.join(dir,'auto-import.js'),`(()=>{\nif(window.__snAutoImport)return;window.__snAutoImport=true;\nvoid(async()=>{try{\n${bridge}\n${repair}\n${queue}\n${review}\n${body}\n}catch(e){window.__snAutoImport=false;alert(e.message);}\n})();})();\n`);
+const manifestPath=path.join(dir,'manifest.json');
+const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
+delete manifest.content_scripts;
+if(!manifest.permissions.includes('alarms'))manifest.permissions.push('alarms');
+if(!manifest.permissions.includes('downloads'))manifest.permissions.push('downloads');
+fs.writeFileSync(manifestPath,JSON.stringify(manifest,null,2)+'\n');

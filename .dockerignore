@@ -3,6 +3,10 @@ docker-compose.override.yml
 .git
 bin
 frontend/node_modules
+**/node_modules
+android-native/.gradle
+android-native/**/build
+android-native/local.properties
 VKCOM/
 VKCOM-repositories/
 VKCOM-repositories.zip*

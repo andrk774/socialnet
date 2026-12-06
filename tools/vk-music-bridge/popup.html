@@ -1,11 +1,23 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><title>Перенос музыки</title>
-<link rel="stylesheet" href="popup.css">
-<h1>VK → socialnet</h1>
-<p>В VK откройте «Моя музыка» или плейлист и прокрутите список, чтобы загрузить записи. Собираются только записи, присутствующие на странице.</p>
-<label>Название открытого плейлиста (необязательно)<input id="playlist" maxlength="100"></label>
-<button id="collect">Добавить записи с этой страницы VK</button>
-<p>Повторите для других плейлистов. Затем откройте socialnet на localhost:8080 или 127.0.0.1:8080.</p>
-<button id="allow">Разрешить перенос в эту вкладку socialnet</button>
-<button id="clear">Очистить собранный список и отключить доступ</button>
-<p id="status" role="status"></p><p class="muted">Пароли и cookies не читаются. Список хранится до закрытия браузера. Аудиофайлы загружаются только после выбора в socialnet. HLS и защищённые ссылки не преобразуются.</p>
-<script src="core.js"></script><script src="popup.js"></script></html>
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VK → socialnet · Перенос музыки</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header class="header"><span class="brand" aria-hidden="true">S</span><div><h1>VK → socialnet</h1><p>Ваша музыка и обложки</p></div><span class="version">0.1.44</span></header>
+<main>
+<section class="card"><h2><span class="step">1</span> Соберите музыку</h2>
+<p>Откройте музыку или плейлист в VK и прокрутите список. Включите трек, чтобы проверить доступность его аудиофайла.</p>
+<label for="playlist">Название плейлиста <span class="muted">· необязательно</span></label><input id="playlist" maxlength="100" placeholder="Например, любимое в дорогу">
+<button id="collect" class="primary">Добавить записи со страницы VK</button><button id="playing">Добавить играющий трек</button>
+<button id="scanLibrary">Собрать список с прокруткой</button><button id="lookupId">Найти трек по ID</button>
+<p class="hint">Собираются только загруженные записи. Название в списке ещё не означает, что аудиофайл доступен.</p></section>
+<section class="card"><h2><span class="step">2</span> Выберите, куда перенести</h2><p>Для прямого переноса откройте вкладку SocialNet и разрешите доступ. Затем выберите песни в очереди.</p>
+<button id="allow" class="primary">Открыть перенос в SocialNet</button><p class="hint">В очереди есть «Обновить обложки перенесённых треков»: без повторной загрузки музыки, по сохранённым ID.</p><button id="downloads">Скачать треки и обложки на компьютер</button></section>
+<details class="card"><summary>Автоматический сбор</summary><div class="details-content"><p>Включите автосбор в VK. В очереди SocialNet нажмите «Включить автоперенос», а на странице скачивания — «Включить автоскачивание». HLS / DASH соберутся автоматически. Оставьте нужные вкладки открытыми.</p>
+<button id="autoStart">Включить автосбор на 2 часа</button><button id="autoClick">Скачать по очереди с обложками</button><button id="autoStop" class="danger">Остановить и отключить перенос</button><p id="autoStatus" class="status" role="status"></p></div></details>
+<details class="card"><summary>Поиск аудио и диагностика</summary><div class="details-content"><p>Если файл не найден, включите нужную песню и проверьте источник. Неоднозначные файлы требуют прослушивания.</p>
+<button id="findAudio">Найти аудиофайлы vkuseraudio</button><button id="assembleStream">Собрать DASH / HLS в файл</button><button id="diagnose">Определить тип потока</button><textarea id="diagnostic" rows="8" readonly hidden aria-label="Отчёт о потоке"></textarea></div></details>
+<section id="audioCandidates" class="card" hidden aria-label="Проверка аудиофайла"><h2>Проверьте совпадение</h2><p>Файл может относиться к соседней песне. Прослушайте его перед добавлением.</p>
+<select id="audioChoice" aria-label="Найденные аудиофайлы"></select><p id="candidateTrack"></p><button id="previewAudio">Прослушать выбранный файл</button><audio id="audioPreview" controls preload="none" crossorigin="anonymous" hidden></audio><button id="rejectAudio">Не эта песня — исключить файл</button>
+<label class="check"><input type="checkbox" id="verifiedAudio" disabled><span>Прослушал: это именно указанная песня</span></label><div class="button-row"><button id="showAudio">Показать ссылку</button><button id="hideAudio">Скрыть</button></div><textarea id="audioURL" readonly hidden aria-label="Аудиоссылка"></textarea><button id="useAudio" class="primary">Связать файл с текущим треком</button></section>
+<section class="card"><h2><span class="step">3</span> Продолжение и результат</h2><p id="checkpointStatus">Проверяем сохранённую очередь…</p><button id="resumeQueue" disabled>Продолжить скачивание</button><button id="queueReport" disabled>Сохранить отчёт TXT</button><p class="hint">После перезапуска откройте ту же страницу VK. Вход и разрешение переноса нужно подтвердить заново. Ссылки на аудио не сохраняются.</p></section>
+<p id="status" class="status" role="status" aria-live="polite"></p><footer><button id="clear" class="text-button">Очистить список и отключить доступ</button><p>Пароли и cookies не читаются. Не запускайте ручной импорт одновременно с автопереносом.</p></footer>
+</main><script src="core.js"></script><script src="popup.js"></script><script src="checkpoint-ui.js"></script></body></html>

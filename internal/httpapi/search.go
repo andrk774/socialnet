@@ -44,6 +44,25 @@ func (s *Server) searchHiking(w http.ResponseWriter, r *http.Request, typ, q str
 		}
 		out["routes"] = list
 	}
+	if err == nil && (typ == "posts" || typ == "clips" || typ == "all") {
+		var v []store.Post
+		v, err = s.store.SearchPosts(ctx, me, q, limit, typ == "clips")
+		if typ == "clips" {
+			out["clips"] = nonNil(v)
+		} else {
+			out["posts"] = nonNil(v)
+		}
+	}
+	if err == nil && (typ == "videos" || typ == "all") {
+		var v []store.Video
+		v, err = s.store.SearchVideos(ctx, me, q, limit)
+		out["videos"] = nonNil(v)
+	}
+	if err == nil && typ == "all" {
+		var v []store.Track
+		v, err = s.store.SearchTracks(ctx, me, q, limit)
+		out["tracks"] = nonNil(v)
+	}
 	if err == nil && typ == "all" {
 		var users []store.UserCard
 		if users, err = s.store.SearchUsers(ctx, me, q, limit); err == nil {

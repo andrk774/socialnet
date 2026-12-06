@@ -1,3 +1,4 @@
+import { ExtendedProfileInfo } from "./profileedit.js";
 import { h, Fragment } from '../vendor/preact/index.js';
 import { useRef, useState } from '../vendor/preact/hooks.js';
 import { patch } from './api.js';
@@ -24,14 +25,16 @@ export function ProfileDetails({ user }) { const dialog = useRef(null); return h
             h("dd", null, user.about || 'Не заполнено'),
             user.status_text && h(Fragment, null,
                 h("dt", null, "\u0421\u0442\u0430\u0442\u0443\u0441"),
-                h("dd", null, user.status_text))))); }
+                h("dd", null, user.status_text))),
+        h(ExtendedProfileInfo, { id: user.id }))); }
 export function ProfileActions({ user, reload }) {
     const dialog = useRef(null);
     const [draft, setDraft] = useState({ first_name: user.first_name, last_name: user.last_name ?? '', city: user.city ?? '', about: user.about ?? '', status_text: user.status_text ?? '' });
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     return h("div", { class: "profile-actions own-profile-actions" },
-        h("button", { class: "ghost", onClick: () => { setDraft({ first_name: user.first_name, last_name: user.last_name ?? '', city: user.city ?? '', about: user.about ?? '', status_text: user.status_text ?? '' }); setError(null); dialog.current?.showModal(); } }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C"),
+        h("a", { class: "button ghost", href: "/edit" }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C"),
+        h("button", { class: "ghost", onClick: () => { setDraft({ first_name: user.first_name, last_name: user.last_name ?? '', city: user.city ?? '', about: user.about ?? '', status_text: user.status_text ?? '' }); setError(null); dialog.current?.showModal(); } }, "\u0411\u044B\u0441\u0442\u0440\u043E\u0435 \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435"),
         h("a", { class: "button ghost", href: "/statistics", "aria-label": "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430" },
             h(Icon, { name: "statistics" })),
         h("details", { class: "profile-more" },

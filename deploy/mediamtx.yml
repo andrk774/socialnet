@@ -1,0 +1,28 @@
+# Private signalling/playback. Publish only the ICE ports to the Internet.
+logLevel: info
+api: no
+metrics: no
+pprof: no
+rtsp: no
+rtmp: no
+hls: no
+srt: no
+moq: no
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+playback: yes
+playbackAddress: :9996
+authMethod: internal
+# Replaced by MTX_AUTHINTERNALUSERS in the Compose overlay.
+authInternalUsers: []
+pathDefaults:
+  record: yes
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 1h
+  recordDeleteAfter: 168h
+paths:
+  "~^live-[0-9]+$": {}

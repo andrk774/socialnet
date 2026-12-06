@@ -4,6 +4,7 @@ import { fullName, get, post, upload } from "./api.js";
 import { Avatar, ErrorLine, useLoad } from "./ui.js";
 import { useMe } from "./session.js";
 import { StoryViewer } from "./storyviewer.js";
+import { StoryMaskEditor } from "./storymasks.js";
 import { Icon } from "./shellparts.js";
 function StoryDialog({ children, title, close }) {
     const ref = useRef(null);
@@ -14,12 +15,14 @@ function StoryDialog({ children, title, close }) {
             h("button", { class: "story-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u044E", onClick: close }, "\u00D7"),
             children));
 }
-export function Stories() {
+export function Stories({ composerOnly = false, onClose } = {}) {
     const me = useMe();
     const feed = useLoad(() => get("/stories/feed"), []);
     const [selected, setSelected] = useState(null);
-    const [creating, setCreating] = useState(false);
+    const [creating, setCreating] = useState(composerOnly);
     const [file, setFile] = useState(null);
+    const [preparedFile, setPreparedFile] = useState(null);
+    const [fileVersion, setFileVersion] = useState(0);
     const [caption, setCaption] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
@@ -28,17 +31,19 @@ export function Stories() {
         post(`/stories/${story.id}/view`).catch(setError); }, [story?.id]);
     const close = () => { setSelected(null); feed.reload(); };
     async function create() {
-        if (!file || busy)
+        if (!preparedFile || busy)
             return;
         setBusy(true);
         setError(null);
         try {
-            const photo = await upload("/media", file);
+            const photo = await upload("/media", preparedFile);
             await post("/stories", { photo_id: photo.id, caption });
             setCreating(false);
             setFile(null);
+            setPreparedFile(null);
             setCaption("");
             feed.reload();
+            onClose?.();
         }
         catch (e) {
             setError(e);
@@ -48,7 +53,7 @@ export function Stories() {
         }
     }
     return h("div", { class: "stories-block" },
-        h("div", { class: "stories-strip", "aria-label": "\u0418\u0441\u0442\u043E\u0440\u0438\u0438" },
+        !composerOnly && h("div", { class: "stories-strip", "aria-label": "\u0418\u0441\u0442\u043E\u0440\u0438\u0438" },
             h("button", { class: "story-card story-create", onClick: () => { setError(null); setCreating(true); } },
                 me && h(Avatar, { user: me, size: 48 }),
                 h("span", { class: "story-plus" },
@@ -66,18 +71,24 @@ export function Stories() {
                     h("br", null),
                     "\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u0438 \u0432\u0430\u0448\u0438\u0445 \u0434\u0440\u0443\u0437\u0435\u0439."))),
         feed.error && h(ErrorLine, { error: feed.error }),
-        creating && h(StoryDialog, { title: "\u041D\u043E\u0432\u0430\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u044F", close: () => { if (!busy)
-                setCreating(false); } },
+        creating && h(StoryDialog, { title: "\u041D\u043E\u0432\u0430\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u044F", close: () => { if (!busy) {
+                setCreating(false);
+                setFile(null);
+                setPreparedFile(null);
+                onClose?.();
+            } } },
             h("h2", null, "\u041D\u043E\u0432\u0430\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u044F"),
             h("p", { class: "muted" }, "\u0424\u043E\u0442\u043E \u0431\u0443\u0434\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E 24 \u0447\u0430\u0441\u0430."),
             h("form", { onSubmit: (e) => { e.preventDefault(); void create(); } },
                 h("label", null,
                     "\u0424\u043E\u0442\u043E \u0434\u043B\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u0438",
-                    h("input", { type: "file", accept: "image/jpeg,image/png,image/gif", required: true, disabled: busy, onChange: (e) => setFile(e.target.files?.[0] ?? null) })),
+                    h("input", { type: "file", accept: "image/jpeg,image/png,image/gif", required: true, disabled: busy, onChange: (e) => { setPreparedFile(null); setFile(e.target.files?.[0] ?? null); setFileVersion(v => v + 1); } })),
+                file && h("fieldset", { class: "story-mask-fieldset", disabled: busy },
+                    h(StoryMaskEditor, { key: fileVersion, file: file, onReady: setPreparedFile })),
                 h("label", null,
                     "\u041F\u043E\u0434\u043F\u0438\u0441\u044C",
                     h("input", { value: caption, maxLength: 200, disabled: busy, onInput: (e) => setCaption(e.target.value) })),
                 h(ErrorLine, { error: error }),
-                h("button", { class: "primary", disabled: !file || busy }, busy ? "Публикуем…" : "Опубликовать историю"))),
+                h("button", { class: "primary", disabled: !preparedFile || busy }, busy ? "Публикуем…" : "Опубликовать историю"))),
         selected && story && h(StoryViewer, { groups: feed.data?.items.filter(g => g.stories.length > 0) ?? [], group: selected.group, index: selected.index, choose: (group, index) => setSelected({ group, index }), close: close }));
 }

@@ -5,7 +5,29 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/go-chi/chi/v5/middleware"
 )
+
+func TestProxyCIDRRejectsUntrustedPeer(t *testing.T) {
+	for _, tc := range []struct{ name, peer, forwarded, want string }{
+		{"direct spoof", "192.0.2.8:1234", "10.0.0.7, 198.51.100.42", "192.0.2.8"},
+		{"trusted proxy", "198.51.100.42:1234", "10.0.0.7, 203.0.113.8", "203.0.113.8"},
+		{"mapped direct peer", "[::ffff:192.0.2.8]:1234", "10.0.0.7, 198.51.100.42", "192.0.2.8"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "/", nil)
+			r.RemoteAddr = tc.peer
+			r.Header.Set("X-Forwarded-For", tc.forwarded)
+			h := middleware.ClientIPFromXFF("198.51.100.0/24")(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				if got := clientIP(r); got != tc.want {
+					t.Fatalf("client IP = %q, want %q", got, tc.want)
+				}
+			}))
+			h.ServeHTTP(httptest.NewRecorder(), r)
+		})
+	}
+}
 
 // За своим Nginx (TRUST_PROXY) IP клиента берётся только из того, что
 // дописал прокси: правый адрес X-Forwarded-For. Заголовки, которые клиент

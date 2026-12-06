@@ -1,0 +1,32 @@
+package com.socialnet.mobile
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+@Composable fun ArtistCabinet(api:SocialnetApi,onClose:()->Unit){
+ var name by remember{mutableStateOf("")};var bio by remember{mutableStateOf("")};var registered by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(true)};var error by remember{mutableStateOf("")};var tracks by remember{mutableStateOf(emptyList<JSONObject>())};val scope=rememberCoroutineScope()
+ val context=LocalContext.current
+ var deleting by remember{mutableStateOf<JSONObject?>(null)}
+suspend fun load(){val data=api.request("/artist/me");name=data.optString("name");bio=data.optString("bio");registered=data.optBoolean("registered");tracks=data.objectItems("tracks")}
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)scope.launch{busy=true;error="";try{val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)!!.use{input->val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192);while(true){val n=input.read(buffer);if(n<0)break;check(out.size()+n<=50*1024*1024){"Файл больше 50 МБ"};out.write(buffer,0,n)};out.toByteArray()}};api.upload("/tracks","track.mp3",context.contentResolver.getType(uri)?:"audio/mpeg",bytes);load()}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}
+ deleting?.let{t->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить трек?")},text={Text(t.optString("title"))},confirmButton={TextButton(onClick={scope.launch{busy=true;try{api.update("/tracks/${t.getString("id")}",JSONObject(),"DELETE");deleting=null;load()}catch(e:Exception){error=e.message.orEmpty();deleting=null}finally{busy=false}}}){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
+ LaunchedEffect(Unit){try{load()}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}
+ AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(if(registered)"Кабинет артиста"else "Стать исполнителем")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+ if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+ Text("Профиль артиста без отметки верификации")
+ OutlinedTextField(name,{name=it.take(100)},label={Text("Имя артиста")},enabled=!busy)
+ OutlinedTextField(bio,{bio=it.take(2000)},label={Text("Об исполнителе")},enabled=!busy)
+ if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+ if(registered){TextButton(enabled=!busy,onClick={picker.launch("audio/*")}){Text("Загрузить аудиозапись")};Text("Ваши загруженные треки · ${tracks.size}",Modifier.padding(top=16.dp));tracks.forEach{t->Text(t.optString("title"));Text(t.optString("artist"),style=MaterialTheme.typography.bodySmall);TextButton(enabled=!busy,onClick={deleting=t}){Text("Удалить трек")}}}
+ }},confirmButton={TextButton(enabled=!busy&&name.isNotBlank(),onClick={scope.launch{busy=true;error="";try{api.update("/artist/me",JSONObject().put("name",name).put("bio",bio));load()}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}){Text(if(registered)"Сохранить"else "Зарегистрироваться")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Закрыть")}})
+}

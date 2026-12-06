@@ -38,6 +38,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	purpose := r.FormValue("purpose")
+	if purpose != "" && purpose != "photo" && purpose != "sticker" {
+		writeError(w, 422, "validation", "Unknown image purpose")
+		return
+	}
 	res, err := media.Process(file)
 	switch {
 	case errors.Is(err, media.ErrTooLarge):
@@ -54,7 +59,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := s.store.CreateMedia(r.Context(), me, res.Mime, res.Width, res.Height, int64(len(res.Full)))
+	create := s.store.CreateMedia
+	if purpose == "sticker" {
+		create = s.store.CreateStickerMedia
+	}
+	id, err := create(r.Context(), me, res.Mime, res.Width, res.Height, int64(len(res.Full)))
 	if err != nil {
 		s.internalError(w, r, err)
 		return

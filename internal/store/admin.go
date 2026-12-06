@@ -31,7 +31,7 @@ type AdminUser struct {
 }
 
 const adminUserCols = `u.id, u.username, u.email, u.first_name, u.last_name, u.avatar_media_id::text, u.role,
-	u.email_verified_at IS NOT NULL, u.banned_at, u.ban_reason, u.bot_community_id IS NOT NULL, u.created_at, u.last_seen_at`
+	u.email_verified_at IS NOT NULL, u.banned_at, u.ban_reason, (u.bot_community_id IS NOT NULL OR u.system_identity IS NOT NULL), u.created_at, u.last_seen_at`
 
 func scanAdminUser(r pgx.CollectableRow) (AdminUser, error) {
 	var u AdminUser
@@ -164,16 +164,16 @@ func (s *Store) AdminStats(ctx context.Context) (*AdminStats, error) {
 	var st AdminStats
 	err := s.pool.QueryRow(ctx, `
 		SELECT
-		  (SELECT count(*) FROM users WHERE bot_community_id IS NULL),
-		  (SELECT count(*) FROM users WHERE bot_community_id IS NULL AND created_at > now() - interval '24 hours'),
-		  (SELECT count(*) FROM users WHERE bot_community_id IS NULL AND created_at > now() - interval '7 days'),
+		  (SELECT count(*) FROM users WHERE bot_community_id IS NULL AND system_identity IS NULL),
+		  (SELECT count(*) FROM users WHERE bot_community_id IS NULL AND system_identity IS NULL AND created_at > now() - interval '24 hours'),
+		  (SELECT count(*) FROM users WHERE bot_community_id IS NULL AND system_identity IS NULL AND created_at > now() - interval '7 days'),
 		  (SELECT count(*) FROM users WHERE last_seen_at > now() - interval '24 hours'),
 		  (SELECT count(*) FROM users WHERE banned_at IS NOT NULL),
 		  (SELECT count(*) FROM posts WHERE created_at > now() - interval '24 hours'),
 		  (SELECT count(*) FROM comments WHERE created_at > now() - interval '24 hours'),
 		  (SELECT count(*) FROM messages WHERE created_at > now() - interval '24 hours'),
 		  (SELECT count(*) FROM reports WHERE status = 'open'),
-		  (SELECT count(*) FROM security_alerts WHERE acknowledged_at IS NULL),
+		  (SELECT count(*) FROM security_alerts WHERE cleared_at IS NULL AND acknowledged_at IS NULL),
 		  (SELECT count(*) FROM vuln_reports WHERE status = 'new'),
 		  (SELECT count(*) FROM scheduled_posts WHERE status = 'pending'),
 		  (SELECT count(*) FROM documents WHERE deleted_at IS NULL),

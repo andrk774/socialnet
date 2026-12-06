@@ -1,4 +1,5 @@
 import { SiteSettingsPanel } from "./site-settings.js";
+import { AndroidRuntimePanel } from "./android-runtime-settings.js";
 import { AIPanel } from "./ai.js";
 import { SMTPPanel } from "./smtp.js";
 import { TURNPanel } from "./turn.js";
@@ -82,6 +83,7 @@ export function SystemTab() {
             h("p", null, data.backup?.last_run_timestamp ? `Последний запуск: ${new Date(data.backup.last_run_timestamp * 1000).toLocaleString("ru")}` : "Нет данных о запусках."),
             h("p", null, data.backup?.last_success_timestamp ? `Последняя копия с успешной проверкой восстановления: ${new Date(data.backup.last_success_timestamp * 1000).toLocaleString("ru")}` : "Нет подтверждённой проверкой восстановления копии.")),
         h(SiteSettingsPanel, null),
+        h(AndroidRuntimePanel, null),
         h(AIPanel, null),
         h(SMTPPanel, null),
         h(TURNPanel, null),

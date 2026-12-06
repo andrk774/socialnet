@@ -34,13 +34,16 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   await page.getByLabel("Пароль").fill(`password-${name}`);
   // без отметок форма не отправляется: каждая обязательна и отдельна
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  assert.equal(await page.getByPlaceholder("Что у вас нового?").count(), 0, "registered without consents");
+  assert.equal(await page.getByLabel("Текст записи",{exact:true}).count(), 0, "registered without consents");
   await page.getByLabel("Мне исполнилось 18 лет").check();
   await page.getByLabel(/Принимаю пользовательское соглашение/).check();
   await page.getByLabel(/Даю согласие на обработку/).check();
   if (name === "anna") await page.screenshot({ path: `${shots}/calls-register.png`, fullPage: true });
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByPlaceholder("Что у вас нового?").waitFor();
+  await page.getByLabel("Текст записи",{exact:true}).waitFor({state:'attached'});
+  const closedComposer=page.locator('details.feed-create:not([open]) > summary');
+  if(await closedComposer.count())await closedComposer.click();
+  await page.getByLabel("Текст записи",{exact:true}).waitFor();
   return { ctx, page };
 }
 
@@ -79,8 +82,8 @@ try {
   await incoming.getByRole('button',{name:'Принять',exact:true}).click();
   await anna.page.getByText('Соединение установлено',{exact:true}).waitFor({timeout:45000});
   await bob.page.getByText('Соединение установлено',{exact:true}).waitFor({timeout:45000});
-  assert.equal(await anna.page.locator('.call-streams video').first().evaluate(v=>v.srcObject.getAudioTracks().length),1);
-  assert.equal(await anna.page.locator('.call-streams video').first().evaluate(v=>v.srcObject.getVideoTracks().length),0);
+  assert.equal(await anna.page.locator('.call-window audio').evaluate(v=>v.srcObject.getAudioTracks().length),1);
+  assert.equal(await anna.page.locator('.call-window audio').evaluate(v=>v.srcObject.getVideoTracks().length),0);
   await anna.page.getByRole('dialog',{name:'Звонок',exact:true}).getByRole('button',{name:'Завершить',exact:true}).click();
   await incoming.waitFor({state:'detached'});
   await anna.page.locator('header .call-history-row').getByRole('button',{name:'Позвонить',exact:true}).click();

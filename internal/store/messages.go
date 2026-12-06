@@ -1,9 +1,12 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +27,8 @@ type Attachment struct {
 }
 
 type Message struct {
+	Replayed       bool         `json:"-"`
+	TopicID        *int64       `json:"topic_id,omitempty"`
 	ID             int64        `json:"id"`
 	ConversationID int64        `json:"conversation_id"`
 	SenderID       int64        `json:"sender_id"`
@@ -234,13 +239,17 @@ type AttachmentRef struct {
 }
 
 type NewMessage struct {
-	ConversationID int64
-	SenderID       int64
-	Kind           string // text (по умолчанию) | service
-	Body           string
-	Ciphertext     []byte
-	Nonce          []byte
-	Attachments    []AttachmentRef
+	ForwardMessageID int64 `json:",omitempty"`
+	ClientID         string
+	TopicID          *int64
+	ScheduledID      *int64
+	ConversationID   int64
+	SenderID         int64
+	Kind             string // text (по умолчанию) | service
+	Body             string
+	Ciphertext       []byte
+	Nonce            []byte
+	Attachments      []AttachmentRef
 }
 
 // SendMessage сохраняет сообщение с вложениями. Фото и голосовые — только
@@ -250,12 +259,90 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 		m.Kind = "text"
 	}
 	var id int64
+	replayed := false
+	encoded, _ := json.Marshal(m)
+	digest := sha256.Sum256(encoded)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		if m.ClientID != "" {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, fmt.Sprintf("outbox:%d:%s", m.SenderID, m.ClientID)); err != nil {
+				return err
+			}
+			var old []byte
+			err := tx.QueryRow(ctx, `SELECT message_id,payload_hash FROM message_requests WHERE sender_id=$1 AND client_id=$2::uuid`, m.SenderID, m.ClientID).Scan(&id, &old)
+			if err == nil {
+				if !bytes.Equal(old, digest[:]) {
+					return ErrConflict
+				}
+				replayed = true
+				return nil
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		if m.ScheduledID != nil {
+			var pending bool
+			if err := tx.QueryRow(ctx, `SELECT status='pending' FROM scheduled_messages WHERE id=$1 AND sender_id=$2 FOR UPDATE`, *m.ScheduledID, m.SenderID).Scan(&pending); err != nil {
+				return err
+			}
+			if !pending {
+				return ErrNotPending
+			}
+			var member bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM conversation_state WHERE conversation_id=$1 AND user_id=$2)`, m.ConversationID, m.SenderID).Scan(&member); err != nil {
+				return err
+			}
+			if !member {
+				return ErrNotFound
+			}
+		}
+		if m.TopicID != nil {
+			var valid bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chat_topics WHERE id=$1 AND conversation_id=$2 AND NOT closed)`, *m.TopicID, m.ConversationID).Scan(&valid); err != nil {
+				return err
+			}
+			if !valid {
+				return ErrNotFound
+			}
+		}
+		if m.ForwardMessageID != 0 {
+			// The source message and membership are locked through commit. Never trust
+			// client-supplied attachment ids or widen the normal upload-owner checks.
+			if m.ForwardMessageID < 0 || m.Body != "" || len(m.Attachments) != 0 || m.Ciphertext != nil || m.Nonce != nil {
+				return ErrBadMedia
+			}
+			err := tx.QueryRow(ctx, `SELECT source.body FROM messages source
+				JOIN conversation_state member ON member.conversation_id=source.conversation_id AND member.user_id=$2
+				WHERE source.id=$1 AND source.deleted_at IS NULL AND source.ciphertext IS NULL AND source.kind='text'
+				FOR SHARE OF source,member`, m.ForwardMessageID, m.SenderID).Scan(&m.Body)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			var unavailable bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM message_attachments a
+				LEFT JOIN tracks t ON t.id=a.track_id LEFT JOIN documents d ON d.id=a.document_id
+				WHERE a.message_id=$1 AND ((a.track_id IS NOT NULL AND (t.id IS NULL OR t.removed_at IS NOT NULL))
+				OR (a.document_id IS NOT NULL AND (d.id IS NULL OR d.deleted_at IS NOT NULL OR d.hidden_at IS NOT NULL))))`, m.ForwardMessageID).Scan(&unavailable); err != nil {
+				return err
+			}
+			if unavailable {
+				return ErrBadMedia
+			}
+		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO messages (conversation_id, sender_id, kind, body, ciphertext, nonce)
-			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-			m.ConversationID, m.SenderID, m.Kind, m.Body, m.Ciphertext, m.Nonce).Scan(&id); err != nil {
+			INSERT INTO messages (conversation_id, sender_id, kind, body, ciphertext, nonce,topic_id)
+			VALUES ($1, $2, $3, $4, $5, $6,$7) RETURNING id`,
+			m.ConversationID, m.SenderID, m.Kind, m.Body, m.Ciphertext, m.Nonce, m.TopicID).Scan(&id); err != nil {
 			return err
+		}
+		if m.ForwardMessageID != 0 {
+			if _, err := tx.Exec(ctx, `INSERT INTO message_attachments(message_id,position,kind,media_id,track_id,voice_id,document_id)
+				SELECT $1,position,kind,media_id,track_id,voice_id,document_id FROM message_attachments WHERE message_id=$2`, id, m.ForwardMessageID); err != nil {
+				return err
+			}
 		}
 		for i, a := range m.Attachments {
 			var q string
@@ -289,6 +376,16 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 		if _, err := tx.Exec(ctx, `UPDATE conversations SET last_message_id = $2 WHERE id = $1`, m.ConversationID, id); err != nil {
 			return err
 		}
+		if m.ScheduledID != nil {
+			if _, err := tx.Exec(ctx, `UPDATE scheduled_messages SET status='sent',message_id=$2 WHERE id=$1`, *m.ScheduledID, id); err != nil {
+				return err
+			}
+		}
+		if m.ClientID != "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO message_requests(sender_id,client_id,payload_hash,message_id) VALUES($1,$2::uuid,$3,$4)`, m.SenderID, m.ClientID, digest[:], id); err != nil {
+				return err
+			}
+		}
 		// своё сообщение отправитель уже «прочитал»
 		_, err := tx.Exec(ctx, `
 			UPDATE conversation_state SET last_read_id = $3, last_delivered_id = $3
@@ -302,11 +399,12 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
+	list[0].Replayed = replayed
 	return &list[0], nil
 }
 
 const messageSelect = `
-	SELECT m.id, m.conversation_id, m.sender_id, m.kind, m.body, m.ciphertext, m.nonce, m.created_at, m.edited_at, m.deleted_at,
+	SELECT m.id, m.conversation_id, m.sender_id, m.kind, m.body, m.ciphertext, m.nonce, m.created_at, m.edited_at, m.deleted_at,m.topic_id,
 	       COALESCE((SELECT json_agg(json_build_object(
 	                   'kind', a.kind, 'media_id', a.media_id, 'track_id', a.track_id, 'voice_id', a.voice_id,
 	                   'document_id', a.document_id,
@@ -327,6 +425,10 @@ func (s *Store) messages(ctx context.Context, where string, arg any, before int6
 		q += ` AND m.id < $2 ORDER BY m.id DESC LIMIT $3`
 		args = append(args, before, limit)
 	}
+	return s.queryMessages(ctx, q, args...)
+}
+
+func (s *Store) queryMessages(ctx context.Context, q string, args ...any) ([]Message, error) {
 	rows, err := s.pool.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -337,7 +439,7 @@ func (s *Store) messages(ctx context.Context, where string, arg any, before int6
 		var m Message
 		var att []byte
 		if err := rows.Scan(&m.ID, &m.ConversationID, &m.SenderID, &m.Kind, &m.Body, &m.Ciphertext, &m.Nonce,
-			&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &att); err != nil {
+			&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &m.TopicID, &att); err != nil {
 			return nil, err
 		}
 		m.Encrypted = m.Ciphertext != nil

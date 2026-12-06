@@ -68,7 +68,7 @@ type User struct {
 }
 
 const userCols = `id, email, username, first_name, last_name, created_at, password_hash,
-	status_text, city, about, avatar_media_id::text, email_verified_at, role, banned_at, ban_reason,
+	status_text, city, about, avatar_media_id::text, email_verified_at, mango_effective_role(id::text,role,'admin','user'), banned_at, ban_reason,
 	profile_visibility, friends_visibility, message_privacy, searchable,
 	totp_secret_enc, totp_enabled_at, totp_last_step, last_seen_at, online_visibility`
 
@@ -127,7 +127,7 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (*User, err
 func (s *Store) AuthInfo(ctx context.Context, id int64, sid string) (role string, banned, sessionOK bool, legalRev int, err error) {
 	var bannedAt *time.Time
 	err = s.pool.QueryRow(ctx, `
-		SELECT u.role, u.banned_at, u.legal_rev,
+		SELECT mango_effective_role(u.id::text,u.role,'admin','user'), u.banned_at, u.legal_rev,
 		       EXISTS (SELECT 1 FROM refresh_tokens t
 		               WHERE t.user_id = u.id AND t.session_id = $2::uuid
 		                 AND t.revoked_at IS NULL AND t.expires_at > now())

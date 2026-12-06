@@ -24,8 +24,12 @@ export function ConsentChecks({ value, onChange }) {
             h("span", null,
                 "\u041F\u0440\u0438\u043D\u0438\u043C\u0430\u044E ",
                 doc("terms", "пользовательское соглашение"),
+                ", ",
+                doc("privacy", "политику обработки персональных данных"),
+                ", ",
+                doc("community", "правила сообщества"),
                 " \u0438 ",
-                doc("privacy", "политику обработки персональных данных"))),
+                doc("moderation", "порядок модерации и обжалования"))),
         h("label", { class: "check" },
             h("input", { ...box("pd_consent") }),
             " ",
@@ -56,7 +60,7 @@ export function ConsentGate() {
             h(ErrorLine, { error: error }),
             h("button", { class: "primary wide" }, "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C")),
         h("p", { class: "auth-switch" },
-            h("button", { class: "link", onClick: () => logout() }, "\u0412\u044B\u0439\u0442\u0438"),
+            h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"),
             " \u00B7 ",
             h("a", { href: "/settings" }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0430\u043A\u043A\u0430\u0443\u043D\u0442"))));
 }

@@ -21,16 +21,29 @@ type attachmentReq struct {
 }
 
 type sendMessageRequest struct {
-	Body        string          `json:"body"`
-	Ciphertext  []byte          `json:"ciphertext"` // base64; для сквозного шифрования
-	Nonce       []byte          `json:"nonce"`
-	Attachments []attachmentReq `json:"attachments"`
+	ForwardMessageID int64           `json:"forward_message_id"`
+	ClientID         string          `json:"client_id"`
+	TopicID          *int64          `json:"topic_id"`
+	Body             string          `json:"body"`
+	Ciphertext       []byte          `json:"ciphertext"` // base64; для сквозного шифрования
+	Nonce            []byte          `json:"nonce"`
+	Attachments      []attachmentReq `json:"attachments"`
 }
 
 // validate проверяет сообщение. group=true — сквозное шифрование недоступно.
 func (req *sendMessageRequest) validate(group bool) map[string]string {
 	errs := map[string]string{}
+	if req.ClientID != "" && !validUUID(req.ClientID) {
+		errs["client_id"] = "must be UUID"
+	}
+	req.ClientID = strings.ToLower(req.ClientID)
 	req.Body = strings.TrimSpace(req.Body)
+	if req.ForwardMessageID != 0 {
+		if req.ForwardMessageID < 0 || req.Body != "" || len(req.Attachments) > 0 || req.Ciphertext != nil || req.Nonce != nil {
+			errs["forward_message_id"] = "forward needs a positive source message id and no replacement content"
+		}
+		return errs
+	}
 	if len(req.Attachments) > 10 {
 		errs["attachments"] = "up to 10 attachments"
 	}
@@ -156,6 +169,12 @@ func (s *Server) handleSendToConversation(w http.ResponseWriter, r *http.Request
 // первым (например, откликнулся на объявление): тогда ответить можно всегда,
 // если нет блокировки.
 func (s *Server) mayMessage(ctx context.Context, me, peer int64, privacy string, rel store.Relationship) (bool, error) {
+	var disabled bool
+	err := s.store.Pool().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users u LEFT JOIN community_management m ON m.community_id=u.bot_community_id WHERE u.id IN ($1,$2) AND u.bot_community_id IS NOT NULL AND (NOT COALESCE(m.messages_enabled,true) OR NOT COALESCE(m.bot_enabled,true) OR EXISTS(SELECT 1 FROM community_bans b WHERE b.community_id=u.bot_community_id AND b.user_id IN ($1,$2))))`, me, peer).Scan(&disabled)
+	if err != nil || disabled {
+		return false, err
+	}
+
 	if rel.Blocked() {
 		return false, nil
 	}
@@ -177,7 +196,15 @@ func (s *Server) deliver(w http.ResponseWriter, r *http.Request, conv *store.Con
 		atts[i] = store.AttachmentRef{Kind: a.Kind, ID: a.ID}
 	}
 	msg, err := s.store.SendMessage(r.Context(), store.NewMessage{ConversationID: conv.ID, SenderID: me,
-		Body: req.Body, Ciphertext: req.Ciphertext, Nonce: req.Nonce, Attachments: atts})
+		ClientID: req.ClientID, Body: req.Body, Ciphertext: req.Ciphertext, Nonce: req.Nonce, Attachments: atts, TopicID: req.TopicID, ForwardMessageID: req.ForwardMessageID})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, 404, "not_found", "message or topic unavailable")
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, 409, "conflict", "client_id already used for a different message")
+		return
+	}
 	if errors.Is(err, store.ErrBadMedia) {
 		writeFieldErrors(w, http.StatusUnprocessableEntity, "validation_failed", "invalid input",
 			map[string]string{"attachments": "unknown attachment, or photo/voice is not yours"})
@@ -185,6 +212,10 @@ func (s *Server) deliver(w http.ResponseWriter, r *http.Request, conv *store.Con
 	}
 	if err != nil {
 		s.internalError(w, r, err)
+		return
+	}
+	if msg.Replayed {
+		writeJSON(w, http.StatusOK, msg)
 		return
 	}
 	s.m.business.Inc("message_sent")
@@ -284,6 +315,29 @@ func (s *Server) conversation(w http.ResponseWriter, r *http.Request) (*store.Co
 func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
 	conv, ok := s.conversation(w, r)
 	if !ok {
+		return
+	}
+	if value := r.URL.Query().Get("around"); value != "" {
+		anchor, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || anchor <= 0 {
+			writeError(w, 422, "validation_failed", "invalid message")
+			return
+		}
+		items, err := s.store.MessagesAround(r.Context(), conv.ID, anchor)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, 404, "not_found", "message unavailable")
+			return
+		}
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		var cursor *string
+		if len(items) > 0 {
+			value := strconv.FormatInt(items[len(items)-1].ID, 10)
+			cursor = &value
+		}
+		writeJSON(w, 200, map[string]any{"items": items, "next_cursor": cursor, "around_id": anchor})
 		return
 	}
 	p := pageParams(r)

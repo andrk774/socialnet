@@ -60,7 +60,7 @@ const storySelect = `
 	FROM stories st
 	JOIN users a ON a.id = st.author_id
 	LEFT JOIN videos v ON v.id = st.video_id
-	WHERE st.expires_at > now() AND (st.video_id IS NULL OR v.status = 'ready') AND ` + authorVisible
+	WHERE st.expires_at > now() AND (st.video_id IS NULL OR (v.status = 'ready' AND video_visible_to($1,v.id))) AND ` + authorVisible + ` AND story_audience_allows($1,a.id)`
 
 func (s *Store) queryStories(ctx context.Context, sql string, args ...any) ([]StoryGroup, error) {
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -147,7 +147,7 @@ func (s *Store) ViewStory(ctx context.Context, viewer, storyID int64) (bool, err
 	var visible bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM stories st JOIN users a ON a.id = st.author_id
-		               WHERE st.id = $2 AND st.expires_at > now() AND `+authorVisible+`)`, viewer, storyID).Scan(&visible)
+		               WHERE st.id = $2 AND st.expires_at > now() AND `+authorVisible+` AND story_audience_allows($1,a.id))`, viewer, storyID).Scan(&visible)
 	if err != nil || !visible {
 		return false, err
 	}

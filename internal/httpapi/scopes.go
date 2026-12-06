@@ -63,7 +63,7 @@ var scopeRoutes = map[string][]string{
 		"GET /api/v1/posts/{id}/comments", "POST /api/v1/posts/{id}/comments",
 		"DELETE /api/v1/comments/{id}", "GET /api/v1/comments/{id}/replies",
 		"GET /api/v1/comments/{id}/reactions", "POST /api/v1/comments/{id}/reactions", "DELETE /api/v1/comments/{id}/reactions",
-		"GET /api/v1/users/{id}/posts", "GET /api/v1/users/{id}/reviews", "GET /api/v1/feed", "GET /api/v1/hashtags/{tag}/posts",
+		"GET /api/v1/users/{id}/posts", "GET /api/v1/users/{id}/reviews", "GET /api/v1/feed", "GET /api/v1/clips", "GET /api/v1/hashtags/{tag}/posts",
 		"GET /api/v1/communities/{id}/posts",
 		"GET /api/v1/posts/{id}/audience", "POST /api/v1/posts/{id}/poll/votes", "DELETE /api/v1/posts/{id}/poll/votes",
 		"GET /api/v1/posts/{id}/poll/options/{oid}/voters",
@@ -84,6 +84,7 @@ var scopeRoutes = map[string][]string{
 	},
 	"photos": {"POST /api/v1/media", "DELETE /api/v1/media/{id}"},
 	"messages": {
+		"GET /api/v1/connections/events",
 		"POST /api/v1/users/{id}/messages", "GET /api/v1/conversations", "POST /api/v1/companions/{id}/reply",
 		"GET /api/v1/conversations/{id}/messages", "POST /api/v1/conversations/{id}/messages",
 		"POST /api/v1/conversations/{id}/read", "POST /api/v1/conversations/{id}/typing",
@@ -138,6 +139,7 @@ var botDenied = map[string]bool{
 	"POST /api/v1/conversations/{id}/members":           true,
 	"PUT /api/v1/conversations/{id}/members/{uid}/role": true,
 	"GET /api/v1/feed":                                  true,
+	"GET /api/v1/clips":                                 true,
 	"POST /api/v1/posts/{id}/poll/votes":                true,
 }
 
@@ -189,6 +191,17 @@ func (s *Server) apiTokenAuth(w http.ResponseWriter, r *http.Request, next http.
 		}
 		s.internalError(w, r, err)
 		return
+	}
+	if info.BotCommunity != nil {
+		var enabled bool
+		if err := s.store.Pool().QueryRow(r.Context(), `SELECT COALESCE((SELECT bot_enabled FROM community_management WHERE community_id=$1),true)`, *info.BotCommunity).Scan(&enabled); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if !enabled {
+			writeError(w, 403, "bot_disabled", "community bot disabled")
+			return
+		}
 	}
 	if info.Banned {
 		writeError(w, http.StatusForbidden, "banned", "account is banned")

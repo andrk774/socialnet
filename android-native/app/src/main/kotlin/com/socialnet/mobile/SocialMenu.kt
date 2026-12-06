@@ -1,0 +1,94 @@
+package com.socialnet.mobile
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.CancellationException
+
+@Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit){
+ var accountMenu by remember{mutableStateOf(false)}
+ var aiSupported by remember{mutableStateOf(false)}
+ LaunchedEffect(api){try{aiSupported=api.request("/ai/status").optBoolean("text")}catch(e:CancellationException){throw e}catch(_:Exception){aiSupported=false}}
+ var advertisingSupported by remember{mutableStateOf(false)}
+ var role by remember{mutableStateOf("")};var username by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var query by remember{mutableStateOf("")}
+ LaunchedEffect(Unit){try{val me=api.request("/users/me");username=me.getString("username");role=me.optString("role")}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}}
+ LaunchedEffect(api){try{advertisingSupported=api.request("/ads/settings").optString("mode")=="test"}catch(e:CancellationException){throw e}catch(_:Exception){advertisingSupported=false}}
+ val groups=listOf(
+ "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Люди" to "search"),
+ "Путешествия" to listOf("Походы" to "hikes","Записать трек" to "record","Попутчики" to "companions","Подвоз" to "rides","Статьи" to "articles","Сборы" to "fundraisers","Офлайн" to "offline"),
+ "Медиатека" to listOf("Фото" to "photos","Музыка" to "music","Видео" to "videos","Клипы" to "clips","Закладки" to "bookmarks","Документы" to "documents","Отложенные" to "scheduled"),
+ "Игры" to listOf("Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
+ "Сервисы" to listOf("Реклама" to "ads","Сервисы" to "services","Кошелёк" to "wallet","Плюс" to "plus","Настройки" to "settings","Админка" to "admin"),
+ "Информация" to listOf("Авторам" to "authors","Для сообществ" to "business","Разработчикам" to "developers","О socialnet" to "about","Правовая информация" to "legal-info","Защита данных" to "legal/privacy","Цифровой комфорт" to "safety","Помощь" to "help"))
+
+ Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(rememberScrollState()).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth()){
+  Column{
+   ListItem(headlineContent={Text(name,style=MaterialTheme.typography.titleLarge)},supportingContent={Text(if(username.isNotBlank())"@$username"else "Загрузка профиля…")},leadingContent={Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer){Box(Modifier.size(56.dp),contentAlignment=Alignment.Center){Text(name.take(1).uppercase(),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onPrimaryContainer)}}},trailingContent={Box{
+    IconButton(onClick={accountMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Меню аккаунта")}
+    DropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}){
+     DropdownMenuItem(text={Text("Мой профиль")},leadingIcon={Icon(Icons.Outlined.Person,null)},enabled=username.isNotBlank(),onClick={accountMenu=false;onOpen("u/$username")})
+     DropdownMenuItem(text={Text("Настройки")},leadingIcon={Icon(Icons.Outlined.Settings,null)},onClick={accountMenu=false;onOpen("settings")})
+     DropdownMenuItem(text={Text("Помощь")},leadingIcon={Icon(Icons.Outlined.HelpOutline,null)},onClick={accountMenu=false;onOpen("help")})
+     HorizontalDivider()
+     DropdownMenuItem(text={Text("Выйти",color=MaterialTheme.colorScheme.error)},leadingIcon={Icon(Icons.Outlined.Logout,null,tint=MaterialTheme.colorScheme.error)},onClick={accountMenu=false;onLogout()})
+    }
+   }},modifier=Modifier.clickable(enabled=username.isNotBlank()){onOpen("u/$username")}.padding(vertical=8.dp))
+   Row(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    FilledTonalButton(enabled=username.isNotBlank(),onClick={onOpen("u/$username")},modifier=Modifier.weight(1f)){Text("Мой профиль")}
+    OutlinedButton(onClick={onOpen("wallet")},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.AccountBalanceWallet,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Кошелёк")}
+   }
+  }
+ }
+ if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+ SocialSearch(query,{query=it},"Найти раздел",Modifier.fillMaxWidth())
+ groups.forEach{(group,entries)->val shown=entries.filter{it.first.contains(query,true)&&(it.second!="assistant"||aiSupported)&&(it.second!="ads"||advertisingSupported)&&(it.second!="admin"||role in listOf("admin","moderator"))};if(shown.isNotEmpty()){
+  Text(group,Modifier.padding(start=12.dp,top=8.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Surface(shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface){Column{shown.forEachIndexed{index,(title,path)->
+   ListItem(headlineContent={Text(title)},leadingContent={Icon(sectionIcon(path),null,tint=MaterialTheme.colorScheme.primary)},trailingContent={Icon(Icons.Outlined.ChevronRight,"Открыть")},modifier=Modifier.clickable{onOpen(path)})
+   if(index<shown.lastIndex)HorizontalDivider(Modifier.padding(start=56.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+  }}}
+ }}
+ TextButton(onClick=onLogout,modifier=Modifier.padding(8.dp)){Icon(Icons.Outlined.Logout,null);Text("Выйти из аккаунта")}
+ }
+}
+
+private fun sectionIcon(path:String)=when(path){
+ "static/games/tetris/index.html","services?tab=game"->Icons.Outlined.SportsEsports
+ "assistant"->Icons.Outlined.AutoAwesome
+ "feed","feeds"->Icons.Outlined.ViewAgenda
+ "im"->Icons.Outlined.ChatBubbleOutline
+ "nearby"->Icons.Outlined.LocationOn
+ "calls"->Icons.Outlined.Call
+ "notifications"->Icons.Outlined.Notifications
+ "communities","business"->Icons.Outlined.Groups
+ "search","companions"->Icons.Outlined.People
+ "hikes"->Icons.Outlined.Hiking
+ "record"->Icons.Outlined.Route
+ "rides"->Icons.Outlined.DirectionsCar
+ "articles","authors"->Icons.Outlined.Article
+ "fundraisers"->Icons.Outlined.VolunteerActivism
+ "offline"->Icons.Outlined.OfflinePin
+ "photos"->Icons.Outlined.PhotoCamera
+ "music"->Icons.Outlined.MusicNote
+ "videos"->Icons.Outlined.PlayCircleOutline
+ "clips"->Icons.Outlined.SmartDisplay
+ "bookmarks"->Icons.Outlined.BookmarkBorder
+ "documents"->Icons.Outlined.FolderOpen
+ "scheduled"->Icons.Outlined.Schedule
+ "services"->Icons.Outlined.Apps
+ "wallet"->Icons.Outlined.AccountBalanceWallet
+ "plus"->Icons.Outlined.StarOutline
+ "settings"->Icons.Outlined.Settings
+ "admin"->Icons.Outlined.AdminPanelSettings
+ "developers"->Icons.Outlined.Code
+ "help"->Icons.Outlined.HelpOutline
+ "legal-info","legal/privacy","safety"->Icons.Outlined.Shield
+ else->Icons.Outlined.Info
+}

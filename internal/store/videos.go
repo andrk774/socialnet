@@ -10,6 +10,7 @@ import (
 )
 
 type Video struct {
+	Audience    string     `json:"audience"`
 	Views       int64      `json:"views"`
 	ID          string     `json:"id"`
 	OwnerID     int64      `json:"owner_id"`
@@ -27,7 +28,7 @@ type Video struct {
 	ReadyAt     *time.Time `json:"ready_at,omitempty"`
 }
 
-const videoCols = `id::text, owner_id, title, description, status, duration_sec, width, height, renditions, created_at, ready_at, mp4, (SELECT count(*) FROM video_views WHERE video_id=videos.id)`
+const videoCols = `id::text, owner_id, title, description, status, duration_sec, width, height, renditions, created_at, ready_at, mp4, (SELECT count(*) FROM video_views WHERE video_id=videos.id),audience`
 
 func scanVideos(rows pgx.Rows) ([]Video, error) {
 	defer rows.Close()
@@ -36,7 +37,7 @@ func scanVideos(rows pgx.Rows) ([]Video, error) {
 		var v Video
 		var mp4 *string
 		if err := rows.Scan(&v.ID, &v.OwnerID, &v.Title, &v.Description, &v.Status, &v.DurationSec,
-			&v.Width, &v.Height, &v.Qualities, &v.CreatedAt, &v.ReadyAt, &mp4, &v.Views); err != nil {
+			&v.Width, &v.Height, &v.Qualities, &v.CreatedAt, &v.ReadyAt, &mp4, &v.Views, &v.Audience); err != nil {
 			return nil, err
 		}
 		if v.Status == "ready" {
@@ -51,6 +52,7 @@ func scanVideos(rows pgx.Rows) ([]Video, error) {
 }
 
 type NewVideo struct {
+	Audience               string
 	ID, Title, Description string
 	OwnerID                int64
 	SourceSHA              []byte
@@ -60,11 +62,14 @@ type NewVideo struct {
 // CreateVideo создаёт видео в статусе processing и ставит задачу на обработку —
 // в одной транзакции, чтобы видео не «зависло» без задачи.
 func (s *Store) CreateVideo(ctx context.Context, v NewVideo) error {
+	if v.Audience == "" {
+		v.Audience = "everyone"
+	}
 	payload, _ := json.Marshal(map[string]string{"video_id": v.ID, "format": v.Format})
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO videos (id, owner_id, title, description, source_sha256)
-			VALUES ($1::uuid, $2, $3, $4, $5)`, v.ID, v.OwnerID, v.Title, v.Description, v.SourceSHA); err != nil {
+			INSERT INTO videos (id, owner_id, title, description, source_sha256, audience)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6)`, v.ID, v.OwnerID, v.Title, v.Description, v.SourceSHA, v.Audience); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO jobs (kind, payload) VALUES ('video_transcode', $1)`, payload)

@@ -13,6 +13,7 @@ import (
 // ---------- OAuth-приложения ----------
 
 type App struct {
+	NoCode       bool      `json:"no_code"`
 	ID           int64     `json:"id"`
 	OwnerID      int64     `json:"owner_id"`
 	Name         string    `json:"name"`
@@ -23,11 +24,11 @@ type App struct {
 	SecretHash   []byte    `json:"-"`
 }
 
-const appCols = `id, owner_id, name, client_id, secret_hash IS NOT NULL, redirect_uris, created_at, secret_hash`
+const appCols = `id, owner_id, name, client_id, secret_hash IS NOT NULL, redirect_uris, created_at, secret_hash, no_code`
 
 func scanApp(row pgx.Row) (*App, error) {
 	a := &App{}
-	err := row.Scan(&a.ID, &a.OwnerID, &a.Name, &a.ClientID, &a.Confidential, &a.RedirectURIs, &a.CreatedAt, &a.SecretHash)
+	err := row.Scan(&a.ID, &a.OwnerID, &a.Name, &a.ClientID, &a.Confidential, &a.RedirectURIs, &a.CreatedAt, &a.SecretHash, &a.NoCode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

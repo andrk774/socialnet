@@ -1,0 +1,31 @@
+# docker compose -f docker-compose.yml -f docker-compose.live.yml up -d --build
+services:
+  api:
+    environment:
+      LIVE_MEDIA_URL: http://live-media:8889
+      LIVE_PLAYBACK_URL: http://live-media:9996
+      LIVE_MEDIA_PASSWORD: ${LIVE_MEDIA_PASSWORD:?set a random hexadecimal LIVE_MEDIA_PASSWORD}
+  worker:
+    environment:
+      LIVE_MEDIA_URL: http://live-media:8889
+      LIVE_PLAYBACK_URL: http://live-media:9996
+      LIVE_MEDIA_PASSWORD: ${LIVE_MEDIA_PASSWORD:?set a random hexadecimal LIVE_MEDIA_PASSWORD}
+  live-media:
+    image: bluenviron/mediamtx:1.21.4
+    restart: unless-stopped
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${LIVE_PUBLIC_HOST:?set the public IP or hostname reachable by viewers}
+      MTX_AUTHINTERNALUSERS: >-
+        [{"user":"socialnet","pass":"${LIVE_MEDIA_PASSWORD}","permissions":[{"action":"publish","path":"~^live-[0-9]+$"},{"action":"read","path":"~^live-[0-9]+$"},{"action":"playback","path":"~^live-[0-9]+$"}]}]
+    volumes:
+      - ./deploy/mediamtx.yml:/mediamtx.yml:ro
+      - live-recordings:/recordings
+    ports:
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+    networks: [default, backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  live-recordings:

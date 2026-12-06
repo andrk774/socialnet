@@ -1,10 +1,15 @@
+import { ChatTools } from "./chattools.js";
+import { ChatDialog, useChatDesign } from "./chatdialog.js";
 import { VideoRecorder, PrivateVideo, ChatGifts, chatServices, ServiceCard } from "./chatmedia.js";
+import { AIChatEntry } from "./ai-chat.js";
 import { AIText } from "./ai.js";
+import { MessageReport } from "./messagereport.js";
+import { messageLinks } from "./message-links.js";
 import { CustomStickers } from "./customstickers.js";
-import { h } from "../vendor/preact/index.js";
+import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fetchBlob, fullName, get, post, put, del, upload } from "./api.js";
-import { Icon } from "./shellparts.js";
+import { Icon, navIcon } from "./shellparts.js";
 import { DocList } from "./posts.js";
 import { startCall } from "./calls.js";
 import { on, sendTyping } from "./realtime.js";
@@ -38,6 +43,7 @@ export function ConversationsPage() {
         return h(Loading, null);
     return (h("section", null,
         h("h1", null, "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F"),
+        h(AIChatEntry, null),
         list.data.items.length === 0 ? h(Empty, null, "\u0414\u0438\u0430\u043B\u043E\u0433\u043E\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043A\u043E\u043C\u0443-\u043D\u0438\u0431\u0443\u0434\u044C \u0438\u0437 \u0434\u0440\u0443\u0437\u0435\u0439.") : (h("ul", { class: "conv-list" }, list.data.items.map((c) => (h("li", { key: c.id },
             h("a", { href: `/im/${c.id}`, class: c.unread ? "conv unread" : "conv" },
                 c.peer ? h(Avatar, { user: c.peer }) : h("span", { class: "avatar avatar-letter group", "aria-hidden": "true" }, c.members_count),
@@ -88,12 +94,15 @@ export function DirectPage({ userId }) {
         h(ErrorLine, { error: error })));
 }
 export function ChatPage({ id }) {
+    useChatDesign();
     const [editing, setEditing] = useState(null);
     const [reply, setReply] = useState(null);
     const [menu, setMenu] = useState(null);
     const [selected, setSelected] = useState([]);
     const [stars, setStars] = useState([]);
     const [notice, setNotice] = useState("");
+    const [linksToCopy, setLinksToCopy] = useState(null);
+    const [copyManually, setCopyManually] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [forward, setForward] = useState(null);
     const [targets, setTargets] = useState([]);
@@ -161,7 +170,7 @@ export function ChatPage({ id }) {
         setError(e);
     } }
     function attachLocation() { setAttachMenu(false); navigator.geolocation.getCurrentPosition(p => setText(old => `${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`), e => setError(new Error(e.message)), { timeout: 15000 }); }
-    useEffect(() => { setEditing(null); setReply(null); setMenu(null); setSelected([]); setVideo(null); setVideoPicker(false); setGiftPicker(false); setServicePicker(false); try {
+    useEffect(() => { setEditing(null); setReply(null); setMenu(null); setSelected([]); setVideo(null); setVideoPicker(false); setGiftPicker(false); setServicePicker(false); setShowStickers(false); setShowSearch(false); setSearch(""); try {
         const stored = JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`) || "[]");
         setStars(Array.isArray(stored) ? stored.filter(x => Number.isSafeInteger(x)) : []);
     }
@@ -204,6 +213,21 @@ export function ChatPage({ id }) {
     catch (e) {
         setError(e);
     } }
+    async function copyLink(value) { setMenu(null); try {
+        await navigator.clipboard.writeText(value);
+        setNotice("Ссылка скопирована");
+        setLinksToCopy(null);
+        setCopyManually(false);
+    }
+    catch {
+        setLinksToCopy([value]);
+        setCopyManually(true);
+    } }
+    function chooseLink(body) { const links = messageLinks(body); setMenu(null); setCopyManually(false); if (links.length === 1)
+        void copyLink(links[0]);
+    else if (links.length > 1)
+        setLinksToCopy(links); }
+    useEffect(() => { setLinksToCopy(null); setCopyManually(false); }, [id]);
     async function chooseForward(m) { setMenu(null); try {
         setTargets((await get("/conversations")).items);
         setForward(m);
@@ -226,6 +250,7 @@ export function ChatPage({ id }) {
     const sending = useRef(false);
     const [msgs, setMsgs] = useState(null);
     const [conv, setConv] = useState(null);
+    const [nativeCall, setNativeCall] = useState(() => { const value = new URLSearchParams(location.search).get("call"); return value === "audio" || value === "video" ? value : null; });
     const [text, setText] = useState("");
     const [error, setError] = useState(null);
     const [typing, setTyping] = useState(false);
@@ -319,31 +344,49 @@ export function ChatPage({ id }) {
         }
     }
     const self = me()?.id;
+    const visibleMessages = (msgs ?? []).filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return (h("section", { class: "chat" },
         h("header", { class: "chat-top" },
             h("a", { href: "/im", "aria-label": "\u0412\u0441\u0435 \u0434\u0438\u0430\u043B\u043E\u0433\u0438" },
                 h(Icon, { name: "close" })),
             conv?.peer && h(Avatar, { user: conv.peer }),
-            h("h1", null, conv ? title(conv) : "Диалог"),
+            h("div", { class: "chat-identity" },
+                h("h1", null, conv ? title(conv) : "Диалог"),
+                h(AccountBadge, { id: conv?.peer?.id, compact: true }),
+                h(AccountSubtitle, { id: conv?.peer?.id })),
             conv?.peer && h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C", onClick: () => startCall(conv.peer) },
                 h(Icon, { name: "phone" })),
             h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", onClick: () => setShowSearch(!showSearch) },
-                h(Icon, { name: "search" }))),
+                h(Icon, { name: "search" })),
+            conv && h(ChatTools, { key: id, id: id, group: conv.kind === "group" })),
+        nativeCall && conv?.peer && h("div", { class: "music-panel" },
+            h("p", null,
+                nativeCall === "video" ? "Видеозвонок" : "Аудиозвонок",
+                ": ",
+                title(conv)),
+            h("button", { class: "primary", onClick: () => { const video = nativeCall === "video"; setNativeCall(null); history.replaceState(null, "", location.pathname); startCall(conv.peer, video); } }, "\u041D\u0430\u0447\u0430\u0442\u044C \u0437\u0432\u043E\u043D\u043E\u043A"),
+            h("button", { class: "ghost", onClick: () => { setNativeCall(null); history.replaceState(null, "", location.pathname); } }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
         showSearch && h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value) }),
         notice && h("p", { role: "status" },
             notice,
             " ",
             h("button", { class: "link", onClick: () => setNotice("") }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C")),
+        linksToCopy && h(ChatDialog, { title: "\u0421\u0441\u044B\u043B\u043A\u0438 \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0438", close: () => setLinksToCopy(null) }, copyManually ? h(Fragment, null,
+            h("p", null, "\u0411\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u043B \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0441\u0441\u044B\u043B\u043A\u0443 \u0438 \u0441\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u0435\u0451 \u0432\u0440\u0443\u0447\u043D\u0443\u044E."),
+            h("input", { "aria-label": "\u0421\u0441\u044B\u043B\u043A\u0430 \u0434\u043B\u044F \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F", readOnly: true, value: linksToCopy[0], onFocus: e => e.currentTarget.select() })) : h("div", { class: "chat-choice-list" }, linksToCopy.map(link => h("button", { key: link, onClick: () => void copyLink(link), "aria-label": `Копировать ссылку ${link}`, style: "text-align:left;overflow-wrap:anywhere" },
+            h("span", null, link))))),
         selected.length > 0 && h("div", { class: "message-selection" },
-            "\u0412\u044B\u0431\u0440\u0430\u043D\u043E: ",
-            selected.length,
-            h("button", { onClick: () => copy((msgs || []).filter(m => selected.includes(m.id)).map(m => m.body || "").join("\n")) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
-            h("button", { onClick: () => setSelected([]) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440")),
-        forward && h("div", { class: "music-panel", role: "region", "aria-label": "\u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442" },
-            h("h2", null, "\u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442 \u0432 \u0434\u0438\u0430\u043B\u043E\u0433"),
-            h("p", null, "\u0412\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u043F\u0435\u0440\u0435\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F."),
-            targets.map(c => h("button", { disabled: submitting, onClick: () => forwardTo(c.id) }, title(c))),
-            h("button", { onClick: () => setForward(null) }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
+            h("strong", null,
+                "\u0412\u044B\u0431\u0440\u0430\u043D\u043E: ",
+                selected.length),
+            h("button", { class: "primary", onClick: () => copy((msgs || []).filter(m => selected.includes(m.id)).map(m => m.body || "").join("\n")) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
+            h("button", { class: "ghost", onClick: () => setSelected([]) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440")),
+        forward && h(ChatDialog, { title: "\u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442", close: () => { if (!submitting)
+                setForward(null); } },
+            h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0431\u0435\u0441\u0435\u0434\u0443. \u0412\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u043F\u0435\u0440\u0435\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F."),
+            h("div", { class: "chat-choice-list" }, targets.map(c => h("button", { disabled: submitting, onClick: () => forwardTo(c.id) },
+                h(Icon, { name: "message" }),
+                h("span", null, title(c)))))),
         conv?.event_id && h("p", { class: "muted" },
             "\u0427\u0430\u0442 \u043F\u043E\u0445\u043E\u0434\u0430: \u0432 \u043D\u0451\u043C \u0432\u0441\u0435, \u043A\u0442\u043E \u0438\u0434\u0451\u0442. ",
             h("a", { href: `/events/${conv.event_id}` }, "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043F\u043E\u0445\u043E\u0434\u0430")),
@@ -355,10 +398,11 @@ export function ChatPage({ id }) {
             h("button", { class: "link", onClick: () => document.getElementById(`message-${pinned.id}`)?.scrollIntoView({ block: "center" }) }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438"),
             h("button", { class: "link", onClick: () => pin(0) }, "\u041E\u0442\u043A\u0440\u0435\u043F\u0438\u0442\u044C")),
         h("div", { class: "chat-log", role: "log", "aria-live": "polite" },
-            msgs === null ? h(Loading, null) : msgs.filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map((m, index) => (m.kind === "service" ? h("p", { key: m.id, class: "msg-service" }, m.body) : (h("div", { id: `message-${m.id}`, key: m.id, class: m.sender_id === self ? "msg mine" : "msg" },
-                (index === 0 || new Date(msgs[index - 1]?.created_at).toDateString() !== new Date(m.created_at).toDateString()) && h("div", { class: "chat-day" }, new Date(m.created_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })),
+            msgs === null ? h(Loading, null) : visibleMessages.map((m, index) => (m.kind === "service" ? h("p", { key: m.id, class: "msg-service" }, m.body) : (h("div", { id: `message-${m.id}`, key: m.id, class: m.sender_id === self ? "msg mine" : "msg" },
+                (index === 0 || new Date(visibleMessages[index - 1]?.created_at).toDateString() !== new Date(m.created_at).toDateString()) && h("div", { class: "chat-day" }, new Date(m.created_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })),
                 h("div", { class: "message-author" },
                     m.sender_id === self ? fullName(me()) : conv?.peer?.id === m.sender_id ? fullName(conv.peer) : `Участник #${m.sender_id}`,
+                    h(AccountBadge, { id: m.sender_id, compact: true }),
                     stars.includes(m.id) && " ★"),
                 (m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null) && h("div", { class: "message-avatar" },
                     h(Avatar, { user: (m.sender_id === self ? me() : conv.peer) })),
@@ -374,9 +418,11 @@ export function ChatPage({ id }) {
                             h("audio", { controls: true, preload: "none", src: a.url })) :
                             a.kind === "document" ? h(DocList, { key: a.id, docs: [{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }] }) :
                                 h(VoiceNote, { key: a.id, url: a.url, seconds: a.duration_sec ?? 0 }))),
-                h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
-                    new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
-                    m.edited_at && !m.deleted_at && " · изменено"),
+                h("div", { class: "message-meta" },
+                    h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
+                        new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
+                        m.edited_at && !m.deleted_at && " · изменено"),
+                    m.sender_id !== self && !m.deleted_at && h(MessageReport, { id: m.id })),
                 !m.deleted_at && !m.encrypted && h("div", { class: "message-actions" },
                     h("button", { class: "icon-btn", "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C", "aria-expanded": menu === m.id, onClick: () => setMenu(menu === m.id ? null : m.id) }, "\u2022\u2022\u2022"),
                     menu === m.id && h("div", { class: "message-menu" },
@@ -387,6 +433,9 @@ export function ChatPage({ id }) {
                             "\u2606 ",
                             stars.includes(m.id) ? "Убрать из важного" : "Отметить как важное"),
                         m.body && h("button", { onClick: () => copy(m.body) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
+                        m.body && messageLinks(m.body).length > 0 && h("button", { onClick: () => chooseLink(m.body) },
+                            "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443",
+                            messageLinks(m.body).length > 1 ? "…" : ""),
                         m.sender_id === self && h("button", { onClick: () => edit(m) },
                             h(Icon, { name: "edit" }),
                             "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C"),
@@ -397,43 +446,54 @@ export function ChatPage({ id }) {
                         h("button", { onClick: () => { void pin(m.id); setMenu(null); } }, "\u0417\u0430\u043A\u0440\u0435\u043F\u0438\u0442\u044C"))))))),
             typing && h("p", { class: "muted typing" }, "\u043F\u0435\u0447\u0430\u0442\u0430\u0435\u0442\u2026"),
             h("div", { ref: end })),
-        videoPicker && h(VideoRecorder, { key: id, close: () => setVideoPicker(false), done: v => { setVideo(v); setVideoPicker(false); } }),
-        giftPicker && conv?.peer && h(ChatGifts, { key: id, recipient: conv.peer.id, close: () => setGiftPicker(false) }),
-        h(AIText, { text: text, apply: setText }),
-        showStickers && h(CustomStickers, { select: x => { setSticker(x); setShowStickers(false); } }),
+        videoPicker && h(ChatDialog, { title: "\u0412\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: () => setVideoPicker(false) },
+            h(VideoRecorder, { key: id, close: () => setVideoPicker(false), done: v => { setVideo(v); setVideoPicker(false); } })),
+        giftPicker && conv?.peer && h(ChatDialog, { title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443", close: () => setGiftPicker(false) },
+            h(ChatGifts, { key: id, recipient: conv.peer.id, close: () => setGiftPicker(false) })),
+        h("div", { class: "chat-ai-helper" },
+            h(AIText, { text: text, apply: setText })),
+        showStickers && h(ChatDialog, { title: "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", close: () => setShowStickers(false) },
+            h(CustomStickers, { select: x => { setSticker(x); setShowStickers(false); } })),
         !editing && text.trim().length > 1 && suggestions.some(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) && h("div", { class: "chat-sticker-suggestions" }, suggestions.filter(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0, 5).map(x => h("button", { title: x.title, onClick: () => { setSticker(x); setText(""); } },
             h("img", { src: x.url, alt: x.title })))),
-        photo && h("p", null,
-            h("img", { src: photo.url, alt: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u043E\u0435 \u0444\u043E\u0442\u043E", style: "max-height:100px" }),
-            h("button", { onClick: () => setPhoto(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u0444\u043E\u0442\u043E")),
-        track && h("p", null,
-            track.title,
-            h("button", { onClick: () => setTrack(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443")),
+        photo && h(DraftAttachment, { title: "\u0424\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", image: photo.url, remove: () => setPhoto(null) }),
+        track && h(DraftAttachment, { title: track.title, icon: "music", remove: () => setTrack(null) }),
         video && h("div", null,
             h(PrivateVideo, { key: video.id, url: video.url }),
             h("button", { onClick: () => setVideo(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E")),
-        servicePicker && h("div", { class: "music-panel", "aria-label": "\u0421\u0435\u0440\u0432\u0438\u0441\u044B socialnet" },
-            h("h2", null, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u043C"),
-            chatServices.map(s => h("button", { onClick: () => { setText(t => `${t ? t + "\n" : ""}Сервис socialnet: ${s.name}\n${s.path}`); setServicePicker(false); } }, s.name)),
-            h("button", { onClick: () => setServicePicker(false) }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C")),
-        voice && h("p", null,
-            "\u0413\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0435 \u00B7 ",
-            duration(voice.duration_sec),
-            h("button", { onClick: () => setVoice(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C")),
-        musicChoices.length > 0 && h("div", { class: "music-panel" },
-            musicChoices.map(t => h("button", { onClick: () => { setTrack(t); setMusicChoices([]); } }, t.title)),
-            h("button", { onClick: () => setMusicChoices([]) }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C")),
+        attachMenu && h(ChatDialog, { title: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: () => setAttachMenu(false) },
+            h("div", { class: "chat-attachment-grid" },
+                h(AttachmentOption, { icon: "photo", title: "\u0424\u043E\u0442\u043E", description: "\u0418\u0437 \u0433\u0430\u043B\u0435\u0440\u0435\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", action: () => { photoInput.current?.click(); setAttachMenu(false); } }),
+                h(AttachmentOption, { icon: "music", title: "\u041C\u0443\u0437\u044B\u043A\u0430", description: "\u0418\u0437 \u0432\u0430\u0448\u0435\u0439 \u043C\u0435\u0434\u0438\u0430\u0442\u0435\u043A\u0438", action: chooseMusic }),
+                h(AttachmentOption, { icon: "file", title: "\u0424\u0430\u0439\u043B", description: "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u0441 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", action: () => { docInput.current?.click(); setAttachMenu(false); } }),
+                h(AttachmentOption, { icon: "grid", title: "\u0421\u0435\u0440\u0432\u0438\u0441", description: "\u0420\u0430\u0437\u0434\u0435\u043B SocialNet", action: () => { setServicePicker(true); setAttachMenu(false); } }),
+                conv?.peer && h(AttachmentOption, { icon: "heart", title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A", description: "\u0414\u043B\u044F \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430", action: () => { setGiftPicker(true); setAttachMenu(false); } }),
+                h(AttachmentOption, { icon: "nearby", title: "\u0413\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0438\u044F", description: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u043E\u0447\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435", action: attachLocation })),
+            h("p", { class: "chat-picker-hint" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0435. \u041E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435, \u043A\u043E\u0433\u0434\u0430 \u0431\u0443\u0434\u0435\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u044B.")),
+        servicePicker && h(ChatDialog, { title: "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u043C", close: () => setServicePicker(false), back: () => { setServicePicker(false); setAttachMenu(true); } },
+            h("p", { class: "chat-picker-intro" }, "\u0427\u0442\u043E \u0445\u043E\u0442\u0438\u0442\u0435 \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443?"),
+            h("div", { class: "chat-service-icons" }, chatServices.map(s => h("button", { type: "button", class: "chat-service-icon", "aria-label": s.name, title: s.name, "data-label": s.name, onClick: () => { setText(t => `${t ? t + "\n" : ""}Сервис socialnet: ${s.name}\n${s.path}`); setServicePicker(false); } },
+                h(Icon, { name: navIcon(s.path) })))),
+            h("p", { class: "chat-picker-hint" }, "\u0421\u0441\u044B\u043B\u043A\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0432\u0430\u0448\u0438\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C.")),
+        voice && h("div", { class: "chat-draft-attachment", role: "group", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u0451\u043D\u043D\u043E\u0435 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435" },
+            h("span", { class: "chat-tool-symbol" },
+                h(Icon, { name: "message" })),
+            h("div", null,
+                h("strong", null, "\u0413\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
+                h("small", null,
+                    duration(voice.duration_sec),
+                    " \u00B7 \u0413\u043E\u0442\u043E\u0432\u043E \u043A \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435")),
+            h("button", { type: "button", class: "icon-btn", "aria-label": "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0435 \u0438\u0437 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430", onClick: () => setVoice(null) },
+                h(Icon, { name: "trash" })),
+            h("div", { class: "voice-preview" },
+                h(VoiceNote, { key: voice.id, url: voice.url, seconds: voice.duration_sec }))),
+        musicChoices.length > 0 && h(ChatDialog, { title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443", close: () => setMusicChoices([]) },
+            h("div", { class: "chat-choice-list" }, musicChoices.map(t => h("button", { onClick: () => { setTrack(t); setMusicChoices([]); } },
+                h(Icon, { name: "music" }),
+                t.title)))),
         emoji && h("div", { class: "chat-emoji", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438" }, ["😀", "😂", "😊", "😍", "😮", "😢", "😡", "👍", "❤️", "🔥", "🎉", "🙏"].map(x => h("button", { onClick: () => { setText(t => t + x); setEmoji(false); } }, x))),
-        sticker && h("p", null,
-            h("img", { src: sticker.url, alt: sticker.title, style: "max-height:120px" }),
-            h("button", { class: "link", onClick: () => setSticker(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C")),
-        doc && h("p", { class: "muted" },
-            "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442: ",
-            doc.title,
-            ".",
-            doc.ext,
-            " ",
-            h("button", { class: "link", onClick: () => setDoc(null) }, "\u0443\u0431\u0440\u0430\u0442\u044C")),
+        sticker && h(DraftAttachment, { title: sticker.title, image: sticker.url, remove: () => setSticker(null) }),
+        doc && h(DraftAttachment, { title: doc.title + "." + doc.ext, icon: "file", remove: () => setDoc(null) }),
         h("form", { class: "chat-form", onSubmit: send },
             (editing || reply) && h("div", { class: "message-context" },
                 h("strong", null, editing ? "Редактируемое сообщение" : "Ответ с цитатой"),
@@ -459,38 +519,64 @@ export function ChatPage({ id }) {
                     catch (e) {
                         setError(e);
                     } } }),
-            !editing && h("div", { class: "chat-attachment" },
-                h("button", { type: "button", class: "icon-btn", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C", "aria-expanded": attachMenu, onClick: () => setAttachMenu(!attachMenu) },
-                    h(Icon, { name: "plus" })),
-                attachMenu && h("div", { class: "message-menu" },
-                    h("button", { type: "button", onClick: () => { photoInput.current?.click(); setAttachMenu(false); } },
-                        h(Icon, { name: "photo" }),
-                        "\u0424\u043E\u0442\u043E"),
-                    h("button", { type: "button", onClick: chooseMusic },
-                        h(Icon, { name: "music" }),
-                        "\u041C\u0443\u0437\u044B\u043A\u0430"),
-                    h("button", { type: "button", onClick: () => { docInput.current?.click(); setAttachMenu(false); } },
-                        h(Icon, { name: "file" }),
-                        "\u0424\u0430\u0439\u043B"),
-                    h("button", { type: "button", onClick: () => { setServicePicker(true); setAttachMenu(false); } }, "\u25A6 \u0421\u0435\u0440\u0432\u0438\u0441"),
-                    conv?.peer && h("button", { type: "button", onClick: () => { setGiftPicker(true); setAttachMenu(false); } }, "\uD83C\uDF81 \u041F\u043E\u0434\u0430\u0440\u043E\u043A"),
-                    h("button", { type: "button", onClick: attachLocation }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043C\u043E\u0451 \u043C\u0435\u0441\u0442\u043E\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435"))),
-            h("button", { type: "button", class: "icon-btn", "aria-label": "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", title: "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", onClick: () => setShowStickers(!showStickers) }, "\u25A7"),
+            !editing && h("button", { type: "button", class: "icon-btn", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C", "aria-haspopup": "dialog", "aria-expanded": attachMenu, onClick: () => setAttachMenu(true) },
+                h(Icon, { name: "plus" })),
+            h("button", { type: "button", class: "icon-btn", "aria-label": "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", title: "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", onClick: () => setShowStickers(true) },
+                h(Icon, { name: "sticker" })),
             h(MessageField, { value: text, onInput: input }),
-            h("button", { type: "button", class: "icon-btn", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438", onClick: () => setEmoji(!emoji) }, "\u263A"),
-            !editing && h("button", { type: "button", class: "icon-btn", disabled: recording, "aria-label": "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", onClick: () => setVideoPicker(true) }, "\u25B7"),
-            !editing && h("button", { type: "button", class: "icon-btn", disabled: videoPicker, "aria-label": recording ? "Закончить запись" : "Записать голосовое сообщение", onClick: recordVoice }, recording ? "■" : "🎙"),
+            h("button", { type: "button", class: "icon-btn", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438", title: "\u042D\u043C\u043E\u0434\u0437\u0438", "aria-pressed": emoji, onClick: () => setEmoji(!emoji) },
+                h(Icon, { name: "smile" })),
+            !editing && h("button", { type: "button", class: "icon-btn", disabled: recording, "aria-label": "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", title: "\u0412\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", onClick: () => setVideoPicker(true) },
+                h(Icon, { name: "camera" })),
+            !editing && h("button", { type: "button", class: `icon-btn ${recording ? "is-recording" : ""}`, title: recording ? "Закончить запись" : "Голосовое сообщение", "aria-pressed": recording, disabled: videoPicker, "aria-label": recording ? "Закончить запись" : "Записать голосовое сообщение", onClick: recordVoice },
+                h(Icon, { name: recording ? "stop" : "microphone" })),
             h("button", { class: "primary chat-send", "aria-label": editing ? "Сохранить" : "Отправить", title: editing ? "Сохранить" : "Отправить", disabled: submitting || recording || (editing ? !text.trim() : !text.trim() && !doc && !sticker && !photo && !track && !voice && !video) }, editing ? "✓" : "➤"))));
+}
+function AttachmentOption({ icon, title, description, action }) {
+    return h("button", { type: "button", class: "chat-attachment-option", onClick: action },
+        h("span", { class: "chat-tool-symbol" },
+            h(Icon, { name: icon })),
+        h("strong", null, title),
+        h("small", null, description));
+}
+function DraftAttachment({ title, image, icon = "photo", remove }) {
+    return h("div", { class: "chat-draft-attachment" },
+        image ? h("img", { class: "draft-thumbnail", src: image, alt: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F" }) : h("span", { class: "chat-tool-symbol" },
+            h(Icon, { name: icon })),
+        h("div", null,
+            h("strong", null, title),
+            h("small", null, "\u0413\u043E\u0442\u043E\u0432\u043E \u043A \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435")),
+        h("button", { type: "button", class: "icon-btn", "aria-label": "Удалить вложение: " + title, onClick: remove },
+            h(Icon, { name: "trash" })));
 }
 // Голосовые закрыты токеном — их нельзя дать <audio> по ссылке, грузим через fetch.
 function VoiceNote({ url, seconds }) {
-    const [src, setSrc] = useState(null);
+    const [src, setSrc] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(null);
+    const object = useRef(""), alive = useRef(true);
+    useEffect(() => () => { alive.current = false; URL.revokeObjectURL(object.current); }, []);
     async function load() {
-        const blob = await fetchBlob(url).catch(() => null);
-        if (blob)
-            setSrc(URL.createObjectURL(blob));
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const blob = await fetchBlob(url);
+            if (alive.current) {
+                object.current = URL.createObjectURL(blob);
+                setSrc(object.current);
+            }
+        }
+        catch (e) {
+            if (alive.current)
+                setError(e);
+        }
+        finally {
+            if (alive.current)
+                setBusy(false);
+        }
     }
-    return src ? h("audio", { controls: true, autoPlay: true, src: src }) : h("button", { class: "chip", onClick: load },
-        "\u25B6 \u0413\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0435 ",
-        duration(seconds));
+    return h("div", null,
+        h(ErrorLine, { error: error }),
+        src ? h("audio", { controls: true, autoPlay: true, src: src }) : h("button", { type: "button", class: "chip", disabled: busy, onClick: load }, busy ? "Загружаем…" : "▶ Прослушать · " + duration(seconds)));
 }
+import { AccountBadge, AccountSubtitle } from "./account-labels.js";

@@ -243,19 +243,33 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *stor
 		s.internalError(w, r, err)
 		return
 	}
+	if identity, ok := r.Context().Value(identityContextKey{}).(identitySession); ok {
+		if err := s.store.MarkOIDCSession(r.Context(), sid, identity.Provider, identity.Issuer, identity.Subject, identity.SID); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+	}
 	access, exp, err := s.tokens.IssueAccess(user.ID, sid)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
+	if mobile, ok := r.Context().Value(mobileLoginKey{}).(mobileLogin); ok {
+		s.finishMobileLogin(w, r, mobile, refresh)
+		return
+	}
 	s.setRefreshCookie(w, refresh, s.cfg.RefreshTTL)
 	s.setMediaCookie(w, access, int(s.cfg.AccessTTL.Seconds()))
 	self := toSelf(user)
+	if status == http.StatusSeeOther {
+		s.finishBrowserOIDC(w)
+		return
+	}
 	writeJSON(w, status, authResponse{AccessToken: access, TokenType: "Bearer", ExpiresAt: exp, User: &self})
 }
 
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(refreshCookie)
+	c, err := r.Cookie(s.refreshCookieName())
 	if err != nil || c.Value == "" {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "missing refresh token")
 		return
@@ -290,6 +304,14 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.cfg.Identity.LocalAllowed() {
+		ok, e := s.store.MangoSession(r.Context(), sid)
+		if e != nil || !ok {
+			s.clearRefreshCookie(w)
+			writeError(w, 401, "mango_required", "Войдите через Mango ID")
+			return
+		}
+	}
 	access, exp, err := s.tokens.IssueAccess(userID, sid)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -301,7 +323,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(refreshCookie); err == nil && c.Value != "" {
+	if c, err := r.Cookie(s.refreshCookieName()); err == nil && c.Value != "" {
 		if err := s.store.RevokeRefreshToken(r.Context(), auth.HashRefreshToken(c.Value)); err != nil {
 			s.internalError(w, r, err)
 			return
@@ -314,10 +336,11 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 // Cookie видна только эндпоинтам /api/v1/auth, недоступна JS (HttpOnly)
 // и не уходит с чужих сайтов (SameSite=Strict): это защита от XSS-кражи и CSRF.
 func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, ttl time.Duration) {
+	s.clearLegacyRefreshCookie(w)
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly и SameSite=Strict всегда; Secure выключается только COOKIE_SECURE=false для разработки по http
-		Name:     refreshCookie,
+		Name:     s.refreshCookieName(),
 		Value:    value,
-		Path:     "/api/v1/auth",
+		Path:     "/",
 		MaxAge:   int(ttl.Seconds()),
 		HttpOnly: true,
 		Secure:   s.cfg.CookieSecure,
@@ -326,11 +349,12 @@ func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, ttl time.
 }
 
 func (s *Server) clearRefreshCookie(w http.ResponseWriter) {
+	s.clearLegacyRefreshCookie(w)
 	s.setMediaCookie(w, "", -1)
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly и SameSite=Strict всегда; Secure выключается только COOKIE_SECURE=false для разработки по http
-		Name:     refreshCookie,
+		Name:     s.refreshCookieName(),
 		Value:    "",
-		Path:     "/api/v1/auth",
+		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   s.cfg.CookieSecure,
@@ -365,4 +389,17 @@ func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error
 	}
 	s.log.Error("internal error", "err", err, "path", r.URL.Path)
 	writeError(w, http.StatusInternalServerError, "internal", "internal server error")
+}
+
+func (s *Server) refreshCookieName() string {
+	if s.cfg.CookieSecure {
+		return "__Host-social_session"
+	}
+	return refreshCookie
+}
+func (s *Server) clearLegacyRefreshCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: refreshCookie, Path: "/api/v1/auth", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteStrictMode})
+	if s.cfg.CookieSecure {
+		http.SetCookie(w, &http.Cookie{Name: refreshCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	}
 }

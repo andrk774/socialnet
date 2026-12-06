@@ -8,3 +8,19 @@ VKCOM/
 VKCOM-repositories/
 VKCOM-repositories.zip*
 security-review/
+
+# APK update payloads are release artifacts, not source files.
+/web/static/downloads/android/*.apk
+
+# Local publication artifacts and credentials
+/artifacts/
+/output/
+**/*.private.json
+**/*.private.env
+*.dpapi
+*.p12
+*.pfx
+android-native/app/google-services.json
+*.apk
+*.aab
+/api.exe

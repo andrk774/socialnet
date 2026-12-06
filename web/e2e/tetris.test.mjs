@@ -1,0 +1,7 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Game} from '../static/games/tetris/engine.mjs';
+test('bag gives all seven shapes and movement respects walls',()=>{const g=new Game(()=>.5),ids=[g.id];for(let i=0;i<6;i++){ids.push(g.next);g.spawn()}assert.equal(new Set(ids).size,7);for(let i=0;i<30;i++)g.move(-1);assert.ok(g.fits(g.x,g.y));assert.equal(g.move(-1),false)});
+test('four line clear scores 800 and preserves board height',()=>{const g=new Game();g.board=Array.from({length:20},(_,y)=>Array.from({length:10},(_,x)=>y>=16&&x!==4?2:0));g.piece=[[1],[1],[1],[1]];g.x=4;g.y=16;g.lock();assert.equal(g.lines,4);assert.equal(g.score,800);assert.equal(g.board.length,20);assert.ok(g.board.flat().every(v=>v===0))});
+test('drop locks, next piece spawns, snapshot restores independently',()=>{const g=new Game();g.drop();assert.equal(g.board.flat().filter(Boolean).length,4);assert.ok(g.score>0);const saved=JSON.parse(JSON.stringify(g.snapshot()));const restored=Game.restore(saved);assert.deepEqual(restored.snapshot(),g.snapshot());assert.equal(Game.restore({v:1}),null);saved.board[0][0]=99;assert.equal(Game.restore(saved),null)});
+test('blocked spawn ends game; input cannot mutate ended game',()=>{const g=new Game();g.board=Array.from({length:20},()=>Array(10).fill(2));g.spawn();assert.equal(g.over,true);const s=JSON.stringify(g.snapshot());g.drop();g.down();g.rotate();g.move(1);assert.equal(JSON.stringify(g.snapshot()),s)});

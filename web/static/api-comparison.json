@@ -1,0 +1,2540 @@
+{
+  "source": "Предоставленный пользователем api.txt, 26.11.2026",
+  "method_count": 464,
+  "group_count": 42,
+  "warning": "Это функциональное сопоставление. REST API socialnet не совместим с VK API. Названия без документации параметров не подтверждают эквивалентность. «Не сопоставлен» не означает автоматически «не реализован».",
+  "groups": [
+    {
+      "name": "Account",
+      "methods": 1,
+      "note": "OAuth и отзыв доступа есть; аналог account.getAppPermissions отдельно не реализован."
+    },
+    {
+      "name": "Ads",
+      "methods": 47,
+      "note": "Рекламного кабинета, кампаний, аукциона и таргетингов нет."
+    },
+    {
+      "name": "AppWidgets",
+      "methods": 8,
+      "note": "Плагины представлены карточками и ссылками; динамических виджетов VK нет."
+    },
+    {
+      "name": "Apps",
+      "methods": 20,
+      "note": "Каталог, типы/категории, редакторы, страницы без кода и OAuth; игровых достижений/рейтингов API нет."
+    },
+    {
+      "name": "Board",
+      "methods": 7,
+      "note": "Раздел обсуждений использует wiki-материалы; ветки ответов и полноценный форум не реализованы."
+    },
+    {
+      "name": "Bugtracker",
+      "methods": 14,
+      "note": "Есть обращения поддержки; отдельный публичный багтрекер не реализован."
+    },
+    {
+      "name": "Calls",
+      "methods": 2,
+      "note": "Есть браузерные звонки и P2P-эфиры; это не совместимый Calls API."
+    },
+    {
+      "name": "CrowdCustomer",
+      "methods": 2,
+      "note": "Отдельная платформа распределённых заданий не реализована."
+    },
+    {
+      "name": "Database",
+      "methods": 3,
+      "note": "Справочники стран/городов/учебных заведений по контрактам VK отсутствуют."
+    },
+    {
+      "name": "Docs",
+      "methods": 5,
+      "note": "Загрузка и управление документами есть; загрузочный протокол отличается."
+    },
+    {
+      "name": "Donut",
+      "methods": 3,
+      "note": "Есть пожертвования/кошелёк; совместимость с подписками VK Donut не реализована."
+    },
+    {
+      "name": "Friends",
+      "methods": 10,
+      "note": "Друзья и заявки есть; модели и ответы отличаются от VK."
+    },
+    {
+      "name": "Gifts",
+      "methods": 1,
+      "note": "Есть подарки; контракты отличаются."
+    },
+    {
+      "name": "Groups",
+      "methods": 42,
+      "note": "Сообщества, роли, заявки, wiki, события, боты и Callback есть; не все методы VK."
+    },
+    {
+      "name": "LeadForms",
+      "methods": 7,
+      "note": "Рекламные лид-формы и CRM-доставка не реализованы."
+    },
+    {
+      "name": "Likes",
+      "methods": 2,
+      "note": "Лайки и реакции записей/комментариев есть; REST вместо likes.*."
+    },
+    {
+      "name": "LoyaltyTeen",
+      "methods": 11,
+      "note": "Отдельная программа лояльности не реализована."
+    },
+    {
+      "name": "Market",
+      "methods": 44,
+      "note": "Товарный каталог, корзина и товарные заказы не реализованы."
+    },
+    {
+      "name": "Messages",
+      "methods": 47,
+      "note": "Беседы, вложения, темы и расписание есть; сообщения REST/WebSocket, не VK Long Poll."
+    },
+    {
+      "name": "Newsfeed",
+      "methods": 7,
+      "note": "Лента, фильтры и интересы есть; ML-рекомендации не реализованы."
+    },
+    {
+      "name": "Notifications",
+      "methods": 2,
+      "note": "Центр уведомлений и настройки есть; без совместимости с VK."
+    },
+    {
+      "name": "Orders",
+      "methods": 7,
+      "note": "Кошелёк и покупки монет не заменяют товарный Orders API."
+    },
+    {
+      "name": "Pages",
+      "methods": 8,
+      "note": "Wiki с версиями и правами раздела есть; разметка/контракты отличаются."
+    },
+    {
+      "name": "PartnerStats",
+      "methods": 4,
+      "note": "Отчёты рекламных партнёров не реализованы."
+    },
+    {
+      "name": "Photos",
+      "methods": 39,
+      "note": "Загрузка, альбомы, комментарии и приватность есть; не все методы VK."
+    },
+    {
+      "name": "Podcasts",
+      "methods": 1,
+      "note": "Аудиозагрузка есть; отдельный каталог подкастов и эпизодов не реализован."
+    },
+    {
+      "name": "Polls",
+      "methods": 7,
+      "note": "Опросы встроены в записи; не самостоятельный совместимый объект polls.*."
+    },
+    {
+      "name": "PrettyCards",
+      "methods": 6,
+      "note": "Рекламные карусели PrettyCards не реализованы."
+    },
+    {
+      "name": "Search",
+      "methods": 1,
+      "note": "Поиск пользователей, сообществ и контента есть; контракт другой."
+    },
+    {
+      "name": "Secure",
+      "methods": 8,
+      "note": "Есть OAuth/PKCE, но группа Secure для внешних приложений не реализована."
+    },
+    {
+      "name": "Stats",
+      "methods": 3,
+      "note": "Есть статистика пользователя и кабинет автора; полного набора метрик VK нет."
+    },
+    {
+      "name": "Status",
+      "methods": 1,
+      "note": "Статус профиля есть; отдельные status.* отсутствуют."
+    },
+    {
+      "name": "Storage",
+      "methods": 3,
+      "note": "Произвольное key-value хранилище для мини-приложений не реализовано."
+    },
+    {
+      "name": "Store",
+      "methods": 5,
+      "note": "Есть отдельные подарки/эмодзи; общего Store API нет."
+    },
+    {
+      "name": "Stories",
+      "methods": 16,
+      "note": "Истории, просмотры и удаление есть; не все методы VK."
+    },
+    {
+      "name": "Translations",
+      "methods": 1,
+      "note": "API переводов приложений не реализован."
+    },
+    {
+      "name": "UserLinking",
+      "methods": 1,
+      "note": "Связывание идентификаторов по контрактам VK не реализовано."
+    },
+    {
+      "name": "Users",
+      "methods": 4,
+      "note": "Профили и настройки есть; пакетные/специальные методы требуют отдельной сверки."
+    },
+    {
+      "name": "Utils",
+      "methods": 7,
+      "note": "Полного набора служебных методов VK нет."
+    },
+    {
+      "name": "Video",
+      "methods": 31,
+      "note": "Загрузка, обработка, субтитры, прогресс, аудитория, P2P-эфиры; нет массовой серверной раздачи."
+    },
+    {
+      "name": "Wall",
+      "methods": 24,
+      "note": "Записи, комментарии, реакции, аудитория и расписание; рекламные stealth-публикации отсутствуют."
+    },
+    {
+      "name": "Widgets",
+      "methods": 2,
+      "note": "Встраиваемые внешние социальные виджеты не реализованы."
+    }
+  ],
+  "methods": [
+    {
+      "vk_method": "account.getAppPermissions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.addOfficeUsers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.checkLink",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.createAds",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.createCampaigns",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.createClients",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.createLookalikeRequest",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.createTargetGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.createTargetPixel",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.deleteAds",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.deleteCampaigns",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.deleteClients",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.deleteTargetGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.deleteTargetPixel",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getAccounts",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getAds",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getAdsLayout",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getAdsTargeting",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getBudget",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getCampaigns",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getCategories",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getClients",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getDemographics",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getFloodStats",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getLookalikeRequests",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getMusicians",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getMusiciansByIds",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getOfficeUsers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getPostsReach",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getRejectionReason",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getStatistics",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getSuggestions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getTargetGroups",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getTargetPixels",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getTargetingStats",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getUploadURL",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.getVideoUploadURL",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.importTargetContacts",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.removeOfficeUsers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.removeTargetContacts",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.saveLookalikeRequestResult",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.shareTargetGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.updateAds",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.updateCampaigns",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.updateClients",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.updateOfficeUsers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.updateTargetGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "ads.updateTargetPixel",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.getAppImageUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.getAppImages",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.getGroupImageUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.getGroupImages",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.getImagesById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.saveAppImage",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.saveGroupImage",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "appWidgets.update",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.addSnippet",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.addUsersToTestingGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.deleteAppRequests",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.deleteSnippet",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getCatalog",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getFriendsList",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getLeaderboard",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getMiniAppPolicies",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getScopes",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getScore",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getSnippets",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.getTestingGroups",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.isNotificationsAllowed",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.promoHasActiveGift",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.promoUseGift",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.removeTestingGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.removeUsersFromTestingGroups",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.sendRequest",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "apps.updateMetaForTestingGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.addTopic",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.createComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.deleteComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.editComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.getComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.getTopics",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "board.restoreComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.addCompanyGroupsMembers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.addCompanyMembers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.changeBugreportStatus",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.createComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.getBugreportById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.getCompanyGroupMembers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.getCompanyMembers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.getDownloadVersionUrl",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.getProductBuildUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.removeCompanyGroupMember",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.removeCompanyMember",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.saveProductVersion",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.setCompanyMemberRole",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "bugtracker.setProductIsOver",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "calls.forceFinish",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "calls.start",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "crowdCustomer.createTaskJob",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "crowdCustomer.getTaskResults",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "database.getCities",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "database.getCitiesById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "database.getRegions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "docs.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/documents"
+    },
+    {
+      "vk_method": "docs.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "docs.getMessagesUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "docs.getWallUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "docs.save",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "donut.getFriends",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "donut.getSubscription",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "donut.getSubscriptions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.areFriends",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/users/{id}/friends"
+    },
+    {
+      "vk_method": "friends.getAppUsers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.getLists",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.getMutual",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.getOnline",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.getRecent",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.getRequests",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/friends/requests"
+    },
+    {
+      "vk_method": "friends.getSuggestions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "friends.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "gifts.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/users/{id}/gifts"
+    },
+    {
+      "vk_method": "groups.addAddress",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.addCallbackServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.approveRequest",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.ban",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.deleteAddress",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.deleteCallbackServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.disableOnline",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.editAddress",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.editCallbackServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.editManager",
+      "status": "Похожая функция",
+      "local_route": "PUT /api/v1/communities/{id}/members/{userID}/role"
+    },
+    {
+      "vk_method": "groups.enableOnline",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/communities"
+    },
+    {
+      "vk_method": "groups.getAddresses",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getBanned",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getById",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/communities/{id}"
+    },
+    {
+      "vk_method": "groups.getCallbackConfirmationCode",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getCallbackServers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getCallbackSettings",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getCatalogInfo",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getInvitedUsers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getInvites",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getLongPollServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getLongPollSettings",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getMembers",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/communities/{id}/members"
+    },
+    {
+      "vk_method": "groups.getOnlineStatus",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getRequests",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getTagList",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.getTokenPermissions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.invite",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.isMember",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.removeUser",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.setCallbackSettings",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.setLongPollSettings",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.setSettings",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.setUserNote",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.tagAdd",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.tagBind",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.tagDelete",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.tagUpdate",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.toggleMarket",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "groups.unban",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.create",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.delete",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.getLeads",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.getUploadURL",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.list",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "leadForms.update",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "likes.getList",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "likes.isLiked",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.hasAccount",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.hasAccounts",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerCompleteAchievement",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerCompleteTask",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerCreateAccount",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerGetAchievements",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerGetBalance",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerGetOffers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerGetTasks",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.partnerHasAccount",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "loyaltyTeen.sumsubCallback",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.add",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.addAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.addProperty",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.addPropertyVariant",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.addToAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.createComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.delete",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.deleteAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.deleteComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.deleteProperty",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.deletePropertyVariant",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.edit",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.editAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.editComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.editOrder",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.editProperty",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.editPropertyVariant",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getAlbumById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getAlbums",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getCategories",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getCommunityReviews",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getGroupOrders",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getOrderById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getOrderItems",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getOrders",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getProductPhotoUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.getProperties",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.groupItems",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.removeFromAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.reorderAlbums",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.reorderItems",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.report",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.reportComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.restore",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.restoreComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.saveProductPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.saveProductPhotoBulk",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.searchItems",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.searchItemsBasic",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "market.ungroupItems",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.addChatUser",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.allowMessagesFromGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.createChat",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.delete",
+      "status": "Похожая функция",
+      "local_route": "DELETE /api/v1/conversations/{id}/messages/{mid}"
+    },
+    {
+      "vk_method": "messages.deleteChatPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.deleteConversation",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.deleteReaction",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.denyMessagesFromGroup",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.edit",
+      "status": "Похожая функция",
+      "local_route": "PUT /api/v1/conversations/{id}/messages/{mid}"
+    },
+    {
+      "vk_method": "messages.editChat",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.forceCallFinish",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getByConversationMessageId",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getChat",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getChatPreview",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getConversationMembers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getConversations",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/conversations"
+    },
+    {
+      "vk_method": "messages.getConversationsById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getHistory",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/conversations/{id}/messages"
+    },
+    {
+      "vk_method": "messages.getHistoryAttachments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getImportantMessages",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getInviteLink",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getLastActivity",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getLongPollHistory",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getLongPollServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getMessagesReactions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getReactedPeers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.getReactionsAssets",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.isMessagesFromGroupAllowed",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.joinChatByInviteLink",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.markAsAnsweredConversation",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.markAsImportant",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.markAsImportantConversation",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.markAsRead",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.markReactionsAsRead",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.pin",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.removeChatUser",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.restore",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.searchConversations",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.send",
+      "status": "Похожая функция",
+      "local_route": "POST /api/v1/conversations/{id}/messages"
+    },
+    {
+      "vk_method": "messages.sendMessageEventAnswer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.sendReaction",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.setActivity",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.setChatPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.startCall",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "messages.unpin",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "newsfeed.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/feed"
+    },
+    {
+      "vk_method": "newsfeed.getBanned",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "newsfeed.getComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "newsfeed.getMentions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "newsfeed.getRecommended",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "newsfeed.getSuggestedSources",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "newsfeed.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "notifications.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/notifications"
+    },
+    {
+      "vk_method": "notifications.sendMessage",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.cancelSubscription",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.changeState",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.getAmount",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.getUserSubscriptionById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "orders.getUserSubscriptions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.clearCache",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.getHistory",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.getTitles",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.getVersion",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.parseWiki",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.save",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "pages.saveAccess",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "partnerStats.getContentStatsAllTime",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "partnerStats.getContentStatsByPeriod",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "partnerStats.getGeneralStatsByPeriod",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "partnerStats.getGeneralStatsTotal",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.copy",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.createAlbum",
+      "status": "Похожая функция",
+      "local_route": "POST /api/v1/photo-albums"
+    },
+    {
+      "vk_method": "photos.createComment",
+      "status": "Похожая функция",
+      "local_route": "POST /api/v1/photos/{id}/comments"
+    },
+    {
+      "vk_method": "photos.delete",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.deleteAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.deleteComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.edit",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.editAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.editComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/photos"
+    },
+    {
+      "vk_method": "photos.getAlbums",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/photo-albums"
+    },
+    {
+      "vk_method": "photos.getAlbumsCount",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getAll",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getAllComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getChatUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getComments",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/photos/{id}/comments"
+    },
+    {
+      "vk_method": "photos.getMarketAlbumUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getMessagesUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getOwnerCoverPhotoUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getOwnerPhotoUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getUserPhotos",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.getWallUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.makeCover",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.move",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.reorderAlbums",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.reorderPhotos",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.report",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.reportComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.restore",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.restoreComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.save",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.saveMarketAlbumPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.saveMessagesPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.saveOwnerCoverPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.saveOwnerPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.saveWallPhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "photos.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "podcasts.searchPodcast",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.create",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.edit",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.getBackgrounds",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.getPhotoUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.getVoters",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "polls.savePhoto",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "prettyCards.create",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "prettyCards.delete",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "prettyCards.edit",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "prettyCards.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "prettyCards.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "prettyCards.getUploadURL",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "search.getHints",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.addAppEvent",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.checkToken",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.getAppBalance",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.getTransactionsHistory",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.getUserLevel",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.giveEventSticker",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.sendNotification",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "secure.setCounter",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stats.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stats.getPostReach",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stats.trackVisitor",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "status.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "storage.get",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "storage.getKeys",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "storage.set",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "store.addStickersToFavorite",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "store.getFavoriteStickers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "store.getProducts",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "store.getStickersKeywords",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "store.removeStickersFromFavorite",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.banOwner",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.delete",
+      "status": "Похожая функция",
+      "local_route": "DELETE /api/v1/stories/{id}"
+    },
+    {
+      "vk_method": "stories.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/stories/feed"
+    },
+    {
+      "vk_method": "stories.getBanned",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.getById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.getPhotoUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.getReplies",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.getStats",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.getVideoUploadServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.getViewers",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/stories/{id}/viewers"
+    },
+    {
+      "vk_method": "stories.hideAllReplies",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.hideReply",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.save",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.sendInteraction",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "stories.unbanOwner",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "translations.translate",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "userLinking.b2bGet",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "users.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/users/{id}"
+    },
+    {
+      "vk_method": "users.getFollowers",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "users.getSubscriptions",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "users.search",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/search"
+    },
+    {
+      "vk_method": "utils.checkLink",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "utils.deleteFromLastShortened",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "utils.getLastShortenedLinks",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "utils.getLinkStats",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "utils.getServerTime",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "utils.getShortLink",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "utils.resolveScreenName",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.add",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.addAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.addToAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.createComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.delete",
+      "status": "Похожая функция",
+      "local_route": "DELETE /api/v1/videos/{vid}"
+    },
+    {
+      "vk_method": "video.deleteAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.deleteComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.edit",
+      "status": "Похожая функция",
+      "local_route": "PATCH /api/v1/videos/{vid}"
+    },
+    {
+      "vk_method": "video.editAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.editComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/users/{id}/videos"
+    },
+    {
+      "vk_method": "video.getAlbumById",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getAlbums",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getAlbumsByVideo",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getLongPollServer",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getOembed",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getPublicSectionFeed",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.getThumbUploadUrl",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.removeFromAlbum",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.reorderAlbums",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.reorderVideos",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.report",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.reportComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.restore",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.restoreComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.save",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.saveUploadedThumb",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.startStreaming",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "video.stopStreaming",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.closeComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.createComment",
+      "status": "Похожая функция",
+      "local_route": "POST /api/v1/posts/{id}/comments"
+    },
+    {
+      "vk_method": "wall.delete",
+      "status": "Похожая функция",
+      "local_route": "DELETE /api/v1/posts/{id}"
+    },
+    {
+      "vk_method": "wall.deleteComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.edit",
+      "status": "Похожая функция",
+      "local_route": "PATCH /api/v1/posts/{id}"
+    },
+    {
+      "vk_method": "wall.editAdsStealth",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.editComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.get",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/users/{id}/posts"
+    },
+    {
+      "vk_method": "wall.getById",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/posts/{id}"
+    },
+    {
+      "vk_method": "wall.getComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.getComments",
+      "status": "Похожая функция",
+      "local_route": "GET /api/v1/posts/{id}/comments"
+    },
+    {
+      "vk_method": "wall.getReposts",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.openComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.parseAttachedLink",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.pin",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.post",
+      "status": "Похожая функция",
+      "local_route": "POST /api/v1/posts"
+    },
+    {
+      "vk_method": "wall.postAdsStealth",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.reportComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.reportPost",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.repost",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.restore",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.restoreComment",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.search",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "wall.unpin",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "widgets.getComments",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    },
+    {
+      "vk_method": "widgets.getPages",
+      "status": "Не сопоставлен по контракту",
+      "local_route": ""
+    }
+  ]
+}

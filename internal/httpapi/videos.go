@@ -123,6 +123,14 @@ func (s *Server) video(w http.ResponseWriter, r *http.Request, ownerOnly bool) (
 	if v.OwnerID == me {
 		return v, true
 	}
+	allowed, accessErr := s.videoVisible(r.Context(), me, v)
+	if accessErr != nil {
+		s.internalError(w, r, accessErr)
+		return nil, false
+	}
+	if !allowed {
+		return notFound()
+	}
 	if v.Status != "ready" {
 		return notFound()
 	}
@@ -167,7 +175,18 @@ func (s *Server) handleUserVideos(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	kept := items[:0]
+	for _, v := range items {
+		allowed, e := s.videoVisible(r.Context(), userIDFrom(r.Context()), &v)
+		if e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		if allowed {
+			kept = append(kept, v)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": kept})
 }
 
 func (s *Server) handleUpdateVideo(w http.ResponseWriter, r *http.Request) {
@@ -236,6 +255,16 @@ func (s *Server) handleServeVideo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	allowed, accessErr := s.videoVisible(r.Context(), userIDFrom(r.Context()), v)
+	if accessErr != nil {
+		s.internalError(w, r, accessErr)
+		return
+	}
+	if !allowed {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	var ctype string
 	switch {
 	case strings.HasSuffix(file, ".m3u8"):

@@ -1,10 +1,15 @@
+import { Programs } from "./programs.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, get, post } from "./api.js";
 import { query } from "./router.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
 import { LegalIndex } from "./helpcenter.js";
+import { AppDirectory } from "./appdirectory.js";
 const guides = [
+    { id: "miniapps", title: "Mini Apps SDK", text: "Внешнее HTTPS-приложение запускается после нажатия пользователя в iframe с sandbox. Скрипты и формы разрешены; доступ к cookies socialnet, верхней навигации и окнам запрещён. Сервер приложения должен разрешать встраивание. SDK скопируйте с /static/socialnet-mini-sdk.js на свой сервер. Поддерживаются ready() и environment(); OAuth оформляется отдельно. Это SDK socialnet, не VK Bridge.", code: "import { ready, environment } from './socialnet-mini-sdk.js';\nawait ready();\nconst context = await environment();" },
+    { id: "testers", title: "Testers", text: "Создайте проект и укажите тестируемую версию. Участники описывают шаги, ожидаемый и фактический результат, окружение и версию. Владелец проверяет отчёты, меняет статус и оставляет комментарий. Ответ доступен только автору и владельцу.", code: "GET /api/v1/programs/testers\nPOST /api/v1/programs/testers/{project}/submissions" },
+    { id: "crowd", title: "Crowd", text: "Опубликуйте задание с критериями приёмки. Каждый участник может отправить один текстовый ответ. Владелец принимает или отклоняет ответы с комментарием и экспортирует текущую страницу JSON. Автоматическая оценка качества, выплаты и квалификационные тесты пока не поддерживаются.", code: "GET /api/v1/programs/crowd\nPOST /api/v1/programs/crowd/{project}/submissions" },
     { id: "start", title: "Начало работы", text: "Создайте приложение и укажите адрес возврата. Пользователь разрешает доступ к своему аккаунту через OAuth. Используйте только необходимые области доступа.", code: "GET /api/v1/users/me\nAuthorization: Bearer <access_token>" },
     { id: "oauth", title: "Авторизация OAuth", text: "Поддерживается authorization code с обязательным PKCE S256. Redirect URI должен точно совпадать с зарегистрированным. Для веб-приложения используйте HTTPS; для локальной разработки допускается loopback HTTP. Client secret хранится только на сервере приложения.", code: "/oauth/authorize?client_id=...&redirect_uri=...&response_type=code&scope=...&state=...&code_challenge=...&code_challenge_method=S256\n\nPOST /api/v1/oauth/token" },
     { id: "requests", title: "Запросы и ошибки", text: "API возвращает JSON. Для JSON-запросов передавайте Content-Type: application/json. Ошибка содержит error.code и error.message. Не повторяйте запросы бесконечно: обрабатывайте 401, 403, 404, 409, 422 и ограничение частоты 429.", code: '{"error":{"code":"forbidden","message":"..."}}' },
@@ -96,7 +101,7 @@ function AppDialog({ app, onClose, onSaved }) {
                 h("button", { type: "button", class: "ghost", disabled: busy, onClick: onClose }, "\u041E\u0442\u043C\u0435\u043D\u0430"))));
 }
 function MyApps() {
-    const apps = useLoad(() => get("/apps"), []);
+    const apps = useLoad(async () => { const r = await get("/apps"); return { items: r.items?.filter(a => !a.no_code) ?? [] }; }, []);
     const [editing, setEditing] = useState(undefined), [error, setError] = useState(null);
     return h("section", { class: "library-panel" },
         h("header", { class: "files-heading" },
@@ -138,15 +143,17 @@ function Documentation() { const [q, setQ] = useState(""), [selected, setSelecte
             h("a", { href: "/developers?tab=apps" }, "\u041C\u043E\u0438 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u2192"),
             h("a", { href: "/developers?tab=api" }, "\u0421\u043F\u0440\u0430\u0432\u043E\u0447\u043D\u0438\u043A API \u2192")))); }
 export function DevelopersPage() {
+    const [creating, setCreating] = useState(false), [version, setVersion] = useState(0);
     const tab = query("tab") || "home";
-    const cards = [["OAuth", "Вход через socialnet", "Authorization code, PKCE и доступ с согласия пользователя.", "docs"], ["API", "Данные и действия", "Методы, схемы запросов и ответы сервера.", "api"], ["Apps", "Ваши приложения", "Создание клиента и управление адресами возврата.", "apps"], ["Bots", "Боты сообществ", "Интеграция сообщений и событий сообщества.", "docs"]];
+    const cards = [["QA", "Testers", "Проекты, баг-репорты и проверка исправлений.", "testers"], ["Data", "Crowd", "Задания, ответы участников и приёмка.", "crowd"], ["OAuth", "Вход через socialnet", "Authorization code, PKCE и доступ с согласия пользователя.", "docs"], ["API", "Данные и действия", "Методы, схемы запросов и ответы сервера.", "api"], ["Apps", "Ваши приложения", "Создание клиента и управление адресами возврата.", "apps"], ["Bots", "Боты сообществ", "Интеграция сообщений и событий сообщества.", "docs"]];
     return h("div", { class: "developer-portal" },
         h("header", { class: "developer-nav" },
             h("a", { href: "/developers" },
                 h("strong", null, "socialnet"),
                 " \u0434\u043B\u044F \u0440\u0430\u0437\u0440\u0430\u0431\u043E\u0442\u0447\u0438\u043A\u043E\u0432"),
-            h("nav", null, [["home", "Главная"], ["docs", "Документация"], ["api", "API"], ["apps", "Приложения"], ["rules", "Правила"]].map(([id, label]) => h("a", { class: tab === id ? "active" : "", href: `/developers?tab=${id}` }, label)))),
-        tab === "docs" ? h(Documentation, null) : tab === "api" ? h(APIReference, null) : tab === "apps" ? h(MyApps, null) : tab === "rules" ? h(LegalIndex, null) : h(Fragment, null,
+            h("nav", null, [["home", "Главная"], ["docs", "Документация"], ["api", "API"], ["apps", "Mini Apps"], ["testers", "Testers"], ["crowd", "Crowd"], ["rules", "Правила"]].map(([id, label]) => h("a", { class: tab === id ? "active" : "", href: `/developers?tab=${id}` }, label)))),
+        creating && h(AppDialog, { onClose: () => setCreating(false), onSaved: () => setVersion(v => v + 1) }),
+        tab === "testers" || tab === "crowd" ? h(Programs, { key: tab, kind: tab }) : tab === "docs" ? h(Documentation, null) : tab === "api" ? h(APIReference, null) : tab === "oauth" ? h(MyApps, null) : tab === "apps" ? h(AppDirectory, { key: version, onCreate: () => setCreating(true) }) : tab === "rules" ? h(LegalIndex, null) : h(Fragment, null,
             h("section", { class: "developer-hero" },
                 h("p", null, "\u041F\u041B\u0410\u0422\u0424\u041E\u0420\u041C\u0410 SOCIALNET"),
                 h("h1", null,

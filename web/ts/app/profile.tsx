@@ -44,7 +44,7 @@ export function ProfilePage({ username }: { username: string }) {
       <ProfileCover id={u.id} self={rel === "self"}/><header class="profile-head profile-head-covered">
         {rel === "self" ? <AvatarUpload user={u} onSaved={prof.reload} /> : <Avatar user={u} size={144} />}
         <div>
-          <h1>{fullName(u)}{u.plus && <span class="plus-badge" title="Подписка «Плюс»">Плюс</span>}</h1>
+          <h1>{fullName(u)}<AccountBadge id={u.id}/>{u.plus && <span class="plus-badge" title="Подписка «Плюс»">Плюс</span>}</h1>
           <p class="muted">@{u.username}{u.presence?.online ? " · в сети" : ""}</p>
           {u.status_text && <p class="status">{u.status_text}</p>}
           {u.city && <p class="muted">{u.city}</p>}<ProfileDetails user={u}/>
@@ -61,7 +61,7 @@ export function ProfilePage({ username }: { username: string }) {
       </header>
       <ErrorLine error={error} />
       {u.about && <p class="about">{u.about}</p>}
-      {rel === "self" && <ProfileMedia id={u.id}/>}
+      {rel === "self" && <ProfileMedia key={u.id} id={u.id}/>}
       <OrganizerReviews userId={u.id} />
       {u.closed ? <p class="empty">Профиль закрыт. Записи видят только друзья.</p> : (
         <PostList path={`/users/${u.id}/posts`} empty={rel === "self" ? "Здесь появятся ваши записи." : "Записей пока нет."}
@@ -70,3 +70,4 @@ export function ProfilePage({ username }: { username: string }) {
     </div>
   );
 }
+import { AccountBadge } from "./account-labels.js";

@@ -14,8 +14,11 @@ import (
 )
 
 type Config struct {
+	AndroidRuntime AndroidRuntime
+	Identity     IdentityConfig
 	HTTPAddr     string
 	DatabaseURL  string
+	AutoMigrate  bool // false: migration job runs /api migrate separately from runtime.
 	JWTSecret    []byte
 	AccessTTL    time.Duration
 	RefreshTTL   time.Duration
@@ -58,8 +61,9 @@ type Config struct {
 	LegalEmail    string // для запросов субъектов ПДн и отзыва согласия
 
 	// Ключи VAPID для Web Push (команда `api gen-vapid`). Пусто = push выключен.
-	VAPIDPublic  string
-	VAPIDPrivate string
+	VAPIDPublic        string
+	VAPIDPrivate       string
+	FCMCredentialsFile string
 
 	DocsDisabled bool // DOCS_DISABLED=true — не показывать /docs
 
@@ -87,6 +91,7 @@ type Config struct {
 	TileURL         string
 	TileAttribution string
 	TileMaxZoom     int
+	TwoGISKey       string
 
 	// PLUS_PRICE — цена подписки «Плюс» в монетах за 30 дней.
 	PlusPrice int64
@@ -118,6 +123,7 @@ type Config struct {
 
 func Load() (Config, error) {
 	c := Config{
+		AndroidRuntime: AndroidRuntime{URL: strings.TrimRight(os.Getenv("ANDROID_RUNTIME_URL"), "/"), Key: os.Getenv("ANDROID_RUNTIME_KEY"), AppIDs: os.Getenv("ANDROID_RUNTIME_APP_IDS")},
 		HTTPAddr:     getenv("HTTP_ADDR", ":8080"),
 		MediaDir:     getenv("MEDIA_DIR", "./data/media"),
 		DatabaseURL:  os.Getenv("DATABASE_URL"),
@@ -133,6 +139,9 @@ func Load() (Config, error) {
 	}
 
 	var err error
+	if c.AutoMigrate, err = boolean("DB_AUTO_MIGRATE", true); err != nil {
+		return c, err
+	}
 	if c.AccessTTL, err = duration("ACCESS_TOKEN_TTL", 15*time.Minute); err != nil {
 		return c, err
 	}
@@ -174,6 +183,7 @@ func Load() (Config, error) {
 	}
 	c.VAPIDPublic = os.Getenv("VAPID_PUBLIC_KEY")
 	c.VAPIDPrivate = os.Getenv("VAPID_PRIVATE_KEY")
+	c.FCMCredentialsFile = os.Getenv("FCM_CREDENTIALS_FILE")
 	c.AppURL = strings.TrimRight(getenv("APP_URL", "http://localhost:3000"), "/")
 
 	c.RedisURL = os.Getenv("REDIS_URL")
@@ -244,6 +254,7 @@ func Load() (Config, error) {
 		return c, errors.New("TILE_URL must be an http(s) URL template with {z}, {x} and {y}")
 	}
 	c.TileAttribution = getenv("TILE_ATTRIBUTION", "© участники OpenStreetMap")
+	c.TwoGISKey = strings.TrimSpace(os.Getenv("TWOGIS_API_KEY"))
 	c.PlusPrice = 199
 	if v := os.Getenv("PLUS_PRICE"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -298,13 +309,17 @@ func Load() (Config, error) {
 		c.TOTPKey = h[:]
 	}
 
-	if c.RateLimitsEnabled, err = boolean("RATE_LIMITS_ENABLED", false); err != nil {
+	if c.RateLimitsEnabled, err = boolean("RATE_LIMITS_ENABLED", true); err != nil {
 		return c, err
 	}
 	if c.AuthRatePerMin, err = integer("AUTH_RATE_PER_MIN", 10); err != nil {
 		return c, err
 	}
 	if c.AuthRateBurst, err = integer("AUTH_RATE_BURST", 20); err != nil {
+		return c, err
+	}
+	c.Identity, err = loadIdentity()
+	if err != nil {
 		return c, err
 	}
 	return c, nil

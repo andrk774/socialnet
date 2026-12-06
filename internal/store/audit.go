@@ -211,7 +211,7 @@ func (s *Store) Alerts(ctx context.Context, open bool, before int64, limit int) 
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, rule, subject, severity, details, created_at, acknowledged_by FROM security_alerts
-		WHERE id < $1 AND (NOT $2 OR acknowledged_at IS NULL) ORDER BY id DESC LIMIT $3`, before, open, limit)
+		WHERE cleared_at IS NULL AND id < $1 AND (NOT $2 OR acknowledged_at IS NULL) ORDER BY id DESC LIMIT $3`, before, open, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +242,7 @@ func (s *Store) QueueDepth(ctx context.Context) (map[string]float64, error) {
 	err := s.pool.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM jobs WHERE status = 'queued'),
 		       (SELECT count(*) FROM callback_deliveries WHERE status = 'queued'),
-		       (SELECT count(*) FROM security_alerts WHERE acknowledged_at IS NULL)`).Scan(&jobs, &callbacks, &alerts)
+		       (SELECT count(*) FROM security_alerts WHERE cleared_at IS NULL AND acknowledged_at IS NULL)`).Scan(&jobs, &callbacks, &alerts)
 	return map[string]float64{"jobs": jobs, "callbacks": callbacks, "open_alerts": alerts}, err
 }
 

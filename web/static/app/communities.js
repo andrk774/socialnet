@@ -14,6 +14,7 @@ export function rememberCommunity(c, userId) {
 }
 export function CommunitiesPage() {
     const me = useMe();
+    const invites = useLoad(() => get("/community-invitations"), []);
     const list = useLoad(async () => { const all = []; let cursor = null; do {
         const p = await get(`/communities?limit=50${cursor ? `&after=${cursor}` : ""}`);
         all.push(...p.items);
@@ -80,6 +81,13 @@ export function CommunitiesPage() {
             h(Icon, { name: "plus" }))); }
     return h("section", { class: "community-directory" },
         h("div", { class: "community-main" },
+            h(ErrorLine, { error: invites.error }),
+            !!invites.data?.items.length && h("section", { class: "library-panel" },
+                h("h2", null, "\u041F\u0440\u0438\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u044F \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"),
+                invites.data.items.map(c => h("article", { class: "community-tile" },
+                    h("a", { href: `/c/${c.slug}` }, c.name),
+                    h("button", { onClick: () => post(`/communities/${c.id}/invitation`, { accept: true }).then(() => { invites.reload(); list.reload(); }, setError) }, "\u041F\u0440\u0438\u043D\u044F\u0442\u044C"),
+                    h("button", { onClick: () => post(`/communities/${c.id}/invitation`, { accept: false }).then(invites.reload, setError) }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C")))),
             h("h1", { class: "sr-only" }, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"),
             h("div", { class: "library-panel" },
                 h("label", { class: "community-search" },

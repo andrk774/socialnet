@@ -154,7 +154,7 @@ func (s *Server) audit(next http.Handler) http.Handler {
 func (s *Server) handleAuditLog(w http.ResponseWriter, r *http.Request) {
 	pg := pageParams(r)
 	actor, _ := strconv.ParseInt(r.URL.Query().Get("actor_id"), 10, 64)
-	entries, err := s.store.AuditLog(r.Context(), actor, pg.Before, pg.Limit)
+	entries, err := s.store.VisibleAuditLog(r.Context(), viewerFrom(r.Context()).ID, actor, pg.Before, pg.Limit, r.URL.Query().Get("archive") == "1")
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -172,6 +172,32 @@ func (s *Server) handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("audit chain broken", "at", broken)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": broken == 0, "checked": checked, "broken_at": broken})
+}
+
+func (s *Server) handleClearAuditView(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.ClearAuditView(r.Context(), viewerFrom(r.Context()).ID); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleAllSecurityEvents(w http.ResponseWriter, r *http.Request) {
+	pg := pageParams(r)
+	events, err := s.store.AllSecurityEvents(r.Context(), pg.Before, pg.Limit)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list(events, pg.Limit, func(e store.AdminSecurityEvent) int64 { return e.ID }))
+}
+
+func (s *Server) handleClearAllSecurityEvents(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.store.Pool().Exec(r.Context(), `UPDATE security_events SET cleared_at=now() WHERE cleared_at IS NULL`); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ---------- детектор аномалий ----------
@@ -298,4 +324,39 @@ func (s *Server) handleAckAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleClearAlerts(w http.ResponseWriter, r *http.Request) {
+	_, err := s.store.Pool().Exec(r.Context(), `UPDATE security_alerts SET cleared_at = now() WHERE cleared_at IS NULL`)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+func (s *Server) handleClearSecurityEvents(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	_, err := s.store.Pool().Exec(r.Context(), `UPDATE security_events SET cleared_at = now() WHERE user_id = $1 AND cleared_at IS NULL`, id)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleStaffSecurityEvents(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	pg := pageParams(r)
+	events, err := s.store.SecurityEvents(r.Context(), id, pg.Before, pg.Limit)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list(events, pg.Limit, func(e store.SecurityEvent) int64 { return e.ID }))
 }

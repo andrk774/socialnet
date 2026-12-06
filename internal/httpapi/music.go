@@ -28,6 +28,7 @@ func (s *Server) handleUploadTrack(w http.ResponseWriter, r *http.Request) {
 	}
 	me := userIDFrom(r.Context())
 	if !s.uploadLimiter.allow(strconv.FormatInt(me, 10)) {
+		w.Header().Set("Retry-After", "30")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many uploads, slow down")
 		return
 	}
@@ -36,6 +37,12 @@ func (s *Server) handleUploadTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer up.cleanup()
+	importKey := up.Fields["import_key"]
+	if importKey != "" && !vkImportKey.MatchString(importKey) {
+		writeError(w, 422, "invalid_import_key", "invalid VK import key")
+		return
+	}
+	fingerprint := importFingerprint(up.SHA, up.Fields["title"], up.Fields["artist"])
 
 	// снятый по жалобе правообладателя файл не загрузить повторно
 	blocked, err := s.store.IsBlocked(r.Context(), up.SHA)
@@ -47,11 +54,22 @@ func (s *Server) handleUploadTrack(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnavailableForLegalReasons, "blocked_content", "this file was removed at the request of the rights holder")
 		return
 	}
+	if importKey != "" {
+		id, err := s.store.ImportedTrack(r.Context(), me, importKey, fingerprint)
+		if err == nil {
+			s.writeImportedTrack(w, r, id, http.StatusOK)
+			return
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			s.musicImportError(w, r, err)
+			return
+		}
+	}
 
 	probe, err := av.ProbeFile(r.Context(), up.Path)
 	switch {
 	case errors.Is(err, av.ErrUnsupported):
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "supported: MP3, OGG, FLAC, WAV, M4A")
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "supported: MP3, AAC, OGG, FLAC, WAV, M4A")
 		return
 	case err != nil:
 		writeError(w, http.StatusUnprocessableEntity, "bad_file", "cannot read the audio file")
@@ -99,21 +117,43 @@ func (s *Server) handleUploadTrack(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.avStore.Commit(r.Context(), "tracks", id)
 	}
-	if err == nil {
-		err = s.store.CreateTrack(r.Context(), store.NewTrack{ID: id, Title: title, Artist: artist,
-			UploaderID: me, DurationSec: int(probe.Seconds + 0.5), Size: st.Size(), SourceSHA: up.SHA})
-	}
 	if err != nil {
 		_ = s.avStore.Delete("tracks", id)
 		s.internalError(w, r, err)
 		return
+	}
+	candidate := id
+	data := store.NewTrack{ID: id, Title: title, Artist: artist,
+		UploaderID: me, DurationSec: int(probe.Seconds + 0.5), Size: st.Size(), SourceSHA: up.SHA}
+	status := http.StatusCreated
+	if importKey != "" {
+		id, err = s.store.CreateImportedTrack(r.Context(), data, importKey, fingerprint)
+	} else {
+		err = s.store.CreateTrack(r.Context(), data)
+	}
+	if err != nil {
+		// A lost COMMIT acknowledgement is ambiguous: do not delete audio that
+		// may already be referenced by a committed track. The receipt resolves retries.
+		if errors.Is(err, store.ErrImportConflict) {
+			_ = s.avStore.Delete("tracks", candidate)
+		}
+		s.musicImportError(w, r, err)
+		return
+	}
+	if candidate != id {
+		_ = s.avStore.Delete("tracks", candidate)
+		status = http.StatusOK
 	}
 	track, err := s.store.Track(r.Context(), me, id)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, track)
+	if track.Removed {
+		writeError(w, 410, "removed_track", "imported track is no longer available")
+		return
+	}
+	writeJSON(w, status, track)
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -222,7 +262,7 @@ func (s *Server) serveRemoteAV(w http.ResponseWriter, r *http.Request, kind, id,
 		http.NotFound(w, r)
 		return
 	}
-	if s.cfg.MediaCDNURL != "" && kind != "voices" && kind != "docs" && kind != "routes" { // личное — только через нас
+	if s.cfg.MediaCDNURL != "" && kind != "videos" && kind != "voices" && kind != "docs" && kind != "routes" && kind != "recordings" { // личное — только через нас
 		w.Header().Set("Cache-Control", "public, max-age=300")
 		http.Redirect(w, r, s.cfg.MediaCDNURL+"/"+key, http.StatusFound) // #nosec G710 -- адрес CDN из настроек, key собран из проверенных UUID и имени файла
 		return
@@ -308,7 +348,15 @@ func (s *Server) handleUserMusic(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	resp := listResponse[store.Track]{Items: tracks}
+	count, err := s.store.MusicCount(r.Context(), target.ID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	resp := struct {
+		listResponse[store.Track]
+		Total int64 `json:"total"`
+	}{listResponse: listResponse[store.Track]{Items: tracks}, Total: count}
 	if len(tracks) == p.Limit {
 		resp.NextCursor = &cursor
 	}

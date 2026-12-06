@@ -1,6 +1,6 @@
 # socialnet
 
-**[Подробный запуск: отдельно и в экосистеме Mango, со скриншотами](docs/RUNNING_MODES_RU.md).**
+**[Запуск отдельно и в экосистеме Mango](docs/RUNNING_MODES_RU.md).**
 
 Соцсеть на Go в духе ВКонтакте: профили, друзья, лента, сообщения и беседы в реальном
 времени, истории, фото, музыка, видео, монеты с покупкой через ЮKassa, сообщества и
@@ -443,6 +443,7 @@ WebSocket, а JWT в адресе попадёт в логи прокси. Ти�
 | PUT | `/admin/users/{id}/role` | админ | `{role: user\|moderator\|admin}` |
 | GET | `/admin/stats` | админ | сводка: пользователи, активность, жалобы, тревоги, платежи |
 | GET | `/admin/users?q=&filter=all\|banned\|staff\|unverified` | админ | поиск по id, почте, имени |
+| POST | `/admin/notifications` | админ | уведомление и сообщение выбранным пользователям или всем; [очередь и инструкция](docs/ADMIN_NOTIFICATIONS.md) |
 | GET | `/admin/users/{id}` | админ | карточка: сеансы, 2FA, активность, жалобы, баланс, журнал безопасности |
 | POST | `/admin/users/{id}/password-reset` | админ | `{revoke_sessions}` — письмо со ссылкой на сброс уходит владельцу почты |
 | POST | `/admin/users/{id}/revoke-sessions` | админ | завершить все сеансы и токены приложений |

@@ -57,12 +57,23 @@ export interface Page<T> { items: T[]; next_cursor: number | null }
 export interface ApiErrorBody { error: { code: string; message: string; fields?: Record<string, string> } }
 
 export class ApiError extends Error {
+  retryAfterMs?: number;
   constructor(public status: number, public code: string, message: string, public fields: Record<string, string> = {}) {
     super(message);
   }
 }
 
 let token: string | null = null;
+let authRevision = 0;
+let localSignOut = false;
+const signOutKey = "sn-session-signed-out";
+function explicitlySignedOut() { try { return localSignOut || localStorage.getItem(signOutKey) === "1"; } catch { return localSignOut; } }
+function rememberSignOut(value: boolean) { localSignOut = value; try { if (value) localStorage.setItem(signOutKey, "1"); else localStorage.removeItem(signOutKey); } catch { /* storage may be unavailable */ } }
+function acceptLogin(t: string) { rememberSignOut(false); setToken(t); }
+// Called only by the completion document emitted after a verified OIDC login.
+// It enables normal HttpOnly-cookie restoration; it does not grant a session.
+export function completeProviderLogin() { rememberSignOut(false); }
+if (typeof window !== "undefined") window.addEventListener("storage", e => { if (e.key === signOutKey && e.newValue === "1") setToken(null); });
 let refreshing: Promise<boolean> | null = null;
 const listeners = new Set<(signedIn: boolean) => void>();
 
@@ -70,6 +81,7 @@ export const onAuthChange = (fn: (signedIn: boolean) => void) => { listeners.add
 export const signedIn = () => token !== null;
 
 function setToken(t: string | null) {
+  ++authRevision;
   const was = token !== null;
   token = t;
   if (was !== (t !== null)) listeners.forEach((fn) => fn(t !== null));
@@ -85,42 +97,67 @@ async function parse(res: Response): Promise<unknown> {
 
 // refresh — один на все параллельные запросы, иначе ротация токена
 // сочтёт второй запрос повторным использованием и завершит сеанс.
+export async function withSessionDeadline<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try { return await operation(controller.signal); }
+  finally { clearTimeout(timer); }
+}
+
 export function refresh(): Promise<boolean> {
-  refreshing ??= (async () => {
-    try {
-      const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin" });
-      if (!res.ok) { setToken(null); return false; }
+  const rotate = async (signal: AbortSignal) => {
+      if (explicitlySignedOut()) { setToken(null); return false; }
+      const revision = authRevision;
+      const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin", signal });
+      if (revision !== authRevision || explicitlySignedOut()) return signedIn() && !explicitlySignedOut();
+      if (res.status === 401) { setToken(null); return false; }
+      if (!res.ok) throw new ApiError(res.status, "refresh_unavailable", "Не удалось восстановить сеанс. Попробуйте ещё раз.");
       const body = (await res.json()) as { access_token: string };
+      if (revision !== authRevision || explicitlySignedOut()) return signedIn() && !explicitlySignedOut();
+      if (typeof body.access_token !== "string" || !body.access_token) throw new Error("Сервер вернул некорректный сеанс");
       setToken(body.access_token);
       return true;
-    } catch {
-      return false;
-    } finally {
-      refreshing = null;
+  };
+  // Cookies are shared by tabs. Serialize rotation across tabs where Web Locks
+  // are available, so simultaneous startup cannot reuse an old refresh token.
+  refreshing ??= withSessionDeadline(async (signal): Promise<boolean> => {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return await navigator.locks.request("socialnet-refresh", { signal }, () => rotate(signal));
     }
-  })();
+    return await rotate(signal);
+  }).finally(() => { refreshing = null; });
   return refreshing;
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
+export async function api<T = unknown>(method: string, path: string, body?: unknown, retry = true, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch("/api/v1" + path, { method, headers, body: payload, credentials: "same-origin" });
+  const res = await fetch("/api/v1" + path, { method, headers, body: payload, credentials: "same-origin", signal });
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-    if (await refresh()) return api<T>(method, path, body, false);
+    if (await refresh()) return api<T>(method, path, body, false, signal);
   }
-  const data = await parse(res);
+  let data: unknown;
+  try { data = await parse(res); }
+  catch (error) {
+    // A proxy can return an empty/malformed error body. Preserve HTTP status
+    // and Retry-After; a successful but unreadable upload remains ambiguous.
+    if (res.ok) throw error;
+    data = null;
+  }
   if (!res.ok) {
     const e = (data as ApiErrorBody | null)?.error;
-    throw new ApiError(res.status, e?.code ?? "http_" + res.status, e?.message ?? res.statusText, e?.fields ?? {});
+    const error = new ApiError(res.status, e?.code ?? "http_" + res.status, e?.message ?? res.statusText, e?.fields ?? {});
+    const after = res.headers.get("Retry-After");
+    if (after) { const seconds = Number(after); const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - Date.now(); if (Number.isFinite(delay)) error.retryAfterMs = Math.max(0, delay); }
+    throw error;
   }
   return data as T;
 }
 
-export const get = <T>(path: string) => api<T>("GET", path);
+export const get = <T>(path: string, signal?: AbortSignal) => api<T>("GET", path, undefined, true, signal);
 export const post = <T = unknown>(path: string, body?: unknown) => api<T>("POST", path, body);
 export const del = <T = unknown>(path: string) => api<T>("DELETE", path);
 export const patch = <T = unknown>(path: string, body?: unknown) => api<T>("PATCH", path, body);
@@ -129,19 +166,19 @@ export const put = <T = unknown>(path: string, body?: unknown) => api<T>("PUT", 
 export async function login(email: string, password: string): Promise<{ mfa_token?: string }> {
   const r = await api<{ access_token?: string; mfa_required?: boolean; mfa_token?: string }>("POST", "/auth/login", { email, password });
   if (r.mfa_required) return { mfa_token: r.mfa_token };
-  setToken(r.access_token!);
+  acceptLogin(r.access_token!);
   return {};
 }
 
 export async function verify2FA(mfa_token: string, code: string) {
   const backup = code.includes("-") || code.length > 8;
   const r = await api<{ access_token: string }>("POST", "/auth/2fa/verify", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
-  setToken(r.access_token);
+  acceptLogin(r.access_token);
 }
 
 export async function register(fields: { email: string; username: string; password: string; first_name: string; last_name: string; age_confirmed: boolean; accept_terms: boolean; pd_consent: boolean }) {
   const r = await api<{ access_token: string }>("POST", "/auth/register", fields);
-  setToken(r.access_token);
+  acceptLogin(r.access_token);
 }
 
 // Вход по QR-коду: новое устройство показывает код и ждёт подтверждения с телефона.
@@ -150,15 +187,18 @@ export const qrLoginStart = () => api<QRLoginStart>("POST", "/auth/qr/start");
 export async function qrLoginPoll(id: string, poll_token: string): Promise<boolean> {
   const r = await api<{ status?: string; access_token?: string }>("POST", "/auth/qr/poll", { id, poll_token });
   if (!r.access_token) return false;
-  setToken(r.access_token);
+  acceptLogin(r.access_token);
   return true;
 }
 
 export async function logout() {
-  try { await api("POST", "/auth/logout"); } finally {
+  rememberSignOut(true);
+  let redirect = "";
+  try { try { const result = await api<{url:string}>("POST", "/auth/oidc/logout"); redirect=result.url; } catch { await api("POST", "/auth/logout"); } } finally {
     setToken(null);
     // маршруты, сохранённые для офлайна, не остаются на чужом устройстве
     if (typeof caches !== "undefined") { for(const name of await caches.keys()) if((name.startsWith("sn-offline-music-")||name.startsWith("sn-offline-video-"))) await caches.delete(name); await caches.delete("sn-offline-routes").catch(() => false); await caches.delete("sn-offline-tiles").catch(() => false); }
+    if(redirect) window.location.assign(redirect);
   }
 }
 

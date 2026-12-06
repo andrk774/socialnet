@@ -8,6 +8,14 @@ import (
 
 func notifCursor(n store.Notification) int64 { return n.ID }
 
+func (s *Server) handleNotificationsClear(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.ClearNotifications(r.Context(), userIDFrom(r.Context())); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	me := userIDFrom(r.Context())
 	p := pageParams(r)

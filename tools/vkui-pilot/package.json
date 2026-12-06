@@ -1,0 +1,6 @@
+{
+ "name":"mango-vkui-pilot","version":"1.0.0","private":true,"type":"module",
+ "scripts":{"build":"vite build && node package.mjs","test":"node --test test/*.test.mjs","test:browser":"node test/browser.mjs"},
+ "dependencies":{"@vkontakte/vkui":"8.5.2","react":"19.3.1","react-dom":"19.3.1"},
+ "devDependencies":{"vite":"8.4.0","@playwright/test":"1.65.1"}
+}

@@ -1,0 +1,31 @@
+name: React VKUI mini-app pilot
+on:
+  push:
+    paths: ['tools/vkui-pilot/**', '.github/workflows/vkui-pilot.yml']
+  pull_request:
+    paths: ['tools/vkui-pilot/**', '.github/workflows/vkui-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/vkui-pilot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/vkui-pilot/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vkui-pilot
+          path: tools/vkui-pilot/artifacts/

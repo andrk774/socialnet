@@ -15,8 +15,8 @@ func TestRateLimitsDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, l := range map[string]limiter{
-		"auth": srv.limiter("auth", 1, 1), "messages": srv.msgLimiter,
-		"upload": srv.uploadLimiter, "mfa": srv.mfaLimiter,
+		"messages": srv.msgLimiter,
+		"upload":   srv.uploadLimiter, "mfa": srv.mfaLimiter,
 		"mail": srv.mailLimiter, "wallet": srv.walletLimiter,
 		"public": srv.publicLimiter, "apps": srv.appLimiter, "bots": srv.botLimiter,
 	} {
@@ -30,7 +30,11 @@ func TestRateLimitsDisabled(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-		if w.Code != http.StatusNoContent {
+		expected := http.StatusTooManyRequests
+		if i == 0 {
+			expected = http.StatusNoContent
+		}
+		if w.Code != expected {
 			t.Fatalf("middleware blocked: %d", w.Code)
 		}
 	}

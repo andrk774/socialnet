@@ -244,6 +244,10 @@ func (s *Server) checkPassword(w http.ResponseWriter, r *http.Request, userID in
 		s.internalError(w, r, err)
 		return false
 	}
+	if !hasLocalPassword(user.PasswordHash) {
+		writeError(w, http.StatusForbidden, "identity_managed", "Пароль и двухфакторная защита этого аккаунта управляются в сервисе входа. Откройте настройки безопасности Mango ID.")
+		return false
+	}
 	ok, err := auth.VerifyPassword(password, user.PasswordHash)
 	if err != nil {
 		s.internalError(w, r, err)

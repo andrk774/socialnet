@@ -9,12 +9,18 @@ import (
 )
 
 // Роли в сообществе по возрастанию прав.
-var roleRank = map[string]int{"": 0, "member": 1, "editor": 2, "admin": 3, "owner": 4}
+var roleRank = map[string]int{"": 0, "member": 1, "editor": 2, "moderator": 3, "admin": 4, "owner": 5}
 
 // RoleAtLeast: есть ли у роли права не ниже need.
-func RoleAtLeast(role, need string) bool { return roleRank[role] >= roleRank[need] }
+func RoleAtLeast(role, need string) bool {
+	actual, known := roleRank[role]
+	required, valid := roleRank[need]
+	return known && valid && actual >= required
+}
 
 type Community struct {
+	AvatarURL    *string   `json:"avatar_url"`
+	CoverURL     *string   `json:"cover_url"`
 	ID           int64     `json:"id"`
 	Slug         string    `json:"slug"`
 	Name         string    `json:"name"`
@@ -31,7 +37,7 @@ const communitySelect = `
 	SELECT c.id, c.slug, c.name, c.description, c.owner_id,
 	       (SELECT count(*) FROM community_members m WHERE m.community_id = c.id),
 	       COALESCE((SELECT role FROM community_members m WHERE m.community_id = c.id AND m.user_id = $1), ''),
-	       c.created_at, c.hidden_at IS NOT NULL, c.visibility
+	       c.created_at, c.hidden_at IS NOT NULL, c.visibility, c.avatar_media_id::text,c.cover_media_id::text
 	FROM communities c`
 
 func scanCommunities(rows pgx.Rows) ([]Community, error) {
@@ -39,10 +45,13 @@ func scanCommunities(rows pgx.Rows) ([]Community, error) {
 	out := []Community{}
 	for rows.Next() {
 		var c Community
+		var avatar, cover *string
 		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Description, &c.OwnerID,
-			&c.MembersCount, &c.MyRole, &c.CreatedAt, &c.Hidden, &c.Visibility); err != nil {
+			&c.MembersCount, &c.MyRole, &c.CreatedAt, &c.Hidden, &c.Visibility, &avatar, &cover); err != nil {
 			return nil, err
 		}
+		c.AvatarURL = MediaURL(avatar, "thumb")
+		c.CoverURL = MediaURL(cover, "full")
 		out = append(out, c)
 	}
 	return out, rows.Err()

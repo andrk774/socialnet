@@ -1,4 +1,5 @@
 import { SiteSettingsPanel } from "./site-settings.js";
+import { AndroidRuntimePanel } from "./android-runtime-settings.js";
 import { AIPanel } from "./ai.js";
 import { SMTPPanel } from "./smtp.js";
 import { TURNPanel } from "./turn.js";
@@ -42,5 +43,5 @@ export function SystemTab() {
  <div class="music-panel"><h2>Память объектов Go</h2><svg viewBox="0 0 600 120" role="img" aria-label="Изменение памяти объектов Go за время наблюдения"><polyline points={points} fill="none" stroke="currentColor" stroke-width="2" /></svg><p class="muted">История последних 60 измерений в этой вкладке. Верхняя граница: {mib(max)}.</p></div>
  <div class="music-panel"><h2>Очереди</h2>{data.queues ? <dl class="system-queues"><dt>Задачи обработки</dt><dd>{data.queues.jobs}</dd><dt>Доставка событий</dt><dd>{data.queues.callbacks}</dd><dt>Открытые тревоги</dt><dd><a href="/admin?tab=alerts">{data.queues.open_alerts}</a></dd></dl> : <p class="error">Не удалось получить очереди.</p>}</div>
  <div class="music-panel"><h2>Резервное копирование</h2><p>{data.backup?.last_run_timestamp ? `Последний запуск: ${new Date(data.backup.last_run_timestamp * 1000).toLocaleString("ru")}` : "Нет данных о запусках."}</p><p>{data.backup?.last_success_timestamp ? `Последняя копия с успешной проверкой восстановления: ${new Date(data.backup.last_success_timestamp * 1000).toLocaleString("ru")}` : "Нет подтверждённой проверкой восстановления копии."}</p></div>
- <SiteSettingsPanel/><AIPanel/><SMTPPanel/><TURNPanel/><KubernetesPanel/></section>;
+ <SiteSettingsPanel/><AndroidRuntimePanel/><AIPanel/><SMTPPanel/><TURNPanel/><KubernetesPanel/></section>;
 }

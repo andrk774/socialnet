@@ -1,3 +1,11 @@
+import { VerificationAdmin } from "./verification.js";
+import { AdvertisingPage } from "./advertising.js";
+import { MediaAnalytics } from "./mediaanalytics.js";
+import { ReportChat } from "./reportchat.js";
+import { LiveAdmin } from "./liveadmin.js";
+import { TicketsPage } from "./tickets.js";
+import { MapsAdmin } from "./mapsadmin.js";
+import { MonetizationTab } from "./monetization.js";
 // Админка: сводка, пользователи, жалобы, тревоги, журнал аудита.
 // Модератор видит только жалобы. Паролей здесь нет и быть не может:
 // сервер хранит лишь необратимый хэш, а помочь со входом можно письмом
@@ -9,17 +17,29 @@ import { navigate, query } from "./router.js";
 import { me } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
 import { NoticesTab } from "./notices.js";
+import { AdminNotificationProgress } from "./adminnotification.js";
+import { AdminNotificationDialog } from "./adminnotification.js";
+import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
 const tabs = [
+    ["verification", "Верификация", true],
+    ["ads", "Реклама", false],
+    ["video-analytics", "Видеоаналитика", true], ["audio-analytics", "Аудиоаналитика", true],
+    ["live", "\u042d\u0444\u0438\u0440\u044b", true],
+    ["maps", "Карты", true],
+    ["monetization", "Монетизация", true],
+    ["tickets", "Обращения", true],
     ["system", "Система", true], ["roles", "Роли", true],
     ["stats", "Сводка", true], ["users", "Пользователи", true], ["reports", "Жалобы", false],
-    ["notices", "Предупреждения", false], ["alerts", "Тревоги", true], ["audit", "Журнал", true],
+    ["notices", "Предупреждения", false], ["security", "Журнал безопасности", false], ["alerts", "Тревоги", false], ["audit", "Журнал", true],
 ];
 export function AdminPage() {
     const isAdmin = me()?.role === "admin";
-    const tab = query("tab") ?? (isAdmin ? "stats" : "reports");
+    const available = tabs.filter(([, , adminOnly]) => isAdmin || !adminOnly);
+    const requested = query("tab");
+    const tab = available.find(([key]) => key === requested)?.[0] ?? (isAdmin ? "stats" : "reports");
     const user = query("user");
-    if (me()?.role === "user")
+    if (!isAdmin && me()?.role !== "moderator")
         return h("section", null,
             h("h1", null, "\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430"));
     return (h("section", { class: "admin" },
@@ -28,36 +48,47 @@ export function AdminPage() {
                 h("span", { class: "admin-eyebrow" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 socialnet"),
                 h("h1", null, isAdmin ? "Администрирование" : "Модерация")),
             h("span", { class: `admin-role-badge role-${isAdmin ? "admin" : "moderator"}` }, isAdmin ? "Администратор" : "Модератор")),
-        h("div", { class: "tabs admin-navigation", role: "tablist", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F" }, tabs.filter(([, , adminOnly]) => isAdmin || !adminOnly).map(([k, label]) => (h("button", { key: k, role: "tab", "aria-selected": tab === k, class: tab === k ? "tab on" : "tab", onClick: () => navigate(`/admin?tab=${k}`) }, label)))),
-        tab === "stats" && isAdmin && h(StatsTab, null),
-        tab === "system" && isAdmin && h(SystemTab, null),
-        tab === "roles" && isAdmin && h(Fragment, null,
-            h("section", { class: "admin-role-panel" },
-                h("div", { class: "admin-section-heading" },
-                    h("div", null,
-                        h("h2", null, "\u0420\u043E\u043B\u0438 \u0438 \u043F\u0440\u0430\u0432\u0430"),
-                        h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u043D\u0438\u0436\u0435, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u0438 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0434\u043E\u0441\u0442\u0443\u043F.")),
-                    h("a", { class: "link", href: "/admin?tab=audit" }, "\u0416\u0443\u0440\u043D\u0430\u043B \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439 \u2192")),
-                h("div", { class: "admin-role-grid" },
-                    h("article", null,
-                        h("span", { class: "admin-role-badge role-user" }, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C"),
-                        h("h3", null, "\u041B\u0438\u0447\u043D\u044B\u0439 \u0430\u043A\u043A\u0430\u0443\u043D\u0442"),
-                        h("p", null, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u0438 \u043C\u0435\u0434\u0438\u0430 \u0432 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0434\u043E\u0441\u0442\u0443\u043F\u0430.")),
-                    h("article", null,
-                        h("span", { class: "admin-role-badge role-moderator" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440"),
-                        h("h3", null, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0435"),
-                        h("p", null, "\u0420\u0430\u0437\u0431\u043E\u0440 \u0436\u0430\u043B\u043E\u0431 \u0438 \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0439. \u0411\u0435\u0437 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043A \u043C\u0435\u0442\u0440\u0438\u043A\u0430\u043C \u0441\u0438\u0441\u0442\u0435\u043C\u044B \u0438 \u043D\u0430\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044E \u0440\u043E\u043B\u0435\u0439.")),
-                    h("article", null,
-                        h("span", { class: "admin-role-badge role-admin" }, "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440"),
-                        h("h3", null, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043B\u0430\u0442\u0444\u043E\u0440\u043C\u043E\u0439"),
-                        h("p", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438, \u0440\u043E\u043B\u0438, \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0435 \u043C\u0435\u0442\u0440\u0438\u043A\u0438, \u0442\u0440\u0435\u0432\u043E\u0433\u0438 \u0438 \u0436\u0443\u0440\u043D\u0430\u043B \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439."))),
-                h("p", { class: "admin-role-note" }, "\u0412\u0441\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u0436\u0443\u0440\u043D\u0430\u043B. \u0421\u0432\u043E\u044E \u0440\u043E\u043B\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043D\u0435\u043B\u044C\u0437\u044F; \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F.")),
-            h(UsersTab, null)),
-        tab === "users" && isAdmin && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),
-        tab === "reports" && h(ReportsTab, null),
-        tab === "notices" && h(NoticesTab, null),
-        tab === "alerts" && isAdmin && h(AlertsTab, null),
-        tab === "audit" && isAdmin && h(AuditTab, null)));
+        h("div", { class: "tabs admin-navigation", role: "tablist", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F" }, available.map(([k, label], index) => (h("button", { key: k, id: `admin-tab-${k}`, role: "tab", "aria-controls": "admin-panel", tabIndex: tab === k ? 0 : -1, "aria-selected": tab === k, class: tab === k ? "tab on" : "tab", onClick: () => navigate(`/admin?tab=${k}`), onKeyDown: e => { const offset = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!offset && e.key !== "Home" && e.key !== "End")
+                return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? available.length - 1 : (index + offset + available.length) % available.length; const key = available[next][0]; navigate(`/admin?tab=${key}`); document.getElementById(`admin-tab-${key}`)?.focus(); } }, label)))),
+        h("div", { class: "admin-content", id: "admin-panel", role: "tabpanel", "aria-labelledby": `admin-tab-${tab}` },
+            tab === "verification" && isAdmin && h(VerificationAdmin, null),
+            tab === "ads" && h(AdvertisingPage, { staff: true }),
+            tab === "tickets" && isAdmin && h(TicketsPage, { staff: true }),
+            tab === "live" && isAdmin && h(LiveAdmin, null),
+            tab === "maps" && isAdmin && h(MapsAdmin, null),
+            tab === "monetization" && isAdmin && h(MonetizationTab, null),
+            tab === "stats" && isAdmin && h(StatsTab, null),
+            tab === "video-analytics" && isAdmin && h(MediaAnalytics, { key: "video", kind: "video" }),
+            tab === "audio-analytics" && isAdmin && h(MediaAnalytics, { key: "audio", kind: "audio" }),
+            tab === "system" && isAdmin && h(SystemTab, null),
+            tab === "roles" && isAdmin && h(Fragment, null,
+                h("section", { class: "admin-role-panel" },
+                    h("div", { class: "admin-section-heading" },
+                        h("div", null,
+                            h("h2", null, "\u0420\u043E\u043B\u0438 \u0438 \u043F\u0440\u0430\u0432\u0430"),
+                            h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u043D\u0438\u0436\u0435, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u0438 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0434\u043E\u0441\u0442\u0443\u043F.")),
+                        h("a", { class: "link", href: "/admin?tab=audit" }, "\u0416\u0443\u0440\u043D\u0430\u043B \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439 \u2192")),
+                    h("div", { class: "admin-role-grid" },
+                        h("article", null,
+                            h("span", { class: "admin-role-badge role-user" }, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C"),
+                            h("h3", null, "\u041B\u0438\u0447\u043D\u044B\u0439 \u0430\u043A\u043A\u0430\u0443\u043D\u0442"),
+                            h("p", null, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u0438 \u043C\u0435\u0434\u0438\u0430 \u0432 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0434\u043E\u0441\u0442\u0443\u043F\u0430.")),
+                        h("article", null,
+                            h("span", { class: "admin-role-badge role-moderator" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440"),
+                            h("h3", null, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0435"),
+                            h("p", null, "\u0420\u0430\u0437\u0431\u043E\u0440 \u0436\u0430\u043B\u043E\u0431 \u0438 \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0439. \u0411\u0435\u0437 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043A \u043C\u0435\u0442\u0440\u0438\u043A\u0430\u043C \u0441\u0438\u0441\u0442\u0435\u043C\u044B \u0438 \u043D\u0430\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044E \u0440\u043E\u043B\u0435\u0439.")),
+                        h("article", null,
+                            h("span", { class: "admin-role-badge role-admin" }, "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440"),
+                            h("h3", null, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043B\u0430\u0442\u0444\u043E\u0440\u043C\u043E\u0439"),
+                            h("p", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438, \u0440\u043E\u043B\u0438, \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0435 \u043C\u0435\u0442\u0440\u0438\u043A\u0438, \u0442\u0440\u0435\u0432\u043E\u0433\u0438 \u0438 \u0436\u0443\u0440\u043D\u0430\u043B \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439."))),
+                    h("p", { class: "admin-role-note" }, "\u0412\u0441\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u0436\u0443\u0440\u043D\u0430\u043B. \u0421\u0432\u043E\u044E \u0440\u043E\u043B\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043D\u0435\u043B\u044C\u0437\u044F; \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F.")),
+                h(UsersTab, null)),
+            tab === "users" && isAdmin && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),
+            tab === "reports" && h(ReportsTab, null),
+            tab === "notices" && h(NoticesTab, null),
+            tab === "alerts" && h(AlertsTab, null),
+            tab === "security" && h(StaffSecurityTab, { isAdmin: isAdmin }),
+            tab === "audit" && isAdmin && h(AuditTab, null))));
 }
 function StatsTab() {
     const s = useLoad(() => get("/admin/stats"), []);
@@ -79,8 +110,25 @@ function StatsTab() {
         href ? h("a", { href: href }, label) : h("span", null, label))))));
 }
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
-function UsersTab() {
+export function UsersTab() {
     const [editing, setEditing] = useState(null);
+    const [notifying, setNotifying] = useState(null);
+    const [selected, setSelected] = useState([]);
+    const [selectAll, setSelectAll] = useState(false);
+    const [total, setTotal] = useState(null);
+    const [bulk, setBulk] = useState(false);
+    const batchStorage = `socialnet-admin-notification:${me()?.id}`;
+    const [batch, setBatch] = useState(() => { try {
+        return sessionStorage.getItem(batchStorage) || "";
+    }
+    catch {
+        return "";
+    } });
+    useEffect(() => { get("/admin/notification-recipients").then(r => setTotal(r.total), () => setTotal(null)); }, []);
+    function queued(id) { try {
+        sessionStorage.setItem(batchStorage, id);
+    }
+    catch { /* Sending must still succeed when browser storage is unavailable. */ } setBatch(id); setBulk(false); setNotifying(null); }
     const [q, setQ] = useState("");
     const [applied, setApplied] = useState({ q: "", filter: "all" });
     const [extra, setExtra] = useState([]);
@@ -102,7 +150,7 @@ function UsersTab() {
         h("div", { class: "admin-section-heading" },
             h("div", null,
                 h("h2", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438"),
-                h("p", { class: "muted" }, "\u041F\u043E\u0438\u0441\u043A \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430 \u0438 \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u043E\u043C")),
+                h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F: \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442 \u0435\u043C\u0443 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u043E\u0442 SocialNet.")),
             list.data && h("span", { class: "admin-result-count" },
                 "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E: ",
                 all.length,
@@ -117,17 +165,33 @@ function UsersTab() {
                 h("option", { value: "staff" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u044B \u0438 \u0430\u0434\u043C\u0438\u043D\u044B"),
                 h("option", { value: "unverified" }, "\u041F\u043E\u0447\u0442\u0430 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430")),
             h("button", { class: "primary" }, "\u041D\u0430\u0439\u0442\u0438")),
+        h("div", { class: "admin-bulk-actions", "aria-label": "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F" },
+            h("button", { class: "ghost", disabled: total === null || total === 0, onClick: () => { setSelectAll(true); setSelected([]); } },
+                "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0441\u0435\u0445 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0435\u0439",
+                total !== null ? ` (${total})` : ""),
+            h("span", { role: "status" }, selectAll ? `Выбраны все доступные пользователи (${total})` : `Выбрано: ${selected.length}`),
+            h("button", { class: "ghost", disabled: !selectAll && !selected.length, onClick: () => { setSelectAll(false); setSelected([]); } }, "\u0421\u043D\u044F\u0442\u044C \u0432\u044B\u0431\u043E\u0440"),
+            h("button", { class: "primary", disabled: !selectAll && !selected.length, onClick: () => setBulk(true) }, "\u0423\u0432\u0435\u0434\u043E\u043C\u0438\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0445")),
+        selectAll && h("p", { class: "muted" }, "\u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0441\u0430\u0439\u0442\u0430, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0434\u0440\u0443\u0433\u0438\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0438 \u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u0421\u043F\u0438\u0441\u043E\u043A \u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435."),
+        batch && h(AdminNotificationProgress, { key: batch, requestId: batch, onDismiss: () => { setBatch(""); try {
+                sessionStorage.removeItem(batchStorage);
+            }
+            catch { } } }),
         h(ErrorLine, { error: list.error }),
         !list.data ? h(Loading, null) : all.length === 0 ? h(Empty, null, "\u041D\u0438\u043A\u043E\u0433\u043E \u043D\u0435 \u043D\u0430\u0448\u043B\u043E\u0441\u044C.") : (h("div", { class: "admin-table-scroll", tabIndex: 0, role: "region", "aria-label": "\u0421\u043F\u0438\u0441\u043E\u043A \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0435\u0439" },
             h("table", { class: "tx admin-users" },
                 h("thead", null,
                     h("tr", null,
+                        h("th", { scope: "col" },
+                            h("span", { class: "sr-only" }, "\u0412\u044B\u0431\u043E\u0440")),
                         h("th", { scope: "col" }, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C"),
                         h("th", { scope: "col" }, "\u041F\u043E\u0447\u0442\u0430"),
                         h("th", { scope: "col" }, "\u0420\u043E\u043B\u044C"),
                         h("th", { scope: "col" }, "\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u044F"),
                         h("th", { scope: "col" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435"))),
                 h("tbody", null, all.map((u) => (h("tr", { key: u.id },
+                    h("td", null,
+                        h("input", { type: "checkbox", "aria-label": `Выбрать ${fullName(u)}`, disabled: u.is_bot || !!u.banned_at || selectAll, checked: !u.is_bot && !u.banned_at && (selectAll || selected.includes(u.id)), onChange: e => setSelected(ids => e.currentTarget.checked ? [...ids, u.id] : ids.filter(id => id !== u.id)) })),
                     h("td", null,
                         h("div", { class: "admin-person" },
                             h(Avatar, { user: u, size: 38 }),
@@ -148,8 +212,13 @@ function UsersTab() {
                     h("td", null,
                         h(Time, { iso: u.created_at })),
                     h("td", null,
-                        h("button", { class: "ghost", onClick: () => setEditing(u.id) }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C"))))))))),
+                        h("div", { class: "admin-user-actions" },
+                            h("button", { class: "icon-btn admin-notify-trigger", disabled: u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
+                                h(Icon, { name: "bell" })),
+                            h("button", { class: "ghost", onClick: () => setEditing(u.id) }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C")))))))))),
         next ? h("button", { class: "ghost more", onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451") : null,
+        notifying && h(AdminNotificationDialog, { users: [notifying], selection: { user_ids: [notifying.id], all: false, total: 1 }, onClose: () => setNotifying(null), onSent: queued }),
+        bulk && h(AdminNotificationDialog, { users: all.filter(u => selected.includes(u.id)), selection: { user_ids: selectAll ? [] : selected, all: selectAll, total: selectAll ? total ?? 0 : selected.length }, onClose: () => setBulk(false), onSent: queued }),
         editing !== null && h(UserEditDialog, { key: editing, id: editing, onClose: () => setEditing(null), onSaved: (id, role) => { list.set({ ...list.data, items: list.data.items.map(u => u.id === id ? { ...u, role } : u) }); setExtra(xs => xs.map(u => u.id === id ? { ...u, role } : u)); } })));
 }
 function UserEditDialog({ id, onClose, onSaved }) {
@@ -386,6 +455,7 @@ function UserCardView({ id }) {
             run(() => post(`/mod/users/${u.id}/ban`, { reason }), "Пользователь заблокирован, его сеансы завершены.");
     };
     return (h("div", { class: "admin-card" },
+        h(AccountLabelEditor, { key: u.id, id: u.id }),
         h("p", null,
             h("a", { href: "/admin?tab=users" }, "\u2039 \u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438")),
         h("div", { class: "profile-head" },
@@ -466,7 +536,9 @@ function UserCardView({ id }) {
         h("p", { class: "muted" }, "\u041F\u0430\u0440\u043E\u043B\u044C \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0443 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D: \u0432 \u0431\u0430\u0437\u0435 \u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E \u043D\u0435\u043E\u0431\u0440\u0430\u0442\u0438\u043C\u044B\u0439 \u0445\u044D\u0448."),
         note && h("p", { class: "note", role: "status" }, note),
         h(ErrorLine, { error: error }),
-        h("h3", null, "\u0416\u0443\u0440\u043D\u0430\u043B \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438"),
+        h("div", { class: "row" },
+            h("h3", null, "\u0416\u0443\u0440\u043D\u0430\u043B \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438"),
+            h("button", { class: "ghost", disabled: !u.recent_security_events.length, onClick: () => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.") }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B")),
         u.recent_security_events.length === 0 ? h(Empty, null, "\u0421\u043E\u0431\u044B\u0442\u0438\u0439 \u043D\u0435\u0442.") : (h("ul", { class: "plain-list" }, u.recent_security_events.map((e) => (h("li", { key: e.id },
             h("span", null,
                 eventLabel[e.type] ?? e.type,
@@ -478,7 +550,7 @@ function UserCardView({ id }) {
             h(Time, { iso: e.created_at }))))))));
 }
 const targetLabel = {
-    post: "Запись", comment: "Комментарий", user: "Пользователь", community: "Сообщество", track: "Трек", video: "Видео",
+    post: "Запись", comment: "Комментарий", message: "Сообщение", user: "Пользователь", community: "Сообщество", track: "Трек", video: "Видео",
     document: "Документ", companion: "Объявление о попутчиках", article: "Статья", route_point: "Точка на маршруте", route: "Маршрут", review: "Отзыв",
 };
 // путь /mod/{type}/{id}/hide|unhide для каждого типа жалобы
@@ -554,8 +626,9 @@ function ReportsTab() {
                     " \u00B7 ",
                     h(Time, { iso: r.created_at }))),
             h("span", { class: "row tight" },
+                r.status === "open" && r.target_type === "message" && h(ReportChat, { reportId: r.id }),
                 r.status === "open" && h("button", { class: "ghost", onClick: () => resolve(r, "dismiss") }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C"),
-                r.status === "open" && r.target_type !== "user" && r.target && !r.target.hidden && h("button", { class: "ghost", onClick: () => resolve(r, "hide") }, "\u0421\u043A\u0440\u044B\u0442\u044C"),
+                r.status === "open" && r.target_type !== "user" && r.target_type !== "message" && r.target && !r.target.hidden && h("button", { class: "ghost", onClick: () => resolve(r, "hide") }, "\u0421\u043A\u0440\u044B\u0442\u044C"),
                 r.status !== "open" && r.target && r.target_type !== "user" && modPath[r.target_type] && (r.target.hidden
                     ? h("button", { class: "ghost", onClick: () => setHidden(r, false) }, "\u0412\u0435\u0440\u043D\u0443\u0442\u044C")
                     : h("button", { class: "ghost", onClick: () => setHidden(r, true) }, "\u0421\u043A\u0440\u044B\u0442\u044C")),
@@ -567,10 +640,31 @@ const ruleLabel = {
     transfer_burst: "Всплеск переводов",
 };
 function AlertsTab() {
+    const [clearing, setClearing] = useState(false);
+    const [notice, setNotice] = useState("");
     const [all, setAll] = useState(false);
-    const list = useLoad(() => get(`/admin/alerts?limit=50${all ? "&status=all" : ""}`), [all]);
+    const list = useLoad(() => get(`/mod/alerts?limit=50${all ? "&status=all" : ""}`), [all]);
     const [error, setError] = useState(null);
     return (h(Fragment, null,
+        h("div", { class: "row" },
+            h("button", { class: "ghost", disabled: clearing || !list.data?.items.length, onClick: async () => {
+                    if (clearing || !confirm("Очистить все тревоги, включая разобранные? Записи будут скрыты из списка и сохранены для проверок безопасности."))
+                        return;
+                    setClearing(true);
+                    setError(null);
+                    try {
+                        await post("/mod/alerts/clear");
+                        list.reload();
+                        setNotice("Тревоги очищены.");
+                    }
+                    catch (e) {
+                        setError(e);
+                    }
+                    finally {
+                        setClearing(false);
+                    }
+                } }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0442\u0440\u0435\u0432\u043E\u0433\u0438")),
+        notice && h("p", { role: "status" }, notice),
         h("label", { class: "row" },
             h("input", { type: "checkbox", checked: all, onChange: (e) => setAll(e.target.checked) }),
             " \u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u0440\u0430\u0437\u043E\u0431\u0440\u0430\u043D\u043D\u044B\u0435"),
@@ -586,14 +680,36 @@ function AlertsTab() {
                 h("code", { class: "muted" }, JSON.stringify(a.details))),
             h("span", { class: "row tight" },
                 h(Time, { iso: a.created_at }),
-                a.acknowledged_by === null && h("button", { class: "ghost", onClick: () => post(`/admin/alerts/${a.id}/ack`).then(list.reload, setError) }, "\u0420\u0430\u0437\u043E\u0431\u0440\u0430\u043D\u043E")))))))));
+                a.acknowledged_by === null && h("button", { class: "ghost", onClick: () => post(`/mod/alerts/${a.id}/ack`).then(list.reload, setError) }, "\u0420\u0430\u0437\u043E\u0431\u0440\u0430\u043D\u043E")))))))));
 }
 function AuditTab() {
-    const list = useLoad(() => get("/admin/audit?limit=50"), []);
+    const [archive, setArchive] = useState(false);
+    const list = useLoad(() => get(`/admin/audit?limit=50${archive ? "&archive=1" : ""}`), [archive]);
+    const [clearing, setClearing] = useState(false);
+    const [notice, setNotice] = useState("");
     const [check, setCheck] = useState(null);
     const [error, setError] = useState(null);
     return (h(Fragment, null,
         h("div", { class: "row" },
+            h("button", { class: "ghost", disabled: clearing || !list.data?.items.length, onClick: async () => {
+                    if (clearing || !confirm("Очистить отображаемый журнал? Записи будут скрыты только для вас. Архив и проверка целостности сохранятся."))
+                        return;
+                    setClearing(true);
+                    setError(null);
+                    try {
+                        await post("/admin/audit/clear");
+                        setArchive(false);
+                        setCheck(null);
+                        list.reload();
+                        setNotice("Журнал очищен. Новые действия, включая эту очистку, отображаются как обычно. Предыдущие записи доступны в архиве.");
+                    }
+                    catch (e) {
+                        setError(e);
+                    }
+                    finally {
+                        setClearing(false);
+                    }
+                } }, clearing ? "Очистка…" : "Очистить журнал"),
             h("button", { class: "ghost", onClick: () => get("/admin/audit/verify").then(setCheck, setError) }, "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B\u0430"),
             check && (check.ok
                 ? h("span", { role: "status" },
@@ -604,6 +720,11 @@ function AuditTab() {
                     "\u0416\u0443\u0440\u043D\u0430\u043B \u0438\u0437\u043C\u0435\u043D\u0451\u043D \u0437\u0430\u0434\u043D\u0438\u043C \u0447\u0438\u0441\u043B\u043E\u043C \u043D\u0430\u0447\u0438\u043D\u0430\u044F \u0441 \u0437\u0430\u043F\u0438\u0441\u0438 #",
                     check.broken_at,
                     "."))),
+        h("label", { class: "row" },
+            h("input", { type: "checkbox", checked: archive, onChange: e => setArchive(e.currentTarget.checked) }),
+            "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0430\u0440\u0445\u0438\u0432"),
+        h("p", { class: "muted" }, "\u041E\u0447\u0438\u0441\u0442\u043A\u0430 \u0441\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0441\u0442\u0430\u0440\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u0438\u0437 \u0432\u0430\u0448\u0435\u0433\u043E \u0441\u043F\u0438\u0441\u043A\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0446\u0435\u043B\u043E\u0441\u0442\u043D\u043E\u0441\u0442\u0438 \u0432\u0441\u0435\u0433\u0434\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0435\u0442 \u0432\u0435\u0441\u044C \u0436\u0443\u0440\u043D\u0430\u043B."),
+        notice && h("p", { role: "status" }, notice),
         h(ErrorLine, { error: error ?? list.error }),
         !list.data ? h(Loading, null) : list.data.items.length === 0 ? h(Empty, null, "\u0417\u0430\u043F\u0438\u0441\u0435\u0439 \u043D\u0435\u0442.") : (h("div", { class: "table-scroll", tabIndex: 0, role: "region", "aria-label": "Audit log" },
             h("table", { class: "tx" },
@@ -632,3 +753,54 @@ function AuditTab() {
                             a.target)),
                     h("td", { class: "num" }, a.status))))))))));
 }
+function StaffSecurityTab({ isAdmin }) {
+    const [input, setInput] = useState("");
+    const [id, setID] = useState(0);
+    return h("section", null,
+        h("h2", null, "\u0416\u0443\u0440\u043D\u0430\u043B \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438"),
+        h("p", { class: "muted" }, isAdmin ? "Все пользователи или журнал выбранного аккаунта. Очистка скрывает события из списка и сохраняет их для проверок безопасности." : "Введите ID пользователя, чтобы открыть и очистить его журнал."),
+        h("form", { class: "row", onSubmit: e => { e.preventDefault(); setID(Number(input)); } },
+            h("label", null,
+                "ID \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F",
+                h("input", { type: "number", min: "1", step: "1", required: true, value: input, onInput: e => setInput(e.currentTarget.value) })),
+            h("button", { class: "primary" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B"),
+            isAdmin && h("button", { type: "button", class: "ghost", onClick: () => { setInput(""); setID(0); } }, "\u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438")),
+        (isAdmin || id > 0) && h(StaffSecurityList, { key: id, id: id }));
+}
+function StaffSecurityList({ id }) {
+    const endpoint = id > 0 ? `/mod/users/${id}/security-events` : "/admin/security-events";
+    const list = useLoad(() => get(`${endpoint}?limit=50`), [id]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const [notice, setNotice] = useState("");
+    return h("section", null,
+        h("h3", null, id > 0 ? `Пользователь #${id}` : "Все пользователи"),
+        h("button", { class: "ghost", disabled: busy || !list.data?.items.length, onClick: async () => {
+                if (busy || !confirm(`${id > 0 ? "Очистить журнал этого пользователя?" : "Очистить журнал безопасности всех пользователей?"} События останутся в базе для проверок безопасности.`))
+                    return;
+                setBusy(true);
+                setError(null);
+                try {
+                    await post(`${endpoint}/clear`);
+                    list.reload();
+                    setNotice("Журнал безопасности очищен.");
+                }
+                catch (e) {
+                    setError(e);
+                }
+                finally {
+                    setBusy(false);
+                }
+            } }, busy ? "Очистка…" : "Очистить журнал"),
+        notice && h("p", { role: "status" }, notice),
+        h(ErrorLine, { error: error ?? list.error }),
+        !list.data ? h(Loading, null) : list.data.items.length === 0 ? h(Empty, null, "\u0421\u043E\u0431\u044B\u0442\u0438\u0439 \u043D\u0435\u0442.") : h("ul", { class: "plain-list" }, list.data.items.map(e => h("li", { key: e.id },
+            h("span", null,
+                e.user_id && h("a", { href: `/admin?tab=users&user=${e.user_id}` },
+                    "#",
+                    e.user_id,
+                    " \u00B7 "),
+                eventLabel[e.type] ?? e.type),
+            h(Time, { iso: e.created_at })))));
+}
+import { AccountLabelEditor } from "./account-labels.js";

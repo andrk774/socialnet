@@ -3,6 +3,9 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -10,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"socialnet/internal/av"
@@ -72,6 +76,35 @@ func TestMusic(t *testing.T) {
 		t.Fatalf("upload: %d %v", code, tr)
 	}
 	tid := tr["id"].(string)
+	var cover bytes.Buffer
+	if err := png.Encode(&cover, image.NewNRGBA(image.Rect(0, 0, 32, 32))); err != nil {
+		t.Fatal(err)
+	}
+	coverPath := "/api/v1/tracks/" + tid + "/cover"
+	if code, _ := uploadFile(t, ts, bob, coverPath, "cover.png", cover.Bytes(), nil); code != 403 {
+		t.Fatalf("foreign cover: %d", code)
+	}
+	if code, _ := uploadFile(t, ts, anna, coverPath, "cover.jpg", []byte("<svg/>"), nil); code != 422 {
+		t.Fatalf("invalid cover: %d", code)
+	}
+	for i := 0; i < 2; i++ {
+		code, updated := uploadFile(t, ts, anna, coverPath, "cover.png", cover.Bytes(), nil)
+		if code != 200 || !strings.HasPrefix(fmt.Sprint(updated["cover_url"]), "/audio-covers/"+tid+".jpg?v=") {
+			t.Fatalf("cover upload: %d %v", code, updated)
+		}
+	}
+	coverURL := "/audio-covers/" + tid + ".jpg"
+	coverResponse, err := http.Get(ts.URL + coverURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coverResponse.StatusCode != 200 || coverResponse.Header.Get("Content-Type") != "image/jpeg" {
+		t.Fatal("cover not served as JPEG")
+	}
+	if _, _, err := image.Decode(coverResponse.Body); err != nil {
+		t.Fatal(err)
+	}
+	coverResponse.Body.Close()
 
 	// поля формы важнее тегов файла; управляющие символы вырезаются
 	code, tr2 := uploadFile(t, ts, anna, "/api/v1/tracks", "x.mp3",
@@ -113,6 +146,9 @@ func TestMusic(t *testing.T) {
 		t.Fatalf("track search: %d", n)
 	}
 
+	if got := bob.req("GET", p("/users/%d/music?limit=1", anna.ID), nil, 200); got["total"] != float64(2) || len(items(got)) != 1 {
+		t.Fatalf("music total must ignore page size: %v", got)
+	}
 	// плейлист: правит только владелец
 	pl := bob.req("POST", p("/playlists"), map[string]any{"title": "Для пробежки"}, 201)
 	plid := int64(pl["id"].(float64))
@@ -125,6 +161,7 @@ func TestMusic(t *testing.T) {
 	}
 	bob.req("PATCH", p("/users/me/privacy"), map[string]any{"profile_visibility": "only_me"}, 200)
 	anna.req("GET", p("/playlists/%d", plid), nil, 404) // закрытый профиль
+	anna.req("GET", p("/users/%d/music?limit=1", bob.ID), nil, 403)
 	bob.req("PATCH", p("/users/me/privacy"), map[string]any{"profile_visibility": "everyone"}, 200)
 
 	// трек в посте
@@ -144,6 +181,14 @@ func TestMusic(t *testing.T) {
 
 	if r, _ := http.Get(ts.URL + tr["url"].(string)); r.StatusCode != 404 {
 		t.Fatal("removed track still streams")
+	}
+	coverResponse, err = http.Get(ts.URL + coverURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coverResponse.Body.Close()
+	if coverResponse.StatusCode != 404 {
+		t.Fatal("removed track cover still served")
 	}
 	if got := bob.req("GET", p("/posts/%d", pid), nil, 200); len(got["tracks"].([]any)) != 0 {
 		t.Fatal("removed track still in post")

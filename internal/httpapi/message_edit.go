@@ -35,7 +35,7 @@ func (s *Server) handleEditMessage(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }() // Cleanup also runs after Commit, when the transaction is already closed.
 	tag, err := tx.Exec(r.Context(), `UPDATE messages SET body=$1,edited_at=now(),deleted_at=CASE WHEN $5 THEN now() ELSE NULL END WHERE id=$2 AND conversation_id=$3 AND sender_id=$4 AND kind='text' AND ciphertext IS NULL AND deleted_at IS NULL`, body, mid, conv.ID, userIDFrom(r.Context()), deleting)
 	if err != nil {
 		s.internalError(w, r, err)

@@ -8,10 +8,18 @@ import (
 )
 
 func (s *Store) CreateMedia(ctx context.Context, owner int64, mime string, w, h int, size int64) (string, error) {
+	return s.createMedia(ctx, owner, mime, w, h, size, false)
+}
+
+// CreateStickerMedia classifies generated assets atomically, before they can
+// appear in a photo-library request. Removing a sticker never turns it into a photo.
+func (s *Store) CreateStickerMedia(ctx context.Context, owner int64, mime string, w, h int, size int64) (string, error) {
+	return s.createMedia(ctx, owner, mime, w, h, size, true)
+}
+func (s *Store) createMedia(ctx context.Context, owner int64, mime string, w, h int, size int64, sticker bool) (string, error) {
 	var id string
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO media (owner_id, mime, width, height, size_bytes) VALUES ($1, $2, $3, $4, $5)
-		RETURNING id::text`, owner, mime, w, h, size).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO media(owner_id,mime,width,height,size_bytes,is_sticker)
+ VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text`, owner, mime, w, h, size, sticker).Scan(&id)
 	return id, err
 }
 

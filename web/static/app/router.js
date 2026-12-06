@@ -10,6 +10,7 @@ export function navigate(to, replace = false) {
         history.pushState(null, "", to);
     window.scrollTo(0, 0);
     notify();
+    window.dispatchEvent(new CustomEvent("sn-navigate", { detail: to }));
 }
 export function usePath() {
     const [path, setPath] = useState(location.pathname + location.search);
@@ -26,6 +27,10 @@ document.addEventListener("click", (e) => {
         return;
     const a = e.target.closest?.("a");
     if (!a || a.target || a.hasAttribute("download") || a.origin !== location.origin || a.dataset.external !== undefined)
+        return;
+    // Authentication redirects and file responses must reach the server.
+    const serverPaths = ["/api/", "/legal/", "/media/", "/audio/", "/video/", "/static/", "/.well-known/"];
+    if (serverPaths.some((prefix) => a.pathname.startsWith(prefix)) || a.pathname === "/away" || location.pathname === "/away")
         return;
     e.preventDefault();
     navigate(a.pathname + a.search);

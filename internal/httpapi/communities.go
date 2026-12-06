@@ -158,6 +158,16 @@ func (s *Server) handleJoinCommunity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := userIDFrom(r.Context())
+	var banned bool
+	if err := s.store.Pool().QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM community_bans WHERE community_id=$1 AND user_id=$2)`, c.ID, me).Scan(&banned); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if banned {
+		writeError(w, 403, "banned", "banned from this community")
+		return
+	}
+
 	if c.Visibility == "closed" && c.MyRole == "" {
 		// в закрытое — по заявке, её одобряют админы
 		created, err := s.store.RequestJoin(r.Context(), c.ID, me)
@@ -264,9 +274,9 @@ func (s *Server) handleSetMemberRole(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.Role != "admin" && req.Role != "editor" && req.Role != "member" {
+	if req.Role != "admin" && req.Role != "moderator" && req.Role != "editor" && req.Role != "member" {
 		writeFieldErrors(w, http.StatusUnprocessableEntity, "validation_failed", "invalid input",
-			map[string]string{"role": "must be one of: admin, editor, member"})
+			map[string]string{"role": "must be one of: admin, moderator, editor, member"})
 		return
 	}
 	c, uid, role, ok := s.memberTarget(w, r)
@@ -356,7 +366,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"items": items})
-	case "hikes", "articles", "routes", "all":
+	case "hikes", "articles", "routes", "posts", "videos", "clips", "all":
 		s.searchHiking(w, r, r.URL.Query().Get("type"), q, limit)
 	default:
 		writeError(w, http.StatusBadRequest, "bad_request", "type must be all, users, communities, tracks, hikes, articles or routes")

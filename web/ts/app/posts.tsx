@@ -1,6 +1,7 @@
 import { h, Fragment } from "../vendor/preact/index.js";
+import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Audience, Comment, Doc, Page, Photo, Poll, Post, PostDocument, Reaction, Route, Scheduled, UserCard, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
+import { Audience, Comment, Doc, Page, Photo, Poll, Post, PostDocument, PostVideo, Reaction, Route, Scheduled, UserCard, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
 import { RouteCard, km } from "./routes.js";
 import { Avatar, Empty, ErrorLine, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
@@ -42,7 +43,10 @@ interface PollDraft { question: string; options: string[]; multiple: boolean; an
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-export function Composer({ communityId, onPosted }: { communityId?: number; onPosted: (p: Post) => void }) {
+export function Composer({ communityId, onPosted, compact = false }: { communityId?: number; onPosted: (p: Post) => void; compact?: boolean }) {
+  const [advanced, setAdvanced] = useState(!compact);
+  const [videos, setVideos] = useState<PostVideo[]>([]);
+  const [videoPicker, setVideoPicker] = useState(false);
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
@@ -55,6 +59,36 @@ export function Composer({ communityId, onPosted }: { communityId?: number; onPo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
+  const [draftRevision, setDraftRevision] = useState<number | null>(null);
+  const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
+  const draftReady = useRef(false);
+  useEffect(() => {
+    let active = true;
+    draftReady.current = false;
+    get<{ revision: number }>(draftPath).then(d => {
+      if (active) { setDraftRevision(d.revision); draftReady.current = true; if (d.revision) setNote("В аккаунте есть черновик. Нажмите «Загрузить черновик», чтобы продолжить."); }
+    }, e => { if (active) setError(e); });
+    return () => { active = false; };
+  }, [draftPath]);
+  async function saveDraft() {
+    if (!draftReady.current || draftRevision === null) return;
+    setBusy(true); setError(null);
+    try {
+      const d = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when } });
+      setDraftRevision(d.revision); setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  }
+  async function loadDraft() {
+    if ((text || photos.length || docs.length || videos.length || routes.length || poll) && !confirm("Заменить содержимое редактора сохранённым черновиком?")) return;
+    setBusy(true); setError(null);
+    try {
+      const d = await get<{ revision: number; data: { text?: string; photos?: Photo[]; docs?: Doc[]; videos?: PostVideo[]; routes?: Route[]; poll?: PollDraft | null; audience?: Audience; picked?: number[]; when?: string | null } }>(draftPath);
+      setText(d.data.text ?? ""); setPhotos(d.data.photos ?? []); setDocs(d.data.docs ?? []); setRoutes(d.data.routes ?? []);
+      setVideos(d.data.videos ?? []);
+      setPoll(d.data.poll ?? null); setAudience(d.data.audience ?? "everyone"); setPicked(d.data.picked ?? []); setWhen(d.data.when ?? null);
+      setDraftRevision(d.revision); draftReady.current = true; setNote("Черновик загружен.");
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  }
   const file = useRef<HTMLInputElement>(null);
   const docFile = useRef<HTMLInputElement>(null);
   const gpxFile = useRef<HTMLInputElement>(null);
@@ -93,26 +127,38 @@ export function Composer({ communityId, onPosted }: { communityId?: number; onPo
   async function submit(e: Event) {
     e.preventDefault();
     setBusy(true); setError(null); setNote("");
-    const body: Record<string, unknown> = { text, photo_ids: photos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
+    const body: Record<string, unknown> = { text, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
     if (communityId) body.community_id = communityId;
     else { body.audience = audience; if (audience === "list") body.audience_ids = picked; }
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
     if (when) body.publish_at = new Date(when).toISOString();
     try {
       const r = await post<Post | Scheduled>("/posts", body);
-      setText(""); setPhotos([]); setDocs([]); setRoutes([]); setPoll(null); setWhen(null);
+      setText(""); setPhotos([]); setDocs([]); setVideos([]); setRoutes([]); setPoll(null); setWhen(null);
       if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
       else onPosted(r as Post);
+      if (draftRevision !== null && draftRevision > 0) {
+        try {
+          const cleared = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: {} });
+          setDraftRevision(cleared.revision);
+        } catch {
+          setNote("Запись отправлена. Сохранённый черновик не очищен: возможно, он изменён на другом устройстве.");
+        }
+      }
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
 
   const setOpt = (i: number, v: string) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
-  const empty = !text.trim() && photos.length === 0 && docs.length === 0 && routes.length === 0 && !poll;
+  const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
   return (
-    <form class="composer" onSubmit={submit}>
+    <form class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
+      <div class="composer-input-row">{compact && me() && <Avatar user={me()!} size={40} />}
       <label class="sr-only" for="composer-text">Текст записи</label>
-      <textarea id="composer-text" placeholder="Что у вас нового?" value={text} maxLength={10000}
-        onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : 2} />
+      <textarea id="composer-text" placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
+        onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
+      </div>
+      {videos.length > 0 && <ul class="doc-list">{videos.map(v=><li key={v.id} class="doc"><Icon name="video"/><span class="doc-name">{v.title}</span><button type="button" class="icon-btn" aria-label={`Убрать видео ${v.title}`} onClick={()=>setVideos(videos.filter(x=>x.id!==v.id))}>×</button></li>)}</ul>}
+      {videoPicker && <PostVideoPicker selected={videos} close={()=>setVideoPicker(false)} choose={v=>{setVideos([...videos,v]);setVideoPicker(false);}}/>}
       {photos.length > 0 && (
         <ul class="composer-photos">
           {photos.map((p) => (
@@ -184,27 +230,33 @@ export function Composer({ communityId, onPosted }: { communityId?: number; onPo
       )}
       <ErrorLine error={error} />
       {note && <p class="note" role="status">{note}</p>}
+      <div class="row composer-advanced" hidden={!advanced}>
+        <button type="button" class="ghost" disabled={busy || draftRevision === null} onClick={saveDraft}>Сохранить черновик</button>
+        <button type="button" class="ghost" disabled={busy} onClick={loadDraft}>Загрузить черновик</button>
+      </div>
       <div class="composer-bar">
         <div class="composer-tools">
           <input ref={file} type="file" accept="image/jpeg,image/png,image/gif" multiple hidden onChange={(e) => addPhotos((e.target as HTMLInputElement).files)} />
           <input ref={docFile} type="file" multiple hidden onChange={(e) => addDocs((e.target as HTMLInputElement).files)} />
           <input ref={gpxFile} type="file" accept=".gpx,application/gpx+xml" hidden data-kind="gpx" onChange={(e) => addRoute((e.target as HTMLInputElement).files)} />
-          <button type="button" class="ghost" onClick={() => file.current?.click()} disabled={photos.length >= 10}>Фото</button>
-          <button type="button" class="ghost" onClick={() => docFile.current?.click()} disabled={docs.length >= 10}>Документ</button>
-          <span class="track-pick">
-            <button type="button" class="ghost" onClick={() => gpxFile.current?.click()} disabled={routes.length >= 3}>Трек GPX</button>
-            <select aria-label="Скрыть начало и конец трека" title="Скрыть начало и конец трека, чтобы по нему нельзя было найти ваш дом"
+          <button title="Фото" aria-label="Фото" type="button" class="ghost composer-attachment" onClick={() => file.current?.click()} disabled={photos.length >= 10}><Icon name="photo"/>{compact && <span>Фото</span>}</button>
+          {compact && <button type="button" class="ghost composer-attachment" disabled={videos.length>=10} onClick={()=>setVideoPicker(true)}><Icon name="video"/><span>Видео</span></button>}
+          <button title="Документ" aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={docs.length >= 10}><Icon name="file"/>{compact && <span>Файл</span>}</button>
+          {compact && <button type="button" class="ghost composer-more" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Ещё <span aria-hidden="true">⌄</span></button>}
+          <span class="track-pick composer-advanced" hidden={!advanced}>
+            <button title="Трек GPX" aria-label="Трек GPX" type="button" class="ghost" onClick={() => gpxFile.current?.click()} disabled={routes.length >= 3}><Icon name="map"/></button>
+            <span class="composer-select" title="Приватность трека"><Icon name="shield"/><select aria-label="Скрыть начало и конец трека" title="Скрыть начало и конец трека, чтобы по нему нельзя было найти ваш дом"
               value={hideEnds} onChange={(e) => setHideEnds((e.target as HTMLSelectElement).value)}>
               <option value="0">концы видны</option><option value="200">скрыть 200 м</option>
               <option value="500">скрыть 500 м</option><option value="1000">скрыть 1 км</option>
-            </select>
+            </select></span>
           </span>
-          <button type="button" class="ghost" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false })}>Опрос</button>
-          <button type="button" class="ghost" aria-pressed={when !== null} onClick={() => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null)}>Отложить</button>
-          {!communityId && (
-            <select aria-label="Кто увидит запись" value={audience} onChange={(e) => setAudience((e.target as HTMLSelectElement).value as Audience)}>
+          {advanced && <button title="Опрос" aria-label="Опрос" type="button" class="ghost" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false })}><Icon name="poll"/></button>}
+          {advanced && <button title="Отложить" aria-label="Отложить" type="button" class="ghost" aria-pressed={when !== null} onClick={() => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null)}><Icon name="calendar"/></button>}
+          {!communityId && advanced && (
+            <span class="composer-select" title={audienceLabel[audience]}><Icon name={"people"}/><select aria-label="Кто увидит запись" value={audience} onChange={(e) => setAudience((e.target as HTMLSelectElement).value as Audience)}>
               {(Object.keys(audienceLabel) as Audience[]).map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
-            </select>
+            </select></span>
           )}
         </div>
         <button type="submit" class="primary" disabled={busy || empty || (audience === "list" && picked.length === 0 && !communityId)}>
@@ -213,6 +265,13 @@ export function Composer({ communityId, onPosted }: { communityId?: number; onPo
       </div>
     </form>
   );
+}
+
+function PostVideoPicker({selected, choose, close}: {selected: PostVideo[]; choose: (v: PostVideo)=>void; close: ()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const list=useLoad(()=>get<Page<PostVideo & {status?:string}>>(`/users/${me()!.id}/videos?limit=50`),[]);
+  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;dialog.current?.showModal();return()=>previous?.focus();},[]);
+  return <dialog ref={dialog} class="post-video-picker" aria-label="Видео к записи" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}><header><h2>Видео к записи</h2><button type="button" class="icon-btn" aria-label="Закрыть выбор видео" onClick={close}>×</button></header><p class="muted">Выберите обработанное видео из своей библиотеки.</p><ErrorLine error={list.error}/>{!list.data&&!list.error&&<Loading/>}<div class="post-video-choices">{list.data?.items.filter(v=>!v.status||v.status==="ready").map(v=><button type="button" key={v.id} disabled={selected.some(x=>x.id===v.id)} onClick={()=>choose(v)}>{v.poster_url&&<img src={v.poster_url} alt=""/>}<span>{v.title}</span></button>)}</div>{list.data&&!list.data.items.some(v=>!v.status||v.status==="ready")&&<p>Готовых видео пока нет.</p>}<div class="row"><a href="/videos" target="_blank" rel="noopener">Загрузить видео в новой вкладке</a><button type="button" class="ghost" onClick={list.reload}>Обновить</button></div></dialog>;
 }
 
 export function DocList({ docs }: { docs: PostDocument[] }) {
@@ -290,6 +349,8 @@ function PollView({ postId, initial }: { postId: number; initial: Poll }) {
 }
 
 export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () => void }) {
+  const exposure=useRef<HTMLElement>(null);
+  useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -337,7 +398,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
   const mineR = reactions.find(([r]) => r === p.my_reaction);
   const mineCustom = custom.find((e) => e.reaction === p.my_reaction);
   return (
-    <article class="post" aria-labelledby={`post-${p.id}-author`}>
+    <article ref={exposure} class="post" aria-labelledby={`post-${p.id}-author`}>
       <header class="post-head">
         <Avatar user={p.author} />
         <div>
@@ -386,8 +447,8 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
           <Icon name="message"/><span>{p.comments_count}</span>
         </button>
         <SharePost postId={p.id}/>
-        <button class={p.bookmarked ? "chip active" : "chip"} aria-pressed={p.bookmarked} onClick={bookmark}>
-          {p.bookmarked ? "В закладках" : "В закладки"}
+        <button class={`chip post-bookmark${p.bookmarked ? " active" : ""}`} aria-label={p.bookmarked ? "Убрать из закладок" : "В закладки"} title={p.bookmarked ? "Убрать из закладок" : "В закладки"} aria-pressed={p.bookmarked} onClick={bookmark}>
+          <Icon name="bookmark"/><span class="bookmark-label">{p.bookmarked ? "В закладках" : "В закладки"}</span>
         </button>
         {mine && !p.community && (
           <select class="chip-select" aria-label="Кто видит запись" value={p.audience} onChange={(e) => { const el = e.target as HTMLSelectElement; changeAudience(el.value as Audience, el); }}>
@@ -479,15 +540,31 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
 }
 
 export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: string; poster: string; title?: string; onPlay?: () => void }) {
+  const ref=useRef<HTMLVideoElement>(null);
+  const id=(src||mp4||poster)?.match(/\/video\/([0-9a-f-]{36})\//)?.[1];
+  const [experience,setExperience]=useState<{position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string}}|null>(null);
+  const [captions,setCaptions]=useState("");const [captionURL,setCaptionURL]=useState("");const [quality,setQuality]=useState("");const [speed,setSpeed]=useState(1);
+  const [clipStart,setClipStart]=useState("0");const [clipEnd,setClipEnd]=useState("10");const [editBusy,setEditBusy]=useState(false);const [editNote,setEditNote]=useState("");
+  async function editMedia(action:string){setEditBusy(true);setError(null);try{await post(`/videos/${id}/edit-media`,{action,start:action==="cover"?(ref.current?.currentTime??0):Number(clipStart),end:Number(clipEnd)});setEditNote(action==="cover"?"Обложка обновлена. Обновите страницу для просмотра.":"Фрагмент создан в видеотеке и обрабатывается.")}catch(e){setError(e)}finally{setEditBusy(false)}}
+  const [error,setError]=useState<unknown>(null);const lastSave=useRef(0);const watched=useRef(0);const tick=useRef(0);
+  useEffect(()=>{let active=true;setExperience(null);setQuality("");lastSave.current=0;watched.current=0;tick.current=0;
+    if(id)void get<{position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string}}>(`/videos/${id}/experience`).then(d=>{if(active){setExperience(d);setCaptions(d.captions)}},e=>{if(active)setError(e)});
+    return()=>{active=false};},[id]);
+  useEffect(()=>{if(!experience?.captions){setCaptionURL("");return;}const url=URL.createObjectURL(new Blob([experience.captions],{type:"text/vtt"}));setCaptionURL(url);return()=>URL.revokeObjectURL(url);},[experience?.captions]);
+  function progress(force=false){const el=ref.current;if(!id||!el||!Number.isFinite(el.currentTime))return;const now=performance.now();if(!el.paused&&tick.current)watched.current+=Math.min((now-tick.current)/1000,2);tick.current=now;
+    if(!force&&now-lastSave.current<15000)return;lastSave.current=now;const seconds=Math.min(watched.current,30);watched.current=0;
+    void put(`/videos/${id}/progress`,{position:el.currentTime,watched:seconds}).catch(setError);
+  }
   // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
   // Android — с подстройкой качества под сеть) или MP4 (остальные).
   const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
   return (
     <figure class="video">
       {hls || mp4 ? (
-        <video onPlay={onPlay} controls preload="none" poster={poster} playsInline>
-          {hls && <source src={src} type="application/vnd.apple.mpegurl" />}
+        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>progress(true)} onEnded={()=>progress(true)} onLoadedMetadata={()=>{if(ref.current)ref.current.playbackRate=speed}} controls preload="none" poster={poster} playsInline>
+          {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" />}
           {mp4 && <source src={mp4} type="video/mp4" />}
+          {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} default/>}
         </video>
       ) : (
         <div class="video-fallback" style={{ backgroundImage: `url("${poster}")` }}>
@@ -495,11 +572,19 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
         </div>
       )}
       {title && <figcaption>{title}</figcaption>}
+      {id && <VideoSummary key={id} id={id}/>}
+      <div class="row video-controls"><label>Скорость<select value={speed} onChange={e=>{const rate=+e.currentTarget.value;setSpeed(rate);if(ref.current)ref.current.playbackRate=rate}}>{[0.5,0.75,1,1.25,1.5,2].map(n=><option value={n}>{n}×</option>)}</select></label>
+      {hls&&experience&&<label>Качество<select value={quality} onChange={e=>{setQuality(e.currentTarget.value);setTimeout(()=>ref.current?.load(),0)}}><option value="">Авто</option>{experience.video.qualities?.map(q=><option value={q}>{q}</option>)}</select></label>}
+      {!!experience?.position&&<button class="primary" type="button" onClick={()=>{if(ref.current){ref.current.currentTime=experience.position;void ref.current.play().catch(setError)}}}>Продолжить с {Math.floor(experience.position)} с</button>}</div>
+      <ErrorLine error={error}/>
+      {experience?.can_edit&&<label>Кому доступно видео<select value={experience.video.audience} onChange={async e=>{const audience=e.currentTarget.value;try{await put(`/videos/${id}/audience`,{audience});setExperience({...experience,video:{...experience.video,audience}})}catch(e){setError(e)}}}><option value="everyone">Все</option><option value="friends">Друзья</option><option value="only_me">Только я</option></select></label>}
+      {experience?.can_edit&&<details class="video-editor"><summary>Редактировать субтитры</summary><textarea aria-label="Субтитры WebVTT" rows={6} value={captions} onInput={e=>setCaptions(e.currentTarget.value)}/><button class="primary" type="button" onClick={async()=>{try{await put(`/videos/${id}/captions`,{content:captions});setExperience({...experience,captions});setError(null)}catch(e){setError(e)}}}>Сохранить субтитры</button></details>}
+      {experience?.can_edit&&<details class="video-editor"><summary>Обрезка и обложка</summary><p>Обрезка создаёт отдельное видео. Исходник сохраняется.</p><label>Начало, секунды<input type="number" min="0" step="0.1" value={clipStart} onInput={e=>setClipStart(e.currentTarget.value)}/></label><label>Конец, секунды<input type="number" min="0" step="0.1" value={clipEnd} onInput={e=>setClipEnd(e.currentTarget.value)}/></label><button class="primary" type="button" disabled={editBusy} onClick={()=>editMedia("trim")}>Создать фрагмент</button><button class="primary" type="button" disabled={editBusy} onClick={()=>editMedia("cover")}>Текущий кадр как обложка</button><p role="status">{editNote}</p></details>}
     </figure>
   );
 }
 
-function Comments({ post: p, onCount }: { post: Post; onCount: (n: number) => void }) {
+export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: (n: number) => void; onReport?: (c: Comment) => void }) {
   const roots = useLoad(() => get<Page<Comment>>(`/posts/${p.id}/comments?limit=50`), [p.id]);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [text, setText] = useState("");
@@ -553,7 +638,7 @@ function Comments({ post: p, onCount }: { post: Post; onCount: (n: number) => vo
           <ReactionUsers postId={c.id} count={c.likes_count} comment/>
           {me()?.id === c.author.id && <button class="link" onClick={() => remove(c)}>Удалить</button>}
         </div>
-        {me()?.id!==c.author.id&&<ReportButton target={{type:"comment",id:c.id}}/>}
+        {me()?.id!==c.author.id&&(onReport?<button class="link clip-comment-report" aria-label="Пожаловаться на комментарий" onClick={()=>onReport(c)}>Пожаловаться</button>:<ReportButton target={{type:"comment",id:c.id}}/>)}
         {!c.parent_id && c.replies_count > 0 && !expanded[c.id] && (
           <button class="link" onClick={() => loadReplies(c)}>Показать ответы: {c.replies_count}</button>
         )}

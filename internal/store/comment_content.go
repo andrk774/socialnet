@@ -54,7 +54,7 @@ func (s *Store) commentContent(ctx context.Context, c *Comment, viewer int64) er
  (SELECT count(*) FROM comment_reactions WHERE comment_id=cm.id),
  COALESCE((SELECT reaction FROM comment_reactions WHERE comment_id=cm.id AND user_id=$2),''),
  COALESCE((SELECT json_agg(json_build_object('id',id,'title',title,'artist',artist,'duration_sec',duration_sec)) FROM tracks WHERE id=ANY(cm.track_ids) AND removed_at IS NULL),'[]'),
- COALESCE((SELECT json_agg(json_build_object('id',id,'title',title,'duration_sec',duration_sec,'mp4_url',CASE WHEN mp4 IS NOT NULL THEN '/video/'||id||'/'||mp4||'.mp4' END)) FROM videos WHERE id=ANY(cm.video_ids) AND status='ready'),'[]'),
+ COALESCE((SELECT json_agg(json_build_object('id',id,'title',title,'duration_sec',duration_sec,'mp4_url',CASE WHEN mp4 IS NOT NULL THEN '/video/'||id||'/'||mp4||'.mp4' END)) FROM videos WHERE id=ANY(cm.video_ids) AND status='ready' AND video_visible_to($2,id)),'[]'),
  COALESCE((SELECT json_agg(json_build_object('id',id,'title',title,'ext',ext,'size',size_bytes)) FROM documents WHERE id=ANY(cm.document_ids) AND deleted_at IS NULL AND hidden_at IS NULL),'[]')
  FROM comments cm WHERE cm.id=$1`, c.ID, viewer).Scan(&photoIDs, &c.Sticker, &c.LikesCount, &c.MyReaction, &tracks, &videos, &docs)
 	if err != nil {

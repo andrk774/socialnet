@@ -1,4 +1,5 @@
 import { h } from "../vendor/preact/index.js";
+import { ArtistLink } from "./musicartist.js";
 export function MiniPlayer({ player }) {
     if (!player)
         return null;
@@ -12,8 +13,8 @@ export function MiniPlayer({ player }) {
         h("button", { "aria-label": "\u041C\u0438\u043D\u0438-\u043F\u043B\u0435\u0435\u0440: \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0442\u0440\u0435\u043A", title: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0442\u0440\u0435\u043A", disabled: !player.nextEnabled, onClick: player.next },
             h("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" },
                 h("path", { d: "M16 4h3v16h-3zM5 4l11 8-11 8z" }))),
-        h("a", { href: "/music", class: "header-player-title", title: `${player.artist} — ${player.title}` },
-            player.artist,
+        h("span", { class: "header-player-title", title: `${player.artist} — ${player.title}` },
+            h(ArtistLink, { name: player.artist }),
             " \u2014 ",
-            player.title));
+            h("a", { href: "/music" }, player.title)));
 }

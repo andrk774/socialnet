@@ -31,9 +31,15 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
+  // Arcade has its own worker and explicit download lifecycle.
+  if (p.startsWith("/static/games/")) return;
   // личное и потоковое — только из сети
-  if (p.startsWith("/api/") || p.startsWith("/media/") || p.startsWith("/video/") || p.startsWith("/audio/")) return;
+  if (p.startsWith("/api/") || p.startsWith("/media/") || p.startsWith("/video/") || p.startsWith("/audio/") || p.startsWith("/mini-app-preview/") || p.startsWith("/mini-app-content/") || p.startsWith("/mini-app-files/")) return;
 
+  if (p.startsWith("/legal/")) {
+    event.respondWith(fetch(req, { cache: "no-cache" }));
+    return;
+  }
   if (p.startsWith("/tiles/")) {
     // сохранённые тайлы — сразу из кеша, остальные из сети
     event.respondWith(caches.open(TILES).then((c) => c.match(req)).then((hit) => hit || fetch(req)));

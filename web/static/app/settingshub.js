@@ -1,3 +1,5 @@
+import { VerificationSettings } from "./verification.js";
+import { IdentityLinkSettings } from "./identitysettings.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, patch, post, put } from "./api.js";
@@ -8,10 +10,14 @@ import { PlusPage } from "./plus.js";
 import { query } from "./router.js";
 import { hiddenSections, optionalSections } from "./navprefs.js";
 import { Icon, navIcon } from "./shellparts.js";
-const tabs = [["general", "Аккаунт и внешний вид"], ["security", "Безопасность"], ["privacy", "Приватность"], ["notifications", "Уведомления"], ["blocks", "Чёрный список"], ["wallet", "Кошелёк"], ["plus", "Подписка Плюс"]];
+const tabs = [["verification", "Верификация"], ["general", "Аккаунт и внешний вид"], ["security", "Безопасность"], ["privacy", "Приватность"], ["notifications", "Уведомления"], ["blocks", "Чёрный список"], ["wallet", "Кошелёк"], ["plus", "Подписка Плюс"]];
 export function SettingsHub() { const tab = query("tab") ?? "general"; return h("div", { class: "settings-hub" },
-    h("div", { class: "settings-body" }, tab === "security" ? h(SecuritySettings, null) : tab === "privacy" ? h(PrivacySettings, null) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
-    h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" }, tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, label)))); }
+    h("div", { class: "settings-body" }, tab === "verification" ? h(VerificationSettings, null) : tab === "security" ? h("div", null,
+        h(SecuritySettings, null),
+        h(IdentityLinkSettings, null)) : tab === "privacy" ? h(PrivacySettings, null) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
+    h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },
+        h("a", { href: "/data_protection?section=privacy" }, "\u0417\u0430\u0449\u0438\u0442\u0430 \u0434\u0430\u043D\u043D\u044B\u0445"),
+        tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, label)))); }
 function AppearanceSettings() {
     const me = useMe();
     const menu = useRef(null);
@@ -32,6 +38,8 @@ function AppearanceSettings() {
         document.documentElement.dataset.theme = value; window.dispatchEvent(new Event("sn-theme-change")); }
     return h("section", null,
         h("h1", null, "\u0410\u043A\u043A\u0430\u0443\u043D\u0442 \u0438 \u0432\u043D\u0435\u0448\u043D\u0438\u0439 \u0432\u0438\u0434"),
+        h("p", null,
+            h("a", { href: "/edit" }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0438 \u043F\u043E\u0434\u0440\u043E\u0431\u043D\u0443\u044E \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044E")),
         h("div", { class: "settings-row" },
             h("span", null, "\u041C\u0435\u043D\u044E \u0441\u0430\u0439\u0442\u0430"),
             h("button", { class: "link", onClick: () => { setHidden(hiddenSections(me.id)); setError(null); menu.current?.showModal(); } }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043F\u0443\u043D\u043A\u0442\u044B \u043C\u0435\u043D\u044E")),
@@ -106,6 +114,13 @@ function PrivacySettings() {
             h("button", { class: "primary", disabled: busy }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C"),
             saved && h("p", { role: "status" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B.")));
 }
+const notificationSettingLabels = {
+    admin_service: "Служебные уведомления", admin_team: "Сообщения команды SocialNet",
+    friend_request: "Заявки в друзья", friend_accepted: "Принятие заявки в друзья",
+    like: "Отметки «Нравится»", comment: "Комментарии", reply: "Ответы на комментарии",
+    mention: "Упоминания", message: "Новые сообщения", gift: "Подарки", transfer: "Переводы монет",
+    donation: "Поддержка сообщества", video_ready: "Готовность видео", join_request: "Заявки в сообщество"
+};
 function NotificationSettings() { const load = useLoad(() => get("/users/me/notification-settings"), []); const [draft, setDraft] = useState(null); const [error, setError] = useState(null); const [busy, setBusy] = useState(false); const [saved, setSaved] = useState(false); useEffect(() => { if (load.data)
     setDraft(load.data.settings); }, [load.data]); if (!draft)
     return h("section", null,
@@ -131,7 +146,7 @@ function NotificationSettings() { const load = useLoad(() => get("/users/me/noti
             h("input", { type: "checkbox", checked: draft.email_digest, onChange: e => setDraft({ ...draft, email_digest: e.currentTarget.checked }) })),
         h("h2", null, "\u0421\u043E\u0431\u044B\u0442\u0438\u044F"),
         load.data?.available_types.map(type => h("label", { class: "settings-row" },
-            h("span", null, notifText[type] ?? type),
+            h("span", null, notificationSettingLabels[type] ?? notifText[type] ?? "Другие события"),
             h("input", { type: "checkbox", checked: !draft.muted_types.includes(type), onChange: e => setDraft({ ...draft, muted_types: e.currentTarget.checked ? draft.muted_types.filter(t => t !== type) : [...draft.muted_types, type] }) }))),
         h(ErrorLine, { error: error }),
         h("button", { class: "primary", disabled: busy }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C"),

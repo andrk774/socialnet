@@ -79,7 +79,7 @@ jobs:
           npm install -g typescript@6.0.3 playwright@1.65.0
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       - name: Собранный фронтенд соответствует исходникам
-        run: cd web && tsc -p . && git diff --exit-code static/app
+        run: cd web && tsc -p . && node tools/bundle.cjs && git diff --exit-code static/app
       - run: npx playwright install --with-deps chromium
       - name: Сквозной тест в браузере
         env:

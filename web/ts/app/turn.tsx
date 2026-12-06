@@ -25,7 +25,7 @@ export function TURNPanel() {
  <label>Общий секрет coturn<input type="password" autoComplete="new-password" value={secret} maxLength={512} placeholder={data.secret_set?"Секрет сохранён — оставьте пустым, чтобы не менять":"Введите static-auth-secret"} onInput={e=>{setSecret(e.currentTarget.value);setSaved(false)}}/></label>
  <p class="muted">Секрет должен совпадать со static-auth-secret на сервере coturn (use-auth-secret). Сохранённый секрет не показывается. Настройки применяются к новым звонкам без перезапуска API.</p>
  <p class="muted">Источник: {data.source==="database"?"админ-панель":"переменные окружения"}. Эта форма подключает уже установленный TURN-сервер; она не устанавливает coturn и не открывает порты.</p>
- <button type="submit">{busy?"Сохранение…":"Сохранить настройки TURN"}</button>
+ <button type="submit" class="primary" style="justify-self:start">{busy?"Сохранение…":"Сохранить настройки TURN"}</button>
  </fieldset>{saved&&<p role="status">Сохранено. Проверьте звонок между устройствами в разных сетях.</p>}
  </form>}</section>;
 }

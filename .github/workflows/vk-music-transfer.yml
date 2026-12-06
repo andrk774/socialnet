@@ -1,0 +1,70 @@
+name: VK music transfer regression
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/vk-music-bridge/**', 'internal/**', 'api/**', 'web/ts/app/api.ts', 'tools/test-vk-import.py', 'go.mod', 'go.sum', '.github/workflows/vk-music-transfer.yml']
+  pull_request:
+    paths: ['tools/vk-music-bridge/**', 'internal/**', 'api/**', 'web/ts/app/api.ts', 'tools/test-vk-import.py', 'go.mod', 'go.sum', '.github/workflows/vk-music-transfer.yml']
+
+permissions:
+  contents: read
+concurrency:
+  group: vk-transfer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: socialnet_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm install -g linkedom@0.18.15 playwright@1.65.0
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+          npx playwright install --with-deps chromium
+      - name: Generated importer and protocol
+        run: |
+          node tools/vk-music-bridge/build-automation.cjs
+          python3 api/gen_openapi.py
+          git diff --exit-code -- tools/vk-music-bridge/auto-import.js api/openapi.json
+      - name: Queue, permissions, retries, catalogue, playlist identity
+        run: node --test tools/vk-music-bridge/*.test.cjs
+      - name: Real database, uploads, idempotency and duplicate consolidation
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/socialnet_test?sslmode=disable
+        run: go test -race -count=1 ./internal/httpapi -run '^TestMusicImport|^TestMusic$' -v
+      - name: Chromium extension with synthetic media
+        env:
+          VK_LOOKUP_TEST_OUTPUT: ${{ runner.temp }}/vk-evidence
+        run: |
+          mkdir -p "$VK_LOOKUP_TEST_OUTPUT"
+          node tools/vk-music-bridge/lookup.browser.cjs
+          node tools/vk-music-bridge/streams.browser.cjs
+      - name: Downloadable package
+        run: python3 tools/vk-music-bridge/package.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vk-transfer-evidence
+          path: |
+            ${{ runner.temp }}/vk-evidence/*.png
+            ${{ runner.temp }}/vk-evidence/*report.json
+            web/static/downloads/socialnet-vk-import.zip

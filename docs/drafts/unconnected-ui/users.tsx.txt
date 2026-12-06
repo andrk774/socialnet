@@ -1,0 +1,56 @@
+import { h, Fragment } from "../vendor/preact/index.js";
+import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { get } from "./api.js";
+import { ErrorLine, Loading, useLoad } from "./ui.js";
+
+export function UsersPage() {
+ const [users, setUsers] = useState([]);
+ const [error, setError] = useState<unknown>(null);
+ const [loading, setLoading] = useState(false);
+
+ useEffect(() => {
+  fetchUsers();
+ }, []);
+
+ async function fetchUsers() {
+  setLoading(true);
+  try {
+   const data = await get("/api/users");
+   setUsers(data);
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ async function banUser(id: number) {
+  if (!confirm("Заблокировать пользователя?")) return;
+  setLoading(true);
+  setError(null);
+  try {
+   await post(`/api/users/${id}/ban`, {});
+   await fetchUsers();
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ return (
+  <div class="users">
+   <h2>Пользователи</h2>
+   <ErrorLine error={error} />
+   <Loading loading={loading} />
+   <div class="user-list">
+    {users.map(u => (
+     <div key={u.id} class="user-item">
+      <span>{u.username}</span>
+      <button onClick={() => banUser(u.id)}>Заблокировать</button>
+     </div>
+    ))}
+   </div>
+  </div>
+ );
+}

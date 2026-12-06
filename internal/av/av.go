@@ -42,6 +42,8 @@ var (
 func Sniff(head []byte) (string, error) {
 	h := head
 	switch {
+	case len(h) >= 7 && h[0] == 0xFF && (h[1]&0xF6) == 0xF0 && ((h[2]>>2)&15) < 13 && (int(h[3]&3)<<11|int(h[4])<<3|int(h[5]>>5)) > 7:
+		return "aac", nil // ADTS; ffprobe validates the audio stream before conversion.
 	case bytes.HasPrefix(h, []byte("ID3")):
 		return "mp3", nil
 	case len(h) >= 2 && h[0] == 0xFF && (h[1]&0xE0) == 0xE0 && (h[1]&0x06) != 0: // кадр MPEG audio
@@ -346,7 +348,7 @@ func Poster(ctx context.Context, in, format, out string, seconds float64) error 
 
 var (
 	idRe   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	fileRe = regexp.MustCompile(`^(file\.bin|route\.gpx|audio\.mp3|voice\.mp3|master\.m3u8|poster\.jpg|(360p|720p)\.(m3u8|mp4)|(360p|720p)_[0-9]{4}\.ts)$`)
+	fileRe = regexp.MustCompile(`^(file\.bin|route\.gpx|audio\.mp3|voice\.mp3|master\.m3u8|poster\.jpg|cover-[a-f0-9]{64}-(original|large|thumb)\.jpg|(360p|720p)\.(m3u8|mp4)|(360p|720p)_[0-9]{4}\.ts)$`)
 )
 
 // Store хранит обработанные файлы: <root>/<kind>/<id[:2]>/<id>/<имя>.
@@ -366,7 +368,7 @@ func NewStore(root string) (*Store, error) {
 }
 
 func (s *Store) Dir(kind, id string) (string, error) {
-	if (kind != "tracks" && kind != "videos" && kind != "voices" && kind != "docs" && kind != "routes") || !idRe.MatchString(id) {
+	if (kind != "tracks" && kind != "videos" && kind != "voices" && kind != "docs" && kind != "routes" && kind != "recordings") || !idRe.MatchString(id) {
 		return "", ErrNotFound
 	}
 	return filepath.Join(s.root, kind, id[:2], id), nil

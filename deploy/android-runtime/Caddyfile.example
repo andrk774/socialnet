@@ -1,0 +1,14 @@
+android.example.net {
+    # Do not enable access logging: display URLs contain session capabilities.
+    @control path /v1/*
+    handle @control {
+        # Restrict additionally to the SocialNet server's source IP in firewall/Caddy.
+        reverse_proxy 127.0.0.1:8096
+    }
+    handle /s/* {
+        reverse_proxy 127.0.0.1:8096
+    }
+    handle {
+        respond 404
+    }
+}

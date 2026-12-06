@@ -9,19 +9,43 @@ import (
 )
 
 type Track struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Artist      string    `json:"artist"`
-	DurationSec int       `json:"duration_sec"`
-	URL         string    `json:"url"`
-	UploaderID  int64     `json:"uploader_id"`
-	InMyMusic   bool      `json:"in_my_music"`
-	CreatedAt   time.Time `json:"created_at"`
-	Removed     bool      `json:"-"`
-	seq         int64
+	ID               string    `json:"id"`
+	Title            string    `json:"title"`
+	Artist           string    `json:"artist"`
+	DurationSec      int       `json:"duration_sec"`
+	CoverURL         string    `json:"cover_url,omitempty"`
+	CoverLargeURL    string    `json:"cover_large_url,omitempty"`
+	CoverThumbURL    string    `json:"cover_thumb_url,omitempty"`
+	CoverOriginalURL string    `json:"cover_original_url,omitempty"`
+	CoverVersion     string    `json:"-"`
+	CoverWidth       int       `json:"cover_width,omitempty"`
+	CoverHeight      int       `json:"cover_height,omitempty"`
+	HasCover         bool      `json:"-"`
+	URL              string    `json:"url"`
+	UploaderID       int64     `json:"uploader_id"`
+	InMyMusic        bool      `json:"in_my_music"`
+	CreatedAt        time.Time `json:"created_at"`
+	Removed          bool      `json:"-"`
+	seq              int64
 }
 
 func AudioURL(id string) string { return "/audio/" + id + ".mp3" }
+
+func (s *Store) MusicCatalog(ctx context.Context, viewer int64) ([]Track, error) {
+	return s.queryTracks(ctx, false, trackSelect+` FROM tracks t WHERE t.removed_at IS NULL ORDER BY t.created_at DESC, t.id LIMIT 500`, viewer)
+}
+
+func (s *Store) MusicRecent(ctx context.Context, viewer int64) ([]Track, error) {
+	return s.queryTracks(ctx, false, trackSelect+` FROM tracks t JOIN (SELECT track_id,max(day) last_day FROM track_listens WHERE user_id=$1 GROUP BY track_id) recent ON recent.track_id=t.id WHERE t.removed_at IS NULL ORDER BY recent.last_day DESC,t.id LIMIT 100`, viewer)
+}
+
+// ArtistTracks uses the complete artist credit. Names containing commas or '&'
+// are not split without structured artist IDs, and removed tracks stay hidden.
+func (s *Store) ArtistTracks(ctx context.Context, viewer int64, name string, offset, limit int) ([]Track, error) {
+	return s.queryTracks(ctx, false, trackSelect+`
+		FROM tracks t WHERE t.removed_at IS NULL AND lower(btrim(t.artist)) = lower($2)
+		ORDER BY t.created_at DESC, t.id LIMIT $3 OFFSET $4`, viewer, name, limit, offset)
+}
 
 // IsBlocked: файл с таким хэшем снят по жалобе правообладателя.
 func (s *Store) IsBlocked(ctx context.Context, sha []byte) (bool, error) {
@@ -54,7 +78,7 @@ func (s *Store) CreateTrack(ctx context.Context, t NewTrack) error {
 
 const trackSelect = `
 	SELECT t.id::text, t.title, t.artist, t.duration_sec, t.uploader_id, t.created_at, t.removed_at IS NOT NULL,
-	       EXISTS (SELECT 1 FROM user_tracks m WHERE m.user_id = $1 AND m.track_id = t.id)`
+	       EXISTS (SELECT 1 FROM user_tracks m WHERE m.user_id = $1 AND m.track_id = t.id), t.has_cover, t.cover_version, t.cover_width, t.cover_height`
 
 func (s *Store) queryTracks(ctx context.Context, withSeq bool, sql string, args ...any) ([]Track, error) {
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -65,7 +89,7 @@ func (s *Store) queryTracks(ctx context.Context, withSeq bool, sql string, args 
 	out := []Track{}
 	for rows.Next() {
 		var t Track
-		dest := []any{&t.ID, &t.Title, &t.Artist, &t.DurationSec, &t.UploaderID, &t.CreatedAt, &t.Removed, &t.InMyMusic}
+		dest := []any{&t.ID, &t.Title, &t.Artist, &t.DurationSec, &t.UploaderID, &t.CreatedAt, &t.Removed, &t.InMyMusic, &t.HasCover, &t.CoverVersion, &t.CoverWidth, &t.CoverHeight}
 		if withSeq {
 			dest = append(dest, &t.seq)
 		}
@@ -73,6 +97,16 @@ func (s *Store) queryTracks(ctx context.Context, withSeq bool, sql string, args 
 			return nil, err
 		}
 		t.URL = AudioURL(t.ID)
+		if t.HasCover {
+			t.CoverURL = "/audio-covers/" + t.ID + ".jpg"
+			if t.CoverVersion != "" {
+				base := t.CoverURL + "?v=" + t.CoverVersion + "&size="
+				t.CoverURL = base + "large"
+				t.CoverLargeURL = t.CoverURL
+				t.CoverThumbURL = base + "thumb"
+				t.CoverOriginalURL = base + "original"
+			}
+		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -100,6 +134,12 @@ func (s *Store) MyMusic(ctx context.Context, viewer, owner, before int64, limit 
 		cursor = list[len(list)-1].seq
 	}
 	return list, cursor, err
+}
+
+func (s *Store) MusicCount(ctx context.Context, owner int64) (int64, error) {
+	var count int64
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM user_tracks ut JOIN tracks t ON t.id=ut.track_id WHERE ut.user_id=$1 AND t.removed_at IS NULL`, owner).Scan(&count)
+	return count, err
 }
 
 func (s *Store) AddToMyMusic(ctx context.Context, user int64, track string) error {
@@ -210,7 +250,7 @@ func (s *Store) Playlist(ctx context.Context, viewer, id int64) (*Playlist, erro
 	p.Tracks, err = s.queryTracks(ctx, false, trackSelect+`
 		FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
 		WHERE pt.playlist_id = $2 AND t.removed_at IS NULL
-		ORDER BY pt.position`, viewer, id)
+		ORDER BY pt.position, pt.track_id`, viewer, id)
 	return p, err
 }
 
@@ -247,28 +287,59 @@ func (s *Store) DeletePlaylist(ctx context.Context, id int64) error {
 
 // AddPlaylistTrack добавляет в конец. Не больше 1000 треков в плейлисте.
 func (s *Store) AddPlaylistTrack(ctx context.Context, playlist int64, track string) error {
-	tag, err := s.pool.Exec(ctx, `
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, `SELECT id FROM playlists WHERE id=$1 FOR UPDATE`, playlist).Scan(&id); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
 		INSERT INTO playlist_tracks (playlist_id, track_id, position)
 		SELECT $1, t.id, COALESCE((SELECT max(position) FROM playlist_tracks WHERE playlist_id = $1), 0) + 1
 		FROM tracks t
 		WHERE t.id = $2::uuid AND t.removed_at IS NULL
 		  AND (SELECT count(*) FROM playlist_tracks WHERE playlist_id = $1) < 1000
 		ON CONFLICT DO NOTHING`, playlist, track)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			var exists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM playlist_tracks WHERE playlist_id = $1 AND track_id = $2::uuid)`,
+				playlist, track).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return ErrNotFound
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) RemovePlaylistTrack(ctx context.Context, playlist int64, track string) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, `SELECT id FROM playlists WHERE id=$1 FOR UPDATE`, playlist).Scan(&id); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM playlist_tracks WHERE playlist_id = $1 AND track_id = $2::uuid`, playlist, track)
+		return err
+	})
+}
+
+func (s *Store) SetTrackCover(ctx context.Context, id string, uploader int64, version string, width, height int, upgradeOnly bool, expectedVersion string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE tracks SET has_cover=true, cover_version=$3, cover_width=$4, cover_height=$5 WHERE id=$1::uuid AND uploader_id=$2 AND removed_at IS NULL AND (NOT $6 OR (cover_version=$7 AND (cover_width=0 OR ($4 >= cover_width AND $5 >= cover_height AND ($4 > cover_width OR $5 > cover_height)))))`, id, uploader, version, width, height, upgradeOnly, expectedVersion)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		var exists bool
-		_ = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM playlist_tracks WHERE playlist_id = $1 AND track_id = $2::uuid)`,
-			playlist, track).Scan(&exists)
-		if !exists {
-			return ErrNotFound
-		}
+		return ErrNotFound
 	}
 	return nil
-}
-
-func (s *Store) RemovePlaylistTrack(ctx context.Context, playlist int64, track string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM playlist_tracks WHERE playlist_id = $1 AND track_id = $2::uuid`, playlist, track)
-	return err
 }

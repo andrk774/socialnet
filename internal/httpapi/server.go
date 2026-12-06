@@ -13,6 +13,7 @@ import (
 	"socialnet/internal/auth"
 	"socialnet/internal/av"
 	"socialnet/internal/config"
+	"socialnet/internal/fcm"
 	"socialnet/internal/mailer"
 	"socialnet/internal/media"
 	"socialnet/internal/realtime"
@@ -42,6 +43,8 @@ type Server struct {
 	vulnLimiter limiter         // сообщения об уязвимостях с одного IP
 
 	vapid      *webpush.VAPID // nil — push выключен
+	fcm        *fcm.Client
+	fcmLimiter limiter
 	pushClient *http.Client
 	pushHosts  []string // разрешённые push-сервисы (защита от SSRF)
 
@@ -72,6 +75,12 @@ type Server struct {
 }
 
 func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) {
+	if err := cfg.AndroidRuntime.Validate(); err != nil {
+		return nil, err
+	}
+	if err := cfg.Identity.Validate(); err != nil {
+		return nil, err
+	}
 	var files media.Storage
 	files, err := media.NewDisk(cfg.MediaDir)
 	if err != nil {
@@ -90,6 +99,10 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 		return nil, err
 	}
 	var vapid *webpush.VAPID
+	fcmClient, err := fcm.New(cfg.FCMCredentialsFile)
+	if err != nil {
+		return nil, err
+	}
 	if cfg.VAPIDPublic != "" {
 		if vapid, err = webpush.NewVAPID(cfg.VAPIDPublic, cfg.VAPIDPrivate, "mailto:"+cfg.SecurityContact); err != nil {
 			return nil, err
@@ -150,6 +163,8 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 		publicLimiter:  lim("public", 5, 60),     // открытый каталог и карта сайта, с IP
 
 		vapid:      vapid,
+		fcm:        fcmClient,
+		fcmLimiter: newIPRateLimiter(1.0/60, 2),
 		pushClient: webpush.SafeClient(),
 		pushHosts:  webpush.DefaultHosts,
 
@@ -179,6 +194,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
+	r.Use(s.identityPolicy)
 
 	r.Use(middleware.RequestID)
 	if s.cfg.TrustProxy {
@@ -187,7 +203,13 @@ func (s *Server) Router() http.Handler {
 		// подсети). True-Client-IP, X-Real-IP и левые записи XFF присылает сам
 		// клиент — им не верим, иначе подменой IP обходится лимит на перебор.
 		// (middleware.RealIP верил им — GHSA-3fxj-6jh8-hvhx, GHSA-rjr7-jggh-pgcp.)
-		r.Use(middleware.ClientIPFromXFF(s.cfg.TrustedProxies...))
+		if len(s.cfg.TrustedProxies) > 0 {
+			r.Use(middleware.ClientIPFromXFF(s.cfg.TrustedProxies...))
+		} else {
+			// Legacy single-hop mode requires the origin to be reachable only
+			// through the proxy. Prefer explicit TRUSTED_PROXIES CIDRs.
+			r.Use(middleware.ClientIPFromXFFTrustedProxies(1))
+		}
 	}
 	r.Use(s.instrument)
 	r.Use(middleware.Recoverer)
@@ -197,6 +219,11 @@ func (s *Server) Router() http.Handler {
 
 	r.Get("/.well-known/security.txt", s.handleSecurityTxt)
 	r.Get("/legal/{doc}", s.handleLegalPage)
+	r.Get("/mini-app-content/{id}", s.handleHostedContent)
+	r.Get("/mini-app-files/{id}/{ticket}/*", s.handleHostedContent)
+	r.Get("/mini-app-preview/{token}", s.handleAppPreviewPage)
+	r.Get("/mini-app-preview/{token}/content", s.handleAppPreviewPage)
+	r.Get("/mini-app-preview/{token}/files/*", s.handleAppPreviewPage)
 	r.Get("/trails", s.handleTrails)
 	r.Get("/trails/{id}", s.handleTrail)
 	r.Get("/qr/e/{id}", s.handleQRScan)
@@ -224,13 +251,20 @@ func (s *Server) Router() http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(deadlines(20 * time.Second))
 		r.Use(middleware.Timeout(15 * time.Second))
-		r.Use(limitBody(1 << 20))
+		r.Use(limitJSONBody)
 
 		r.Route("/api/v1", func(r chi.Router) {
+			r.Get("/app-directory/hosting-limits", s.handleHostingLimits)
 			r.Route("/auth", func(r chi.Router) {
 				r.Use(authLimiter)
+				r.Get("/providers", s.handleIdentityOptions)
+				r.Get("/oidc/{provider}/{action}", s.handleOIDC)
+				r.Post("/oidc/{provider}/backchannel", s.handleOIDCBackchannel)
+				r.With(s.requireAuth).Post("/oidc/logout", s.handleOIDCLogout)
+				r.With(s.requireAuth).Post("/oidc/{provider}/link", s.handleOIDCLink)
 				r.Post("/register", s.handleRegister)
 				r.Post("/login", s.handleLogin)
+				r.Post("/mobile/exchange", s.handleMobileExchange)
 				r.Post("/refresh", s.handleRefresh)
 				r.Post("/logout", s.handleLogout)
 				r.Post("/2fa/verify", s.handleMFAVerify)
@@ -251,9 +285,27 @@ func (s *Server) Router() http.Handler {
 
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireAuth)
+				r.Use(s.communityAudit)
+				s.discoveryRoutes(r)
+				s.formRoutes(r)
+				s.arcadeRoutes(r)
 
 				// профиль и приватность
 				r.Get("/users/me", s.handleMe)
+				r.Put("/communities/{id}/appearance", s.handleCommunityAppearance)
+				r.Get("/music/preferences", s.handleMusicPreferences)
+				r.Put("/music/preferences/{id}", s.handleMusicPreference)
+				r.Get("/music/artist/subscription", s.handleArtistSubscription)
+				r.Put("/music/artist/subscription", s.handleArtistSubscription)
+				r.Delete("/music/artist/subscription", s.handleArtistSubscription)
+				r.Get("/account-labels", s.handleAccountLabels)
+				r.Get("/users/me/verification", s.handleMyVerification)
+				r.Put("/users/me/verification", s.handleMyVerification)
+				r.Get("/users/me/security-methods", s.handleSecurityMethods)
+				r.Get("/users/me/profile-sections", s.handleProfileSections)
+				r.Put("/users/me/profile-sections/{section}", s.handleProfileSections)
+				r.Get("/users/{id}/profile-sections", s.handleProfileSections)
+				r.Post("/product-events", s.handleProductEvent)
 				// вход по QR-коду на другом устройстве (только из сеанса, не токеном приложения)
 				r.Get("/qr-login/{id}", s.handleQRLoginInfo)
 				r.Post("/qr-login/{id}/approve", s.handleQRLoginDecide(true))
@@ -271,6 +323,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/users/{id}/friend", s.handleFriendRemove)
 				r.Post("/users/{id}/friend/reject", s.handleFriendReject)
 				r.Get("/users/{id}/friends", s.handleFriendsList)
+				r.Get("/connections/events", s.handleConnectionEvents)
 				r.Get("/friends/requests", s.handleFriendRequests)
 				r.Post("/users/{id}/block", s.handleBlock)
 				r.Delete("/users/{id}/block", s.handleUnblock)
@@ -296,6 +349,14 @@ func (s *Server) Router() http.Handler {
 				r.Get("/users/{id}/posts", s.handleWall)
 				r.Get("/users/{id}/reviews", s.handleUserReviews)
 				r.Get("/feed", s.handleFeed)
+				r.Get("/feed/news", s.handleNews)
+				r.Get("/feed/news/preferences", s.handleNewsPreferences)
+				r.Put("/feed/news/preferences", s.handleNewsPreferences)
+				r.Get("/clips", s.handleClips)
+				r.Get("/feed/preferences", s.handleFeedPreferences)
+				r.Put("/feed/preferences", s.handleFeedPreferences)
+				r.Get("/post-drafts/{scope}", s.handlePostDraft)
+				r.Put("/post-drafts/{scope}", s.handlePostDraft)
 				r.Get("/hashtags/{tag}/posts", s.handleHashtag)
 				r.Get("/posts/{id}/audience", s.handlePostAudience)
 				r.Post("/posts/{id}/poll/votes", s.handleVote)
@@ -307,10 +368,55 @@ func (s *Server) Router() http.Handler {
 
 				// закладки
 				r.Get("/bookmarks", s.handleBookmarks)
+				r.Get("/collections", s.handleCollections)
+				r.Post("/resumable-videos", s.handleResumable)
+				r.Get("/resumable-videos/{upload}", s.handleResumable)
+				r.Delete("/resumable-videos/{upload}", s.handleResumable)
+				r.Put("/resumable-videos/{upload}/chunks/{part}", s.handleResumable)
+				r.Get("/author-studio", s.handleAuthorStudio)
+				r.Post("/posts/{id}/view", s.handlePostView)
+				r.Get("/live", s.handleLive)
+				r.Post("/live", s.handleLive)
+				r.Get("/live/{lid}", s.handleLive)
+				r.Post("/live/{lid}/action", s.handleLive)
+				r.Post("/live/{lid}/media", s.handleLiveMedia)
+				r.Delete("/live/{lid}/media", s.handleLiveMedia)
+				r.Get("/live/{lid}/recordings", s.handleLiveRecordings)
+				r.Get("/videos/{vid}/experience", s.handleVideoExperience)
+				r.Put("/videos/{vid}/progress", s.handleVideoExperience)
+				r.Put("/videos/{vid}/captions", s.handleVideoExperience)
+				r.Put("/videos/{vid}/audience", s.handleVideoExperience)
+				r.Post("/videos/{vid}/retry", s.handleRetryVideo)
+				r.Get("/video-history", s.handleVideoHistory)
+				r.Delete("/video-history", s.handleVideoHistory)
+				r.Get("/conversations/{id}/topics", s.handleChatTopics)
+				r.Post("/conversations/{id}/topics", s.handleChatTopics)
+				r.Patch("/conversations/{id}/topics/{topic}", s.handleChatTopics)
+				r.Get("/conversations/{id}/topics/{topic}/messages", s.handleChatTopics)
+				r.Get("/conversations/{id}/scheduled-messages", s.handleScheduledMessages)
+				r.Post("/conversations/{id}/scheduled-messages", s.handleScheduledMessages)
+				r.Delete("/conversations/{id}/scheduled-messages/{scheduled}", s.handleScheduledMessages)
+				r.Get("/communities/{cid}/sections/{section}", s.handleCommunitySection)
+				r.Post("/communities/{cid}/sections/{section}", s.handleCommunitySection)
+				r.Put("/communities/{cid}/sections/{section}/permissions", s.handleCommunitySection)
+				r.Put("/communities/{cid}/sections/{section}/{page}", s.handleCommunitySection)
+				r.Delete("/communities/{cid}/sections/{section}/{page}", s.handleCommunitySection)
+				r.Get("/communities/{cid}/sections/{section}/{page}/history", s.handleCommunitySection)
+				r.Post("/collections", s.handleCollections)
+				r.Get("/collections/{cid}", s.handleCollections)
+				r.Patch("/collections/{cid}", s.handleCollections)
+				r.Delete("/collections/{cid}", s.handleCollections)
+				r.Post("/collections/{cid}/items", s.handleCollections)
+				r.Delete("/collections/{cid}/items/{item}", s.handleCollections)
 				r.Put("/bookmarks/{kind}/{target}", s.handleAddBookmark)
 				r.Delete("/bookmarks/{kind}/{target}", s.handleRemoveBookmark)
 
 				// документы
+				r.Get("/tickets", s.tickets(false))
+				r.Post("/tickets", s.tickets(false))
+				r.Get("/tickets/{ticket}", s.tickets(false))
+				r.Post("/tickets/{ticket}", s.tickets(false))
+				r.Patch("/tickets/{ticket}", s.tickets(false))
 				r.Get("/documents", s.handleMyDocuments)
 				r.Patch("/documents/{did}", s.handleRenameDocument)
 				r.Delete("/documents/{did}", s.handleDeleteDocument)
@@ -332,17 +438,26 @@ func (s *Server) Router() http.Handler {
 
 				// уведомления
 				r.Get("/notifications", s.handleNotifications)
+				r.Delete("/notifications", s.handleNotificationsClear)
 				r.Post("/notifications/read", s.handleNotificationsRead)
 
 				// сообщения и реалтайм
 				r.Post("/users/{id}/messages", s.handleSendMessage)
 				r.Get("/conversations", s.handleConversations)
+				r.Get("/messages/search", s.handleMessageSearch)
 				r.Get("/conversations/{id}/messages", s.handleMessages)
 				r.Put("/conversations/{id}/messages/{mid}", s.handleEditMessage)
 				r.Delete("/conversations/{id}/messages/{mid}", s.handleEditMessage)
 				r.Post("/conversations/{id}/read", s.handleMarkRead)
 				r.Get("/conversations/{id}/pin", s.handleGetPin)
 				r.Put("/conversations/{id}/pin", s.handleSetPin)
+				r.Get("/ads/settings", s.adSettings)
+				r.Get("/ads/campaigns", s.adList(false))
+				r.Post("/ads/campaigns", s.adSave)
+				r.Put("/ads/campaigns/{id}", s.adSave)
+				r.Post("/ads/campaigns/{id}/action", s.adAction(false))
+				r.Post("/ads/serve", s.adServe)
+				r.Post("/ads/events", s.adEvent)
 				r.Get("/ai/status", s.handleAIStatus)
 				r.Get("/stickers", s.handleStickers)
 				r.Post("/stickers", s.handleCreateSticker)
@@ -365,6 +480,12 @@ func (s *Server) Router() http.Handler {
 				r.Put("/users/me/avatar", s.handleSetAvatar)
 				r.Delete("/media/{id}", s.handleDeleteMedia)
 				r.Get("/users/me/statistics", s.handlePersonalStats)
+				r.Get("/call-rooms", s.handleCallRooms)
+				r.Post("/call-rooms", s.handleCallRooms)
+				r.Get("/call-rooms/{rid}", s.handleCallRooms)
+				r.Post("/call-rooms/{rid}/action", s.handleCallRooms)
+				r.Get("/call-rooms/{rid}/recordings", s.handleCallRecordings)
+				r.Get("/call-rooms/{rid}/recordings/{recording}", s.handleCallRecordings)
 				r.Get("/calls/config", s.handleCallConfig)
 				r.Get("/calls", s.handleCalls)
 				r.Delete("/calls/history", s.handleClearCallHistory)
@@ -394,14 +515,21 @@ func (s *Server) Router() http.Handler {
 
 				// онлайн-статус и уведомления
 				r.Post("/presence", s.handlePresence)
+				r.Get("/friends/categories", s.handleFriendCategories)
+				r.Get("/friends/suggestions", s.handleFriendSuggestions)
+				r.Put("/friends/{id}/categories", s.handleFriendCategories)
 				r.Get("/users/me/notification-settings", s.handleGetNotificationSettings)
 				r.Put("/users/me/notification-settings", s.handlePutNotificationSettings)
 				r.Get("/push/vapid-public-key", s.handleVAPIDKey)
 				r.Post("/push/subscriptions", s.handlePushSubscribe)
+				r.Post("/push/fcm/devices", s.handleFCMRegister)
+				r.Post("/push/fcm/remove", s.handleFCMRemove)
+				r.Post("/push/fcm/test", s.handleFCMTest)
 				r.Delete("/push/subscriptions", s.handlePushUnsubscribe)
 
 				// кошелёк и подарки
 				r.Get("/wallet", s.handleWallet)
+				r.Post("/wallet/history/clear", s.handleClearWalletHistory)
 				r.Post("/wallet/transfer", s.handleTransfer)
 				r.Post("/wallet/daily-bonus", s.handleDailyBonus)
 				r.Get("/wallet/packages", s.handleCoinPackages)
@@ -416,17 +544,31 @@ func (s *Server) Router() http.Handler {
 				r.Post("/communities/{id}/wallet/payout", s.handleCommunityPayout)
 
 				// музыка
+				r.Get("/artist/me", s.handleArtistCabinet)
+				r.Put("/artist/me", s.handleArtistCabinet)
 				r.Get("/tracks/{tid}", s.handleGetTrack)
+				r.Get("/tracks/{tid}/lyrics", s.handleTrackLyrics)
+				r.Put("/tracks/{tid}/lyrics", s.handleTrackLyrics)
+				r.Post("/tracks/{tid}/listen", s.handleTrackListen)
 				r.Delete("/tracks/{tid}", s.handleDeleteTrack)
 				r.Post("/tracks/{tid}/my-music", s.handleAddMyMusic)
 				r.Delete("/tracks/{tid}/my-music", s.handleRemoveMyMusic)
 				r.Get("/users/{id}/music", s.handleUserMusic)
+				r.Get("/music/catalog", s.handleMusicCatalog)
+				r.Get("/music/artist", s.handleMusicArtist)
+				r.Get("/music/imports/capabilities", s.handleMusicImportCapabilities)
+				r.Get("/music/imports/tracks/{key}", s.handleImportedTrack)
+				r.Post("/music/imports/playlists", s.handleSyncImportedPlaylist)
+				r.Post("/music/imports/inspect", s.handleInspectMusicImport)
+				r.Get("/music/imports/duplicates", s.handleDuplicateMusic)
+				r.Post("/music/imports/duplicates/merge", s.handleMergeDuplicateMusic)
 				r.Get("/users/{id}/playlists", s.handleUserPlaylists)
 				r.Post("/playlists", s.handleCreatePlaylist)
 				r.Get("/playlists/{id}", s.handleGetPlaylist)
 				r.Patch("/playlists/{id}", s.handleRenamePlaylist)
 				r.Delete("/playlists/{id}", s.handleDeletePlaylist)
 				r.Post("/playlists/{id}/tracks", s.handleAddPlaylistTrack)
+				r.Patch("/playlists/{id}/order", s.handleReorderPlaylist)
 				r.Delete("/playlists/{id}/tracks/{tid}", s.handleRemovePlaylistTrack)
 
 				// видео
@@ -447,6 +589,16 @@ func (s *Server) Router() http.Handler {
 				r.Patch("/communities/{id}", s.handleUpdateCommunity)
 				r.Post("/communities/{id}/join", s.handleJoinCommunity)
 				r.Post("/communities/{id}/leave", s.handleLeaveCommunity)
+				r.Get("/community-invitations", s.handleMyCommunityInvitations)
+				r.Post("/communities/{id}/invitation", s.handleAcceptCommunityInvitation)
+				r.Get("/communities/{id}/management", s.handleCommunityManagement)
+				r.Put("/communities/{id}/management", s.handleCommunityManagement)
+				r.Get("/communities/{id}/invitations", s.handleCommunityPeople)
+				r.Post("/communities/{id}/invitations", s.handleCommunityPeople)
+				r.Get("/communities/{id}/bans", s.handleCommunityPeople)
+				r.Post("/communities/{id}/bans", s.handleCommunityPeople)
+				r.Get("/communities/{id}/audit", s.handleCommunityAudit)
+				r.Get("/communities/{id}/longpoll", s.handleCommunityLongPoll)
 				r.Get("/communities/{id}/members", s.handleCommunityMembers)
 				r.Put("/communities/{id}/members/{userID}/role", s.handleSetMemberRole)
 				r.Delete("/communities/{id}/members/{userID}", s.handleRemoveMember)
@@ -466,6 +618,8 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/communities/{id}/emoji/{eid}", s.handleDeleteEmoji)
 
 				// истории
+				r.Get("/stories/preferences", s.handleStoryPreferences)
+				r.Put("/stories/preferences", s.handleStoryPreferences)
 				r.Post("/stories", s.handleCreateStory)
 				r.Get("/stories/feed", s.handleStoriesFeed)
 				r.Get("/users/{id}/stories", s.handleUserStories)
@@ -535,6 +689,33 @@ func (s *Server) Router() http.Handler {
 				r.Get("/oauth/authorize", s.handleAuthorizeInfo)
 				r.Post("/oauth/authorize", s.handleAuthorize)
 				r.Get("/apps", s.handleMyApps)
+				r.Get("/programs/{kind}", s.platformPrograms)
+				r.Post("/programs/{kind}", s.platformPrograms)
+				r.Get("/programs/{kind}/{project}", s.platformPrograms)
+				r.Patch("/programs/{kind}/{project}", s.platformPrograms)
+				r.Get("/programs/{kind}/{project}/submissions", s.platformPrograms)
+				r.Post("/programs/{kind}/{project}/submissions", s.platformPrograms)
+				r.Patch("/programs/{kind}/{project}/submissions/{submission}", s.platformPrograms)
+				r.Get("/app-directory", s.handleAppDirectory)
+				r.Get("/app-directory/{id}/android", s.handleAndroidRuntime)
+				r.Post("/app-directory/{id}/android", s.handleAndroidRuntime)
+				r.Post("/app-directory/{id}/android/{session}", s.handleAndroidRuntime)
+				r.Delete("/app-directory/{id}/android/{session}", s.handleAndroidRuntime)
+				r.Get("/app-directory/categories", s.handleAppDirectory)
+				r.Post("/app-directory/nocode", s.handleAppDirectory)
+				r.Post("/app-directory/hosted", s.handleAppDirectory)
+				r.Post("/app-directory/{id}/launch", s.handleHostedLaunch)
+				r.Get("/app-directory/{id}/previews", s.handleAppPreviews)
+				r.Post("/app-directory/{id}/previews", s.handleAppPreviews)
+				r.Delete("/app-directory/{id}/previews/{preview}", s.handleAppPreviews)
+				r.Get("/app-directory/{id}/content", s.handleAppDirectory)
+				r.Get("/app-directory/{id}", s.handleAppDirectory)
+				r.Put("/app-directory/{id}", s.handleAppDirectory)
+				r.Get("/app-directory/{id}/editors", s.handleAppDirectory)
+				r.Post("/app-directory/{id}/editors", s.handleAppDirectory)
+				r.Post("/app-directory/{id}/invitation", s.handleAppDirectory)
+				r.Get("/communities/{cid}/apps", s.handleCommunityApps)
+				r.Post("/communities/{cid}/apps", s.handleCommunityApps)
 				r.Post("/apps", s.handleCreateApp)
 				r.Get("/apps/{id}", s.handleGetApp)
 				r.Patch("/apps/{id}", s.handleUpdateApp)
@@ -552,13 +733,28 @@ func (s *Server) Router() http.Handler {
 
 				// поиск и жалобы
 				r.Get("/search", s.handleSearch)
+				r.Get("/video-feed", s.handleVideoFeed)
+				r.Get("/videos/{vid}/saved", s.handleSavedVideo)
+				r.Put("/videos/{vid}/saved", s.handleSavedVideo)
+				r.Delete("/videos/{vid}/saved", s.handleSavedVideo)
+				r.Get("/discover/communities", s.handleDiscoverCommunities)
+				r.Delete("/notifications/{id}", s.handleNotificationRemove)
+				r.Post("/notifications/{id}/mute", s.handleNotificationMute)
 				r.Post("/reports", s.handleCreateReport)
 
 				// модерация
 				r.Route("/mod", func(r chi.Router) {
 					r.Use(requireRole("moderator", "admin"))
 					r.Use(s.audit)
+					r.Get("/alerts", s.handleAlerts)
+					r.Post("/alerts/clear", s.handleClearAlerts)
+					r.Post("/alerts/{id}/ack", s.handleAckAlert)
+					r.Get("/users/{id}/security-events", s.handleStaffSecurityEvents)
+					r.Post("/users/{id}/security-events/clear", s.handleClearSecurityEvents)
+					r.Get("/ads/campaigns", s.adList(true))
+					r.Post("/ads/campaigns/{id}/action", s.adAction(true))
 					r.Get("/reports", s.handleModReports)
+					r.Get("/reports/{id}/conversation", s.handleReportConversation)
 					r.Post("/reports/{id}/resolve", s.handleResolveReport)
 					r.Post("/users/{id}/ban", s.handleBan)
 					r.Post("/users/{id}/unban", s.handleUnban)
@@ -572,26 +768,56 @@ func (s *Server) Router() http.Handler {
 				r.Route("/admin", func(r chi.Router) {
 					r.Use(requireRole("admin"))
 					r.Use(s.audit)
+					r.Get("/tickets", s.tickets(true))
+					r.Get("/tickets/{ticket}", s.tickets(true))
+					r.Post("/tickets/{ticket}", s.tickets(true))
+					r.Patch("/tickets/{ticket}", s.tickets(true))
 					r.Get("/stats", s.handleAdminStats)
+					r.Get("/media-analytics", s.handleMediaAnalytics)
+					r.Get("/live/health", s.handleLiveHealth)
+					r.Get("/communication-limits", s.handleCommunicationLimits)
+					r.Put("/communication-limits", s.handleCommunicationLimits)
+					r.Get("/maps", s.handleMapSettings)
+					r.Put("/maps", s.handleMapSettings)
+					r.Post("/maps/check", s.handleMapSettings)
+					r.Get("/monetization", s.handleMonetization)
+					r.Put("/monetization/plan", s.handleMonetizationPlan)
 					r.Get("/system", s.handleSystem)
 					r.Get("/site", s.handleGetSite)
 					r.Put("/site", s.handlePutSite)
+					r.Get("/android-runtime", s.handleGetAndroidSettings)
+					r.Put("/android-runtime", s.handlePutAndroidSettings)
+					r.Get("/ads/settings", s.adSettings)
+					r.Put("/ads/settings", s.adSettings)
 					r.Get("/ai", s.handleGetAI)
 					r.Put("/ai", s.handlePutAI)
+					r.Post("/ai/test", s.handleTestAI)
 					r.Get("/smtp", s.handleGetSMTP)
 					r.Put("/smtp", s.handlePutSMTP)
 					r.Get("/turn", s.handleGetTURN)
 					r.Put("/turn", s.handlePutTURN)
 					r.Get("/kubernetes", s.handleKubernetes)
 					r.Get("/users", s.handleAdminUsers)
+					r.Get("/notification-recipients", s.handleAdminNotificationCount)
+					r.Post("/notifications", s.handleAdminNotificationBatch)
+					r.Get("/notifications/{request}", s.handleAdminNotificationBatchStatus)
 					r.Get("/users/{id}", s.handleAdminUser)
+					r.Post("/users/{id}/notifications", s.handleAdminNotification)
 					r.Post("/users/{id}/password-reset", s.handleAdminPasswordReset)
 					r.Post("/users/{id}/revoke-sessions", s.handleAdminRevokeSessions)
 					r.Get("/audit", s.handleAuditLog)
+					r.Post("/audit/clear", s.handleClearAuditView)
+					r.Get("/security-events", s.handleAllSecurityEvents)
+					r.Post("/security-events/clear", s.handleClearAllSecurityEvents)
 					r.Get("/audit/verify", s.handleAuditVerify)
 					r.Get("/alerts", s.handleAlerts)
+					r.Post("/alerts/clear", s.handleClearAlerts)
+					r.Post("/users/{id}/security-events/clear", s.handleClearSecurityEvents)
 					r.Post("/alerts/{id}/ack", s.handleAckAlert)
 					r.Put("/users/{id}/role", s.handleSetRole)
+					r.Put("/users/{id}/account-label", s.handleSetAccountLabel)
+					r.Get("/verifications", s.handleVerificationQueue)
+					r.Put("/verifications/{id}", s.handleVerificationDecision)
 					r.Post("/users/{id}/balance", s.handleAdminBalance)
 					r.Put("/users/{id}/profile", s.handleAdminProfile)
 					r.Put("/users/{id}/password", s.handleAdminSetPassword)
@@ -616,17 +842,24 @@ func (s *Server) Router() http.Handler {
 
 	// Загрузка фото: свой лимит тела (10 MiB) и таймаут подлиннее.
 	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth).Post("/api/v1/ai/generate", s.handleGenerateAI)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth).Post("/api/v1/videos/{vid}/summary", s.handleVideoSummary)
 	r.With(deadlines(90*time.Second), middleware.Timeout(60*time.Second), s.requireAuth).
 		Post("/api/v1/media", s.handleUpload)
 	// Загрузка музыки: до 50 МБ, перекодирование до нескольких минут.
 	r.With(deadlines(10*time.Minute), middleware.Timeout(9*time.Minute), s.requireAuth).
 		Post("/api/v1/tracks", s.handleUploadTrack)
+	r.With(deadlines(90*time.Second), s.requireAuth).Post("/api/v1/tracks/{tid}/cover", s.handleUploadTrackCover)
+	r.Get("/audio-covers/{file}", s.handleServeTrackCover)
 	// Загрузка видео: до 1 ГБ потоком на диск, обработка — в фоне.
 	r.With(deadlines(60*time.Minute), s.requireAuth).Post("/api/v1/videos", s.handleUploadVideo)
 	// HLS: плейлисты, сегменты, превью.
-	r.With(deadlines(10*time.Minute)).Get("/video/{vid}/{file}", s.handleServeVideo)
+	r.With(deadlines(10*time.Minute), s.videoMediaAuth).Get("/video/{vid}/{file}", s.handleServeVideo)
+	r.With(deadlines(10*time.Minute), s.requireAuth).Post("/api/v1/resumable-videos/{upload}/complete", s.handleResumable)
+	r.With(deadlines(10*time.Minute), limitBody(1<<20), s.requireAuth).Post("/api/v1/videos/{vid}/edit-media", s.handleEditVideoMedia)
 
 	// Документы: до 50 МБ.
+	r.With(deadlines(10*time.Minute), middleware.Timeout(9*time.Minute), s.requireAuth).
+		Post("/api/v1/call-rooms/{rid}/recordings/{recording}", s.handleCallRecordings)
 	r.With(deadlines(10*time.Minute), middleware.Timeout(9*time.Minute), s.requireAuth).
 		Post("/api/v1/documents", s.handleUploadDocument)
 
@@ -647,6 +880,7 @@ func (s *Server) Router() http.Handler {
 
 	// Отдача фото — публичная, для тегов <img>.
 	r.With(deadlines(60*time.Second), s.mediaAuth).Get("/media/{id}/{size}", s.handleServeMedia)
+	r.With(deadlines(30*time.Minute), s.mediaAuth).Get("/video/live/{lid}/recording", s.handleLiveRecording)
 
 	// Фронтенд: файлы и все «страничные» адреса.
 	r.With(deadlines(60*time.Second)).Get("/static/*", s.handleStatic)

@@ -38,6 +38,11 @@ func (w *Worker) Run(ctx context.Context) {
 	lastStale := time.Time{}
 	for ctx.Err() == nil {
 		if time.Since(lastStale) > 5*time.Minute {
+			w.cleanCallRecordings(ctx)
+			if _, err := w.Store.Pool().Exec(ctx, `DELETE FROM call_rooms WHERE expires_at < now()`); err != nil {
+				w.Log.Error("expire call rooms", "err", err)
+			}
+			w.cleanFailedSources(ctx)
 			if n, err := w.Store.RequeueStale(ctx, time.Hour); err == nil && n > 0 {
 				w.Log.Warn("requeued stale jobs", "count", n)
 			}
@@ -52,6 +57,40 @@ func (w *Worker) Run(ctx context.Context) {
 			case <-ctx.Done():
 			case <-time.After(2 * time.Second):
 			}
+		}
+	}
+}
+
+// Metadata survives deletion of its room until the corresponding media is removed.
+func (w *Worker) cleanCallRecordings(ctx context.Context) {
+	rows, err := w.Store.Pool().Query(ctx, `SELECT id::text FROM call_recordings r WHERE expires_at<now() OR NOT EXISTS(SELECT 1 FROM call_rooms c WHERE c.id=r.room_id) LIMIT 100`)
+	if err != nil {
+		w.Log.Error("list expired call recordings", "err", err)
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			break
+		}
+		ids = append(ids, id)
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	rows.Close()
+	if err != nil {
+		w.Log.Error("read expired call recordings", "err", err)
+		return
+	}
+	for _, id := range ids {
+		if err = w.AV.Delete("recordings", id); err != nil {
+			w.Log.Error("delete call recording", "err", err)
+			continue
+		}
+		if _, err = w.Store.Pool().Exec(ctx, `DELETE FROM call_recordings WHERE id=$1`, id); err != nil {
+			w.Log.Error("delete call recording metadata", "err", err)
 		}
 	}
 }
@@ -80,11 +119,25 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	if final && job.Kind == "video_transcode" {
 		_ = w.Store.VideoFailed(ctx, job.Payload["video_id"], "processing failed")
-		if src, err := w.AV.SourcePath(job.Payload["video_id"]); err == nil {
-			_ = os.Remove(src)
-		}
+		// Keep the source briefly so the owner can retry after an infrastructure failure.
 	}
 	return true, nil
+}
+
+func (w *Worker) cleanFailedSources(ctx context.Context) {
+	rows, err := w.Store.Pool().Query(ctx, `SELECT id::text FROM videos WHERE status='failed' AND created_at<now()-interval '7 days'`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			if src, e := w.AV.SourcePath(id); e == nil {
+				_ = os.Remove(src)
+			}
+		}
+	}
 }
 
 func (w *Worker) transcodeVideo(ctx context.Context, job *store.Job) error {

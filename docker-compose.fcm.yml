@@ -1,0 +1,10 @@
+# Optional: set FCM_SERVICE_ACCOUNT_FILE to a local service-account JSON path.
+services:
+  api:
+    environment:
+      FCM_CREDENTIALS_FILE: /run/secrets/firebase-service-account.json
+    volumes:
+      - type: bind
+        source: ${FCM_SERVICE_ACCOUNT_FILE:?set path to Firebase service-account JSON}
+        target: /run/secrets/firebase-service-account.json
+        read_only: true

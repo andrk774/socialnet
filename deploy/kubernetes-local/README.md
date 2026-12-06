@@ -1,5 +1,10 @@
 # Локальный запуск socialnet в Docker Desktop Kubernetes
 
+26.11.2026 локально применён образ `socialnet:profile-20261126` с текущими
+изменениями, включая редактор профиля `/edit`. API, worker и backup обновлены;
+миграции применены при запуске. Дамп перед обновлением сохранён в
+`%LOCALAPPDATA%\socialnet\backup-profile-20261126\database.dump`.
+
 Приложение перенесено в namespace `socialnet`. API, worker и backup работают
 в одном Pod; PostgreSQL, Redis и Mailpit — в отдельных Deployment.
 База, медиа, Redis и резервные копии используют отдельные PVC.
@@ -45,10 +50,16 @@ kubectl --context docker-desktop -n socialnet logs deployment/socialnet -c api
 kubectl --context docker-desktop -n socialnet rollout restart deployment/socialnet
 ```
 
-Образ `socialnet:chat-20261122` импортирован в containerd локального
+Образ `socialnet:vk-cover-import` импортирован в containerd локального
 узла. Перед обновлением нужно собрать и импортировать новый образ,
 изменить tag в Kustomization и применить `kubectl apply -k deploy/kubernetes-local`.
 Secret `socialnet-secrets` создаётся отдельно: его нет в репозитории.
+
+25.11.2026 API, worker и backup обновлены до образа `socialnet:vk-cover-import`.
+В нём удалена капча, ограничения частоты запросов по умолчанию отключены
+(`RATE_LIMITS_ENABLED=false`). Предыдущий образ — `socialnet:chat-20261122`.
+Дамп перед обновлением: `%LOCALAPPDATA%\socialnet\backup-music-vk-20261125\database.dump`.
+Проверены успешный rollout, готовность контейнеров и ответ `/health`.
 
 22.11.2026 обновлены API, worker и backup; применены миграции 0043–0045
 для людей рядом, редактирования сообщений и приватных видеосообщений.

@@ -1,0 +1,76 @@
+import { h } from "../vendor/preact/index.js";
+import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { UserCard, fullName, post, get } from "./api.js";
+import { Avatar, ErrorLine } from "./ui.js";
+import { Icon } from "./shellparts.js";
+
+interface Batch {request_id:string;total:number;processed:number;skipped:number;status:string}
+export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
+  users: UserCard[]; selection:{user_ids:number[];all:boolean;total:number}; onClose: () => void; onSent: (id:string) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sending = useRef(false);
+  const request = useRef<{ payload: string; id: string } | null>(null);
+  const [kind, setKind] = useState("service");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const sender = kind === "team" ? "Команда SocialNet" : "Сервис SocialNet";
+  useLayoutEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const element = dialog.current;
+    element?.showModal();
+    return () => { element?.close(); previous?.focus(); };
+  }, []);
+  function trapFocus(e: KeyboardEvent) {
+    if (e.key !== "Tab") return;
+    const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled), a[href], [tabindex="0"]'
+    ) ?? []).filter(el => el.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (!first) { e.preventDefault(); dialog.current?.focus(); return; }
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
+  }
+  async function send(e: Event) {
+    e.preventDefault();
+    if (sending.current || !body.trim()) return;
+    sending.current = true; setBusy(true); setError(null);
+    try {
+      const payload = JSON.stringify({ kind, body: body.trim(), ...selection });
+      if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
+      const batch=await post<Batch>("/admin/notifications", { kind, body: body.trim(), user_ids:selection.user_ids, all:selection.all, request_id: request.current.id });
+      onSent(batch.request_id);
+    } catch (e) { setError(e); }
+    finally { sending.current = false; setBusy(false); }
+  }
+  return <dialog ref={dialog} class="admin-edit-dialog admin-notify-dialog" aria-labelledby="admin-notify-title" onKeyDown={trapFocus} onCancel={e => { e.preventDefault(); if (!sending.current) onClose(); }}>
+    <form onSubmit={send}>
+      <header><div><span class="admin-eyebrow">От команды пользователям</span><h2 id="admin-notify-title">Отправить уведомление</h2></div><button type="button" class="icon-btn" aria-label="Закрыть уведомление" disabled={busy} onClick={onClose}>×</button></header>
+      <div class="admin-notify-content">
+        <div class="admin-notify-recipient">{users.length===1&&!selection.all?<Avatar user={users[0]} size={48}/>:<Icon name="bell"/>}<div><small>Получатели · {selection.total}</small><strong>{selection.all?"Все доступные пользователи":selection.total===1&&users[0]?fullName(users[0]):`Выбранные пользователи (${selection.total})`}</strong><span class="muted">{selection.all?"Весь сайт, включая другие страницы":users.slice(0,4).map(u=>`@${u.username}`).join(", ")}</span></div></div>
+        <label>Тип уведомления<select aria-label="Тип уведомления" value={kind} disabled={busy} onChange={e => setKind(e.currentTarget.value)}><option value="service">Служебное уведомление</option><option value="team">Личное от команды SocialNet</option></select></label>
+        <label>Текст уведомления<textarea rows={6} maxLength={4000} required disabled={busy} value={body} placeholder="Напишите сообщение пользователю…" onInput={e => setBody(e.currentTarget.value)} aria-describedby="admin-notify-help"/></label>
+        <div class="admin-notify-counter">{Array.from(body).length} / 4000</div>
+        <div class="admin-notify-preview"><Icon name="bell"/><div><strong>{sender}</strong><p class="admin-notification-body">{body.trim() || "Здесь появится текст уведомления"}</p></div></div>
+        <p class="muted" id="admin-notify-help">Текст появится в уведомлениях и в диалоге с отправителем на сайте и Android. Push придёт, если пользователь разрешил уведомления.</p>
+        <ErrorLine error={error}/>
+        {error != null && <p class="muted">Отправка не подтверждена. Повторите с тем же текстом — повторный запрос не создаст копию.</p>}
+      </div>
+      <footer><button type="button" class="ghost" disabled={busy} onClick={onClose}>Отмена</button><button class="primary" disabled={busy || !body.trim()}>{busy ? "Отправляю…" : `Отправить (${selection.total})`}</button></footer>
+    </form>
+  </dialog>;
+}
+
+export function AdminNotificationProgress({requestId,onDismiss}:{requestId:string;onDismiss:()=>void}){
+ const [batch,setBatch]=useState<Batch|null>(null);const [error,setError]=useState<unknown>(null);
+ useEffect(()=>{let live=true;let timer:ReturnType<typeof setTimeout>;
+  async function poll(){try{const b=await get<Batch>(`/admin/notifications/${requestId}`);if(!live)return;setBatch(b);setError(null);if(b.status!=="queued")return;}catch(e){if(live)setError(e);}if(live)timer=setTimeout(poll,2000);}
+  void poll();return()=>{live=false;clearTimeout(timer);};
+ },[requestId]);
+ return <section class="admin-batch-progress" aria-label="Рассылка уведомлений"><strong>{batch?.status==="completed"?"Рассылка завершена":batch?.status==="cancelled"?"Рассылка остановлена: права отправителя изменились":"Отправка уведомлений"}</strong><p role="status">{batch?`Сохранено в уведомлениях и сообщениях: ${batch.processed-batch.skipped} из ${batch.total}. Пропущено недоступных аккаунтов: ${batch.skipped}.`:"Загрузка состояния…"}</p>{batch&&<progress value={batch.processed} max={batch.total}/>}<p class="muted">Рассылка продолжится на сервере после закрытия страницы. Получение push зависит от настроек устройства.</p><ErrorLine error={error}/>{batch?.status!=="queued"&&batch&&<button class="ghost" onClick={onDismiss}>Закрыть результат</button>}</section>;
+}

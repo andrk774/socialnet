@@ -1,12 +1,14 @@
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { login, register, verify2FA } from "./api.js";
 import { ConsentChecks, noConsents } from "./legal.js";
 import { ErrorLine } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
 
 export function AuthPage() {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [identity,setIdentity]=useState<{local:boolean;providers:{id:string;label:string;url:string}[]}|null>(null);
+  useEffect(()=>{fetch("/api/v1/auth/providers",{credentials:"same-origin"}).then(r=>{if(!r.ok)throw new Error("Не удалось получить способы входа");return r.json();}).then(setIdentity).catch(setError);},[]);
+  const [mode, setMode] = useState<"login" | "register">(()=>new URLSearchParams(location.search).get("mode")==="register"?"register":"login");
   const [mfa, setMfa] = useState<string | null>(null);
   const [qr, setQr] = useState(false);
   const [f, setF] = useState({ email: "", password: "", username: "", first_name: "", last_name: "", code: "" });
@@ -26,11 +28,12 @@ export function AuthPage() {
   }
 
   return (
-    <main class="auth">
-      <div class="auth-mark" aria-hidden="true" />
-      <h1 class="wordmark">socialnet</h1>
-      <p class="auth-lead">Походы по Южному Уралу: группы, попутчики, маршруты и чат похода.</p>
-      {qr ? <QRLoginBox onCancel={() => setQr(false)} /> : <form class="auth-form" onSubmit={submit}>
+    <main class="auth auth-landing"><section class="auth-entry">
+      <div class="auth-brand">socialnet<span>На связи с важным</span></div>
+      <h1 class="auth-headline">Ваши люди.<br />Ваши истории.</h1>
+      <p class="auth-lead">Общайтесь, делитесь моментами и находите то, что вам близко.</p>
+      {!identity && <div class="auth-pending" role="status" aria-live="polite"><span class="auth-loading-mark" aria-hidden="true"/><p>{error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…"}</p><ErrorLine error={error}/>{error && <button class="ghost" onClick={()=>location.reload()}>Повторить</button>}</div>}
+      {identity?.local && (qr ? <QRLoginBox onCancel={() => setQr(false)} /> : <form class="auth-form" onSubmit={submit}>
         {mfa ? (
           <label>Код из приложения или резервный код
             <input {...field("code")} inputMode="numeric" autoComplete="one-time-code" autoFocus required />
@@ -52,8 +55,9 @@ export function AuthPage() {
         )}
         <ErrorLine error={error} />
         <button class="primary wide" disabled={busy}>{mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт"}</button>
-      </form>}
-      {!mfa && !qr && (
+      </form>)}
+      {identity?.providers.map(p=><a class="primary wide" data-external style={p.id==="mango"?"display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none":""} href={p.url}>{p.label}</a>)}
+      {identity?.local && !mfa && !qr && (
         <p class="auth-switch">
           {mode === "login" ? "Ещё нет аккаунта? " : "Уже есть аккаунт? "}
           <button class="link" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
@@ -61,9 +65,9 @@ export function AuthPage() {
           </button>
         </p>
       )}
-      {mode === "login" && !mfa && !qr && <p class="auth-switch"><button class="link" onClick={() => setQr(true)}>Вход по QR-коду с телефона</button></p>}
-      {mode === "login" && !mfa && !qr && <p class="auth-switch"><a href="/forgot-password">Забыли пароль?</a></p>}
+      {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><button class="link" onClick={() => setQr(true)}>Вход по QR-коду с телефона</button></p>}
+      {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><a href="/forgot-password">Забыли пароль?</a></p>}
       <p class="legal-links muted"><a href="/legal/terms">Соглашение</a> · <a href="/legal/privacy">Персональные данные</a></p>
-    </main>
+    </section><aside class="auth-art" aria-hidden="true"><img class="auth-people" src="/static/login-people.png" alt="" width="1254" height="1254" fetchPriority="high" /><p>Всё начинается<br />с общения.</p></aside></main>
   );
 }

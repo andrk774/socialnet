@@ -1,7 +1,8 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { fetchBlob, get, post, upload } from "./api.js";
-import { ErrorLine } from "./ui.js";
+import { ApiError, fetchBlob, get, post, upload } from "./api.js";
+import { ErrorLine, RichText } from "./ui.js";
+import { Icon } from "./shellparts.js";
 export function PrivateVideo({ url }) {
     const [src, setSrc] = useState("");
     const [error, setError] = useState(null);
@@ -100,28 +101,38 @@ export function VideoRecorder({ done, close }) {
             setState("preview");
         }
     } }
-    return h("section", { class: "music-panel chat-video", "aria-label": "\u0417\u0430\u043F\u0438\u0441\u044C \u0432\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F" },
-        h("h2", null, "\u0412\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
-        h("p", null, "\u0414\u043E 60 \u0441\u0435\u043A\u0443\u043D\u0434 \u0438 50 \u041C\u0411. \u041F\u0435\u0440\u0435\u0434 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u044C \u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C."),
+    return h("section", { class: "chat-video video-compose", "aria-label": "\u0417\u0430\u043F\u0438\u0441\u044C \u0432\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F" },
+        h("div", { class: "chat-section-heading" },
+            h("span", { class: "chat-tool-symbol" },
+                h(Icon, { name: "video" })),
+            h("div", null,
+                h("h3", null, "\u0411\u043B\u0438\u0436\u0435, \u0447\u0435\u043C \u0442\u0435\u043A\u0441\u0442"),
+                h("p", { class: "muted" }, "\u0414\u043E 60 \u0441\u0435\u043A\u0443\u043D\u0434 \u00B7 \u0434\u043E 50 \u041C\u0411"))),
+        h("p", { class: "muted" }, "\u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043A\u043E\u0440\u043E\u0442\u043A\u043E\u0435 \u0432\u0438\u0434\u0435\u043E \u0438\u043B\u0438 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u043E\u0435. \u041F\u0435\u0440\u0435\u0434 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u043E\u0439 \u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442."),
         h(ErrorLine, { error: error }),
         h("video", { ref: camera, hidden: state !== "recording", muted: true, playsInline: true }),
         src && h("video", { src: src, controls: true, playsInline: true }),
-        state === "recording" ? h("button", { onClick: () => rec.current?.stop() },
+        h("div", { class: "video-actions" }, state === "recording" ? h("button", { class: "primary recording-button", onClick: () => rec.current?.stop() },
             "\u25A0 \u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u00B7 ",
             seconds,
-            " \u0441") : h("button", { disabled: state === "permission" || state === "uploading", onClick: start }, blob ? "Записать заново" : "Включить камеру"),
-        h("label", null,
-            "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E ",
-            h("input", { type: "file", accept: "video/mp4,video/webm,video/quicktime", disabled: state === "recording" || state === "permission" || state === "uploading", onChange: e => { const f = e.currentTarget.files?.[0]; if (f) {
+            " \u0441") : h("button", { class: "primary", disabled: state === "permission" || state === "uploading", onClick: start }, state === "permission" ? "Ожидаем доступ к камере…" : blob ? "Записать заново" : "Записать с камеры")),
+        h("label", { class: "video-file" },
+            h(Icon, { name: "upload" }),
+            h("strong", null, "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E \u0441 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"),
+            h("small", null, "MP4, WebM \u0438\u043B\u0438 MOV"),
+            h("input", { "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E", type: "file", accept: "video/mp4,video/webm,video/quicktime", disabled: state === "recording" || state === "permission" || state === "uploading", onChange: e => { const f = e.currentTarget.files?.[0]; if (f) {
                     if (f.size > 50 * 1024 * 1024) {
-                        setError(new Error("Максимум 50 МБ"));
+                        setError(new ApiError(400, "local_validation", "Максимум 50 МБ"));
                         return;
                     }
+                    setError(null);
                     setBlob(f);
                     setState("preview");
                 } } })),
-        blob && state !== "recording" && h("button", { disabled: state === "uploading" || state === "permission", onClick: save }, state === "uploading" ? "Обработка…" : "Прикрепить к сообщению"),
-        h("button", { onClick: close }, "\u041E\u0442\u043C\u0435\u043D\u0430"));
+        h("div", { class: "video-actions" },
+            blob && state !== "recording" && h("button", { class: "primary", disabled: state === "uploading" || state === "permission", onClick: save }, state === "uploading" ? "Обработка…" : "Прикрепить к сообщению"),
+            h("button", { class: "ghost", onClick: close }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
+        h("small", { class: "muted" }, "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u0438\u0435 \u0434\u043E\u0431\u0430\u0432\u0438\u0442 \u0432\u0438\u0434\u0435\u043E \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F."));
 }
 export function ChatGifts({ recipient, close }) {
     const [items, setItems] = useState([]);
@@ -171,9 +182,11 @@ export function ServiceCard({ body }) {
     const service = chatServices.find(s => body.endsWith(`Сервис socialnet: ${s.name}\n${s.path}`));
     const prefix = service ? body.slice(0, -`Сервис socialnet: ${service.name}\n${service.path}`.length).trim() : "";
     return service ? h("div", null,
-        prefix && h("p", null, prefix),
+        prefix && h("p", null,
+            h(RichText, { text: prefix })),
         h("a", { class: "chat-service-card", href: service.path },
             "\u25A6 ",
             service.name,
-            " \u2192")) : h("p", null, body);
+            " \u2192")) : h("p", null,
+        h(RichText, { text: body }));
 }

@@ -1,0 +1,82 @@
+import { h, Fragment } from "../vendor/preact/index.js";
+import { useEffect, useState, useRef } from "../vendor/preact/hooks.js";
+import { get, post, del } from "./api.js";
+import { ErrorLine, Loading, useLoad } from "./ui.js";
+
+export function FileManager() {
+ const [files, setFiles] = useState([]);
+ const [newFile, setNewFile] = useState({ name: "", content: "" });
+ const [error, setError] = useState<unknown>(null);
+ const [loading, setLoading] = useState(false);
+ const fileInputRef = useRef<HTMLInputElement>(null);
+
+ useEffect(() => {
+  fetchFiles();
+ }, []);
+
+ async function fetchFiles() {
+  setLoading(true);
+  try {
+   const data = await get("/api/files");
+   setFiles(data);
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ async function uploadFile(e: React.FormEvent) {
+  e.preventDefault();
+  setLoading(true);
+  setError(null);
+  try {
+   const file = fileInputRef.current?.files?.[0];
+   if (!file) throw new Error("Файл не выбран");
+
+   const formData = new FormData();
+   formData.append("file", file);
+
+   await post("/api/files", formData);
+   await fetchFiles();
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ async function deleteFile(id: number) {
+  if (!confirm("Удалить файл?")) return;
+  setLoading(true);
+  setError(null);
+  try {
+   await del(`/api/files/${id}`);
+   await fetchFiles();
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ return (
+  <div class="filemanager">
+   <h2>Файловый менеджер</h2>
+   <form onSubmit={uploadFile}>
+    <input type="file" ref={fileInputRef} required />
+    <button type="submit">Загрузить</button>
+   </form>
+   <ErrorLine error={error} />
+   <Loading loading={loading} />
+   <div class="file-list">
+    {files.map(f => (
+     <div key={f.id} class="file-item">
+      <span>{f.name}</span>
+      <button onClick={() => deleteFile(f.id)}>Удалить</button>
+     </div>
+    ))}
+   </div>
+  </div>
+ );
+}

@@ -48,7 +48,7 @@ func (s *Server) handleLegalPage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "public, max-age=3600")
+	h.Set("Cache-Control", "no-cache, must-revalidate")
 	_, _ = w.Write(b.Bytes())
 }
 
