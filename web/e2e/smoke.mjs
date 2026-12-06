@@ -35,6 +35,14 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   // ещё минуту (store.RefreshReuseGrace), так что сеанс не теряется.
   let navigation = 0;
   const requestNavigation = new WeakMap();
+  // Record test-driven navigation before calling Playwright: Chromium can
+  // abort the previous document's reads before emitting the new request.
+  // The failure filter below still reports aborted mutations and any read
+  // failures unrelated to leaving the document.
+  for (const method of ["goto", "reload"]) {
+    const navigate = page[method].bind(page);
+    page[method] = (...args) => { navigation++; return navigate(...args); };
+  }
   page.on("request", (r) => {
     if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navigation++;
     requestNavigation.set(r, navigation);
