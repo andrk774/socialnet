@@ -1076,7 +1076,11 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   const backup=(await factor.locator('.backup-codes').textContent()).split('\n')[0];
   await factor.getByRole('button',{name:'Я сохранил коды'}).click();
   await p.getByText('Двухфакторная защита включена',{exact:true}).waitFor();
+  // A 204 has no response stream: fetch resolves before Chromium dispatches
+  // loadingFinished. Wait for that event before reloading the document.
+  const disabled = p.waitForEvent('requestfinished', r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/users/me/2fa/disable');
   await p.evaluate(async backup=>{const api=await import('/static/app/api.js');await api.post('/users/me/2fa/disable',{password:'password-anna',backup_code:backup});},backup);
+  await disabled;
   await p.reload();await p.getByText('Защиту можно усилить',{exact:true}).waitFor();
 }
 {
