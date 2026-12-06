@@ -14,6 +14,14 @@ const browser = await chromium.launch({args:['--use-fake-device-for-media-stream
 const problems = [];
 const offlineContexts = new WeakSet();
 
+async function openSidebarSection(page, href) {
+  const link = page.locator(`.sidenav a[href="${href}"]`);
+  await link.waitFor({ state: "attached" });
+  const group = page.locator(".sidenav details", { has: page.locator(`a[href="${href}"]`) });
+  if (await group.count() && !(await group.evaluate((el) => el.open))) await group.locator("summary").click();
+  await link.click();
+}
+
 async function newUser(name, viewport = { width: 1280, height: 860 }) {
   const ctx = await browser.newContext({ viewport, locale: "ru-RU", colorScheme: "light" });
   const page = await ctx.newPage();
@@ -502,7 +510,7 @@ await anna.page.getByLabel("Текст записи",{exact:true}).fill("Схо�
 
 // поход: Анна собирает группу по заявкам, Борис просится, Анна принимает
 {
-  await anna.page.getByRole("link", { name: "Походы", exact: true }).click();
+  await openSidebarSection(anna.page, "/hikes");
   await anna.page.getByText("Ближайших походов нет").waitFor();
   await anna.page.getByRole("link", { name: "Организовать поход" }).click();
   await anna.page.getByLabel("Название", { exact: true }).fill("Двуглавая сопка с ночёвкой");
@@ -628,7 +636,7 @@ await anna.page.getByLabel("Текст записи",{exact:true}).fill("Схо�
 
 // попутчики: Борис ищет компанию, Анна находит объявление фильтром и откликается
 {
-  await bob.page.getByRole("link", { name: "Попутчики" }).click();
+  await openSidebarSection(bob.page, "/companions");
   await bob.page.getByText("Объявлений не нашлось").waitFor();
   await bob.page.getByText("Разместить объявление").click();
   const d = new Date(Date.now() + 7 * 864e5);
@@ -640,7 +648,7 @@ await anna.page.getByLabel("Текст записи",{exact:true}).fill("Схо�
   await bob.page.getByRole("button", { name: "Разместить" }).click();
   await bob.page.getByRole("heading", { name: "Мои объявления" }).waitFor();
 
-  await anna.page.getByRole("link", { name: "Попутчики" }).click();
+  await openSidebarSection(anna.page, "/companions");
   await anna.page.locator("form.filters").getByLabel("Район").fill("иремель");
   await anna.page.getByRole("button", { name: "Найти" }).click();
   await anna.page.getByText("Объявлений не нашлось").waitFor();
@@ -657,13 +665,13 @@ await anna.page.getByLabel("Текст записи",{exact:true}).fill("Схо�
 }
 
 // «Плюс»: что даёт и сколько стоит (покупка — после подтверждения почты, проверена в Go-тестах)
-await anna.page.getByRole("link", { name: "Плюс" }).click();
+await openSidebarSection(anna.page, "/plus");
 await anna.page.locator(".plus-table td", { hasText: "Своих лент" }).waitFor();
 await anna.page.getByRole("button", { name: /Подключить за \d+ монет/ }).waitFor();
 
 // своя лента по словам: «таганай» находит «на Таганае»
 {
-  await bob.page.getByRole("link", { name: "Мои ленты" }).click();
+  await openSidebarSection(bob.page, "/feeds");
   await bob.page.getByRole("button", { name: "Новая лента" }).click();
   await bob.page.getByLabel("Название", { exact: true }).fill("Таганай");
   await bob.page.getByLabel("Слова через запятую").fill("таганай, иремель");
@@ -675,7 +683,7 @@ await anna.page.getByRole("button", { name: /Подключить за \d+ мо�
 // статья: разметка, фото в тексте, предпросмотр; HTML из текста остаётся текстом
 {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  await anna.page.getByRole("link", { name: "Статьи" }).click();
+  await openSidebarSection(anna.page, "/articles");
   await anna.page.getByRole("link", { name: "Написать отчёт" }).click();
   await anna.page.getByLabel("Заголовок").fill("Три дня на Таганае");
   await anna.page.locator(".article-editor textarea").fill("## День первый\n\nВышли в **7 утра** от Белого ключа.\n\n<img src=x onerror=\"window.__xss=3\">\n\n- вода\n- палатка\n");
@@ -1074,7 +1082,7 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
 {
   await anna.page.getByRole('button',{name:'Открыть уведомления',exact:true}).click();
   const panel=anna.page.getByRole('region',{name:'Панель уведомлений'});
-  await panel.getByText('Показать все',{exact:true}).waitFor();
+  await panel.getByRole('link',{name:'Показать все уведомления',exact:true}).waitFor();
   await panel.getByLabel('Источники уведомлений').selectOption('social');
   await panel.screenshot({path:`${shots}/notifications-panel.png`});
   await anna.page.keyboard.press('Escape');
