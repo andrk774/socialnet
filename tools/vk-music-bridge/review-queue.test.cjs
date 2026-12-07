@@ -11,14 +11,14 @@ test('direct transfer cover failure retries cover without another track',async()
 test('direct transfer does not duplicate an unknown upload outcome',async()=>{
  const s=await setup({fail:true});await s.click('Перенести выбранные в socialnet');s.fix();await s.click('Перенести выбранные в socialnet');assert.equal(s.uploads.length,1);assert.equal(JSON.parse(s.storage.get('sn-vk-import-7')).phases['audio:2_1'].status,'retry');
 });
-async function setup({fail=false,cover=false,available=true,coverRepair=false}={}){
+async function setup({fail=false,cover=false,available=true,coverRepair=false,serverReceipt=null}={}){
  const storage=new Map(),elements=[],uploads=[],posts=[];
  const file={size:100,type:'audio/mpeg'},item={key:'2_1',title:'Song',artist:'Artist',available,has_cover:cover,playlists:['List'],playlistOrder:{List:0}};
- let failure=fail,coverFailure=cover,receipt=null;
+ let failure=fail,coverFailure=cover,receipt=serverReceipt;
  const create=tag=>{const e={tag,style:{},children:[],append(...a){this.children.push(...a);},setAttribute(){},removeAttribute(){},replaceChildren(){this.children=[];},pause(){},remove(){}};elements.push(e);return e;};
- const ctx=vm.createContext({crypto:require('node:crypto').webcrypto,TextEncoder,SocialnetCoverRepair:require('./cover-repair.js'),setTimeout:()=>1,clearTimeout(){},Date,AbortController,Error,JSON,Map,Set,Object,Number,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},location:{origin:'https://social.example',protocol:'https:',hostname:'social.example'},window:{addEventListener(){}},document:{createElement:create,body:create('body')},navigator:{locks:{request:async(n,o,f)=>f({})}},me:()=>({id:7}),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},confirm:()=>true,prompt:()=>null,
+ const ctx=vm.createContext({crypto:require('node:crypto').webcrypto,TextEncoder,SocialnetLegacyCoverLinks:require('./legacy-cover-links.js'),SocialnetCoverRepair:require('./cover-repair.js'),setTimeout:()=>1,clearTimeout(){},Date,AbortController,Error,JSON,Map,Set,Object,Number,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},location:{origin:'https://social.example',protocol:'https:',hostname:'social.example'},window:{addEventListener(){}},document:{createElement:create,body:create('body')},navigator:{locks:{request:async(n,o,f)=>f({})}},me:()=>({id:7}),localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},confirm:()=>true,prompt:()=>null,
  bridge:async op=>op==='catalogue'?[item]:file,
- get:async path=>{if(path==='/music/imports/capabilities')return {version:1,features:['playlist_identity','inspect','duplicates']};if(path.startsWith('/music/imports/tracks/')){if(receipt)return receipt;throw Object.assign(Error('missing'),{status:404});}return {owner_id:7,uploader_id:7,cover_url:'old'};},post:async(path,body)=>{if(path==='/music/imports/inspect')return {items:body.items.map(v=>({key:v.key,state:receipt?'imported':'new',track:receipt}))};posts.push({path,body});return{id:9};},
+ get:async path=>{if(path==='/music/imports/capabilities')return {version:1,features:['playlist_identity','inspect','duplicates']};if(path.startsWith('/music/imports/tracks/')){if(receipt)return receipt;throw Object.assign(Error('missing'),{status:404});}return {owner_id:7,uploader_id:7,cover_url:'old'};},post:async(path,body)=>{if(path==='/music/imports/inspect')return {items:body.items.map(v=>{const track=receipt||(v.track_id?{id:v.track_id,uploader_id:7}:null);return {key:v.key,state:track?'imported':'new',track};})};posts.push({path,body});return{id:9};},
  upload:async(path,f,fields)=>{uploads.push({path,file:f,fields});if(path==='/tracks')receipt={uploader_id:7,id:'11111111-1111-1111-1111-111111111111'};if(failure)throw Error('network');if(path.endsWith('/cover')&&coverFailure)throw Error('cover failed');return{id:'11111111-1111-1111-1111-111111111111',...(coverRepair?{cover_url:'new',cover_width:1200,cover_height:1200}:{})};}});
  vm.runInContext(fs.readFileSync(__dirname+'/import-queue.js','utf8'),ctx);
  vm.runInContext(fs.readFileSync(__dirname+'/import-tools.js','utf8'),ctx);
@@ -70,4 +70,11 @@ test('cover repair button updates saved track even when audio is unavailable',as
  assert.equal(s.uploads.length,1);assert.match(s.uploads[0].path,/\/tracks\/.*\/cover$/);
  assert.equal(s.uploads[0].fields.upgrade_only,'true');assert.equal(s.posts.length,0);
  assert.ok(s.elements.some(e=>String(e.textContent).includes('1200 × 1200')));
+});
+test('cover repair restores a server receipt after browser import history is lost',async()=>{
+ const id='11111111-1111-1111-1111-111111111111';
+ const s=await setup({cover:true,available:false,coverRepair:true,serverReceipt:{id,uploader_id:7}});s.fix();
+ await s.click('Обновить обложки перенесённых треков');
+ assert.equal(s.uploads.length,1);assert.equal(s.uploads[0].path,`/tracks/${id}/cover`);
+ assert.equal(JSON.parse(s.storage.get('sn-vk-import-7')).tracks['2_1'],id);
 });

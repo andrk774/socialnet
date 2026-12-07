@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "socialnet — перенос музыки из VK",
-  "version": "0.1.44",
+  "version": "0.1.46",
   "description": "Перенос выбранных записей с открытой страницы VK в локальный socialnet. Без доступа к паролям и cookies.",
   "permissions": [
     "activeTab",

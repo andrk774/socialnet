@@ -117,7 +117,16 @@ globalThis.SocialnetVK = (() => {
     if(!a||!/^\d+$/.test(String(a.id))||! /^-?\d+$/.test(String(a.owner_id)))return null;
     const title=clean(a.title),artist=clean(a.artist);if(!title)return null;
     const url=audioURL(a.url),stream=streamURL(a.url),seconds=Number(a.duration);
-    return {key:`${a.owner_id}_${a.id}`,title,artist,url,stream,duration:Number.isFinite(seconds)&&seconds>0?seconds:null,cover:coverURL(a.cover),reason:url?'':stream?'Поток будет собран автоматически при переносе или скачивании.':'Ссылка на аудио не получена. Включите трек в VK и повторите сбор.',playlists:[]};
+    const covers=[a.cover];
+    const thumb=a.album?.thumb;
+    if(thumb&&typeof thumb==='object'){
+      for(const [field,src] of Object.entries(thumb)){
+        const size=/^photo_(\d+)$/.exec(field);
+        if(size&&typeof src==='string')covers.push({src,width:Number(size[1]),height:Number(size[1])});
+      }
+      if(Array.isArray(thumb.sizes))covers.push(...thumb.sizes);
+    }
+    return {key:`${a.owner_id}_${a.id}`,title,artist,url,stream,duration:Number.isFinite(seconds)&&seconds>0?seconds:null,...coverFields(covers),reason:url?'':stream?'Поток будет собран автоматически при переносе или скачивании.':'Ссылка на аудио не получена. Включите трек в VK и повторите сбор.',playlists:[]};
   }
   // Only explicit playlist routes count as identity. Never persist access keys.
   function playlistSource(value, title='') {

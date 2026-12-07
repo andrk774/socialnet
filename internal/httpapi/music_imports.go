@@ -21,7 +21,7 @@ func importFingerprint(sha []byte, title, artist string) []byte {
 }
 
 func (s *Server) handleMusicImportCapabilities(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": 1, "features": []string{"playlist_identity", "inspect", "duplicates"}, "minimum_extension": "0.1.44"})
+	writeJSON(w, http.StatusOK, map[string]any{"version": 1, "features": []string{"playlist_identity", "inspect", "duplicates", "source_hash_restore"}, "minimum_extension": "0.1.44"})
 }
 func (s *Server) handleImportedTrack(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "key")
