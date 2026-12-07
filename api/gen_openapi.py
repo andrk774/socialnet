@@ -6,6 +6,24 @@
 Тест TestOpenAPICoversRoutes упадёт, если спецификация и роутер разошлись.
 """
 import json, os, re
+from pathlib import Path
+
+def api_token_access():
+    """Read the actual middleware allowlist; never infer scopes from API tags."""
+    source = (Path(__file__).resolve().parents[1] / "internal/httpapi/scopes.go").read_text(encoding="utf-8")
+    block = source.split("var scopeRoutes = map[string][]string{", 1)[1].split("\n}", 1)[0]
+    routes, scope, depth = {}, None, 0
+    for token in re.findall(r'"(?:[^"\\]|\\.)*"|[{}]', block):
+        if token == "{": depth += 1
+        elif token == "}": depth -= 1
+        elif depth == 0: scope = json.loads(token)
+        else:
+            route = json.loads(token)
+            if route in routes: raise ValueError("Duplicate API route: " + route)
+            routes[route] = scope
+    bot_scopes = set(re.findall(r'"([^"\n]+)"', source.split("var botScopes = []string{", 1)[1].split("}", 1)[0]))
+    denied = set(re.findall(r'"([^"\n]+)"\s*:\s*true', source.split("var botDenied = map[string]bool{", 1)[1].split("\n}", 1)[0]))
+    return routes, bot_scopes, denied
 
 S = lambda name: {"$ref": f"#/components/schemas/{name}"}
 
@@ -772,6 +790,9 @@ r("GET", A+"/staff/private/reviews/{review}/photos/{media}", "moderation", "От
 
 def build(routes_file=None):
     paths = {}
+    token_routes, bot_scopes, bot_denied = api_token_access()
+    missing = set(token_routes) - {method + " " + path for method, path in R}
+    if missing: raise ValueError("API allowlist absent from OpenAPI: " + repr(sorted(missing)))
     for (method, path), d in sorted(R.items(), key=lambda x: (x[0][1], x[0][0])):
         # числовые id, кроме /mod/{type}/{id}: там бывает и UUID трека или видео
         params = [{"name": n, "in": "path", "required": True,
@@ -832,6 +853,20 @@ def build(routes_file=None):
             ok["content"]["application/json"]["example"] = d["response_example"]
         if path.endswith("/localization/{locale}") and not d["auth"]:
             op["responses"]["304"] = {"description": "Версия из If-None-Match актуальна; тело отсутствует"}
+        route = method + " " + path
+        scope = token_routes.get(route)
+        op["x-api-token"] = {"allowed": scope is not None}
+        if scope:
+            bot_allowed = scope in bot_scopes and route not in bot_denied
+            op["x-api-token"].update(scope=scope, bot_allowed=bot_allowed)
+            op["security"] = [{"bearer": []}, {"oauth": [scope]}]
+            note = f"API-токен: нужен scope {scope}. Проверки владельца, приватности и роли сохраняются. "
+            note += "Боту маршрут доступен с дополнительными ограничениями бота." if bot_allowed else "Ботам сообщества маршрут недоступен."
+            op["description"] = (op.get("description", "") + "\n\n" + note).strip()
+            for status, description in {"401":"invalid_token: токен истёк, отозван или неизвестен", "403":"insufficient_scope, not_available, banned, bot_disabled либо запрет обработчика", "429":"rate_limited: ограничение частоты токена"}.items():
+                op["responses"].setdefault(status, {"description":description,"content":{"application/json":{"schema":S("Error")}}})
+        elif d["auth"]:
+            op["description"] = (op.get("description", "") + "\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.").strip()
         paths.setdefault(path, {})[method.lower()] = op
     return {
         "openapi": "3.0.3",
@@ -1068,6 +1103,21 @@ for action in ["review","publish"]:
     r("POST",A+path,"moderation","Подтвердить проверку перевода" if action=="review" else "Опубликовать проверенный перевод",body=obj(revision=int_),resp=obj(revision=int_))
     contract("POST",path,"Нужно localization.publish. Действие относится только к указанной текущей revision. Публикация разрешена после проверки этой же версии. Запись аудита и изменение сохраняются одной транзакцией.",request={"revision":1},response={"revision":1})
     R[("POST",A+path)]["errors"][409]="version_conflict, no_draft или review_required: перечитайте текущую версию"
+
+# The remaining three scoped responses formerly used an unspecified object.
+schemas["ScheduledPayload"] = obj(text=str_,photo_ids=nullable(arr(uuid)),track_ids=nullable(arr(uuid)),
+    video_ids=nullable(arr(uuid)),document_ids=nullable(arr(uuid)),route_ids=nullable(arr(uuid)),community_id=nullable(int_),
+    **{"audience?":audience,"audience_ids?":arr(int_),"poll?":new_poll,"publish_at?":dt,"location?":S("ContentLocation")})
+scheduled["properties"]["payload"] = S("ScheduledPayload")
+R[("GET",A+"/scheduled-posts")]["resp"] = obj(items=nullable(arr(scheduled)))
+R[("GET",A+"/scheduled-posts")]["parameters"] = [qparam("community_id",int_,"Без параметра — личные публикации; для сообщества нужна роль editor или выше")]
+contract("GET","/scheduled-posts","До 200 pending/failed по времени публикации. В личном списке нет публикаций сообществ. Поле payload — сохранённое тело публикации; необязательные массивы могут быть null.",errors={401:"Нет активного токена",403:"Нужна роль editor сообщества",404:"Неверный community_id",429:"Ограничение частоты"},response={"items":[]})
+contract("PATCH","/scheduled-posts/{sid}","Автор либо admin сообщества. Новая дата: от 30 секунд до 365 дней вперёд; опрос должен закрываться позже публикации хотя бы на минуту. Перенос возможен только для pending.",errors={400:"Неверный JSON или ID",401:"Нет активного токена",404:"Не найдено или нет доступа",409:"not_pending: уже опубликовано или отменено",422:"validation_failed: недопустимое время",429:"Ограничение частоты"},request={"publish_at":"2027-01-01T12:00:00Z"})
+search_models={"users":S("UserCard"),"communities":S("Community"),"tracks":S("Track"),"hikes":S("Event"),"articles":S("Article"),
+    "routes":obj(id=uuid,title=str_,distance_m=int_,gain_m=int_,author=S("UserCard"),url=str_),"posts":S("Post"),"clips":S("Post"),"videos":S("Video")}
+search_all=obj(**{key:arr(model) for key,model in search_models.items() if key!="clips"})
+R[("GET",A+"/search")].update(summary="Поиск доступных пользователей, сообществ и материалов",resp={"anyOf":[search_all]+[obj(items=nullable(arr(model)) if key in ("tracks","communities") else arr(model)) for key,model in search_models.items()]},parameters=[qparam("q",{"type":"string","minLength":2,"maxLength":64},"Запрос после удаления пробелов по краям"),qparam("type",enum("users","communities","tracks","hikes","articles","routes","posts","clips","videos","all"),"По умолчанию users; all — до 5 результатов каждого раздела, без отдельного clips"),qparam("limit",{"type":"integer","default":20,"minimum":1,"maximum":50},"В отдельном разделе: до 50; нет курсора")])
+contract("GET","/search","Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.",errors={400:"bad_request: q не 2–64 символа или неизвестный type",401:"Нет активного токена",403:"Недостаточно полномочий",429:"Ограничение частоты"},response={"items":[]})
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openapi.json")
