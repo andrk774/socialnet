@@ -50,10 +50,10 @@ private fun failure(e:Exception)=if(e is ApiFailure&&e.status==428)"Подтве
  var videoStory by remember{mutableStateOf<JSONObject?>(null)}
  var groups by remember{mutableStateOf(emptyList<JSONObject>())};var error by remember{mutableStateOf("")};var create by remember{mutableStateOf(false)};var viewing by remember{mutableStateOf<JSONObject?>(null)}
  LaunchedEffect(revision){try{groups=api.request("/stories/feed").objectItems();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}}
- Column(Modifier.padding(horizontal=12.dp)){Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ Column(Modifier.padding(horizontal=16.dp,vertical=8.dp)){Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Column(Modifier.width(84.dp).clickable{create=true},horizontalAlignment=Alignment.CenterHorizontally){Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(68.dp)){Box(contentAlignment=Alignment.Center){Icon(Icons.Default.Add,"Добавить историю")}};Text("История",style=MaterialTheme.typography.labelMedium)}
  groups.filter{it.objectItems("stories").isNotEmpty()}.forEach{g->Column(Modifier.width(84.dp).clickable{viewing=g},horizontalAlignment=Alignment.CenterHorizontally){RemoteArtwork(api,g.optJSONObject("author")?.optString("avatar_url").orEmpty(),Modifier.size(68.dp).border(2.dp,if(g.optBoolean("all_seen"))MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,CircleShape).padding(4.dp).clip(CircleShape));Text(g.optJSONObject("author")?.optString("first_name").orEmpty(),maxLines=1,style=MaterialTheme.typography.labelMedium)}}}
- if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)else if(groups.isEmpty())Text("Здесь появятся истории ваших друзей",style=MaterialTheme.typography.bodySmall)
+ if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  }
  if(create)FeedEditor(api,"story",onClose={create=false},onSaved={create=false;onSaved()})
  viewing?.let{group->StoryViewer(api,group){viewing=null;onSaved()}}

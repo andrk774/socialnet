@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Home
@@ -59,6 +59,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
   get()=composerSticker
   set(value){composerSticker=value;saveComposer()}
  val realtime=RealtimeClient(api)
+ suspend fun watchOutbox(){sync.watchOutbox{while(busy||syncing)delay(100);if(ready)syncOnce()}}
  suspend fun watchRealtime(){realtime.run{while(busy||syncing)delay(100);syncOnce()}}
  var attachment by mutableStateOf<Uri?>(null);private set
  var attachmentName by mutableStateOf("");private set
@@ -69,6 +70,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
  private var draftJob:kotlinx.coroutines.Job?=null
  var pending by mutableStateOf(listOf<Pending>()); private set
  var syncing by mutableStateOf(false); private set
+ var syncProblem by mutableStateOf(""); private set
  var ready by mutableStateOf(false); private set
  var busy by mutableStateOf(false); private set
  var error by mutableStateOf(""); private set
@@ -129,6 +131,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
  var messageCursor by mutableStateOf<String?>(null); private set
  var chatCursor by mutableStateOf<String?>(null); private set
  private var historyExtended=false
+ private var chatHistoryExtended=false
  var viewingHistory by mutableStateOf(false);private set
  var focusedMessage by mutableStateOf<Long?>(null);private set
  fun jumpToMessage(message:JSONObject)=run{
@@ -143,7 +146,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
   val page=api.request("/conversations/$id/messages?limit=50&before=$cursor")
   if(selected?.id==id){historyExtended=true;messageCursor=page.pageCursor();applyMessages(page)}
  }
- fun olderChats()=run{val cursor=chatCursor?:return@run;val page=api.request("/conversations?limit=50&before=$cursor");val old=chats;applyChats(page);chats=(old+chats).distinctBy{it.id};chatCursor=page.pageCursor()}
+ fun olderChats()=run{val cursor=chatCursor?:return@run;val page=api.request("/conversations?limit=50&before=$cursor");val old=chats;applyChats(page);chats=(old+chats).associateBy{it.id}.values.toList();chatHistoryExtended=true;chatCursor=page.pageCursor()}
  fun messageAction(line:Line,action:String)=run{
   val id=selected?.id?:return@run
   if(action=="pin")api.update("/conversations/$id/pin",JSONObject().put("message_id",line.id),"PUT")
@@ -160,18 +163,18 @@ class MobileModel(app:Application):AndroidViewModel(app){
    if(e is ApiFailure && e.status==401){ready=false;chats=emptyList();lines=emptyList();selected=null}
   }finally{busy=false}
  }}
- private suspend fun identify(){val u=api.request("/users/me");name=u.optString("first_name")+" "+u.optString("last_name");ready=true;sync.activate(u);draftOwner=u.getLong("id");sync.schedule()}
+ private suspend fun identify(){val u=api.request("/users/me",allowOffline=false);if(draftOwner!=u.getLong("id")){chats=emptyList();chatCursor=null;chatHistoryExtended=false};name=u.optString("first_name")+" "+u.optString("last_name");ready=true;sync.activate(u);draftOwner=u.getLong("id");sync.schedule()}
  private fun applyChats(data:JSONObject){val a=data.optJSONArray("items")?:JSONArray();chats=(0 until a.length()).map{i->
  val c=a.getJSONObject(i);val peer=c.optJSONObject("peer");Chat(c.getLong("id"),c.optString("title").ifBlank{peer?.let{it.optString("first_name")+" "+it.optString("last_name")}?:"Беседа"},c.optJSONObject("last_message")?.optString("body").orEmpty(),c.optInt("unread"),peer?.optString("avatar_url").orEmpty(),peer?.optString("username").orEmpty(),c.optString("kind"),c.optJSONObject("last_message")?.optString("created_at").orEmpty(),peer?.optLong("id")?:0)}}
- private suspend fun loadChats(){val data=api.request("/conversations?limit=50");sync.cache("chats",data);val old=chats;applyChats(data);if(chatCursor==null)chatCursor=data.pageCursor();chats=(chats+old.filter{it.id !in chats.map{c->c.id}}).distinctBy{it.id}}
+ private suspend fun loadChats(){val data=api.request("/conversations?limit=50",allowOffline=false);sync.cache("chats",data);val old=chats;applyChats(data);if(!chatHistoryExtended)chatCursor=data.pageCursor();if(data.pageCursor()!=null)chats=(chats+old.filter{it.id !in chats.map{c->c.id}}).distinctBy{it.id}}
  suspend fun syncOnce(){if(!ready||busy||syncing)return;syncing=true
- try{sync.flush();loadChats();if(selected!=null)loadMessages();error=""}catch(e:Exception){
+ try{sync.flush();loadChats();if(selected!=null)loadMessages();error="";syncProblem=""}catch(e:Exception){
   if(e is kotlinx.coroutines.CancellationException)throw e
-  error=if(e is ApiFailure)e.message.orEmpty() else ""
+  syncProblem=mobileOperationError(e)
   if(e is ApiFailure&&e.status==401&&!api.hasSession()){
    ready=false;chats=emptyList();lines=emptyList();selected=null
   }
- }finally{loadPending();syncing=false}}
+ }finally{try{loadPending()}finally{syncing=false}}}
  private suspend fun loadPending(){val q=sync.cached().optJSONArray("queue")?:JSONArray();pending=(0 until q.length()).map{q.getJSONObject(it)}.filter{it.optLong("conversation")==selected?.id}.map{Pending(it.getString("id"),it.optString("body").ifBlank{it.optString("name","Вложение")},it.optString("status"),it.optString("error"))}}
  fun retry(id:String)=run{sync.retry(id);loadPending()}
  fun cancelMfa(){if(!busy){challenge="";error=""}}
@@ -184,13 +187,13 @@ class MobileModel(app:Application):AndroidViewModel(app){
  fun verify(code:String)=run{api.verify(challenge,code);challenge="";identify();loadChats()}
  fun refresh(){viewModelScope.launch{syncOnce()}}
  fun open(chat:Chat)=run{draftJob?.join();selected=chat;chatPanel="";viewingHistory=false;focusedMessage=null;historyExtended=false;messageCursor=null;lines=emptyList();val state=sync.cached();restoreComposer(state.optJSONObject("drafts")?.optJSONObject(chat.id.toString())?:JSONObject());val cached=state.optJSONObject("messages-"+chat.id);if(cached!=null)applyMessages(cached);loadPending();loadMessages()}
- fun back(){if(!busy){selected=null;restoreComposer();lines=emptyList()}}
- private suspend fun applyMessages(data:JSONObject){
+ fun back(){selected=null;restoreComposer();lines=emptyList()}
+ private suspend fun applyMessages(data:JSONObject,latest:Boolean=false){
   val owner=sync.cached().optJSONObject("user")?.optLong("id")?:0
   val fresh=data.objectItems().map{parseChatLine(it,owner)}
-  lines=mergeChatLines(lines,fresh)
+  lines=if(latest)reconcileChatLines(lines,fresh,data.pageCursor()==null)else mergeChatLines(lines,fresh)
  }
- private suspend fun loadMessages(){if(viewingHistory)return;val id=selected?.id?:return;val data=api.request("/conversations/$id/messages?limit=50");sync.cache("messages-"+id,data);if(selected?.id==id&&!viewingHistory){if(!historyExtended)messageCursor=data.pageCursor();applyMessages(data)}}
+ private suspend fun loadMessages(){if(viewingHistory)return;val id=selected?.id?:return;val data=refreshChatWindow(api,id,lines.maxOfOrNull{it.id});sync.cache("messages-"+id,data);if(selected?.id==id&&!viewingHistory){if(!historyExtended)messageCursor=data.pageCursor();applyMessages(data,latest=true)}}
  fun send()=run{val id=selected?.id?:return@run;draftJob?.join();check(draftError.isBlank()){draftError};val text=draft.trim();if(text.isBlank()&&attachment==null&&sticker==null)return@run
   val edit=editing
   if(edit!=null){api.update("/conversations/$id/messages/${edit.id}",JSONObject().put("body",text),"PUT");sync.discardDraft(draftOwner,id);restoreComposer();loadMessages()}
@@ -202,7 +205,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
   val intent=android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri,android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())?:"application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
   app.startActivity(intent)
  }
- fun logout()=run{draftJob?.join();draftOwner=0;stickers.clear();restoreComposer();MusicSession.get(getApplication()).logout();try{sync.logout()}finally{android.webkit.CookieManager.getInstance().removeAllCookies(null);android.webkit.CookieManager.getInstance().flush();android.webkit.WebStorage.getInstance().deleteAllData();ready=false;name="";chats=emptyList();lines=emptyList();pending=emptyList();selected=null;challenge=""}}
+ fun logout()=run{draftJob?.join();draftOwner=0;chatCursor=null;chatHistoryExtended=false;syncProblem="";stickers.clear();restoreComposer();MusicSession.get(getApplication()).logout();try{sync.logout()}finally{android.webkit.CookieManager.getInstance().removeAllCookies(null);android.webkit.CookieManager.getInstance().flush();android.webkit.WebStorage.getInstance().deleteAllData();ready=false;name="";chats=emptyList();lines=emptyList();pending=emptyList();selected=null;challenge=""}}
 
 }
 class MainActivity:ComponentActivity(){
@@ -227,8 +230,7 @@ class MainActivity:ComponentActivity(){
  if(!vm.ready){AuthScreen(vm,onMesh={mesh=true});return}
  NotificationOnboarding()
  val lifecycle=LocalLifecycleOwner.current
- LaunchedEffect(lifecycle,vm.ready){if(vm.ready)lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){launch{vm.watchRealtime()};while(true){vm.syncOnce();delay(30000)}}}
- val online by vm.realtime.connected.collectAsState()
+ LaunchedEffect(lifecycle,vm.ready){if(vm.ready)lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){launch{vm.watchRealtime()};launch{vm.watchOutbox()};while(true){vm.syncOnce();delay(30000)}}}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){if(it!=null)vm.attach(it)}
  var confirmExit by remember{mutableStateOf(false)}
  if(confirmExit)AlertDialog(onDismissRequest={confirmExit=false},title={Text("Выйти?")},text={Text("Локальная история и неотправленные сообщения этого аккаунта будут удалены с устройства.")},confirmButton={TextButton(onClick={confirmExit=false;vm.logout()}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmExit=false}){Text("Отмена")}})
@@ -261,16 +263,21 @@ class MainActivity:ComponentActivity(){
  LaunchedEffect(tab){directory="";communitySlug=""}
  LaunchedEffect(openNotifications){if(openNotifications){vm.back();directory="notifications";settings=false;searching=false;onNotificationsOpened()}}
  BackHandler(directory.isNotBlank()){directory=""}
+ BackHandler(communitySlug.isNotBlank()){communitySlug=""}
  BackHandler(vm.selected!=null){vm.back()}
- Scaffold(modifier=Modifier.imePadding(),topBar={if(vm.selected!=null)ChatHeader(vm,onInfo={chatInfo=true})else if(directory!="settings"&&tab!="Клипы")TopAppBar(navigationIcon={if(directory.isNotBlank())IconButton(onClick={directory=""}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Назад в меню")}},title={Text(vm.selected?.title?:when(directory){"assistant"->"ИИ-ассистент";"nearby"->"Люди рядом";"notifications"->"Уведомления";"music"->"Музыка";"videos"->"Видео";"settings"->"Настройки";"communities"->"Сообщества";"friends"->"Люди";else->tab},maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)},actions={if(vm.selected!=null){IconButton(onClick={chatInfo=true}){Icon(Icons.Outlined.Info,"Информация о беседе")};IconButton(onClick={vm.refresh()},enabled=!vm.busy){Icon(Icons.Outlined.Refresh,"Обновить")}}})},bottomBar={if(vm.ready && vm.selected==null)Column{MusicMini(vm.api,music,onOpen={fullMusic=true});NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp){
- NavigationBarItem(alwaysShowLabel=false,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surface,selectedIconColor=MaterialTheme.colorScheme.primary,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=tab=="Главная",onClick={tab="Главная";settings=false;searching=false},label={Text("Главная")},icon={Icon(Icons.Outlined.Home,"Главная")})
- NavigationBarItem(alwaysShowLabel=false,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surface,selectedIconColor=MaterialTheme.colorScheme.primary,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=searching,onClick={tab="Поиск";settings=false;searching=true},label={Text("Поиск")},icon={Icon(Icons.Outlined.Search,"Поиск бесед")})
- NavigationBarItem(alwaysShowLabel=false,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surface,selectedIconColor=MaterialTheme.colorScheme.primary,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=tab=="Чаты",onClick={tab="Чаты";settings=false;searching=false;query=""},label={Text("Чаты")},icon={BadgedBox(badge={val unread=vm.chats.sumOf{it.unread};if(unread>0)Badge{Text(if(unread>99)"99+" else unread.toString())}}){Icon(Icons.AutoMirrored.Filled.Chat,"Сообщения")}})
- NavigationBarItem(alwaysShowLabel=false,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surface,selectedIconColor=MaterialTheme.colorScheme.primary,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=tab=="Клипы",onClick={tab="Клипы";settings=false;searching=false},label={Text("Клипы")},icon={Icon(Icons.Outlined.SmartDisplay,"Клипы")})
- NavigationBarItem(alwaysShowLabel=false,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surface,selectedIconColor=MaterialTheme.colorScheme.primary,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=settings,onClick={directory="";communitySlug="";tab="Меню";settings=true;searching=false},label={Text("Меню")},icon={Icon(Icons.Outlined.Menu,"Меню")})
- }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos"))0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null)0.dp else 12.dp)){
+ Scaffold(modifier=Modifier.imePadding(),topBar={
+ if(vm.selected!=null)ChatHeader(vm,onInfo={chatInfo=true})
+ else if(directory!="settings"&&tab!="Клипы")SocialAppBar(tab,directory,
+  onBack={directory="";communitySlug=""},
+  onSearch={directory="";communitySlug="";tab="Поиск";settings=false;searching=true},
+  onNotifications={directory="notifications";settings=false;searching=false},
+  onCreateChat={openSection(context,"im")})
+ },bottomBar={if(vm.ready && vm.selected==null)Column{MusicMini(vm.api,music,onOpen={fullMusic=true});SocialBottomBar(if(settings)"Меню"else if(searching)"Поиск"else tab,vm.chats.sumOf{it.unread}){destination->
+ directory="";communitySlug="";tab=destination;settings=destination=="Меню";searching=destination=="Поиск";query=""
+ }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
  if(vm.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
- if(vm.error.isNotBlank())Text(vm.error,color=MaterialTheme.colorScheme.error)
+ if(vm.error.isNotBlank())Text(vm.error,Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.error)
+ if(vm.syncProblem.isNotBlank())SyncNotice(vm.syncProblem,vm.syncing||vm.busy){vm.refresh()}
 
  if(directory=="nearby"){
   Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){

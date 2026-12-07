@@ -139,9 +139,9 @@ class SocialnetApi(context: Context) {
   raw("/auth/password/forgot",JSONObject().put("email",email.trim()))
  }}
  private fun refresh(){try{token=raw("/auth/refresh",JSONObject()).getString("access_token")}catch(e:ApiFailure){if(e.status==401){token="";saveCookie("")};throw e}}
- suspend fun request(path:String,body:JSONObject?=null):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+ suspend fun request(path:String,body:JSONObject?=null,allowOffline:Boolean=true):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   fun fetch():JSONObject{if(token.isEmpty())refresh();return try{raw(path,body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,body)}}
-  if(body==null)JSONObject(String(cachedRead("api:$path"){fetch().toString().toByteArray()},Charsets.UTF_8)) else fetch()
+  if(body==null&&allowOffline)JSONObject(String(cachedRead("api:$path"){fetch().toString().toByteArray()},Charsets.UTF_8)) else fetch()
  }}
  suspend fun update(path:String,body:JSONObject,method:String="PUT"):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   if(token.isEmpty())refresh()

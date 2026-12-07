@@ -28,6 +28,9 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  var stickers by remember(chat.id){mutableStateOf(false)};var attachments by remember(chat.id){mutableStateOf(false)}
  var action by remember(chat.id){mutableStateOf<Line?>(null)};var recording by remember(chat.id){mutableStateOf("")}
  var selection by remember(chat.id){mutableStateOf(setOf<Long>())}
+ var photoGallery by remember(chat.id){mutableStateOf<List<org.json.JSONObject>?>(null)}
+ var photoIndex by remember(chat.id){mutableIntStateOf(0)}
+ photoGallery?.let{PhotoViewer(vm.api,it,photoIndex){photoGallery=null}}
  action?.let{line->MessageActions(vm,line,onSelect={selection=selection+line.id},onClose={action=null})}
  if(vm.chatPanel.isNotBlank())ChatToolDialog(vm,vm.chatPanel){vm.chatPanel=""}
  if(recording.isNotBlank())ChatRecording(recording=="video",onAttach={vm.attach(it)},onClose={recording=""})
@@ -61,7 +64,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
          modifier=Modifier.widthIn(max=bubbleWidth).combinedClickable(onClick={if(selection.isNotEmpty())selection=if(line.id in selection)selection-line.id else selection+line.id},onLongClickLabel="Действия с сообщением",onLongClick={action=line}).semantics{customActions=listOf(CustomAccessibilityAction("Действия с сообщением"){action=line;true})}){
          Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)){
           if(line.body.isNotBlank())SafeLinkText(line.body)
-          line.photos.forEach{url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)),fit=true)}
+          line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClickLabel="Открыть фото из сообщения"){photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}},fit=true)}
           line.media.forEach{a->ChatMediaPreview(vm.api,a.optString("url"),a.optString("kind")=="video")}
           line.files.forEach{f->TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}
           Text(messageClock(line.at),Modifier.align(Alignment.End).padding(top=2.dp),fontSize=11.sp,lineHeight=14.sp,color=colors.muted)
@@ -72,7 +75,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
      }
     }
     if(vm.viewingHistory)TextButton(onClick={vm.latestMessages()},enabled=!vm.busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text("К новым сообщениям")}
-    if(vm.pending.isNotEmpty())LazyColumn(Modifier.heightIn(max=100.dp).padding(horizontal=12.dp)){items(vm.pending,key={it.id}){op->Row(verticalAlignment=Alignment.CenterVertically){Text(op.text+if(op.error.isNotBlank())" · "+op.error else if(op.status=="failed")" · Ошибка отправки"else " · Отправляется",Modifier.weight(1f),maxLines=2,fontSize=12.sp);if(op.status=="failed")IconButton(onClick={vm.retry(op.id)}){Icon(Icons.Default.Refresh,"Повторить")}}}}
+    if(vm.pending.isNotEmpty())LazyColumn(Modifier.heightIn(max=100.dp).padding(horizontal=12.dp)){items(vm.pending,key={it.id}){op->Row(verticalAlignment=Alignment.CenterVertically){Text(op.text+if(op.error.isNotBlank())" · "+op.error else if(op.status=="failed")" · Ошибка отправки"else " · Ожидает отправки",Modifier.weight(1f),maxLines=2,fontSize=12.sp);if(op.status=="failed")IconButton(onClick={vm.retry(op.id)}){Icon(Icons.Default.Refresh,"Повторить")}}}}
     if(vm.attachment!=null)ChatDraftStrip(vm.attachmentName.ifBlank{"Файл прикреплён"},onRemove={vm.attach(null)})
     if(vm.draftError.isNotBlank())Text(vm.draftError,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(horizontal=12.dp),fontSize=12.sp)
     else if(vm.savingDraft)Text("Сохранение черновика…",color=colors.muted,modifier=Modifier.padding(horizontal=12.dp),fontSize=11.sp)

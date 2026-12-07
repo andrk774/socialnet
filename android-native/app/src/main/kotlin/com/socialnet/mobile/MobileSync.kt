@@ -24,6 +24,9 @@ class MobileSync private constructor(private val context:Context){
  private val root=File(context.filesDir,"mobile-sync").apply{mkdirs()}
  private var active:Long=runCatching{read("active").optLong("id")}.getOrDefault(0)
  private val policy=RetryPolicy()
+ private val outboxChanges=kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity=1,onBufferOverflow=kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+ internal suspend fun watchOutbox(onChange:suspend ()->Unit){outboxChanges.collect{onChange()}}
+ private fun outboxChanged(){outboxChanges.tryEmit(Unit)}
  private fun file(name:String)=AtomicFile(File(root,name))
  private fun read(name:String):JSONObject {
   val f=file(name);if(!f.baseFile.exists())return JSONObject()
@@ -99,7 +102,7 @@ class MobileSync private constructor(private val context:Context){
   op.put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
   if(photoId!=null){require(!op.has("file_size"));require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
   require(text.isNotBlank()||op.has("file_size")||photoId!=null){"Сообщение пустое"}
-  q.put(op);drafts(s).remove(conversation.toString());write(key(),s);schedule()
+  q.put(op);drafts(s).remove(conversation.toString());write(key(),s);outboxChanged();schedule()
  }}
  suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
   check(active>0){"Войдите в аккаунт"};val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
@@ -118,20 +121,20 @@ class MobileSync private constructor(private val context:Context){
     op.put("file_size",size).put("name",name).put("mime",mime)
    }catch(e:Exception){saved.delete();throw e}
   }
-  try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};schedule()
+  try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};outboxChanged();schedule()
  }}
- suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0)}};write(key(),s);schedule()}}
+ suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0).remove("error")}};write(key(),s);outboxChanged();schedule()}}
  suspend fun enqueueForward(conversation:Long,message:Long,preview:String)=withContext(Dispatchers.IO){mutex.withLock{
   check(active>0){"Войдите в аккаунт"};require(conversation>0&&message>0)
   val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
   q.put(JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation).put("forward_message_id",message).put("body",preview).put("name","Пересланное вложение").put("status","pending").put("attempt",0).put("next",0))
-  write(key(),s);schedule()
+  write(key(),s);outboxChanged();schedule()
  }}
  suspend fun flush()=withContext(Dispatchers.IO){mutex.withLock{
   if(active<=0||!api.hasSession())return@withLock
   // Never send cached operations until the server confirms the current account.
-  val me=api.request("/users/me");check(me.getLong("id")==active){"Account changed"}
-  val s=state();val q=queue(s);var i=0;val blocked=mutableSetOf<Long>()
+  val me=api.request("/users/me",allowOffline=false);check(me.getLong("id")==active){"Аккаунт изменился. Войдите снова, чтобы продолжить отправку."}
+  var s=state();var q=queue(s);var i=0;val blocked=mutableSetOf<Long>()
   while(i<q.length()){
    val op=q.getJSONObject(i)
    val conversation=op.getLong("conversation")
@@ -148,9 +151,18 @@ class MobileSync private constructor(private val context:Context){
     if(op.has("forward_message_id")){request.remove("body");request.put("forward_message_id",op.getLong("forward_message_id"))}
     if(op.has("attachment"))request.put("attachments",JSONArray().put(op.getJSONObject("attachment")))
     api.request("/conversations/"+op.getLong("conversation")+"/messages",request)
-    q.remove(i);write(key(),s);if(op.has("file_size"))attachmentFile(op).delete()
+    // Commit a copy: a failed disk write must not remove the original operation
+    // from the in-memory queue subsequently persisted by the error handler.
+    val acknowledged=JSONObject(s.toString());queue(acknowledged).remove(i)
+    write(key(),acknowledged);s=acknowledged;q=queue(s)
+    outboxChanged()
+    if(op.has("file_size"))attachmentFile(op).delete()
    }catch(e:Exception){
     if(e is kotlinx.coroutines.CancellationException)throw e
+    if(e is ApiFailure && e.status==401){
+     // An expired login is not a failed message; keep its key and retry budget.
+     op.put("status","pending").put("next",0).put("error",mobileOperationError(e));write(key(),s);throw e
+    }
     val error=when(e){is ApiFailure->when(e.status){401->AppError.Unauthorized;403->AppError.Forbidden;404->AppError.NotFound();409->AppError.Conflict();429->AppError.RateLimited();in 500..599->AppError.Server(e.status);else->AppError.Validation(emptyMap())};is java.io.IOException->AppError.Network(e);else->AppError.Storage(e)}
     val attempt=op.optInt("attempt")+1;op.put("attempt",attempt).put("error",mobileOperationError(e))
     op.put("status",if(policy.shouldRetry(error,attempt))"pending" else "failed")
@@ -175,5 +187,5 @@ class MobileSync private constructor(private val context:Context){
  }
 }
 class MobileSyncWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
- override suspend fun doWork():Result=try{val sync=MobileSync.get(applicationContext);sync.flush();if(sync.hasPending())Result.retry() else Result.success()}catch(e:ApiFailure){if(e.status==401)Result.failure() else Result.retry()}catch(e:Exception){Result.retry()}
+ override suspend fun doWork():Result=try{val sync=MobileSync.get(applicationContext);sync.flush();if(sync.hasPending())Result.retry() else Result.success()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:ApiFailure){if(e.status==401)Result.failure() else Result.retry()}catch(e:Exception){Result.retry()}
 }
