@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {splitExpense} from '../src/calculate.js';
+test('all kopecks are preserved for every participant count',()=>{for(let count=1;count<=100;count++){const r=splitExpense('100,01',String(count));assert.equal(r.base*count+r.extra,10001);assert.ok(r.extra>=0&&r.extra<count);}});
+test('reject invalid money and participant inputs',()=>{for(const amount of ['0','-1','Infinity','1e6','2.001','<script>','10000000'])assert.ok(splitExpense(amount,'2').error);for(const count of ['0','101','2.5','-1','NaN'])assert.ok(splitExpense('20',count).error);});
+test('one kopeck shared and maximum amount stay exact',()=>{assert.deepEqual(splitExpense('0.01','3'),{cents:1,count:3,base:0,extra:1});const r=splitExpense('9999999.99','100');assert.equal(r.base*100+r.extra,999999999);});

@@ -17,8 +17,23 @@ func buildServiceWorker(static map[string]staticFile) []byte {
 	if !ok {
 		return nil
 	}
+	_, bundled := static["/static/app/bundle.js"]
 	var assets []string
 	for name := range static {
+		// The bundle contains these modules; avoid downloading them twice.
+		if bundled && name != "/static/app/bundle.js" && strings.HasPrefix(name, "/static/app/") {
+			continue
+		}
+		// The Arcade catalog owns explicit per-game downloads and removal.
+		if strings.HasPrefix(name, "/static/games/") {
+			continue
+		}
+		// Optional downloads, camera models and UI experiments are not the
+		// offline shell. Fetch them only when the user opens those features.
+		if strings.HasPrefix(name, "/static/downloads/") || strings.HasPrefix(name, "/static/call-effects/") ||
+			strings.HasPrefix(name, "/static/ui-pilot/") || strings.HasPrefix(name, "/static/vkui-pilot/") {
+			continue
+		}
 		if name == "/static/sw.js" || name == "/static/index.html" || strings.HasSuffix(name, "/LICENSE") ||
 			strings.HasSuffix(name, "/VERSION") {
 			continue
@@ -27,6 +42,7 @@ func buildServiceWorker(static map[string]staticFile) []byte {
 	}
 	sort.Strings(assets)
 	h := sha256.New()
+	h.Write(tpl.data)
 	for _, a := range assets {
 		h.Write([]byte(a + static[a].etag))
 	}

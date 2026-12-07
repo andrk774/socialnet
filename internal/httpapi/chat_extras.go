@@ -93,7 +93,7 @@ func (s *Server) handleCreateSticker(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "validation", "image and title (1-64 characters) required")
 		return
 	}
-	tag, e := s.store.Pool().Exec(r.Context(), `INSERT INTO custom_stickers(id,owner_id,title) SELECT id,owner_id,$3 FROM media WHERE id=$1::uuid AND owner_id=$2 ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title`, req.ID, userIDFrom(r.Context()), req.Title)
+	tag, e := s.store.Pool().Exec(r.Context(), `WITH owned AS (UPDATE media SET is_sticker=true WHERE id=$1::uuid AND owner_id=$2 RETURNING id,owner_id) INSERT INTO custom_stickers(id,owner_id,title) SELECT id,owner_id,$3 FROM owned ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title`, req.ID, userIDFrom(r.Context()), req.Title)
 	if e != nil {
 		s.internalError(w, r, e)
 		return

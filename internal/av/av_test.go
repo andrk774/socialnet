@@ -29,12 +29,13 @@ func gen(t *testing.T, name string, args ...string) string {
 
 func TestSniff(t *testing.T) {
 	ok := map[string]string{
-		"ID3\x04\x00":                  "mp3",
-		"OggS\x00\x02":                 "ogg",
-		"fLaC\x00\x00":                 "flac",
-		"RIFF\x00\x00\x00\x00WAVEfmt ": "wav",
-		"\x00\x00\x00\x20ftypisom":     "mov",
-		"\x1a\x45\xdf\xa3\x01":         "matroska",
+		"\xff\xf1\x50\x80\x01\x3f\xfc\x00\x00": "aac",
+		"ID3\x04\x00":                          "mp3",
+		"OggS\x00\x02":                         "ogg",
+		"fLaC\x00\x00":                         "flac",
+		"RIFF\x00\x00\x00\x00WAVEfmt ":         "wav",
+		"\x00\x00\x00\x20ftypisom":             "mov",
+		"\x1a\x45\xdf\xa3\x01":                 "matroska",
 	}
 	for head, want := range ok {
 		if got, err := Sniff([]byte(head)); err != nil || got != want {

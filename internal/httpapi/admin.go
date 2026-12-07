@@ -90,6 +90,10 @@ func (s *Server) handleAdminPasswordReset(w http.ResponseWriter, r *http.Request
 		s.internalError(w, r, err)
 		return
 	}
+	if user.PasswordHash == store.BotPasswordHash {
+		writeError(w, 400, "bot_account", "Служебному аккаунту нельзя сбросить пароль")
+		return
+	}
 	if bot, err := s.store.BotCommunity(r.Context(), user.ID); err != nil {
 		s.internalError(w, r, err)
 		return

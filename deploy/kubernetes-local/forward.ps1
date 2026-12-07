@@ -47,6 +47,12 @@ while ($true) {
     try {
         $kubectlCommand = Get-Command kubectl.exe -ErrorAction SilentlyContinue
         if (-not $kubectlCommand) {
+            $dockerKubectl = Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin\kubectl.exe'
+            if (Test-Path -LiteralPath $dockerKubectl) {
+                $kubectlCommand = Get-Command $dockerKubectl
+            }
+        }
+        if (-not $kubectlCommand) {
             Write-ForwardStatus 'Waiting: kubectl.exe is not available on PATH.'
             if ($CheckOnly) { exit 2 }
             Start-Sleep -Seconds 15

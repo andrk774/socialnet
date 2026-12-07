@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -204,14 +205,34 @@ func (t *tileProxy) save(p string, data []byte) error {
 }
 
 // handleClientConfig: GET /api/v1/client-config — что включено на сервере.
-func (s *Server) handleClientConfig(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleClientConfig(w http.ResponseWriter, r *http.Request) {
+	v, err := s.readMapSettings(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	key := ""
+	if v.TwoGIS {
+		key = v.Key
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"map": map[string]any{
-			"enabled":     s.cfg.TileURL != "",
-			"tiles":       "/tiles/{z}/{x}/{y}.png",
-			"attribution": s.cfg.TileAttribution,
-			"max_zoom":    s.cfg.TileMaxZoom,
+			"enabled":          v.OSM || v.TwoGIS,
+			"osm_enabled":      v.OSM,
+			"default_provider": v.Default,
+			"tiles":            "/tiles/{z}/{x}/{y}.png",
+			"attribution":      s.cfg.TileAttribution,
+			"max_zoom":         s.cfg.TileMaxZoom,
+			"twogis_tiles":     twoGISTiles(key),
 		},
 		"weather": map[string]any{"enabled": s.cfg.WeatherURL != ""},
 	})
+}
+
+func twoGISTiles(key string) string {
+	if key == "" {
+		return ""
+	}
+	return "https://tile0.maps.2gis.com/v2/tiles/online_sd/{z}/{x}/{y}.png?key=" + url.QueryEscape(key)
 }

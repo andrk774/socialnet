@@ -1,4 +1,5 @@
 import { h, Fragment } from "../vendor/preact/index.js";
+import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
@@ -34,7 +35,10 @@ function Heart({ filled = false }) {
 const audienceLabel = { everyone: "Все", friends: "Друзья", only_me: "Только я", list: "Выбранные друзья" };
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-export function Composer({ communityId, onPosted }) {
+export function Composer({ communityId, onPosted, compact = false }) {
+    const [advanced, setAdvanced] = useState(!compact);
+    const [videos, setVideos] = useState([]);
+    const [videoPicker, setVideoPicker] = useState(false);
     const [text, setText] = useState("");
     const [photos, setPhotos] = useState([]);
     const [docs, setDocs] = useState([]);
@@ -47,6 +51,67 @@ export function Composer({ communityId, onPosted }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [note, setNote] = useState("");
+    const [draftRevision, setDraftRevision] = useState(null);
+    const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
+    const draftReady = useRef(false);
+    useEffect(() => {
+        let active = true;
+        draftReady.current = false;
+        get(draftPath).then(d => {
+            if (active) {
+                setDraftRevision(d.revision);
+                draftReady.current = true;
+                if (d.revision)
+                    setNote("В аккаунте есть черновик. Нажмите «Загрузить черновик», чтобы продолжить.");
+            }
+        }, e => { if (active)
+            setError(e); });
+        return () => { active = false; };
+    }, [draftPath]);
+    async function saveDraft() {
+        if (!draftReady.current || draftRevision === null)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const d = await put(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when } });
+            setDraftRevision(d.revision);
+            setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    async function loadDraft() {
+        if ((text || photos.length || docs.length || videos.length || routes.length || poll) && !confirm("Заменить содержимое редактора сохранённым черновиком?"))
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const d = await get(draftPath);
+            setText(d.data.text ?? "");
+            setPhotos(d.data.photos ?? []);
+            setDocs(d.data.docs ?? []);
+            setRoutes(d.data.routes ?? []);
+            setVideos(d.data.videos ?? []);
+            setPoll(d.data.poll ?? null);
+            setAudience(d.data.audience ?? "everyone");
+            setPicked(d.data.picked ?? []);
+            setWhen(d.data.when ?? null);
+            setDraftRevision(d.revision);
+            draftReady.current = true;
+            setNote("Черновик загружен.");
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
     const file = useRef(null);
     const docFile = useRef(null);
     const gpxFile = useRef(null);
@@ -98,7 +163,7 @@ export function Composer({ communityId, onPosted }) {
         setBusy(true);
         setError(null);
         setNote("");
-        const body = { text, photo_ids: photos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
+        const body = { text, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
         if (communityId)
             body.community_id = communityId;
         else {
@@ -115,6 +180,7 @@ export function Composer({ communityId, onPosted }) {
             setText("");
             setPhotos([]);
             setDocs([]);
+            setVideos([]);
             setRoutes([]);
             setPoll(null);
             setWhen(null);
@@ -122,6 +188,15 @@ export function Composer({ communityId, onPosted }) {
                 setNote(`Запись выйдет ${new Date(r.publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
             else
                 onPosted(r);
+            if (draftRevision !== null && draftRevision > 0) {
+                try {
+                    const cleared = await put(draftPath, { revision: draftRevision, data: {} });
+                    setDraftRevision(cleared.revision);
+                }
+                catch {
+                    setNote("Запись отправлена. Сохранённый черновик не очищен: возможно, он изменён на другом устройстве.");
+                }
+            }
         }
         catch (err) {
             setError(err);
@@ -131,10 +206,17 @@ export function Composer({ communityId, onPosted }) {
         }
     }
     const setOpt = (i, v) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
-    const empty = !text.trim() && photos.length === 0 && docs.length === 0 && routes.length === 0 && !poll;
-    return (h("form", { class: "composer", onSubmit: submit },
-        h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
-        h("textarea", { id: "composer-text", placeholder: "\u0427\u0442\u043E \u0443 \u0432\u0430\u0441 \u043D\u043E\u0432\u043E\u0433\u043E?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : 2 }),
+    const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
+    return (h("form", { class: `composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`, onSubmit: submit },
+        h("div", { class: "composer-input-row" },
+            compact && me() && h(Avatar, { user: me(), size: 40 }),
+            h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
+            h("textarea", { id: "composer-text", placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 })),
+        videos.length > 0 && h("ul", { class: "doc-list" }, videos.map(v => h("li", { key: v.id, class: "doc" },
+            h(Icon, { name: "video" }),
+            h("span", { class: "doc-name" }, v.title),
+            h("button", { type: "button", class: "icon-btn", "aria-label": `Убрать видео ${v.title}`, onClick: () => setVideos(videos.filter(x => x.id !== v.id)) }, "\u00D7")))),
+        videoPicker && h(PostVideoPicker, { selected: videos, close: () => setVideoPicker(false), choose: v => { setVideos([...videos, v]); setVideoPicker(false); } }),
         photos.length > 0 && (h("ul", { class: "composer-photos" }, photos.map((p) => (h("li", { key: p.id },
             h("img", { src: p.thumb_url, alt: "" }),
             h("button", { type: "button", class: "icon-btn", "aria-label": "\u0423\u0431\u0440\u0430\u0442\u044C \u0444\u043E\u0442\u043E", onClick: () => setPhotos(photos.filter((x) => x !== p)) }, "\u00D7")))))),
@@ -187,24 +269,64 @@ export function Composer({ communityId, onPosted }) {
             h("button", { type: "button", class: "link", onClick: () => setWhen(null) }, "\u0421\u0435\u0439\u0447\u0430\u0441"))),
         h(ErrorLine, { error: error }),
         note && h("p", { class: "note", role: "status" }, note),
+        h("div", { class: "row composer-advanced", hidden: !advanced },
+            h("button", { type: "button", class: "ghost", disabled: busy || draftRevision === null, onClick: saveDraft }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
+            h("button", { type: "button", class: "ghost", disabled: busy, onClick: loadDraft }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
                 h("input", { ref: file, type: "file", accept: "image/jpeg,image/png,image/gif", multiple: true, hidden: true, onChange: (e) => addPhotos(e.target.files) }),
                 h("input", { ref: docFile, type: "file", multiple: true, hidden: true, onChange: (e) => addDocs(e.target.files) }),
                 h("input", { ref: gpxFile, type: "file", accept: ".gpx,application/gpx+xml", hidden: true, "data-kind": "gpx", onChange: (e) => addRoute(e.target.files) }),
-                h("button", { type: "button", class: "ghost", onClick: () => file.current?.click(), disabled: photos.length >= 10 }, "\u0424\u043E\u0442\u043E"),
-                h("button", { type: "button", class: "ghost", onClick: () => docFile.current?.click(), disabled: docs.length >= 10 }, "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442"),
-                h("span", { class: "track-pick" },
-                    h("button", { type: "button", class: "ghost", onClick: () => gpxFile.current?.click(), disabled: routes.length >= 3 }, "\u0422\u0440\u0435\u043A GPX"),
-                    h("select", { "aria-label": "\u0421\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0447\u0430\u043B\u043E \u0438 \u043A\u043E\u043D\u0435\u0446 \u0442\u0440\u0435\u043A\u0430", title: "\u0421\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0447\u0430\u043B\u043E \u0438 \u043A\u043E\u043D\u0435\u0446 \u0442\u0440\u0435\u043A\u0430, \u0447\u0442\u043E\u0431\u044B \u043F\u043E \u043D\u0435\u043C\u0443 \u043D\u0435\u043B\u044C\u0437\u044F \u0431\u044B\u043B\u043E \u043D\u0430\u0439\u0442\u0438 \u0432\u0430\u0448 \u0434\u043E\u043C", value: hideEnds, onChange: (e) => setHideEnds(e.target.value) },
-                        h("option", { value: "0" }, "\u043A\u043E\u043D\u0446\u044B \u0432\u0438\u0434\u043D\u044B"),
-                        h("option", { value: "200" }, "\u0441\u043A\u0440\u044B\u0442\u044C 200 \u043C"),
-                        h("option", { value: "500" }, "\u0441\u043A\u0440\u044B\u0442\u044C 500 \u043C"),
-                        h("option", { value: "1000" }, "\u0441\u043A\u0440\u044B\u0442\u044C 1 \u043A\u043C"))),
-                h("button", { type: "button", class: "ghost", "aria-pressed": !!poll, onClick: () => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false }) }, "\u041E\u043F\u0440\u043E\u0441"),
-                h("button", { type: "button", class: "ghost", "aria-pressed": when !== null, onClick: () => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null) }, "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C"),
-                !communityId && (h("select", { "aria-label": "\u041A\u0442\u043E \u0443\u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: audience, onChange: (e) => setAudience(e.target.value) }, Object.keys(audienceLabel).map((a) => h("option", { key: a, value: a }, audienceLabel[a]))))),
+                h("button", { title: "\u0424\u043E\u0442\u043E", "aria-label": "\u0424\u043E\u0442\u043E", type: "button", class: "ghost composer-attachment", onClick: () => file.current?.click(), disabled: photos.length >= 10 },
+                    h(Icon, { name: "photo" }),
+                    compact && h("span", null, "\u0424\u043E\u0442\u043E")),
+                compact && h("button", { type: "button", class: "ghost composer-attachment", disabled: videos.length >= 10, onClick: () => setVideoPicker(true) },
+                    h(Icon, { name: "video" }),
+                    h("span", null, "\u0412\u0438\u0434\u0435\u043E")),
+                h("button", { title: "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442", "aria-label": "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442", type: "button", class: "ghost composer-attachment", onClick: () => docFile.current?.click(), disabled: docs.length >= 10 },
+                    h(Icon, { name: "file" }),
+                    compact && h("span", null, "\u0424\u0430\u0439\u043B")),
+                compact && h("button", { type: "button", class: "ghost composer-more", "aria-expanded": advanced, onClick: () => setAdvanced(!advanced) },
+                    "\u0415\u0449\u0451 ",
+                    h("span", { "aria-hidden": "true" }, "\u2304")),
+                h("span", { class: "track-pick composer-advanced", hidden: !advanced },
+                    h("button", { title: "\u0422\u0440\u0435\u043A GPX", "aria-label": "\u0422\u0440\u0435\u043A GPX", type: "button", class: "ghost", onClick: () => gpxFile.current?.click(), disabled: routes.length >= 3 },
+                        h(Icon, { name: "map" })),
+                    h("span", { class: "composer-select", title: "\u041F\u0440\u0438\u0432\u0430\u0442\u043D\u043E\u0441\u0442\u044C \u0442\u0440\u0435\u043A\u0430" },
+                        h(Icon, { name: "shield" }),
+                        h("select", { "aria-label": "\u0421\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0447\u0430\u043B\u043E \u0438 \u043A\u043E\u043D\u0435\u0446 \u0442\u0440\u0435\u043A\u0430", title: "\u0421\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0447\u0430\u043B\u043E \u0438 \u043A\u043E\u043D\u0435\u0446 \u0442\u0440\u0435\u043A\u0430, \u0447\u0442\u043E\u0431\u044B \u043F\u043E \u043D\u0435\u043C\u0443 \u043D\u0435\u043B\u044C\u0437\u044F \u0431\u044B\u043B\u043E \u043D\u0430\u0439\u0442\u0438 \u0432\u0430\u0448 \u0434\u043E\u043C", value: hideEnds, onChange: (e) => setHideEnds(e.target.value) },
+                            h("option", { value: "0" }, "\u043A\u043E\u043D\u0446\u044B \u0432\u0438\u0434\u043D\u044B"),
+                            h("option", { value: "200" }, "\u0441\u043A\u0440\u044B\u0442\u044C 200 \u043C"),
+                            h("option", { value: "500" }, "\u0441\u043A\u0440\u044B\u0442\u044C 500 \u043C"),
+                            h("option", { value: "1000" }, "\u0441\u043A\u0440\u044B\u0442\u044C 1 \u043A\u043C")))),
+                advanced && h("button", { title: "\u041E\u043F\u0440\u043E\u0441", "aria-label": "\u041E\u043F\u0440\u043E\u0441", type: "button", class: "ghost", "aria-pressed": !!poll, onClick: () => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false }) },
+                    h(Icon, { name: "poll" })),
+                advanced && h("button", { title: "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", "aria-label": "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", type: "button", class: "ghost", "aria-pressed": when !== null, onClick: () => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null) },
+                    h(Icon, { name: "calendar" })),
+                !communityId && advanced && (h("span", { class: "composer-select", title: audienceLabel[audience] },
+                    h(Icon, { name: "people" }),
+                    h("select", { "aria-label": "\u041A\u0442\u043E \u0443\u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: audience, onChange: (e) => setAudience(e.target.value) }, Object.keys(audienceLabel).map((a) => h("option", { key: a, value: a }, audienceLabel[a])))))),
             h("button", { type: "submit", class: "primary", disabled: busy || empty || (audience === "list" && picked.length === 0 && !communityId) }, busy ? "Публикуем…" : when ? "Запланировать" : "Опубликовать"))));
+}
+function PostVideoPicker({ selected, choose, close }) {
+    const dialog = useRef(null);
+    const list = useLoad(() => get(`/users/${me().id}/videos?limit=50`), []);
+    useEffect(() => { const previous = document.activeElement; dialog.current?.showModal(); return () => previous?.focus(); }, []);
+    return h("dialog", { ref: dialog, class: "post-video-picker", "aria-label": "\u0412\u0438\u0434\u0435\u043E \u043A \u0437\u0430\u043F\u0438\u0441\u0438", onCancel: e => { e.preventDefault(); close(); }, onClick: e => { if (e.target === e.currentTarget)
+            close(); } },
+        h("header", null,
+            h("h2", null, "\u0412\u0438\u0434\u0435\u043E \u043A \u0437\u0430\u043F\u0438\u0441\u0438"),
+            h("button", { type: "button", class: "icon-btn", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0432\u044B\u0431\u043E\u0440 \u0432\u0438\u0434\u0435\u043E", onClick: close }, "\u00D7")),
+        h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u0430\u043D\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E \u0438\u0437 \u0441\u0432\u043E\u0435\u0439 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438."),
+        h(ErrorLine, { error: list.error }),
+        !list.data && !list.error && h(Loading, null),
+        h("div", { class: "post-video-choices" }, list.data?.items.filter(v => !v.status || v.status === "ready").map(v => h("button", { type: "button", key: v.id, disabled: selected.some(x => x.id === v.id), onClick: () => choose(v) },
+            v.poster_url && h("img", { src: v.poster_url, alt: "" }),
+            h("span", null, v.title)))),
+        list.data && !list.data.items.some(v => !v.status || v.status === "ready") && h("p", null, "\u0413\u043E\u0442\u043E\u0432\u044B\u0445 \u0432\u0438\u0434\u0435\u043E \u043F\u043E\u043A\u0430 \u043D\u0435\u0442."),
+        h("div", { class: "row" },
+            h("a", { href: "/videos", target: "_blank", rel: "noopener" }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0432\u0438\u0434\u0435\u043E \u0432 \u043D\u043E\u0432\u043E\u0439 \u0432\u043A\u043B\u0430\u0434\u043A\u0435"),
+            h("button", { type: "button", class: "ghost", onClick: list.reload }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C")));
 }
 export function DocList({ docs }) {
     const [error, setError] = useState(null);
@@ -273,6 +395,12 @@ function PollView({ postId, initial }) {
         h(ErrorLine, { error: error })));
 }
 export function PostView({ initial, onDelete }) {
+    const exposure = useRef(null);
+    useEffect(() => { const el = exposure.current; if (!el || !window.IntersectionObserver)
+        return; const observer = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) {
+        observer.disconnect();
+        void post(`/posts/${initial.id}/view`).catch(() => { });
+    } }, { threshold: 0.25 }); observer.observe(el); return () => observer.disconnect(); }, [initial.id]);
     const [p, setP] = useState(initial);
     const [open, setOpen] = useState(false);
     const [picking, setPicking] = useState(false);
@@ -324,7 +452,7 @@ export function PostView({ initial, onDelete }) {
     const top = Object.entries(p.reactions).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const mineR = reactions.find(([r]) => r === p.my_reaction);
     const mineCustom = custom.find((e) => e.reaction === p.my_reaction);
-    return (h("article", { class: "post", "aria-labelledby": `post-${p.id}-author` },
+    return (h("article", { ref: exposure, class: "post", "aria-labelledby": `post-${p.id}-author` },
         h("header", { class: "post-head" },
             h(Avatar, { user: p.author }),
             h("div", null,
@@ -369,7 +497,9 @@ export function PostView({ initial, onDelete }) {
                 h(Icon, { name: "message" }),
                 h("span", null, p.comments_count)),
             h(SharePost, { postId: p.id }),
-            h("button", { class: p.bookmarked ? "chip active" : "chip", "aria-pressed": p.bookmarked, onClick: bookmark }, p.bookmarked ? "В закладках" : "В закладки"),
+            h("button", { class: `chip post-bookmark${p.bookmarked ? " active" : ""}`, "aria-label": p.bookmarked ? "Убрать из закладок" : "В закладки", title: p.bookmarked ? "Убрать из закладок" : "В закладки", "aria-pressed": p.bookmarked, onClick: bookmark },
+                h(Icon, { name: "bookmark" }),
+                h("span", { class: "bookmark-label" }, p.bookmarked ? "В закладках" : "В закладки")),
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": "\u041A\u0442\u043E \u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: p.audience, onChange: (e) => { const el = e.target; changeAudience(el.value, el); } }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
             !mine && h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
             h("a", { class: "post-footer-time", href: `/p/${p.id}` },
@@ -517,17 +647,134 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
                 h(Comments, { post: p, onCount: onCount }))));
 }
 export function Video({ src, mp4, poster, title, onPlay }) {
+    const ref = useRef(null);
+    const id = (src || mp4 || poster)?.match(/\/video\/([0-9a-f-]{36})\//)?.[1];
+    const [experience, setExperience] = useState(null);
+    const [captions, setCaptions] = useState("");
+    const [captionURL, setCaptionURL] = useState("");
+    const [quality, setQuality] = useState("");
+    const [speed, setSpeed] = useState(1);
+    const [clipStart, setClipStart] = useState("0");
+    const [clipEnd, setClipEnd] = useState("10");
+    const [editBusy, setEditBusy] = useState(false);
+    const [editNote, setEditNote] = useState("");
+    async function editMedia(action) { setEditBusy(true); setError(null); try {
+        await post(`/videos/${id}/edit-media`, { action, start: action === "cover" ? (ref.current?.currentTime ?? 0) : Number(clipStart), end: Number(clipEnd) });
+        setEditNote(action === "cover" ? "Обложка обновлена. Обновите страницу для просмотра." : "Фрагмент создан в видеотеке и обрабатывается.");
+    }
+    catch (e) {
+        setError(e);
+    }
+    finally {
+        setEditBusy(false);
+    } }
+    const [error, setError] = useState(null);
+    const lastSave = useRef(0);
+    const watched = useRef(0);
+    const tick = useRef(0);
+    useEffect(() => {
+        let active = true;
+        setExperience(null);
+        setQuality("");
+        lastSave.current = 0;
+        watched.current = 0;
+        tick.current = 0;
+        if (id)
+            void get(`/videos/${id}/experience`).then(d => { if (active) {
+                setExperience(d);
+                setCaptions(d.captions);
+            } }, e => { if (active)
+                setError(e); });
+        return () => { active = false; };
+    }, [id]);
+    useEffect(() => { if (!experience?.captions) {
+        setCaptionURL("");
+        return;
+    } const url = URL.createObjectURL(new Blob([experience.captions], { type: "text/vtt" })); setCaptionURL(url); return () => URL.revokeObjectURL(url); }, [experience?.captions]);
+    function progress(force = false) {
+        const el = ref.current;
+        if (!id || !el || !Number.isFinite(el.currentTime))
+            return;
+        const now = performance.now();
+        if (!el.paused && tick.current)
+            watched.current += Math.min((now - tick.current) / 1000, 2);
+        tick.current = now;
+        if (!force && now - lastSave.current < 15000)
+            return;
+        lastSave.current = now;
+        const seconds = Math.min(watched.current, 30);
+        watched.current = 0;
+        void put(`/videos/${id}/progress`, { position: el.currentTime, watched: seconds }).catch(setError);
+    }
     // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
     // Android — с подстройкой качества под сеть) или MP4 (остальные).
     const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
     return (h("figure", { class: "video" },
-        hls || mp4 ? (h("video", { onPlay: onPlay, controls: true, preload: "none", poster: poster, playsInline: true },
-            hls && h("source", { src: src, type: "application/vnd.apple.mpegurl" }),
-            mp4 && h("source", { src: mp4, type: "video/mp4" }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
+        hls || mp4 ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => progress(true), onEnded: () => progress(true), onLoadedMetadata: () => { if (ref.current)
+                ref.current.playbackRate = speed; }, controls: true, preload: "none", poster: poster, playsInline: true },
+            hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
+            mp4 && h("source", { src: mp4, type: "video/mp4" }),
+            captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
             h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
-        title && h("figcaption", null, title)));
+        title && h("figcaption", null, title),
+        id && h(VideoSummary, { key: id, id: id }),
+        h("div", { class: "row video-controls" },
+            h("label", null,
+                "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C",
+                h("select", { value: speed, onChange: e => { const rate = +e.currentTarget.value; setSpeed(rate); if (ref.current)
+                        ref.current.playbackRate = rate; } }, [0.5, 0.75, 1, 1.25, 1.5, 2].map(n => h("option", { value: n },
+                    n,
+                    "\u00D7")))),
+            hls && experience && h("label", null,
+                "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E",
+                h("select", { value: quality, onChange: e => { setQuality(e.currentTarget.value); setTimeout(() => ref.current?.load(), 0); } },
+                    h("option", { value: "" }, "\u0410\u0432\u0442\u043E"),
+                    experience.video.qualities?.map(q => h("option", { value: q }, q)))),
+            !!experience?.position && h("button", { class: "primary", type: "button", onClick: () => { if (ref.current) {
+                    ref.current.currentTime = experience.position;
+                    void ref.current.play().catch(setError);
+                } } },
+                "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
+                Math.floor(experience.position),
+                " \u0441")),
+        h(ErrorLine, { error: error }),
+        experience?.can_edit && h("label", null,
+            "\u041A\u043E\u043C\u0443 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u0432\u0438\u0434\u0435\u043E",
+            h("select", { value: experience.video.audience, onChange: async (e) => { const audience = e.currentTarget.value; try {
+                    await put(`/videos/${id}/audience`, { audience });
+                    setExperience({ ...experience, video: { ...experience.video, audience } });
+                }
+                catch (e) {
+                    setError(e);
+                } } },
+                h("option", { value: "everyone" }, "\u0412\u0441\u0435"),
+                h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),
+                h("option", { value: "only_me" }, "\u0422\u043E\u043B\u044C\u043A\u043E \u044F"))),
+        experience?.can_edit && h("details", { class: "video-editor" },
+            h("summary", null, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
+            h("textarea", { "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B WebVTT", rows: 6, value: captions, onInput: e => setCaptions(e.currentTarget.value) }),
+            h("button", { class: "primary", type: "button", onClick: async () => { try {
+                    await put(`/videos/${id}/captions`, { content: captions });
+                    setExperience({ ...experience, captions });
+                    setError(null);
+                }
+                catch (e) {
+                    setError(e);
+                } } }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B")),
+        experience?.can_edit && h("details", { class: "video-editor" },
+            h("summary", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0438 \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
+            h("p", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0441\u043E\u0437\u0434\u0430\u0451\u0442 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F."),
+            h("label", null,
+                "\u041D\u0430\u0447\u0430\u043B\u043E, \u0441\u0435\u043A\u0443\u043D\u0434\u044B",
+                h("input", { type: "number", min: "0", step: "0.1", value: clipStart, onInput: e => setClipStart(e.currentTarget.value) })),
+            h("label", null,
+                "\u041A\u043E\u043D\u0435\u0446, \u0441\u0435\u043A\u0443\u043D\u0434\u044B",
+                h("input", { type: "number", min: "0", step: "0.1", value: clipEnd, onInput: e => setClipEnd(e.currentTarget.value) })),
+            h("button", { class: "primary", type: "button", disabled: editBusy, onClick: () => editMedia("trim") }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442"),
+            h("button", { class: "primary", type: "button", disabled: editBusy, onClick: () => editMedia("cover") }, "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
+            h("p", { role: "status" }, editNote))));
 }
-function Comments({ post: p, onCount }) {
+export function Comments({ post: p, onCount, onReport }) {
     const roots = useLoad(() => get(`/posts/${p.id}/comments?limit=50`), [p.id]);
     const [replyTo, setReplyTo] = useState(null);
     const [text, setText] = useState("");
@@ -607,7 +854,7 @@ function Comments({ post: p, onCount }) {
                     h("div", null, reactions.map(([id, emoji, label]) => h("button", { title: label, "aria-label": label, onClick: e => { void reactComment(c, id); e.currentTarget.closest("details")?.removeAttribute("open"); } }, emoji)))),
                 h(ReactionUsers, { postId: c.id, count: c.likes_count, comment: true }),
                 me()?.id === c.author.id && h("button", { class: "link", onClick: () => remove(c) }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C")),
-            me()?.id !== c.author.id && h(ReportButton, { target: { type: "comment", id: c.id } }),
+            me()?.id !== c.author.id && (onReport ? h("button", { class: "link clip-comment-report", "aria-label": "\u041F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C\u0441\u044F \u043D\u0430 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", onClick: () => onReport(c) }, "\u041F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C\u0441\u044F") : h(ReportButton, { target: { type: "comment", id: c.id } })),
             !c.parent_id && c.replies_count > 0 && !expanded[c.id] && (h("button", { class: "link", onClick: () => loadReplies(c) },
                 "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u043E\u0442\u0432\u0435\u0442\u044B: ",
                 c.replies_count)),

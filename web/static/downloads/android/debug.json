@@ -1,0 +1,10 @@
+{
+  "packageName": "com.socialnet.mobile",
+  "versionCode": 7,
+  "versionName": "0.2.5",
+  "minSdk": 26,
+  "size": 76238251,
+  "sha256": "62d2b818ed66460b3a6581ac613d6962216cc856a1b5996d8aba42cb52bf7d1e",
+  "notes": "Notifications: onboarding, settings, category mute and remove. Version 0.2.5.",
+  "url": "https://social.mangoecosystem.ru/static/downloads/android/62d2b818ed66460b3a6581ac613d6962216cc856a1b5996d8aba42cb52bf7d1e.apk"
+}

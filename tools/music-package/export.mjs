@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+export function exportPackage(source,destination,{ffprobe=process.env.FFPROBE_PATH||'ffprobe',ffmpeg=process.env.FFMPEG_PATH||'ffmpeg',playlist=''}={}){
+ source=fs.realpathSync(source);destination=path.resolve(destination);if(!fs.statSync(source).isDirectory())throw Error('Source must be a folder');if(fs.existsSync(destination))throw Error('Output already exists. Choose a new folder to preserve existing files.');if(playlist.length>100)throw Error('Playlist name exceeds 100 characters');
+ const inputs=fs.readdirSync(source,{withFileTypes:true}).filter(e=>e.isFile()&&/\.(mp3|m4a|ogg|flac|wav)$/i.test(e.name));if(!inputs.length)throw Error('No audio files found');if(inputs.length>1000)throw Error('Maximum 1000 audio files');
+ const probeVersion=spawnSync(ffprobe,['-version'],{windowsHide:true,encoding:'utf8'});if(probeVersion.status!==0)throw Error('FFprobe is unavailable; set FFPROBE_PATH.');
+ fs.mkdirSync(destination,{recursive:true});const tracks=[],errors=[],warnings=[];
+ for(const [i,input] of inputs.entries()){try{const src=path.join(source,input.name);if(fs.statSync(src).size>50*1024*1024)throw Error('Audio exceeds 50 MB');const p=spawnSync(ffprobe,['-v','error','-show_format','-show_streams','-of','json',src],{windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:2000000});if(p.status!==0)throw Error('Cannot read audio');const info=JSON.parse(p.stdout);if(!info.streams?.some(s=>s.codec_type==='audio'))throw Error('No audio stream');const duration=Number(info.format?.duration);if(!Number.isFinite(duration)||duration<1||duration>1200)throw Error('Duration must be 1 second to 20 minutes');const tags=Object.fromEntries(Object.entries(info.format?.tags||{}).map(([k,v])=>[k.toLowerCase(),String(v)]));const stem=path.basename(input.name,path.extname(input.name));const parts=stem.split(/\s+[—–-]\s+/);const title=(tags.title||(parts.length>1?parts.slice(1).join(' — '):stem)).slice(0,200);const artist=(tags.artist||(parts.length>1?parts[0]:'Неизвестный исполнитель')).slice(0,200);const id=String(i+1).padStart(4,'0');const file=`track-${id}${path.extname(input.name).toLowerCase()}`;fs.copyFileSync(src,path.join(destination,file),fs.constants.COPYFILE_EXCL);const entry={file,title,artist,playlists:playlist?[playlist]:[]};
+ const coverSource=['.jpg','.jpeg','.png','.gif'].map(ext=>path.join(source,stem+ext)).find(f=>fs.existsSync(f)&&fs.statSync(f).isFile());
+ if(coverSource){if(fs.statSync(coverSource).size>5*1024*1024)warnings.push({file:input.name,error:'Cover exceeds 5 MB'});else{entry.cover=`cover-${id}${path.extname(coverSource)}`;fs.copyFileSync(coverSource,path.join(destination,entry.cover),fs.constants.COPYFILE_EXCL);}}
+ else{const pic=info.streams?.find(s=>s.disposition?.attached_pic);if(pic){const cover=`cover-${id}.jpg`;const r=spawnSync(ffmpeg,['-nostdin','-v','error','-i',src,'-map',`0:${pic.index}`,'-frames:v','1','-vf','scale=600:600:force_original_aspect_ratio=decrease','-n',path.join(destination,cover)],{windowsHide:true,encoding:'utf8',timeout:30000});if(r.status===0&&fs.statSync(path.join(destination,cover)).size<=5*1024*1024)entry.cover=cover;else warnings.push({file:input.name,error:'Embedded cover could not be extracted; check FFmpeg'});}}
+ tracks.push(entry);
+ }catch(e){errors.push({file:input.name,error:e.message});}}
+ fs.writeFileSync(path.join(destination,'metadata.json'),JSON.stringify({format:'socialnet.music-package',version:1,tracks},null,2));fs.writeFileSync(path.join(destination,'export-report.json'),JSON.stringify({saved:tracks.length,errors,warnings},null,2));return {saved:tracks.length,errors,warnings};
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ try{const [source,destination,playlist='']=process.argv.slice(2);if(!source||!destination)throw Error('Usage: node export.mjs SOURCE_FOLDER NEW_OUTPUT_FOLDER [PLAYLIST]');console.log(JSON.stringify(exportPackage(source,destination,{playlist}),null,2));}catch(e){console.error(e.message);process.exitCode=1;}
+}

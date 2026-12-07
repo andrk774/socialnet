@@ -1,0 +1,6 @@
+CREATE TABLE artist_profiles (
+ user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+ bio TEXT NOT NULL DEFAULT '' CHECK(length(bio)<=2000),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

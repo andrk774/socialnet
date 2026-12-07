@@ -1,0 +1,32 @@
+/* Native dialog sizing must not depend on the flex sizing of its page. */
+dialog[open]:not(.call-overlay):not(.quick-chat-window) {
+  box-sizing: border-box;
+  height: max-content;
+  min-height: min(180px, 70vh);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog[open] form { min-width: 0; }
+dialog[open] :is(input,select,textarea,fieldset) { max-width: 100%; min-width: 0; }
+dialog[open] :is(h2,p,label) { overflow-wrap: anywhere; }
+.music-dialog[open] { padding-top: 54px; }
+.music-dialog .music-dialog-close { top: 8px; right: 8px; width: 40px; height: 40px; }
+.chat { overflow-y: auto; }
+.chat > :is(header,h1,.create,details,.chat-form) { flex-shrink: 0; }
+.chat > .create { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.chat > .create summary { margin-bottom: 0; }
+.chat > .create[open] summary { margin-bottom: 16px; }
+.chat-log { min-height: 180px; }
+@media(max-width:760px) {
+  dialog[open]:not(.call-overlay):not(.quick-chat-window) {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    margin: auto;
+  }
+  dialog[open] :is(input,textarea,select) { font-size: 16px; }
+  dialog[open] footer { flex-wrap: wrap; }
+  .chat .row { flex-wrap: wrap; }
+  .chat .row > input { flex: 1 1 160px; }
+}

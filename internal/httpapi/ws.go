@@ -24,12 +24,13 @@ type wsTickets struct {
 
 type wsTicket struct {
 	userID int64
+	sid    string
 	exp    time.Time
 }
 
 func newWSTickets() *wsTickets { return &wsTickets{m: map[string]wsTicket{}} }
 
-func (t *wsTickets) issue(userID int64) string {
+func (t *wsTickets) issue(userID int64, sessions ...string) string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	id := base64.RawURLEncoding.EncodeToString(b)
@@ -41,23 +42,31 @@ func (t *wsTickets) issue(userID int64) string {
 			delete(t.m, k)
 		}
 	}
-	t.m[id] = wsTicket{userID: userID, exp: now.Add(30 * time.Second)}
+	sid := ""
+	if len(sessions) > 0 {
+		sid = sessions[0]
+	}
+	t.m[id] = wsTicket{userID: userID, sid: sid, exp: now.Add(30 * time.Second)}
 	return id
 }
 
 func (t *wsTickets) consume(id string) (int64, bool) {
+	v, ok := t.consumeSession(id)
+	return v.userID, ok
+}
+func (t *wsTickets) consumeSession(id string) (wsTicket, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	v, ok := t.m[id]
 	delete(t.m, id)
 	if !ok || time.Now().After(v.exp) {
-		return 0, false
+		return wsTicket{}, false
 	}
-	return v.userID, true
+	return v, true
 }
 
 func (s *Server) handleWSTicket(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"ticket": s.wsTickets.issue(userIDFrom(r.Context()))})
+	writeJSON(w, http.StatusOK, map[string]string{"ticket": s.wsTickets.issue(userIDFrom(r.Context()), viewerFrom(r.Context()).SID)})
 }
 
 // wsInbound — что клиент может прислать по WebSocket.
@@ -70,7 +79,13 @@ type wsInbound struct {
 // handleWS: GET /api/v1/ws?ticket=...
 // Сервер шлёт события: message, delivered, read, typing, notification.
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	userID, ok := s.wsTickets.consume(r.URL.Query().Get("ticket"))
+	ticket, ok := s.wsTickets.consumeSession(r.URL.Query().Get("ticket"))
+	userID := ticket.userID
+	ok = ok && ticket.sid != ""
+	if ok {
+		active, e := s.store.SessionActive(r.Context(), userID, ticket.sid)
+		ok = e == nil && active
+	}
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "invalid or expired ticket")
 		return
@@ -95,6 +110,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		ping := time.NewTicker(30 * time.Second)
 		defer ping.Stop()
+		revocation := time.NewTicker(time.Second)
+		defer revocation.Stop()
 		for {
 			select {
 			case msg, ok := <-client.Send:
@@ -107,6 +124,16 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				c()
 				if err != nil {
 					return
+				}
+			case <-revocation.C:
+				if ticket.sid != "" {
+					checkCtx, done := context.WithTimeout(ctx, 3*time.Second)
+					active, e := s.store.SessionActive(checkCtx, userID, ticket.sid)
+					done()
+					if e != nil || !active {
+						_ = conn.Close(websocket.StatusPolicyViolation, "session revoked")
+						return
+					}
 				}
 			case <-ping.C:
 				pctx, c := context.WithTimeout(ctx, 10*time.Second)

@@ -26,7 +26,7 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Reason = strings.TrimSpace(req.Reason)
 	errs := map[string]string{}
-	oneOf(errs, "target_type", &req.TargetType, "post", "comment", "user", "community", "track", "video", "document", "route", "companion", "route_point", "article", "review")
+	oneOf(errs, "target_type", &req.TargetType, "post", "comment", "message", "user", "community", "track", "video", "document", "route", "companion", "route_point", "article", "review")
 	var targetUUID *string
 	if req.TargetType == "track" || req.TargetType == "video" || req.TargetType == "document" || req.TargetType == "route" {
 		u := strings.ToLower(req.TargetUUID)
@@ -43,6 +43,23 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := userIDFrom(r.Context())
+	if req.TargetType == "message" {
+		id, err := s.store.CreateMessageReport(r.Context(), me, req.TargetID, req.Reason)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "target not found")
+			return
+		}
+		if errors.Is(err, store.ErrDuplicate) {
+			writeError(w, http.StatusConflict, "duplicate", "Жалоба на это сообщение уже отправлена.")
+			return
+		}
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"id": id, "status": "open"})
+		return
+	}
 	// жаловаться можно только на то, что видишь
 	if req.TargetType == "post" {
 		if _, err := s.store.PostForViewer(r.Context(), me, req.TargetID); err != nil {
@@ -127,6 +144,25 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 
 // ---------- панель модератора ----------
 
+func (s *Server) handleReportConversation(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	p := pageParams(r)
+	chat, err := s.store.ReportConversation(r.Context(), userIDFrom(r.Context()), id, p.Before, p.Limit)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "Чат доступен только по открытой жалобе на сообщение.")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, chat)
+}
+
 func (s *Server) handleModReports(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status")
 	if status == "" {
@@ -196,6 +232,10 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 	case "dismiss":
 		status = "dismissed"
 	case "hide":
+		if rep.TargetType == "message" {
+			writeError(w, http.StatusBadRequest, "bad_request", "message reports support dismiss or author ban")
+			return
+		}
 		if rep.TargetType == "user" {
 			writeError(w, http.StatusBadRequest, "bad_request", "users can be banned, not hidden")
 			return

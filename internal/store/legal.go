@@ -65,6 +65,13 @@ type DeletedFiles struct {
 func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, error) {
 	var f DeletedFiles
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM ad_deliveries WHERE viewer_id=$1`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM ad_campaigns WHERE owner_id=$1`, id); err != nil {
+			return err
+		}
+
 		// Свои сообщества переходят к старшему по роли и стажу участнику;
 		// сообщество без участников удаляется.
 		if _, err := tx.Exec(ctx, `
@@ -136,6 +143,19 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 			}
 		}
 		for _, q := range []string{
+			`DELETE FROM user_profile_sections WHERE user_id = $1`,
+			`DELETE FROM collections WHERE owner_id = $1`,
+			`DELETE FROM platform_projects WHERE owner_id = $1`,
+			`DELETE FROM platform_submissions WHERE author_id = $1`,
+			`DELETE FROM post_drafts WHERE user_id = $1`,
+			`DELETE FROM scheduled_messages WHERE sender_id = $1`,
+			`DELETE FROM video_progress WHERE user_id = $1`,
+			`DELETE FROM live_streams WHERE owner_id = $1`,
+			`DELETE FROM live_reminders WHERE user_id = $1`,
+			`DELETE FROM live_viewers WHERE user_id = $1`,
+			`DELETE FROM live_moderators WHERE user_id = $1`,
+			`DELETE FROM app_editors WHERE user_id = $1`,
+			`DELETE FROM community_invitations WHERE user_id = $1`,
 			`DELETE FROM posts WHERE author_id = $1`,
 			`DELETE FROM comments WHERE author_id = $1`,
 			`DELETE FROM stories WHERE author_id = $1`,
@@ -160,6 +180,7 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 			`DELETE FROM refresh_tokens WHERE user_id = $1`,
 			`DELETE FROM api_tokens WHERE user_id = $1`,
 			`DELETE FROM push_subscriptions WHERE user_id = $1`,
+			`DELETE FROM fcm_devices WHERE user_id = $1`,
 			`DELETE FROM user_keys WHERE user_id = $1`,
 			`DELETE FROM backup_codes WHERE user_id = $1`,
 			`DELETE FROM auth_tokens WHERE user_id = $1`,

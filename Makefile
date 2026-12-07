@@ -51,7 +51,7 @@ fuzz:          ## короткий фаззинг всех целей (по 30 �
 
 # Фронтенд: TypeScript → web/static/app (результат хранится в репозитории)
 web:
-	cd web && tsc -p .
+	cd web && tsc -p . && node tools/bundle.cjs
 
 # Обновить Preact: git clone --branch <версия> https://github.com/preactjs/preact /tmp/preact
 vendor-preact:

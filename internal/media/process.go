@@ -41,8 +41,35 @@ type Result struct {
 	Thumb  []byte
 }
 
+// ProcessCover keeps the full normalized image for full-screen music players.
+// Small sources are never enlarged; metadata is stripped by Process.
+func ProcessCover(r io.Reader) ([]byte, error) {
+	processed, err := process(r, maxSide, 95)
+	if err != nil {
+		return nil, err
+	}
+	if processed.Mime == "image/jpeg" {
+		return processed.Full, nil
+	}
+	img, _, err := image.Decode(bytes.NewReader(processed.Full))
+	if err != nil {
+		return nil, err
+	}
+	// Composite transparency on white rather than turning transparent pixels black.
+	canvas := image.NewRGBA(img.Bounds())
+	draw.Draw(canvas, canvas.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(canvas, canvas.Bounds(), img, img.Bounds().Min, draw.Over)
+	var data bytes.Buffer
+	err = jpeg.Encode(&data, canvas, &jpeg.Options{Quality: 92})
+	return data.Bytes(), err
+}
+
 // Process читает не больше MaxBytes, проверяет и перекодирует изображение.
 func Process(r io.Reader) (*Result, error) {
+	return process(r, fullSide, 85)
+}
+
+func process(r io.Reader, limit, quality int) (*Result, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxBytes+1))
 	if err != nil {
 		return nil, err
@@ -86,13 +113,15 @@ func Process(r io.Reader) (*Result, error) {
 		img = applyOrientation(img, exifOrientation(data))
 	}
 
-	full := resizeToFit(img, fullSide)
+	full := resizeToFit(img, limit)
 	thumb := resizeToFit(img, thumbSide)
 
 	res := &Result{Width: full.Bounds().Dx(), Height: full.Bounds().Dy()}
 	if sniffed == "image/jpeg" {
 		res.Mime = "image/jpeg"
-		res.Full, err = encodeJPEG(full)
+		var encoded bytes.Buffer
+		err = jpeg.Encode(&encoded, full, &jpeg.Options{Quality: quality})
+		res.Full = encoded.Bytes()
 		if err == nil {
 			res.Thumb, err = encodeJPEG(thumb)
 		}

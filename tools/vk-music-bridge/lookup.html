@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Найти трек по ID · SocialNet</title><link rel="stylesheet" href="popup.css"><link rel="stylesheet" href="lookup.css"></head>
+<body><header class="header"><span class="brand" aria-hidden="true">S</span><div><h1>Найти трек по ID</h1><p>VK → SocialNet · один точный результат</p></div><span class="version">0.1.44</span></header>
+<main><section class="card"><h2>Какой трек найти</h2>
+<label for="trackId">Полный ID или ссылка на трек VK</label><input id="trackId" maxlength="2048" placeholder="-123456_789012 или https://vk.ru/audio-123456_789012" autocomplete="off" spellcheck="false" aria-describedby="idHelp">
+<p id="idHelp" class="hint">Формат: ID владельца_номер трека. Одного номера трека недостаточно.</p>
+<label for="vkTab">Открытая вкладка VK</label><select id="vkTab"><option value="">Нет открытых вкладок VK</option></select>
+<div class="button-row"><button id="refreshTabs">Обновить вкладки</button><button id="openVk">Открыть трек в VK</button></div>
+<button id="searchPage" class="primary">Найти в открытой вкладке VK</button>
+<p class="hint">Проверяются загруженные записи и текущий трек. Если записи нет, откройте её в VK, запустите и повторите поиск.</p>
+<details id="apiOptions"><summary>Прямой запрос к API VK</summary><div class="details-content">
+<p>Запрос audio.getById требует токен приложения с разрешённым доступом к аудио. Обычный вход на сайт VK не гарантирует доступ к этому методу.</p>
+<label for="apiToken">Токен доступа VK</label><input id="apiToken" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Токен приложения с доступом к аудио">
+<p class="hint">Токен отправляется только API VK. Поле очищается при запросе; токен не записывается в настройки, каталог или отчёт. Пароль VK не нужен.</p>
+<button id="searchApi" class="primary">Запросить по ID через API</button></div></details>
+</section>
+<p id="lookupStatus" class="status" role="status" aria-live="polite">Введите полный ID трека.</p><button id="cancelLookup" hidden>Отменить поиск</button>
+<section id="result" class="card" hidden aria-labelledby="resultTitle"><div class="track-heading"><img id="cover" hidden alt="Обложка трека" referrerpolicy="no-referrer" crossorigin="anonymous"><div><h2 id="resultTitle"></h2><p id="resultArtist"></p></div></div>
+<p id="resultDetails"></p><p id="resultAvailability"></p>
+<button id="previewTrack">Прослушать</button><audio id="trackPreview" controls preload="none" crossorigin="anonymous" hidden></audio>
+<label for="playlistLabel">Добавить в плейлист <span class="muted">· необязательно</span></label><input id="playlistLabel" maxlength="100" placeholder="Название плейлиста в списке переноса">
+<button id="addTrack" class="primary">Добавить в список переноса</button><button id="downloadTrack">Скачать автоматически</button><button id="assembleTrack" hidden>Ручной сборщик HLS / DASH</button>
+<button id="clearResult" class="text-button">Очистить результат</button>
+<p class="hint">После добавления откройте SocialNet → «Музыка» и разрешите перенос через значок расширения. Найденный адрес ещё не подтверждает успешную загрузку файла.</p>
+</section></main><script src="core.js"></script><script src="id-lookup.js"></script><script src="lookup.js"></script></body></html>

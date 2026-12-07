@@ -87,6 +87,12 @@ func TestBackupWithRestoreCheck(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO users (email, username, password_hash) VALUES ('a@x.ru', 'anna', 'h'), ('b@x.ru', 'bob', 'h')`); err != nil {
 		t.Fatal(err)
 	}
+	// Include migration-created service accounts and compare their data too.
+	const userSnapshot = `SELECT jsonb_agg(to_jsonb(u) ORDER BY id)::text FROM users u`
+	var expectedUsers string
+	if err := pool.QueryRow(ctx, userSnapshot).Scan(&expectedUsers); err != nil {
+		t.Fatal(err)
+	}
 	pool.Close()
 
 	key := bytes.Repeat([]byte{7}, 32)
@@ -135,9 +141,12 @@ func TestBackupWithRestoreCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	var n int
-	if err := conn.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n); err != nil || n != 2 {
-		t.Fatalf("restored users: %d %v", n, err)
+	var restoredUsers string
+	if err := conn.QueryRow(ctx, userSnapshot).Scan(&restoredUsers); err != nil {
+		t.Fatal(err)
+	}
+	if restoredUsers != expectedUsers {
+		t.Fatal("restored user records differ from the source database")
 	}
 	// после проверок временные базы удалены
 	var left int

@@ -1,0 +1,21 @@
+[Unit]
+Description=SocialNet Android sessions (dedicated KVM host)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+User=socialnet-android
+SupplementaryGroups=docker kvm
+Environment=ANDROID_RUNTIME_CONFIG=/etc/socialnet-android/runtime.json
+Environment=ANDROID_RUNTIME_KEY_FILE=/etc/socialnet-android/service.key
+ExecStart=/usr/local/bin/socialnet-android
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

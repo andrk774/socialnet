@@ -20,7 +20,7 @@ export function VideoDownloads({video,userId}:{video:Clip;userId:number}) {
   }
   window.dispatchEvent(new Event("offline-video-change"));
  }catch(e){setError(e);}finally{setBusy(false);}}
- return <div class="music-download-actions"><button disabled={busy} onClick={()=>run(false)}>Скачать MP4</button><button disabled={busy} onClick={()=>run(true)}>{busy?"Подождите…":saved?"Удалить офлайн":"Сохранить офлайн"}</button><ErrorLine error={error}/></div>;
+ return <div class="music-download-actions video-download-actions"><button class="primary" disabled={busy} onClick={()=>run(false)}>Скачать MP4</button><button class={saved?"ghost danger":"ghost"} disabled={busy} onClick={()=>run(true)}>{busy?"Подождите…":saved?"Удалить офлайн":"Сохранить офлайн"}</button><ErrorLine error={error}/></div>;
 }
 export function OfflineVideos(){
  const [items,setItems]=useState<{clip:Clip;user:number;size:number}[]>([]),[playing,setPlaying]=useState<{url:string;title:string}|null>(null),[error,setError]=useState<unknown>(null);

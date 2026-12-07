@@ -1,0 +1,700 @@
+"apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: socialnet-api
+  labels:
+    app: socialnet-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: socialnet-api
+  template:
+    metadata:
+      labels:
+        app: socialnet-api
+    spec:
+      containers:
+      - name: socialnet-api
+        image: socialnet-api:latest
+        ports:
+        - containerPort: 8080
+        env:
+        - name: POSTGRES_HOST
+          value: \"socialnet-db\"
+        - name: POSTGRES_USER
+          value: \"socialnet\"
+        - name: POSTGRES_PASSWORD
+          value: \"socialnet\"
+        - name: POSTGRES_DB
+          value: \"socialnet\"
+        - name: REDIS_HOST
+          value: \"socialnet-redis\"
+        - name: REDIS_PORT
+          value: \"6379\"
+        - name: MAIL_HOST
+          value: \"socialnet-mailpit\"
+        - name: MAIL_PORT
+          value: \"1025\"
+        - name: MAIL_USER
+          value: \"socialnet\"
+        - name: MAIL_PASSWORD
+          value: \"socialnet\"
+        - name: MAIL_TLS
+          value: \"false\"
+        - name: MAIL_AUTH
+          value: \"false\"
+        - name: JWT_SECRET
+          value: \"socialnet-jwt-secret\"
+        - name: LOG_LEVEL
+          value: \"info\"
+        - name: LOG_FORMAT
+          value: \"json\"
+        - name: LOG_FILE
+          value: \"/var/log/socialnet.log\"
+        - name: LOG_MAX_SIZE
+          value: \"10MB\"
+        - name: LOG_MAX_BACKUPS
+          value: \"3\"
+        - name: LOG_MAX_AGE
+          value: \"28d\"
+        - name: LOG_COMPRESS
+          value: \"true\"
+        - name: LOG_CONSOLE
+          value: \"true\"
+        - name: LOG_JSON
+          value: \"true\"
+        - name: LOG_COLOR
+          value: \"true\"
+        - name: LOG_DEBUG
+          value: \"false\"
+        - name: LOG_TRACE
+          value: \"false\"
+        - name: LOG_SILENT
+          value: \"false\"
+        - name: LOG_FILE_SIZE
+          value: \"10MB\"
+        - name: LOG_FILE_COUNT
+          value: \"3\"
+        - name: LOG_FILE_RETENTION
+          value: \"28d\"
+        - name: LOG_FILE_COMPRESS
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE
+          value: \"true\"
+        - name: LOG_FILE_JSON
+          value: \"true\"
+        - name: LOG_FILE_COLOR
+          value: \"true\"
+        - name: LOG_FILE_DEBUG
+          value: \"false\"
+        - name: LOG_FILE_TRACE
+          value: \"false\"
+        - name: LOG_FILE_SILENT
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX
+          value: \"10MB\"
+        - name: LOG_FILE_COUNT_MAX
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX
+          value: \"28d\"
+        - name: LOG_FILE_COMPRESS_MAX
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"28\"
+        - name: LOG_FILE_COMPRESS_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_CONSOLE_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_JSON_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_COLOR_MAX_BOOL
+          value: \"true\"
+        - name: LOG_FILE_DEBUG_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_TRACE_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SILENT_MAX_BOOL
+          value: \"false\"
+        - name: LOG_FILE_SIZE_MAX_MB_NUM
+          value: \"10\"
+        - name: LOG_FILE_COUNT_MAX_NUM
+          value: \"3\"
+        - name: LOG_FILE_RETENTION_MAX_DAYS_NUM
+          value: \"2

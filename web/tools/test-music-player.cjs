@@ -1,0 +1,80 @@
+const fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const root=path.resolve(__dirname,'../static'),out=process.env.QA_OUTPUT||fs.mkdtempSync(path.join(require('os').tmpdir(),'socialnet-ui-'));
+fs.mkdirSync(out,{recursive:true});
+const tracks=[1,2,3].map(i=>({id:'track'+i,title:['Свет над городом','Медленный рассвет','Вечерний маршрут'][i-1],artist:'Тестовый звук',url:'/tone'+i+'.wav',cover_url:i===1?'/cover.svg':undefined,duration_sec:12,in_my_music:true}));
+function wav(){const rate=8000,n=rate*12,b=Buffer.alloc(44+n*2);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);for(let i=0;i<n;i++)b.writeInt16LE(Math.round(Math.sin(i*440*2*Math.PI/rate)*500),44+i*2);return b}const sound=wav();
+const server=http.createServer((req,res)=>{
+ const p=new URL(req.url,'http://local').pathname;
+ if(p==='/cover.svg'){res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#d54b25"/><circle cx="300" cy="300" r="200" fill="#f0ad42"/><circle cx="300" cy="300" r="80" fill="#3e1b25"/></svg>');return}
+ if(p.startsWith('/api/v1/')){let result={items:[],next_cursor:null};if(p==='/api/v1/users/1/music'||p==='/api/v1/music/catalog')result={items:tracks,next_cursor:null};if(p.startsWith('/api/v1/tracks/'))result=tracks.find(t=>p.endsWith('/'+t.id))||{};res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return}
+ if(p.startsWith('/tone')){res.setHeader('Content-Type','audio/wav');res.setHeader('Accept-Ranges','bytes');const match=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'');if(match){const start=+match[1],end=match[2]?+match[2]:sound.length-1;res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+sound.length,'Content-Length':end-start+1});res.end(sound.subarray(start,end+1))}else res.end(sound);return}
+ if(p==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><style>body{padding:16px}#mount{max-width:960px;margin:auto}</style><div id="mount"></div></html>');return}
+ const file=path.resolve(root,'.'+p.replace(/^\/static/,''));if(!file.startsWith(path.resolve(root)+path.sep)){res.writeHead(403).end();return}try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
+});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});const page=await browser.newPage({viewport:{width:1200,height:950}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const base='http://127.0.0.1:'+server.address().port;
+async function mount(){await page.goto(base);await page.evaluate(async()=>{const {h,render}=await import('/static/vendor/preact/index.js');const {setMe}=await import('/static/app/session.js');setMe({id:1,username:'qa',first_name:'QA',last_name:''});const {MusicPage}=await import('/static/app/music.js');render(h(MusicPage,{userId:1}),document.getElementById('mount'))})}
+try{
+await mount();await page.locator('.discovery-card').filter({hasText:'Микс по артисту'}).first().click();
+await page.locator('.music-selection-close').waitFor();await page.setViewportSize({width:390,height:900});
+await page.locator('.music-selection').scrollIntoViewIfNeeded();await page.screenshot({path:out+'/music-selection-mobile.png'});
+assert(await page.locator('.music-selection').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+await page.getByRole('button',{name:'Слушать всё',exact:true}).click();await page.getByRole('button',{name:'Пауза',exact:true}).waitFor();
+await page.getByRole('button',{name:'Закрыть подборку',exact:true}).click();await page.locator('.music-selection').waitFor({state:'detached'});await page.getByRole('button',{name:'Пауза',exact:true}).click();
+await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1200,height:950});
+await mount();await page.getByRole('button',{name:'Моя музыка',exact:true}).click();await page.getByRole('button',{name:'Слушать: Тестовый звук — Свет над городом',exact:true}).click();await page.getByRole('button',{name:'Пауза',exact:true}).waitFor();await page.getByRole('button',{name:'Пауза',exact:true}).click();
+assert.equal(await page.getByRole('combobox',{name:'Анимация плеера'}).count(),0);
+assert.equal(await page.locator('.music-deck .music-visualizer').getAttribute('data-style'),'wave');
+await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();await page.getByRole('button',{name:'Анимация',exact:true}).click();
+for(const [style,name] of [['line','Обычная линия'],['wave','Синусоидальная волна'],['spectrum','Звуковой спектр'],['glow','Светящийся ползунок'],['gradient','Градиентная полоса'],['pulse','Импульсная волна']]){await page.getByRole('button',{name,exact:true}).click();assert.equal(await page.locator('.music-deck .music-visualizer').getAttribute('data-style'),style)}
+await page.getByRole('button',{name:'Синусоидальная волна',exact:true}).click();
+assert.equal(await page.locator('.animation-preview .music-visualizer-art').count(),6);
+assert.notEqual(await page.locator('.animation-preview[data-style="wave"] path').first().getAttribute('d'),await page.locator('.animation-preview[data-style="pulse"] path').first().getAttribute('d'));
+await page.screenshot({path:out+'/music-animation-menu.png'});
+await page.setViewportSize({width:390,height:900});await page.screenshot({path:out+'/music-animation-mobile.png'});
+assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.animation-preview[data-style="wave"] .wave-fill').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+await page.setViewportSize({width:1200,height:950});await page.keyboard.press('Escape');
+await page.getByRole('slider',{name:'Позиция воспроизведения'}).fill('4.2');await page.getByRole('slider',{name:'Позиция воспроизведения'}).dispatchEvent('input');
+await page.getByRole('button',{name:'Повтор выключен'}).click();await page.getByRole('button',{name:'Повтор всей очереди'}).waitFor();
+await page.getByRole('button',{name:'Очередь воспроизведения'}).click();assert.equal(await page.locator('.deck-queue article').count(),3);await page.getByRole('button',{name:'Поднять трек 3'}).click();assert.match(await page.locator('.deck-queue article').nth(1).innerText(),/Вечерний маршрут/);await page.getByRole('button',{name:'Убрать из очереди трек 3'}).click();assert.equal(await page.locator('.deck-queue article').count(),2);await page.screenshot({animations:'disabled',path:out+'/music-queue-desktop.png'});await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Вперемешку',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Вперемешку',exact:true}).getAttribute('aria-pressed'),'true');
+await page.getByRole('button',{name:'Настройки плеера'}).click();await page.getByLabel('Таймер сна',{exact:true}).selectOption('15');await page.getByLabel('Плавный переход',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Эквалайзер: выключен'}).click();await page.getByRole('slider',{name:'Низкие',exact:true}).fill('3');await page.getByRole('slider',{name:'Низкие',exact:true}).dispatchEvent('input');await page.screenshot({animations:'disabled',path:out+'/music-settings-desktop.png'});await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();
+for(const name of ['Микс по треку','Добавить в плейлист','Скачать и сохранить офлайн','Поделиться треком','Треки исполнителя','Очередь воспроизведения','Настройки воспроизведения','Анимация'])await page.getByRole('dialog').getByRole('button',{name,exact:true}).waitFor();
+await page.getByRole('button',{name:'Поделиться треком',exact:true}).click();assert.match(await page.getByLabel('Ссылка на трек').inputValue(),/\/music\?track=track1$/);await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();await page.getByRole('button',{name:'Скачать и сохранить офлайн'}).click();await page.getByRole('button',{name:'Сохранить офлайн',exact:true}).click();await page.getByRole('button',{name:'Удалить офлайн',exact:true}).waitFor();await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Открыть полноэкранный плеер'}).click();
+await page.waitForFunction(()=>document.querySelector('.deck-large-cover img')?.naturalWidth>0);
+assert.equal(await page.locator('.deck-large-cover img').evaluate(e=>getComputedStyle(e).objectFit),'contain');
+await page.waitForFunction(()=>{const r=document.querySelector('.deck-large-cover').getBoundingClientRect();return Math.abs(r.width-r.height)<1&&r.width>=320});
+assert.equal(await page.locator('.deck-art-backdrop').getAttribute('src'),await page.locator('.deck-large-cover img').getAttribute('src'));
+await page.getByRole('dialog').getByRole('button',{name:'Следующий трек',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.deck-art-backdrop'));assert.equal(await page.locator('.deck-large-cover .deck-art-placeholder').count(),1);
+await page.getByRole('dialog').getByRole('button',{name:'Предыдущий трек',exact:true}).click();await page.locator('.deck-large-cover img').waitFor();await page.getByRole('dialog').getByRole('button',{name:'Пауза',exact:true}).click();await page.getByRole('dialog').getByRole('slider',{name:'Позиция воспроизведения'}).fill('4.2');await page.getByRole('dialog').getByRole('slider',{name:'Позиция воспроизведения'}).dispatchEvent('input');await page.keyboard.press('Escape');
+for(const [width,theme] of [[1200,'light'],[390,'light'],[390,'dark']]){await page.setViewportSize({width,height:950});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.getByRole('button',{name:'Открыть полноэкранный плеер'}).click();await page.getByRole('dialog').waitFor({state:'visible'});await page.screenshot({animations:'disabled',path:out+'/music-full-'+width+'-'+theme+'.png'});assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));await page.keyboard.press('Escape');assert(await page.locator('.music-deck').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}));}
+await page.getByRole('button',{name:'Воспроизвести',exact:true}).click();await page.waitForTimeout(800);await page.getByRole('button',{name:'Пауза',exact:true}).click();await page.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('sn-player-state-1')).elapsed-Number(document.querySelector('input[aria-label="Позиция воспроизведения"]').value))<.2);const saved=JSON.parse(await page.evaluate(()=>localStorage.getItem('sn-player-state-1')));assert(saved.elapsed>=4);assert.equal(saved.ids.length,2);assert.equal(saved.repeat,'queue');
+await mount();await page.getByText('Очередь восстановлена. Нажмите воспроизведение, чтобы продолжить.').waitFor();await page.getByRole('button',{name:'Воспроизвести',exact:true}).waitFor();await page.waitForTimeout(500);console.log('RESTORE',saved.elapsed,await page.getByRole('slider',{name:'Позиция воспроизведения'}).inputValue(),await page.evaluate(()=>localStorage.getItem('sn-player-state-1')));assert(Math.abs(Number(await page.getByRole('slider',{name:'Позиция воспроизведения'}).inputValue())-saved.elapsed)<.5);
+const transfer=page.getByRole('button',{name:'Перенос из других сервисов',exact:true});
+assert.equal(await transfer.evaluate(e=>e.previousElementSibling.getAttribute('aria-label')),'Настройки плеера');
+assert.equal(await transfer.evaluate(e=>e.nextElementSibling.getAttribute('aria-label')),'Ещё в плеере');
+await transfer.click();await page.locator('#music-transfer-dialog').waitFor();assert.equal(await page.locator('#music-transfer-dialog').evaluate(e=>e.matches(':modal')),true);
+await page.locator('#music-transfer-dialog').getByText('Импорт музыки и обложек из файлов',{exact:true}).waitFor();
+assert(await page.locator('.deck-transport .deck-glyph').first().evaluate(e=>e.getBoundingClientRect().width>=20));
+await page.locator('#music-transfer-dialog').getByRole('button',{name:'Закрыть окно',exact:true}).click();await page.locator('#music-transfer-dialog').waitFor({state:'hidden'});
+assert.equal(await page.locator('.music-deck').evaluate(e=>getComputedStyle(e).position),'relative');
+await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+assert(await page.locator('.music-deck').evaluate(e=>e.getBoundingClientRect().bottom<=0));
+await page.evaluate(()=>window.scrollTo(0,0));
+assert.deepEqual(errors,[]);
+console.log('PASS: six animations, queue reorder/remove/shuffle, queue repeat, seek, timer/EQ/crossfade controls, fullscreen desktop/mobile/dark, position restored paused.');
+// Exercise real audio engine with short generated audio, avoiding any external media.
+const engineResult=await page.evaluate(async()=>{
+ const {MusicEngine}=await import('/static/app/musicengine.js');const e=new MusicEngine();const t=n=>({id:'engine'+n,url:'/tone'+n+'.wav',title:'Tone',artist:'QA',duration_sec:12});let transitions=0;
+ e.configure(t(2),()=>{transitions++;e.begin(t(2),true)},1,2,false);e.begin(t(1),true);
+ await new Promise(r=>setTimeout(r,500));e.seek(10.2);await new Promise(r=>setTimeout(r,600));const overlap=!!e.incoming&&e.incoming.audio.volume>0&&e.current.audio.volume<1;
+ await new Promise(r=>setTimeout(r,1800));const adopted=e.current?.track.id==='engine2'&&e.current.audio.currentTime>1;
+ e.setEQ(true,[3,0,-2]);const eq=e.current.filters.length===3&&e.current.filters[0].gain.value===3;
+ e.setSleep(.001);await new Promise(r=>setTimeout(r,500));const sleep=e.current.audio.paused&&e.state.message.includes('Таймер');e.destroy();return{overlap,adopted,eq,sleep,transitions,clean:e.current===null&&e.incoming===null}
+});assert.deepEqual(engineResult,{overlap:true,adopted:true,eq:true,sleep:true,transitions:1,clean:true});console.log('PASS: real audio crossfade overlap/adoption, EQ filters, sleep deadline and resource cleanup.');
+}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

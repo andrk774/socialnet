@@ -25,6 +25,16 @@ func TestAISettings(t *testing.T) {
 		t.Fatal(got)
 	}
 	user.req("POST", p("/ai/generate"), map[string]string{"kind": "text", "prompt": "hello"}, 403)
+	user.req("POST", p("/ai/generate"), map[string]string{"kind": "chat", "prompt": "Привет"}, 403)
+	req["allow_users"] = true
+	admin.req("PUT", p("/admin/ai"), req, 204)
+	if got := user.req("GET", p("/ai/status"), nil, 200); got["text"] != true {
+		t.Fatal("configured chat hidden")
+	}
+	if _, err := s.store.Pool().Exec(t.Context(), `INSERT INTO ai_usage VALUES($1,CURRENT_DATE,'text',30)`, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	user.req("POST", p("/ai/generate"), map[string]string{"kind": "chat", "prompt": "Привет"}, 429)
 	req["enabled"] = false
 	admin.req("PUT", p("/admin/ai"), req, 204)
 	admin.req("POST", p("/ai/generate"), map[string]string{"kind": "text", "prompt": "hello"}, 403)

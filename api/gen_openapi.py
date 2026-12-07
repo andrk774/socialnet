@@ -102,8 +102,10 @@ schemas = {
     "Ride": obj(id=int_, driver=S("UserCard"), event_id=nullable(int_), **{"from": str_}, to=str_, departs_at=dt, seats=int_,
                 taken=int_, pending=int_, note=str_, my_status=nullable(enum("pending", "accepted")), created_at=dt),
     "Application": obj(user=S("UserCard"), note=str_, created_at=dt),
-    "Notification": obj(id=int_, type=str_, **{"actor?": S("UserCard"), "post_id?": int_, "comment_id?": int_, "event_id?": int_, "ride_id?": int_},
+    "Notification": obj(id=int_, type=str_, **{"actor?": S("UserCard"), "post_id?": int_, "comment_id?": int_, "event_id?": int_, "ride_id?": int_, "body?": str_, "conversation_id?": int_},
                         created_at=dt, read=bool_),
+    "AdminNotificationReceipt": obj(notification_id=int_, message_id=int_, conversation_id=int_, replayed=bool_),
+    "AdminNotificationBatch": obj(request_id=uuid, total=int_, processed=int_, skipped=int_, status=enum("queued", "completed", "cancelled"), replayed=bool_),
     "Message": obj(id=int_, conversation_id=int_, sender_id=int_, kind=enum("text", "service"),
                    **{"body?": str_, "ciphertext?": b64, "nonce?": b64},
                    encrypted=bool_, attachments=arr(S("Attachment")), created_at=dt),
@@ -149,8 +151,8 @@ upload_form = lambda **extra: {"multipart/form-data": {"schema": obj(file={"type
 
 # метод, путь: (тег, описание, тело запроса | None, ответ | None, код ответа)
 R = {}
-def r(method, path, tag, summary, body=None, resp=None, code=200, auth=True, content=None):
-    R[(method, path)] = dict(tag=tag, summary=summary, body=body, resp=resp, code=code, auth=auth, content=content)
+def r(method, path, tag, summary, body=None, resp=None, code=200, auth=True, content=None, parameters=None):
+    R[(method, path)] = dict(tag=tag, summary=summary, body=body, resp=resp, code=code, auth=auth, content=content, parameters=parameters)
 
 A = "/api/v1"
 SCOPES = {"profile": "Профиль, друзья, поиск", "friends": "Заявки в друзья", "wall": "Публикации и комментарии",
@@ -275,6 +277,7 @@ r("POST", A + "/comments/{id}/reactions", "posts", "Set comment reaction", obj(r
 r("DELETE", A + "/comments/{id}/reactions", "posts", "Remove comment reaction", code=204)
 r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=lst(S("Post")))
 r("GET", A + "/feed", "posts", "Лента", resp=lst(S("Post")))
+r("GET", A + "/clips", "posts", "Клипы до 3 минут, новые первыми", resp=lst(S("Post")))
 r("GET", A + "/hashtags/{tag}/posts", "posts", "Посты по хэштегу", resp=lst(S("Post")))
 # --- уведомления ---
 r("GET", A + "/notifications", "notifications", "Уведомления", resp={"allOf": [lst(S("Notification")), obj(unread=int_)]})
@@ -284,6 +287,9 @@ r("PUT", A + "/users/me/notification-settings", "notifications", "Изменит
 r("GET", A + "/push/vapid-public-key", "notifications", "Ключ VAPID для Web Push", resp=obj(public_key=str_))
 r("POST", A + "/push/subscriptions", "notifications", "Подписать браузер на push", obj(endpoint=str_, keys=obj(p256dh=str_, auth=str_)), code=204)
 r("DELETE", A + "/push/subscriptions", "notifications", "Отписать браузер", obj(endpoint=str_), code=204)
+r("POST", A + "/push/fcm/devices", "notifications", "Зарегистрировать устройство FCM текущего пользователя", obj(token=str_, binding=uuid), resp=obj(registered=bool_, user_id=int_, sender_configured=bool_))
+r("POST", A + "/push/fcm/remove", "notifications", "Удалить свою регистрацию FCM", obj(token=str_, binding=uuid), code=204)
+r("POST", A + "/push/fcm/test", "notifications", "Отправить тест на своё устройство FCM (не подтверждает доставку)", obj(token=str_, binding=uuid), resp=obj(status=str_, message_id=str_))
 # --- сообщения ---
 call_schema=obj(id=int_,caller_id=int_,callee_id=int_,video=bool_,status=str_,created_at=dt,peer=S("UserCard"),**{"offer?":str_,"answer?":str_,"answered_at?":dt,"ended_at?":dt})
 r("GET", A + "/calls/config", "messages", "WebRTC ICE configuration with temporary TURN credentials", resp=obj(ice_servers=arr(obj(urls=str_,**{"username?":str_,"credential?":str_})),relay_configured=bool_))
@@ -292,7 +298,7 @@ r("GET", A + "/calls/{id}", "messages", "Call signaling for participants only", 
 r("POST", A + "/users/{id}/calls", "messages", "Start a personal call", obj(video=bool_,offer=str_),obj(id=int_),201)
 r("POST", A + "/calls/{id}/action", "messages", "Answer, decline, end or heartbeat a call", obj(action=str_,**{"answer?":str_}),code=204)
 r("DELETE", A + "/calls/history", "messages", "Clear own completed call history",code=204)
-r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"body?": str_, "ciphertext?": b64, "nonce?": b64}), S("Message"), 201)
+r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64}), S("Message"), 201)
 r("GET", A + "/conversations", "messages", "Диалоги", resp=lst(S("Conversation")))
 r("GET", A + "/conversations/{id}/messages", "messages", "История диалога", resp=lst(S("Message")))
 r("POST", A + "/conversations/{id}/read", "messages", "Отметить прочитанным", obj(up_to=int_), obj(last_read_id=int_))
@@ -376,8 +382,27 @@ r("GET", A + "/admin/site", "admin", "Site URL and HTTPS deployment settings", r
 r("PUT", A + "/admin/site", "admin", "Save site URL and HTTPS deployment settings", {"type":"object"}, None, 204)
 r("GET", A + "/admin/ai", "admin", "AI provider settings without API key", resp={"type":"object"})
 r("PUT", A + "/admin/ai", "admin", "Save encrypted AI provider settings", {"type":"object"}, None, 204)
+# Advertising is strictly a sandbox: no wallet/payment mutations.
+ad_input=obj(title=str_,body=str_,target_url=str_,advertiser=str_,budget_kopecks=int_,starts_at=dt,ends_at=dt)
+ad_campaign=obj(**ad_input['properties'],id=int_,owner_id=int_,cpm_kopecks=int_,spent_milli_kopecks=int_,impressions=int_,clicks=int_,status=enum('draft','pending','active','paused','rejected'),review_note=str_)
+ad_settings=obj(enabled=bool_,cpm_kopecks=int_,mode=enum('test'),billing_enabled=bool_)
+r("GET", A+"/ads/settings", "advertising", "Test advertising availability and tariff", resp=ad_settings)
+r("GET", A+"/ads/campaigns", "advertising", "Own campaigns and aggregate statistics (max 200)",resp=obj(items=arr(ad_campaign),mode=enum('test')))
+r("POST", A+"/ads/campaigns", "advertising", "Create test campaign draft; never charges wallet",body=ad_input,resp=obj(id=int_,status=enum('draft')),code=201)
+r("PUT", A+"/ads/campaigns/{id}", "advertising", "Edit own draft or rejected campaign",body=ad_input,code=204)
+r("POST", A+"/ads/campaigns/{id}/action", "advertising", "Submit, pause or resume own test campaign",body=obj(action=enum('submit','pause','resume')),code=204)
+r("POST", A+"/ads/serve", "advertising", "Issue viewer-bound test ad; 204 when no eligible campaign",resp=obj(id=int_,token=str_,title=str_,body=str_,target_url=str_,advertiser=str_,label=str_,mode=enum('test')))
+r("POST", A+"/ads/events", "advertising", "Idempotent impression/click for issued viewer-bound token; sandbox budget enforced",body=obj(token=str_,kind=enum('impression','click')),code=204)
+r("GET", A+"/mod/ads/campaigns", "moderation", "Staff campaign review and statistics",resp=obj(items=arr(ad_campaign),mode=enum('test')))
+r("POST", A+"/mod/ads/campaigns/{id}/action", "moderation", "Approve another advertiser or reject/stop campaign",body=obj(action=enum('approve','reject'),note=str_),code=204)
+r("GET", A+"/admin/ads/settings", "moderation", "Read test advertising settings",resp=ad_settings)
+r("PUT", A+"/admin/ads/settings", "moderation", "Configure test-only CPM and enablement",body=obj(enabled=bool_,cpm_kopecks=int_),resp=ad_settings)
 r("GET", A + "/ai/status", "messages", "AI feature availability", resp={"type":"object"})
-r("POST", A + "/ai/generate", "messages", "Generate text or sticker on explicit request", obj(kind=str_,prompt=str_), {"type":"object"})
+r("POST", A + "/ai/generate", "messages", "Generate text, sticker, contextual chat or grounded news answer; chat/news share text quota", obj(kind=enum("text","image","chat","news"),prompt=str_,**{"source_text?":str_,"source_media_id?":uuid,"history?":arr(obj(role=enum("user","assistant"),content=str_))}), {"type":"object"})
+news_preferences=obj(enabled=bool_,collapsed=bool_,shared=bool_,career=bool_,sources={"type":"array","maxItems":6,"items":str_})
+r("GET",A+"/feed/news/preferences","posts","Personal news sources and shared technology/career selections",resp=news_preferences)
+r("PUT",A+"/feed/news/preferences","posts","Save own news preferences; HTTPS feeds only",body=news_preferences,resp=news_preferences)
+r("GET",A+"/feed/news","posts","RSS/Atom news with partial-source errors; cached 10 minutes",resp=obj(items=arr(obj(title=str_,url=str_,source=str_,excerpt=str_,topic=enum('tech','career','personal'),**{'published?':dt})),failed_sources=arr(str_)))
 r("GET", A + "/admin/smtp", "admin", "SMTP settings without password", None, obj(host=str_, port=int_, username=str_, sender=str_, tls_mode=str_, password_set=bool_, source=str_))
 r("PUT", A + "/admin/smtp", "admin", "Save encrypted SMTP settings", obj(host=str_, port=int_, username=str_, sender=str_, tls_mode=str_, password=str_, clear_password=bool_), None, 204)
 r("GET", A + "/admin/turn", "admin", "TURN settings without secret", None, obj(enabled=bool_, stun_url=str_, turn_url=str_, secret_set=bool_, source=str_))
@@ -387,8 +412,18 @@ r("PUT", A + "/admin/users/{id}/profile", "admin", "Edit user profile", obj(firs
 r("PUT", A + "/admin/users/{id}/password", "admin", "Set new password and revoke sessions", obj(password=str_), None, 204)
 r("POST", A + "/admin/wallet/mint", "wallet", "Начислить монеты (админ)", obj(user_id=int_, **money), S("TxResult"), 201)
 # --- музыка ---
-r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ)", resp=S("Track"), code=201, content=upload_form(**{"title?": str_, "artist?": str_}))
+r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ); повтор import_key возвращает существующий трек (200), другой файл с тем же ключом — 409", resp=S("Track"), code=201, content=upload_form(**{"title?": str_, "artist?": str_, "import_key?": {"type":"string", "pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"}}))
+r("GET", A + "/music/imports/capabilities", "music", "Версия и возможности протокола импорта", resp=obj(version=int_,features=arr(str_),minimum_extension=str_))
+r("GET", A + "/music/imports/tracks/{key}", "music", "Результат импорта по ключу VK текущего пользователя; 404 — нет записи, 410 — трек снят", resp=S("Track"))
+r("POST", A + "/music/imports/playlists", "music", "Синхронизировать известный порядок; сохранить остальные треки. Не более 1000 треков", obj(import_key={"type":"string","pattern":r"^vk-playlist:[a-f0-9]{64}$"},title=str_,track_ids=arr(uuid),**{"playlist_id?":int_,"previous_import_key?":str_}), resp=obj(id=int_))
+r("POST", A + "/music/imports/inspect", "music", "Проверить до 100 собственных импортов без записи на сервере", obj(items={**arr(obj(key=str_,**{"track_id?":str_})),"maxItems":100}), resp=obj(items=arr(obj(key=str_,state=enum("new","imported","removed"),**{"track?":S("Track")}))))
+r("GET", A + "/music/imports/duplicates", "music", "До 100 групп по 50 треков с одинаковым хешем исходного файла в своей библиотеке", resp=obj(groups=arr(arr(S("Track"))),more=bool_))
+r("POST", A + "/music/imports/duplicates/merge", "music", "Объединить только свою библиотеку и плейлисты; исходные файлы и чужие ссылки сохраняются", obj(keep_id=uuid,duplicate_ids={**arr(uuid),"minItems":1,"maxItems":49,"uniqueItems":True}), resp=obj(id=uuid,merged=int_,originals_preserved=bool_))
 r("GET", A + "/tracks/{tid}", "music", "Трек", resp=S("Track"))
+r("GET", A + "/tracks/{tid}/lyrics", "music", "Текст песни и возможность редактирования")
+r("PUT", A + "/tracks/{tid}/lyrics", "music", "Сохранить текст песни автором загрузки", body=obj(text={"type":"string","maxLength":20000}))
+r("GET", A + "/friends/categories", "social", "Приватные списки моих друзей")
+r("PUT", A + "/friends/{id}/categories", "social", "Назначить списки своему другу", body=obj(categories={"type":"array","items":{"type":"string"}}))
 r("DELETE", A + "/tracks/{tid}", "music", "Удалить свой трек", code=204)
 r("POST", A + "/tracks/{tid}/my-music", "music", "Добавить в «Мою музыку»", code=204)
 r("DELETE", A + "/tracks/{tid}/my-music", "music", "Убрать из «Моей музыки»", code=204)
@@ -397,6 +432,7 @@ r("GET", A + "/users/{id}/playlists", "music", "Плейлисты", resp=obj(it
 r("POST", A + "/playlists", "music", "Создать плейлист", obj(title=str_), S("Playlist"), 201)
 r("GET", A + "/playlists/{id}", "music", "Плейлист с треками", resp=S("Playlist"))
 r("PATCH", A + "/playlists/{id}", "music", "Переименовать", obj(title=str_), code=204)
+r("PATCH", A + "/playlists/{id}/order", "music", "Сохранить порядок треков владельца. expected_ids — текущий порядок, track_ids — перестановка того же состава (до 1000 UUID); 409 при изменении плейлиста. Повтор уже применённого порядка идемпотентен.", obj(expected_ids={"type":"array","items":uuid,"maxItems":1000,"uniqueItems":True}, track_ids={"type":"array","items":uuid,"maxItems":1000,"uniqueItems":True}), code=204)
 r("DELETE", A + "/playlists/{id}", "music", "Удалить плейлист", code=204)
 r("POST", A + "/playlists/{id}/tracks", "music", "Добавить трек", obj(track_id=uuid), code=204)
 r("DELETE", A + "/playlists/{id}/tracks/{tid}", "music", "Убрать трек", code=204)
@@ -416,7 +452,7 @@ r("POST", A + "/posts/{id}/reactions", "posts", "Поставить или см�
   obj(reaction=enum("like", "love", "haha", "wow", "sad", "angry")), obj(likes_count=int_, my_reaction=str_))
 r("DELETE", A + "/posts/{id}/reactions", "posts", "Убрать реакцию", resp=obj(likes_count=int_, liked_by_me=bool_))
 # --- групповые чаты и голосовые ---
-msg_body = obj(**{"body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": arr(obj(kind=enum("photo", "track", "voice"), id=uuid))})
+msg_body = obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": arr(obj(kind=enum("photo", "track", "voice", "document", "video"), id=uuid))})
 r("POST", A + "/conversations/{id}/messages", "messages", "Сообщение в диалог или беседу", msg_body, S("Message"), 201)
 r("POST", A + "/chats", "messages", "Создать беседу", obj(title=str_, member_ids=arr(int_)), obj(id=int_, title=str_, members_count=int_), 201)
 r("PATCH", A + "/conversations/{id}", "messages", "Переименовать беседу (админы)", obj(title=str_), code=204)
@@ -550,6 +586,12 @@ r("GET", A + "/admin/stats", "moderation", "Сводка: пользовател
            comments_24h=int_, messages_24h=int_, open_reports=int_, open_alerts=int_, new_vulnerability_reports=int_,
            scheduled_posts_pending=int_, documents=int_, paid_kopecks_30d=int_))
 r("GET", A + "/admin/users", "moderation", "Поиск пользователей: ?q= (id, email, username, имя)&filter=all|banned|staff|unverified", resp=lst(admin_user))
+r("GET", A + "/admin/notification-recipients", "admin", "Количество доступных получателей рассылки (админ)", resp=obj(total=int_))
+r("POST", A + "/admin/notifications", "admin", "Поставить рассылку выбранным или всем пользователям в очередь; request_id защищает от повторов (админ)",
+  obj(request_id=uuid, kind=enum("service", "team"), body={"type":"string", "minLength":1, "maxLength":4000}, **{"user_ids?": arr(int_), "all?": bool_}), S("AdminNotificationBatch"), 202)
+r("GET", A + "/admin/notifications/{request}", "admin", "Состояние собственной рассылки (админ)", resp=S("AdminNotificationBatch"))
+r("POST", A + "/admin/users/{id}/notifications", "admin", "Уведомление и сообщение одному пользователю (админ); повтор request_id возвращает прежний результат",
+  obj(request_id=uuid, kind=enum("service", "team"), body={"type":"string", "minLength":1, "maxLength":4000}), S("AdminNotificationReceipt"), 201)
 r("GET", A + "/admin/users/{id}", "moderation", "Карточка пользователя (без пароля и секретов — их нет в открытом виде)",
   resp={"allOf": [admin_user, obj(two_factor_enabled=bool_, active_sessions=int_, posts=int_, comments=int_, friends=int_,
                                   open_reports_against=int_, reports_filed=int_, balance=int_, debt=int_,
@@ -598,6 +640,22 @@ r("GET", A + "/communities/{id}/bot/tokens", "developers", "Токены бот�
 r("POST", A + "/communities/{id}/bot/tokens", "developers", "Новый токен бота: scopes из messages, wall, photos",
   obj(**{"name?": str_}, scopes=arr(str_)), obj(id=int_, token=str_, scopes=arr(str_), bot_user_id=int_), 201)
 r("DELETE", A + "/communities/{id}/bot/tokens/{tid}", "developers", "Отозвать токен бота", code=204)
+for method, path in [("GET",""),("POST",""),("GET","/{project}"),("PATCH","/{project}"),("GET","/{project}/submissions"),("POST","/{project}/submissions"),("PATCH","/{project}/submissions/{submission}")]:
+    r(method, A + "/programs/{kind}" + path, "developers", "Testers/Crowd: проекты, ответы и проверка владельцем", **({"body":obj()} if method in ("POST","PATCH") else {}), resp=obj())
+
+r("GET", A + "/users/me/profile-sections", "profile", "Мои разделы профиля", resp=obj(items=arr(obj())))
+r("PUT", A + "/users/me/profile-sections/{section}", "profile", "Сохранить раздел профиля с проверкой revision", body=obj(fields=obj(),items=arr(obj()),visibility=enum("only_me","friends","everyone"),revision=int_), resp=obj())
+r("GET", A + "/users/{id}/profile-sections", "profile", "Видимые разделы профиля", resp=obj(items=arr(obj())))
+
+# Community management console.
+r("GET", A + "/community-invitations", "communities", "Мои приглашения в сообщества", resp=obj(items=arr(obj())))
+r("POST", A + "/communities/{id}/invitation", "communities", "Принять или отклонить приглашение", body=obj(accept=bool_), resp=obj(ok=bool_))
+for endpoint in ["management", "invitations", "bans", "audit", "longpoll"]:
+    r("GET", A + "/communities/{id}/" + endpoint, "communities", "Управление сообществом: " + endpoint, resp=obj())
+r("PUT", A + "/communities/{id}/management", "communities", "Настройки сообщений, бота и Long Poll", body=obj(messages_enabled=bool_, bot_enabled=bool_, longpoll_enabled=bool_, events=arr(str_)), resp=obj())
+for endpoint in ["invitations", "bans"]:
+    r("POST", A + "/communities/{id}/" + endpoint, "communities", "Приглашение или блокировка: добавить / удалить", body=obj(username=str_, remove=bool_, reason=str_), resp=obj(ok=bool_))
+
 r("GET", A + "/communities/{id}/callback", "developers", "Callback-сервер и последние доставки",
   resp=obj(server=S("CallbackServer"), confirmation_code=str_, recent=arr({"type": "object"})))
 r("PUT", A + "/communities/{id}/callback", "developers", "Задать Callback-сервер: message_new, wall_post_new, wall_reply_new, group_join, group_leave",
@@ -605,6 +663,82 @@ r("PUT", A + "/communities/{id}/callback", "developers", "Задать Callback-
 r("POST", A + "/communities/{id}/callback/confirm", "developers", "Проверить сервер событием confirmation", resp=obj(status=str_))
 r("DELETE", A + "/communities/{id}/callback", "developers", "Отключить Callback API", code=204)
 
+
+# Social extensions. Fine-grained authorization is checked on every resource read.
+android_session = obj(id=str_, state=enum("starting","ready","failed","stopped"), **{"view_url?":str_,"expires_at?":str_})
+r("GET", A+"/app-directory/{id}/android", "developers", "Проверить подключение Android: авторизованный доступ к карточке", resp=obj(available=bool_,root_available=bool_))
+r("POST", A+"/app-directory/{id}/android", "developers", "Создать приватную Android-сессию (не более одной на пользователя)", body=obj(**{"root?":bool_}), resp=android_session)
+r("POST", A+"/app-directory/{id}/android/{session}", "developers", "Продлить аренду Android-сессии с повторной проверкой входа", body={"type":"object"}, resp=android_session)
+r("DELETE", A+"/app-directory/{id}/android/{session}", "developers", "Завершить Android-сессию и удалить её временные данные", resp=obj(state=str_))
+for method,path,summary in [
+ ("GET","/app-directory","Каталог или view=owned/managed/invitations; kind/category/q"),
+ ("GET","/app-directory/categories","Типы и категории приложений"),
+ ("POST","/app-directory/nocode","Создать страницу без кода: name и category"),
+ ("GET","/app-directory/{id}","Опубликованная карточка или предпросмотр редактора"),
+ ("PUT","/app-directory/{id}","Сохранить карточку с revision; публикует только владелец"),
+ ("GET","/app-directory/{id}/editors","Редакторы и приглашения: только владелец"),
+ ("POST","/app-directory/{id}/editors","Пригласить username или отозвать remove=true"),
+ ("POST","/app-directory/{id}/invitation","Принять accept=true или отклонить приглашение"),
+ ("GET","/communities/{cid}/apps","Опубликованные плагины сообщества"),
+ ("POST","/communities/{cid}/apps","Добавить app_id или убрать remove=true, администратор")
+]:
+    r(method,A+path,"developers",summary,body={"type":"object"} if method in ("POST","PUT") else None,resp="json",code=201 if path.endswith('/nocode') else 200)
+collection_body = obj(title=str_, **{"visibility?": enum("private", "public")})
+r("GET", A+"/collections", "bookmarks", "Мои коллекции", resp="json")
+r("POST", A+"/collections", "bookmarks", "Создать коллекцию", collection_body, "json", 201)
+r("GET", A+"/collections/{cid}", "bookmarks", "Коллекция с доступными зрителю материалами", resp="json")
+r("PATCH", A+"/collections/{cid}", "bookmarks", "Название и приватность коллекции", obj(**{"title?":str_,"visibility?":enum("private","public")}), "json")
+r("DELETE", A+"/collections/{cid}", "bookmarks", "Удалить свою коллекцию", code=204)
+r("POST", A+"/collections/{cid}/items", "bookmarks", "Добавить материал", obj(kind=enum("post","photo","video","link"),target=str_), "json")
+r("DELETE", A+"/collections/{cid}/items/{item}", "bookmarks", "Удалить материал", code=204)
+section=A+"/communities/{cid}/sections/{section}"
+r("GET",section,"communities","Материалы и права раздела",resp="json")
+r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")
+r("PUT",section+"/permissions","communities","Права чтения и записи раздела",obj(read_role=str_,write_role=str_),"json")
+r("PUT",section+"/{page}","communities","Редактировать материал с проверкой версии",obj(title=str_,body=str_,revision=int_),"json")
+r("DELETE",section+"/{page}","communities","Удалить материал",code=204)
+r("GET",section+"/{page}/history","communities","История редакций",resp="json")
+chat=A+"/conversations/{id}"
+r("GET",chat+"/topics","messages","Темы беседы",resp="json")
+r("POST",chat+"/topics","messages","Создать тему",obj(title=str_),"json")
+r("PATCH",chat+"/topics/{topic}","messages","Название и закрытие темы",obj(**{"title?":str_,"closed?":bool_}),"json")
+r("GET",chat+"/topics/{topic}/messages","messages","Последние сообщения темы",resp="json")
+r("GET",chat+"/scheduled-messages","messages","Мои отложенные сообщения",resp="json")
+r("POST",chat+"/scheduled-messages","messages","Запланировать текстовое сообщение",obj(body=str_,send_at=dt,**{"topic_id?":int_}),"json",201)
+r("DELETE",chat+"/scheduled-messages/{scheduled}","messages","Отменить отправку",code=204)
+r("GET",A+"/videos/{vid}/experience","video","Позиция, субтитры и доступ к редактору",resp="json")
+r("PUT",A+"/videos/{vid}/progress","video","Сохранить позицию",obj(position=num,watched=num),"json")
+r("PUT",A+"/videos/{vid}/captions","video","Субтитры WebVTT владельца",obj(content=str_),"json")
+r("PUT",A+"/videos/{vid}/audience","video","Аудитория видео",obj(audience=enum("everyone","friends","only_me")),"json")
+r("POST",A+"/videos/{vid}/edit-media","video","Выбор обложки или обрезка в новый ролик",obj(action=enum("cover","trim"),start=num,**{"end?":num}),"json")
+r("POST",A+"/videos/{vid}/retry","video","Повтор обработки сохранённого исходника",resp="json",code=202)
+r("GET",A+"/video-history","video","Последние 100 просмотренных видео",resp="json")
+r("DELETE",A+"/video-history","video","Очистить историю и позиции",code=204)
+r("POST",A+"/resumable-videos","video","Создать сессию загрузки до 1 ГБ",obj(name=str_,title=str_,size=int_),"json",201)
+r("GET",A+"/resumable-videos/{upload}","video","Сохранённые части и SHA-256",resp="json")
+r("DELETE",A+"/resumable-videos/{upload}","video","Отменить загрузку",code=204)
+r("PUT",A+"/resumable-videos/{upload}/chunks/{part}","video","Загрузить часть до 512 КиБ",obj(data=b64),"json")
+r("POST",A+"/resumable-videos/{upload}/complete","video","Собрать файл и отправить в обработку",resp="json",code=202)
+r("GET",A+"/live","video","Доступные эфиры",resp="json")
+r("POST",A+"/live","video","Запланировать эфир",obj(title=str_,**{"starts_at?":dt}),"json",201)
+r("GET",A+"/live/{lid}","video","Эфир, чат и сигналы собственного соединения",resp="json")
+r("POST",A+"/live/{lid}/action","video","Управление эфиром, сигналами и модерацией",obj(action=enum("start","end","join","offer","answer","beat","leave","chat","moderator","delete","pin","react","remind","recording"),**{"user_id?":int_,"generation?":int_,"sdp?":str_,"body?":str_,"message_id?":int_,"video_id?":uuid}),"json")
+r("GET",A+"/author-studio","posts","Статистика автора или community_id; format=csv для экспорта записей",resp="json")
+r("POST",A+"/posts/{id}/view","posts","Зафиксировать уникальный просмотр",code=204)
+
+# Routes introduced by the existing local feature work, previously undocumented.
+for method,path,tag,summary in [
+ ("GET","/feed/preferences","posts","Настройки ленты"),("PUT","/feed/preferences","posts","Изменить настройки ленты"),
+ ("GET","/post-drafts/{scope}","posts","Черновик публикации"),("PUT","/post-drafts/{scope}","posts","Сохранить версию черновика"),
+ ("PUT","/conversations/{id}/messages/{mid}","messages","Редактировать сообщение"),("DELETE","/conversations/{id}/messages/{mid}","messages","Удалить сообщение"),
+ ("GET","/nearby","users","Люди рядом"),("POST","/nearby","users","Обновить геопозицию"),("DELETE","/nearby","users","Удалить геопозицию"),
+ ("POST","/product-events","service","События продукта"),("GET","/admin/monetization","moderation","Отчёт монетизации"),("PUT","/admin/monetization/plan","moderation","План монетизации"),
+ ("GET","/tickets","service","Обращения"),("POST","/tickets","service","Создать обращение"),("GET","/tickets/{ticket}","service","Обращение"),("POST","/tickets/{ticket}","service","Ответить в обращении"),("PATCH","/tickets/{ticket}","service","Изменить обращение"),
+ ("GET","/admin/tickets","moderation","Очередь обращений"),("GET","/admin/tickets/{ticket}","moderation","Обращение для поддержки"),("POST","/admin/tickets/{ticket}","moderation","Ответ поддержки"),("PATCH","/admin/tickets/{ticket}","moderation","Изменить статус обращения"),
+ ("POST","/tracks/{tid}/cover","music","Загрузить обложку"),("POST","/video-messages","messages","Загрузить видеосообщение"),("GET","/video-messages/{vid}","messages","Прочитать видеосообщение")
+]:
+    r(method,A+path,tag,summary,body={"type":"object"} if method in ("POST","PUT","PATCH") else None,resp="json")
+r("GET","/audio-covers/{file}","music","Обложка трека",resp="binary",auth=False)
 
 def build(routes_file=None):
     paths = {}
@@ -614,6 +748,7 @@ def build(routes_file=None):
                    "schema": int_ if (n in ("id", "userID", "uid", "tid", "oid") or (n == "sid" and "scheduled" in path)) and "/tracks/" not in path and "{type}" not in path else str_}
                   for n in re.findall(r"{(\w+)}", path)]
         op = {"tags": [d["tag"]], "summary": d["summary"], "operationId": (method.lower() + re.sub(r"[^a-zA-Z0-9]+", "_", path)).strip("_")}
+        params.extend(d.get("parameters") or [])
         if params:
             op["parameters"] = params
         if not d["auth"]:
@@ -634,6 +769,23 @@ def build(routes_file=None):
         else:
             ok = {"description": "Успешно", "content": {"application/json": {"schema": resp}}}
         op["responses"] = {str(d["code"]): ok, "default": {"description": "Ошибка", "content": {"application/json": {"schema": S("Error")}}}}
+        if path == A+"/connections/events":
+            op["responses"]["200"] = {"description": "Поток событий; соединение остаётся открытым",
+                "content": {"text/event-stream": {"schema": str_}}}
+        if path == A+"/auth/oidc/{provider}/{action}":
+            op["description"] = "Браузерный вход: action=start или callback. Состояние и PKCE проверяются сервером; cookie транзакции обязательна для callback."
+            for status in ("302", "303"):
+                op["responses"][status] = {"description": "Переход к провайдеру или обратно в приложение",
+                    "headers": {"Location": {"schema": str_, "description": "Адрес перехода"}}}
+        if path == A+"/call-rooms/{rid}/recordings/{recording}" and method == "POST":
+            op["responses"]["200"] = {"description": "Повторная загрузка уже сохранённой записи", "content": {"application/json": {"schema": obj(id=uuid)}}}
+        if path == "/video/live/{lid}/recording":
+            op["responses"]["200"]["content"] = {"video/mp4": {"schema": {"type":"string","format":"binary"}}}
+        if path.startswith("/mini-app-"):
+            op["description"] = "Доступ по подписанному билету либо временной ссылке. Отсутствие Bearer в описании не означает неограниченный доступ."
+            op["responses"]["302"] = {"description":"Переход к входному файлу приложения", "headers":{"Location":{"schema":str_}}}
+        if path == A+"/app-directory/{id}/content":
+            op["responses"]["302"] = {"description":"Переход к размещённому приложению", "headers":{"Location":{"schema":str_}}}
         paths.setdefault(path, {})[method.lower()] = op
     return {
         "openapi": "3.0.3",
@@ -660,6 +812,169 @@ def build(routes_file=None):
         "paths": paths,
     }
 
+
+
+r("POST", A + "/admin/alerts/clear", "moderation", "Очистить список тревог", code=204)
+r("POST", A + "/admin/users/{id}/security-events/clear", "moderation", "Очистить журнал безопасности пользователя", code=204)
+
+r("GET", A + "/mod/alerts", "moderation", "Тревоги", resp=lst(alert))
+r("POST", A + "/mod/alerts/clear", "moderation", "Очистить тревоги", code=204)
+r("POST", A + "/mod/alerts/{id}/ack", "moderation", "Разобрать тревогу", code=204)
+r("GET", A + "/mod/users/{id}/security-events", "moderation", "Журнал безопасности пользователя")
+r("POST", A + "/mod/users/{id}/security-events/clear", "moderation", "Очистить журнал", code=204)
+r("POST", A + "/wallet/history/clear", "wallet", "Очистить видимую историю кошелька", code=204)
+r("GET", A+"/admin/android-runtime", "moderation", "KVM capabilities and Android runtime settings (admin)")
+r("PUT", A+"/admin/android-runtime", "moderation", "Configure Android runtime and guest root for all users",body=obj(enabled=bool_,root_enabled=bool_),code=204)
+
+# Identity, calls and hosted applications added since the original API inventory.
+# Explicit entries keep route coverage meaningful: do not generate undocumented
+# routes from the router merely to make TestOpenAPICoversRoutes pass.
+r("GET", A+"/auth/providers", "auth", "Доступные способы входа", resp="json", auth=False)
+r("GET", A+"/auth/oidc/{provider}/{action}", "auth", "Начало входа или callback OIDC", code=302, auth=False)
+r("POST", A+"/auth/oidc/{provider}/backchannel", "auth", "Проверенный OIDC logout_token провайдера", auth=False,
+  content={"application/x-www-form-urlencoded": {"schema": obj(logout_token=str_)}})
+r("POST", A+"/auth/oidc/logout", "auth", "Завершить сеанс и получить адрес выхода Mango ID", resp=obj(url=str_))
+r("POST", A+"/auth/oidc/{provider}/link", "auth", "Привязать провайдера с подтверждением пароля и 2FA",
+  body=obj(password=str_, **{"code?": str_, "backup_code?": str_}), resp=obj(url=str_))
+r("POST", A+"/auth/mobile/exchange", "auth", "Обменять одноразовый мобильный код с PKCE",
+  body=obj(code=str_, verifier=str_), resp=S("Auth"), auth=False)
+r("GET", A+"/users/me/security-methods", "auth", "Способы защиты текущего аккаунта",
+  resp=obj(local_password=bool_, mango_linked=bool_, mango_security_url=str_))
+r("GET", A+"/connections/events", "messages", "Поток событий подключённого приложения (SSE)")
+r("DELETE", A+"/notifications", "notifications", "Очистить свои уведомления", code=204)
+r("GET", A+"/call-rooms", "messages", "Доступные комнаты звонков", resp="json")
+r("POST", A+"/call-rooms", "messages", "Создать комнату для своей беседы",
+  body=obj(conversation_id=int_, **{"title?": str_}), resp=obj(id=uuid, conversation_id=int_), code=201)
+r("GET", A+"/call-rooms/{rid}", "messages", "Состояние комнаты для участника", resp="json")
+r("POST", A+"/call-rooms/{rid}/action", "messages", "Действие участника комнаты",
+  body=obj(action=str_, client=uuid, **{k+"?": v for k,v in {
+      "target":int_,"zone":int_,"text":str_,"description":str_,"value":bool_,"mic":bool_,"camera":bool_,
+      "viewer":bool_,"record_consent":bool_,"broadcast_consent":bool_,"to":str_,"type":str_,
+      "sdp":str_,"key":str_,"video":uuid,"position":num}.items()}), resp="json")
+r("GET", A+"/call-rooms/{rid}/recordings", "messages", "Записи комнаты, доступные участнику", resp="json")
+r("GET", A+"/call-rooms/{rid}/recordings/{recording}", "messages", "Получить запись комнаты", resp="binary")
+r("POST", A+"/call-rooms/{rid}/recordings/{recording}", "messages", "Сохранить запись WebM или MP4 (организатор)",
+  code=201, resp=obj(id=uuid), content={"multipart/form-data":{"schema":obj(file={"type":"string","format":"binary"})}})
+r("POST", A+"/live/{lid}/media", "video", "Обмен SDP для трансляции", body=obj(sdp=str_), resp=obj(sdp=str_))
+r("DELETE", A+"/live/{lid}/media", "video", "Завершить медиасессию трансляции", resp=obj(ok=bool_))
+r("GET", A+"/live/{lid}/recordings", "video", "Список доступных записей трансляции", resp="json")
+r("GET", "/video/live/{lid}/recording", "video", "Видеозапись трансляции", resp="binary")
+r("GET", A+"/artist/me", "music", "Кабинет текущего исполнителя", resp="json")
+r("PUT", A+"/artist/me", "music", "Изменить профиль исполнителя", body=obj(name=str_,bio=str_), resp="json")
+r("GET", A+"/music/catalog", "music", "Каталог доступной музыки", resp="json")
+r("GET", A+"/music/artist", "music", "Треки по полному имени исполнителя без учёта регистра и внешних пробелов; 50 записей на страницу, новые загрузки первыми",
+  resp=obj(name=str_, items=arr(S("Track")), next_offset=nullable(int_)),
+  parameters=[{"name":"name", "in":"query", "required":True, "schema":{"type":"string", "minLength":1, "maxLength":256}},
+              {"name":"offset", "in":"query", "required":False, "schema":{"type":"integer", "minimum":0, "maximum":100000, "default":0}}])
+r("POST", A+"/tracks/{tid}/listen", "music", "Зафиксировать прослушивание доступного трека", code=204)
+r("GET", A+"/stories/preferences", "stories", "Аудитория историй", resp=obj(audience=str_))
+r("PUT", A+"/stories/preferences", "stories", "Изменить аудиторию историй", body=obj(audience=str_), resp=obj(audience=str_))
+r("POST", A+"/videos/{vid}/summary", "video", "Краткое содержание видео по субтитрам", resp=obj(text=str_,source=str_))
+r("GET", A+"/app-directory/hosting-limits", "developers", "Лимиты размещения мини-приложений", resp=obj(max_bytes=int_,max_files=int_))
+hosted_code = obj(html=str_,css=str_,js=str_, **{"entry?":str_,"files?":arr(obj(name=str_,content=str_))})
+r("POST", A+"/app-directory/hosted", "developers", "Создать размещаемое мини-приложение",
+  body=obj(name=str_,category=str_,kind=str_,hosted_code=hosted_code), resp=obj(id=int_), code=201)
+r("GET", A+"/app-directory/{id}/content", "developers", "Содержимое мини-приложения или переход к запуску", resp="json")
+r("POST", A+"/app-directory/{id}/launch", "developers", "Получить ограниченную ссылку запуска", resp=obj(url=str_))
+r("GET", A+"/app-directory/{id}/previews", "developers", "Список предварительных просмотров", resp="json")
+r("POST", A+"/app-directory/{id}/previews", "developers", "Создать временный предварительный просмотр",
+  body=obj(**{"code?":hosted_code}), resp="json", code=201)
+r("DELETE", A+"/app-directory/{id}/previews/{preview}", "developers", "Отозвать предварительный просмотр", code=204)
+for path,summary in [
+    ("/mini-app-content/{id}","Страница запуска по билету"),
+    ("/mini-app-files/{id}/{ticket}","Файлы приложения по билету; путь файла следует после ticket"),
+    ("/mini-app-preview/{token}","Страница по временной ссылке просмотра"),
+    ("/mini-app-preview/{token}/content","Содержимое временного просмотра"),
+    ("/mini-app-preview/{token}/files","Файлы просмотра; путь файла следует после files")]:
+    r("GET",path,"developers",summary,auth=False,resp="binary")
+for path,summary in [
+    ("/admin/live/health","Проверка инфраструктуры трансляций"),
+    ("/admin/media-analytics","Статистика медиа"),
+    ("/admin/security-events","Журнал безопасности"),
+    ("/mod/reports/{id}/conversation","Сообщения, доступные модератору по жалобе")]:
+    r("GET",A+path,"moderation",summary,resp="json")
+for path,summary in [("/admin/security-events/clear","Очистить видимый журнал безопасности"),
+                     ("/admin/audit/clear","Очистить видимый журнал действий")]:
+    r("POST",A+path,"moderation",summary,code=204)
+r("POST",A+"/admin/ai/test","moderation","Проверить настроенное подключение ИИ (возможен расход)",body=obj(kind=enum("text")),resp="json")
+maps=obj(osm_enabled=bool_,twogis_enabled=bool_,twogis_key=str_,default_provider=enum("osm","2gis"))
+r("GET",A+"/admin/maps","moderation","Настройки карт",resp=maps)
+r("PUT",A+"/admin/maps","moderation","Сохранить настройки карт",body=maps,resp=maps)
+r("POST",A+"/admin/maps/check","moderation","Проверить переданные настройки карт",body=maps,resp="json")
+
+# Discovery services: field contracts and examples in docs/DISCOVERY_SERVICES.md.
+r("GET", A+"/dating", "discovery", "Подбор анкет и списки симпатий", resp="json")
+r("GET", A+"/dating/me", "discovery", "Своя анкета", resp="json")
+r("PUT", A+"/dating/me", "discovery", "Сохранить анкету 18+", body={"type":"object"}, code=204)
+r("POST", A+"/dating/{id}/like", "discovery", "Симпатия, суперлайк или пропуск", body={"type":"object"}, code=204)
+r("POST", A+"/dating/boost", "discovery", "Бесплатное продвижение раз в сутки", body={"type":"object"}, code=204)
+r("GET", A+"/market", "discovery", "Каталог товаров", resp="json")
+r("POST", A+"/market/products", "discovery", "Создать товар", body={"type":"object"}, code=201)
+r("PUT", A+"/market/products/{id}", "discovery", "Изменить свой товар", body={"type":"object"}, code=204)
+r("GET", A+"/market/cart", "discovery", "Своя корзина", resp="json")
+r("PUT", A+"/market/cart", "discovery", "Изменить количество товара", body={"type":"object"}, code=204)
+r("GET", A+"/market/orders", "discovery", "Свои покупки и продажи", resp="json")
+r("POST", A+"/market/orders", "discovery", "Оплатить корзину монетами с резервированием", body={"type":"object"}, code=201)
+r("POST", A+"/market/orders/{id}/status", "discovery", "Перевести заказ на следующий этап", body={"type":"object"}, code=204)
+r("GET", A+"/loyalty", "discovery", "Баллы и история кешбэка", resp="json")
+r("POST", A+"/loyalty/redeem", "discovery", "Обменять 50 баллов на продвижение", body={"type":"object"}, code=204)
+r("GET", A+"/spoken", "discovery", "Каталог подкастов и аудиокниг", resp="json")
+r("GET", A+"/spoken/uploads", "discovery", "Собственные записи для эпизодов", resp="json")
+r("POST", A+"/spoken", "discovery", "Создать серию", body={"type":"object"}, code=201)
+r("GET", A+"/spoken/{id}", "discovery", "Серия и эпизоды", resp="json")
+r("PUT", A+"/spoken/{id}", "discovery", "Изменить свою серию", body={"type":"object"}, code=204)
+r("POST", A+"/spoken/{id}/episodes", "discovery", "Добавить свою аудиозапись", body={"type":"object"}, code=201)
+r("POST", A+"/spoken/{id}/subscribe", "discovery", "Управление подпиской", body={"type":"object"}, code=204)
+r("PUT", A+"/spoken/episodes/{id}/progress", "discovery", "Сохранить позицию прослушивания", body={"type":"object"}, code=204)
+r("GET", A+"/games/rankings", "discovery", "Игры и личные рекорды", resp="json")
+r("GET", A+"/games/{id}/ranking", "discovery", "Рейтинг и достижения", resp="json")
+r("POST", A+"/games/{id}/achievements", "discovery", "Создать достижение (владелец игры)", body={"type":"object"}, code=201)
+r("POST", A+"/games/{id}/scores", "discovery", "Подтвердить рекорд (владелец игры)", body={"type":"object"}, code=204)
+
+# Existing services also exposed by the current router.
+r("GET", A+"/account-labels", "users", "Официальные метки аккаунтов; ids — до 100 ID через запятую",
+  resp=obj(items=arr(obj(id=int_, kind=enum("", "team", "service"), is_bot=bool_, verified=bool_))))
+r("PUT", A+"/admin/users/{id}/account-label", "moderation", "Установить или снять метку аккаунта (кроме системных отправителей)",
+  body=obj(kind=enum("", "team", "service")), code=204)
+r("GET", A+"/messages/search", "messages", "Поиск по доступной переписке: q (2–200 символов), conversation_id, limit, before", resp="json")
+r("GET", A+"/forms", "discovery", "Свои заявки, их состояние и доступность приёма", resp="json")
+r("POST", A+"/forms/submissions", "discovery", "Отправить заявку; повтор с тем же id возвращает 200",
+  body=obj(id=uuid, title=str_, text=str_, consent=bool_, **{"files?": arr(obj(name=str_, data={"type":"string", "format":"byte"}))}),
+  resp=obj(id=uuid), code=202)
+r("POST", A+"/forms/submissions/{id}/retry", "discovery", "Повторить свою незавершённую заявку", code=204)
+arcade_data = obj(v=int_, stats={"type":"object"}, settings={"type":"object"})
+r("GET", A+"/arcade/saves/{game}", "discovery", "Сохранение игры; до первого сохранения data=null и revision=0", resp="json")
+r("PUT", A+"/arcade/saves/{game}", "discovery", "Сохранить игру с проверкой ревизии; data.v=1",
+  body=obj(revision=int_, data=arcade_data), resp=obj(revision=int_))
+r("POST", A+"/arcade/runs", "discovery", "Начать рейтинговую партию",
+  body=obj(mode=enum("classic", "sprint")), resp=obj(id=uuid, seed=int_, mode=str_, rules=int_), code=201)
+r("POST", A+"/arcade/runs/{id}", "discovery", "Проверить запись рейтинговой партии",
+  body=obj(events=arr({"type":"object"}), ticks=int_), resp=obj(score=int_, verified=bool_))
+r("GET", A+"/arcade/ranking", "discovery", "Рейтинг: обязательный mode=classic или sprint", resp="json")
+
+
+# Social navigation and account-scoped discovery.
+r("GET", A+"/video-feed", "discovery", "Общая видеолента: mode=all|subscriptions|saved; q, topic, author, before, limit", resp="json")
+r("GET", A+"/discover/communities", "discovery", "Рекомендации открытых сообществ по интересам", resp="json")
+r("GET", A+"/videos/{vid}/saved", "discovery", "Состояние сохранения доступного видео", resp="json")
+r("PUT", A+"/videos/{vid}/saved", "discovery", "Добавить видео в Смотреть позже", body={"type":"object"}, code=204)
+r("DELETE", A+"/videos/{vid}/saved", "discovery", "Убрать собственное сохранённое видео", code=204)
+r("DELETE", A+"/notifications/{id}", "discovery", "Убрать только своё уведомление", code=204)
+r("POST", A+"/notifications/{id}/mute", "discovery", "Отключить будущие уведомления этого типа", code=204)
+r("GET", A+"/users/me/verification", "discovery", "Своя заявка на верификацию", resp="json")
+r("PUT", A+"/users/me/verification", "discovery", "Подать заявку: category, evidence_url, statement", body={"type":"object"}, code=204)
+r("GET", A+"/admin/verifications", "discovery", "Заявки на верификацию: status, before, limit; только администратор", resp="json")
+r("PUT", A+"/admin/verifications/{id}", "discovery", "Решение по чужой заявке: status и reason", body={"type":"object"}, code=204)
+r("PUT", A+"/communities/{id}/appearance", "discovery", "Аватар или обложка: kind и media_id; администратор сообщества", body={"type":"object"}, code=204)
+r("GET", A+"/music/preferences", "discovery", "Личные жанры, скрытые треки, история прослушиваний и подписки", resp="json")
+r("PUT", A+"/music/preferences/{id}", "discovery", "Жанр или исключение из рекомендаций: genre, hidden", body={"type":"object"}, code=204)
+r("GET", A+"/music/artist/subscription", "discovery", "Состояние подписки по полному имени исполнителя name", resp="json")
+r("PUT", A+"/music/artist/subscription", "discovery", "Подписаться на исполнителя name", body={"type":"object"}, code=204)
+r("DELETE", A+"/music/artist/subscription", "discovery", "Отписаться от исполнителя name", code=204)
+
+r("GET", A+"/friends/suggestions", "users", "Общие знакомства только по публичным спискам друзей", resp="json")
+r("GET", A+"/admin/communication-limits", "moderation", "Лимиты звонков и эфиров", resp="json")
+r("PUT", A+"/admin/communication-limits", "moderation", "Сохранить лимиты: call_speakers 2–32, call_viewers и peer_live_viewers 1–128, server_live_viewers 0–100000", body={"type":"object"}, resp="json")
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openapi.json")

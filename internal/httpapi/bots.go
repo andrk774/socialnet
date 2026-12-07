@@ -400,6 +400,13 @@ func (s *Server) RunCallbacks(ctx context.Context) {
 
 // emit ставит событие в очередь Callback API; ошибка не ломает основной запрос.
 func (s *Server) emit(ctx context.Context, community int64, typ string, object any) {
+	if body, err := json.Marshal(object); err == nil {
+		if _, err = s.store.Pool().Exec(ctx, `INSERT INTO community_event_log(community_id,type,object) SELECT community_id,$2,$3 FROM community_management WHERE community_id=$1 AND longpoll_enabled AND $2=ANY(events)`, community, typ, body); err != nil {
+			s.log.Warn("longpoll event", "err", err)
+		}
+		_, _ = s.store.Pool().Exec(ctx, `DELETE FROM community_event_log WHERE community_id=$1 AND created_at<now()-interval '7 days'`, community)
+	}
+
 	if err := s.store.EnqueueCallback(ctx, community, typ, object); err != nil {
 		s.log.Warn("enqueue callback", "err", err, "type", typ)
 	}

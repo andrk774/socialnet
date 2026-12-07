@@ -43,6 +43,7 @@ export function ProfilePage({ username }) {
             h("div", null,
                 h("h1", null,
                     fullName(u),
+                    h(AccountBadge, { id: u.id }),
                     u.plus && h("span", { class: "plus-badge", title: "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u00AB\u041F\u043B\u044E\u0441\u00BB" }, "\u041F\u043B\u044E\u0441")),
                 h("p", { class: "muted" },
                     "@",
@@ -59,7 +60,8 @@ export function ProfilePage({ username }) {
                 h(ReportButton, { target: { type: "user", id: u.id }, cls: "ghost" })))),
         h(ErrorLine, { error: error }),
         u.about && h("p", { class: "about" }, u.about),
-        rel === "self" && h(ProfileMedia, { id: u.id }),
+        rel === "self" && h(ProfileMedia, { key: u.id, id: u.id }),
         h(OrganizerReviews, { userId: u.id }),
         u.closed ? h("p", { class: "empty" }, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \u0437\u0430\u043A\u0440\u044B\u0442. \u0417\u0430\u043F\u0438\u0441\u0438 \u0432\u0438\u0434\u044F\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u0440\u0443\u0437\u044C\u044F.") : (h(PostList, { path: `/users/${u.id}/posts`, empty: rel === "self" ? "Здесь появятся ваши записи." : "Записей пока нет.", header: (add) => (rel === "self" ? h(Composer, { onPosted: add }) : null) }))));
 }
+import { AccountBadge } from "./account-labels.js";

@@ -1,8 +1,8 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useRef, useState } from "../vendor/preact/hooks.js";
-import { post } from "./api.js";
+import { get, post } from "./api.js";
 import { loadMe, useMe } from "./session.js";
-import { ErrorLine } from "./ui.js";
+import { ErrorLine, Loading, useLoad } from "./ui.js";
 export function SecurityFactor() {
     const me = useMe();
     const dialog = useRef(null);
@@ -13,6 +13,7 @@ export function SecurityFactor() {
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [mode, setMode] = useState("setup");
+    const methods = useLoad(() => get("/users/me/security-methods"), []);
     function clear() { setPassword(""); setCode(""); setSecret(""); setCodes([]); setError(null); }
     async function submit(e) { e.preventDefault(); if (busy)
         return; setBusy(true); setError(null); try {
@@ -40,6 +41,19 @@ export function SecurityFactor() {
     finally {
         setBusy(false);
     } }
+    if (methods.error)
+        return h("section", null,
+            h(ErrorLine, { error: methods.error }),
+            h("button", { class: "ghost", onClick: methods.reload }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0437\u0430\u0449\u0438\u0442\u044B"));
+    if (!methods.data)
+        return h(Loading, null);
+    if (!methods.data.local_password)
+        return h("div", { class: "security-factor" },
+            h("div", { class: "security-status" },
+                h("strong", null, methods.data.mango_linked ? "Ваша защита — в Mango ID" : "Защита управляется сервисом входа"),
+                h("p", { class: "muted" }, "\u041F\u0430\u0440\u043E\u043B\u044C, \u0434\u0432\u0443\u0445\u0444\u0430\u043A\u0442\u043E\u0440\u043D\u044B\u0439 \u0432\u0445\u043E\u0434 \u0438 \u043A\u043B\u044E\u0447\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043D\u0430\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0442\u0430\u043C, \u0433\u0434\u0435 \u0432\u044B \u0432\u0445\u043E\u0434\u0438\u0442\u0435 \u0432 \u0430\u043A\u043A\u0430\u0443\u043D\u0442. \u041F\u0440\u0438 \u043D\u0435\u043E\u0431\u0445\u043E\u0434\u0438\u043C\u043E\u0441\u0442\u0438 Mango ID \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442 \u0432\u0430\u0448 \u043E\u0431\u044B\u0447\u043D\u044B\u0439 \u043F\u0430\u0440\u043E\u043B\u044C.")),
+            methods.data.mango_security_url ? h("a", { class: "primary", href: methods.data.mango_security_url, "data-external": true, target: "_blank", rel: "noopener noreferrer" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0437\u0430\u0449\u0438\u0442\u0443 \u0432 Mango ID \u2197") : h("p", null, "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438 \u0432\u0430\u0448\u0435\u0433\u043E \u0441\u0435\u0440\u0432\u0438\u0441\u0430 \u0432\u0445\u043E\u0434\u0430."),
+            h("p", { class: "muted" }, "\u041F\u043E\u0441\u043B\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0435\u0440\u043D\u0438\u0442\u0435\u0441\u044C \u0432 \u044D\u0442\u0443 \u0432\u043A\u043B\u0430\u0434\u043A\u0443. \u0421\u0442\u0430\u0442\u0443\u0441 \u0434\u0432\u0443\u0445\u0444\u0430\u043A\u0442\u043E\u0440\u043D\u043E\u0439 \u0437\u0430\u0449\u0438\u0442\u044B Mango ID \u0437\u0434\u0435\u0441\u044C \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u043D\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u044F\u0435\u0442\u0441\u044F."));
     return h("div", { class: "security-factor" },
         h("div", { class: "security-status" },
             h("strong", null, me.two_factor_enabled ? "Двухфакторная защита включена" : "Защиту можно усилить"),

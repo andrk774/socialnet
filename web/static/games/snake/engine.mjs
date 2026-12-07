@@ -1,0 +1,8 @@
+export class Snake{
+  constructor(random=Math.random){this.random=random;this.body=[[7,8],[6,8],[5,8]];this.dir=[1,0];this.pending=null;this.score=0;this.over=false;this.won=false;this.food=this.place()}
+  place(){const free=[];for(let y=0;y<16;y++)for(let x=0;x<16;x++)if(!this.body.some(p=>p[0]===x&&p[1]===y))free.push([x,y]);return free[Math.floor(this.random()*free.length)]||null}
+  turn(dx,dy){if(this.over||this.pending||Math.abs(dx)+Math.abs(dy)!==1||dx===-this.dir[0]&&dy===-this.dir[1])return false;this.pending=[dx,dy];return true}
+  step(){if(this.over)return;if(this.pending){this.dir=this.pending;this.pending=null}const p=[this.body[0][0]+this.dir[0],this.body[0][1]+this.dir[1]],eat=this.food&&p[0]===this.food[0]&&p[1]===this.food[1];if(p.some(v=>v<0||v>=16)||this.body.slice(0,eat?undefined:-1).some(q=>q[0]===p[0]&&q[1]===p[1])){this.over=true;return}this.body.unshift(p);if(eat){this.score+=10;this.food=this.place();if(!this.food){this.over=true;this.won=true}}else this.body.pop()}
+  snapshot(){return {body:this.body,dir:this.dir,pending:this.pending,food:this.food,score:this.score,over:this.over,won:this.won}}
+  static restore(s){const point=p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isInteger(n)&&n>=0&&n<16);if(!s||!Array.isArray(s.body)||s.body.length<3||s.body.length>256||!s.body.every(point)||new Set(s.body.map(p=>p.join(','))).size!==s.body.length||!Array.isArray(s.dir)||s.dir.length!==2||s.dir.some(n=>!Number.isInteger(n))||Math.abs(s.dir[0])+Math.abs(s.dir[1])!==1||s.food!==null&&!point(s.food)||!Number.isInteger(s.score)||s.score<0||typeof s.over!=='boolean')return null;const g=new Snake();for(const k of ['body', 'dir', 'pending', 'food', 'score', 'over', 'won'])g[k]=structuredClone(s[k]);g.pending=null;return g}
+}

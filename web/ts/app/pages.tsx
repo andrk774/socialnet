@@ -1,4 +1,7 @@
-export { CommunitiesPage } from "./communities.js";
+import { FeedWelcome } from "./feedwelcome.js";
+import { NotificationActions } from "./notificationactions.js";
+import { AdvertisementSlot } from "./advertising.js";
+﻿export { CommunitiesPage } from "./communities.js";
 import { rememberCommunity } from "./communities.js";
 import { useMe } from "./session.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -11,16 +14,31 @@ import { DeleteAccount } from "./legal.js";
 import { CommunityFundraisers } from "./fundraisers.js";
 import { Stories } from "./stories.js";
 import { SecurityFactor } from "./securityfactor.js";
+import { FeedPreferences } from "./feedprefs.js";
+import { FeedNews } from "./news.js";
+import { CommunitySections } from "./communitysections.js";
+import {CommunityApps} from "./appdirectory.js";
+import { Icon } from "./shellparts.js";
 
 // ---------- лента, запись, хэштег ----------
 
 export function FeedPage() {
+  const [mode, setMode] = useState("interests");
+  const [revision, setRevision] = useState(0);
   return (
-    <section>
-      <h1 class="sr-only">Лента</h1>
-      <Stories />
-      <PostList path="/feed" empty="Лента пустая. Добавьте друзей или вступите в сообщество — их записи появятся здесь."
-        header={(add) => <Composer onPosted={add} />} />
+    <section class="feed-page">
+      <div class="feed-top-card">
+        <header class="feed-heading"><h1>Лента</h1><nav class="feed-view-tabs" aria-label="Вид ленты">
+          {[["interests", "Для вас"], ["subscriptions", "Подписки"]].map(([value, label]) =>
+            <button class={mode === value ? "active" : ""} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
+        </nav><details class="feed-options"><summary aria-label="Параметры ленты">По времени <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">Сначала новые записи</p>
+          <label>Источник<select value={mode} onChange={e=>setMode(e.currentTarget.value)}><option value="subscriptions">Подписки</option><option value="interests">По интересам</option><option value="friends">Друзья</option><option value="communities">Сообщества</option></select></label>
+          <details class="feed-preferences"><summary>Настроить интересы и скрытые записи</summary><FeedPreferences onSaved={() => setRevision(n => n + 1)} /></details>
+        </div></details></header>
+        <Stories />
+      </div>
+      <PostList key={`${mode}:${revision}`} path={`/feed?mode=${mode}`} empty={mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров."}
+        header={(add) => <><Composer compact onPosted={add} /><FeedWelcome onSaved={()=>setRevision(n=>n+1)}/><FeedNews /><AdvertisementSlot /></>} />
     </section>
   );
 }
@@ -42,10 +60,14 @@ export function TagPage({ tag }: { tag: string }) {
 
 // ---------- уведомления ----------
 
-export interface Notification { id: number; type: string; actor?: UserCard; post_id?: number; event_id?: number; ride_id?: number; created_at: string; read: boolean }
+import { on } from "./realtime.js";
+
+export interface Notification { id: number; type: string; actor?: UserCard; body?: string; conversation_id?: number; post_id?: number; event_id?: number; ride_id?: number; created_at: string; read: boolean }
 export const notifText: Record<string, string> = {
+  admin_service: "Служебное уведомление", admin_team: "Личное сообщение от команды SocialNet",
+  live_reminder: "скоро начнёт эфир — откройте раздел «Эфиры»",
   like: "оценил(а) вашу запись", comment: "прокомментировал(а) запись", reply: "ответил(а) на комментарий",
-  mention: "упомянул(а) вас", friend_request: "хочет добавить вас в друзья", friend_accept: "принял(а) заявку в друзья",
+  mention: "упомянул(а) вас", friend_request: "хочет добавить вас в друзья", friend_accept: "принял(а) заявку в друзья", friend_accepted: "принял(а) заявку в друзья", message: "отправил(а) вам сообщение",
   gift: "отправил(а) вам подарок", transfer: "перевёл(а) вам монеты", donation: "поддержал(а) сообщество", join_request: "просит вступить в сообщество", video_ready: "Видео обработано и опубликовано",
   hike_application: "подал(а) заявку в поход", hike_approved: "принял(а) вашу заявку в поход", hike_rejected: "отклонил(а) заявку в поход",
   hike_removed: "убрал(а) вас из похода", event_seat: "Освободилось место — вы в походе",
@@ -58,22 +80,43 @@ export const notifText: Record<string, string> = {
 
 export function NotificationsPage({ onRead }: { onRead: () => void }) {
   const list = useLoad(() => get<Page<Notification> & { unread: number }>("/notifications?limit=50"), []);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<unknown>(null);
+  async function clear() {
+    if (clearing || !confirm("Очистить все уведомления? Это действие нельзя отменить.")) return;
+    setClearing(true); setClearError(null);
+    try { await del("/notifications"); list.reload(); onRead(); }
+    catch (e) { setClearError(e); }
+    finally { setClearing(false); }
+  }
+  useEffect(() => on("notification", () => list.reload()), []);
   useEffect(() => { if (list.data?.unread) post("/notifications/read", {}).then(onRead, () => {}); }, [list.data]);
-  if (list.error) return <ErrorLine error={list.error} />;
-  if (!list.data) return <Loading />;
   return (
-    <section>
-      <h1>Уведомления</h1>
-      {list.data.items.length === 0 ? <Empty>Новых событий нет.</Empty> : (
+    <section class="notifications-page">
+      <header class="notifications-heading">
+        <div class="notifications-heading-main"><span class="notifications-heading-icon"><Icon name="bell" /></span><div><h1>Уведомления</h1><p>Реакции, ответы и важные события</p></div></div>
+        <button class="ghost notifications-clear" disabled={clearing || !list.data?.items.length} onClick={clear} title={!list.data?.items.length ? "Нет уведомлений для очистки" : "Очистить все уведомления"}><Icon name="trash" /><span>{clearing ? "Очистка…" : "Очистить"}</span></button>
+      </header>
+      <ErrorLine error={clearError} />
+      {list.error ? <ErrorLine error={list.error} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? (
+        <div class="notifications-empty" role="status">
+          <div class="notifications-empty-art" aria-hidden="true"><Icon name="bell" /><span>✓</span></div>
+          <h2>Пока нет уведомлений</h2>
+          <p>Здесь появятся реакции на ваши записи, ответы и другие события SocialNet.</p>
+          <a class="notifications-feed-link" href="/">Перейти в ленту <span aria-hidden="true">→</span></a>
+        </div>
+      ) : (
         <ul class="notif-list">
           {list.data.items.map((n) => (
             <li key={n.id} class={n.read ? "" : "unread"}>
-              {n.actor && <Avatar user={n.actor} size={32} />}
-              <span>
+              {n.actor ? <Avatar user={n.actor} size={40} /> : <span class="notifications-event-icon"><Icon name="bell" /></span>}
+              <span class="notifications-event-copy">
                 {n.actor && <UserLink user={n.actor} />} {n.post_id ? <a href={`/p/${n.post_id}`}>{notifText[n.type] ?? n.type}</a> : n.event_id ? <a href={`/events/${n.event_id}`}>{notifText[n.type] ?? n.type}</a>
                   : n.ride_id ? <a href={`/rides#ride-${n.ride_id}`}>{notifText[n.type] ?? n.type}</a> : notifText[n.type] ?? n.type}
+                {n.body&&<p class="admin-notification-body">{n.body}</p>}{n.conversation_id&&<a class="notification-cta" href={`/im/${n.conversation_id}`}>Открыть сообщение →</a>}
                 <br /><Time iso={n.created_at} />
               </span>
+              <NotificationActions id={n.id} onChanged={()=>{list.reload();onRead()}}/>{!n.read && <span class="notifications-unread-dot" aria-label="Новое уведомление" />}
             </li>
           ))}
         </ul>
@@ -84,7 +127,7 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
 
 // ---------- сообщества ----------
 
-interface Community { id: number; slug: string; name: string; description: string; members_count: number; my_role: string; visibility: "open" | "closed" }
+interface Community { avatar_url?:string;cover_url?:string;id: number; slug: string; name: string; description: string; members_count: number; my_role: string; visibility: "open" | "closed" }
 
 export function CommunityPage({ slug }: { slug: string }) {
   const me = useMe();
@@ -106,20 +149,24 @@ export function CommunityPage({ slug }: { slug: string }) {
       c.reload();
     } catch (e) { setError(e); }
   }
-  const canPost = ["editor", "admin", "owner"].includes(com.my_role);
+  const canPost = ["editor", "moderator", "admin", "owner"].includes(com.my_role);
   return (
     <section>
       <header class="community-head">
-        <h1>{com.name}</h1>
+        <div class="community-cover">{com.cover_url&&<img src={com.cover_url} alt=""/>}</div><span class="community-monogram" aria-hidden="true">{com.avatar_url?<img src={com.avatar_url} alt=""/>:com.name[0]}</span><h1>{com.name}</h1>
         <p class="muted">{com.members_count} участников{com.visibility === "closed" ? ", закрытое" : ""}</p>
         {com.description && <p>{com.description}</p>}
         {com.my_role !== "owner" && <button class={com.my_role ? "ghost" : "primary"} onClick={toggle}>{com.my_role ? "Выйти" : com.visibility === "closed" ? "Подать заявку" : "Вступить"}</button>}
+        {["owner","admin"].includes(com.my_role)&&<a class="ghost-link" href={`/c/${com.slug}/manage`}>Управление сообществом</a>}
         {canPost && <a class="ghost-link" href={`/scheduled?community=${com.id}`}>Отложенные записи сообщества</a>}
         {msg && <p class="note">{msg}</p>}
         <ErrorLine error={error} />
         {["admin", "owner"].includes(com.my_role) && <EmojiManager communityId={com.id} />}
       </header>
+      <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>
       <CommunityFundraisers communityId={com.id} admin={["admin", "owner"].includes(com.my_role)} />
+      <div id="community-materials"><CommunitySections id={com.id} role={com.my_role} /></div>
+      <div id="community-apps"><CommunityApps id={com.id}/></div><h2 id="community-posts">Публикации</h2>
       <PostList path={`/communities/${com.id}/posts`} empty={com.visibility === "closed" && !com.my_role ? "Записи видят только участники." : "Записей пока нет."}
         header={(add) => (canPost ? <Composer communityId={com.id} onPosted={add} /> : null)} />
     </section>
@@ -164,11 +211,13 @@ function EmojiManager({ communityId }: { communityId: number }) {
 
 // ---------- кошелёк ----------
 
+import {productEvent} from "./productevents.js";
 interface Tx { id: number; kind: string; direction: "in" | "out"; amount: number; counterparty: { name: string }; memo: string; created_at: string }
 interface Pack { id: string; coins: number; price: string }
-const txKind: Record<string, string> = { transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Вывод", refund: "Возврат платежа", debt: "Погашение долга" };
+const txKind: Record<string, string> = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Вывод", refund: "Возврат платежа", debt: "Погашение долга" };
 
 export function WalletPage() {
+  useEffect(()=>{productEvent("store_view");},[]);
   const w = useLoad(() => get<{ balance: number; debt: number; transactions: Page<Tx> }>("/wallet"), []);
   const packs = useLoad(() => get<{ enabled: boolean; items: Pack[] }>("/wallet/packages"), []);
   const [error, setError] = useState<unknown>(null);
@@ -185,6 +234,7 @@ export function WalletPage() {
   }, [paymentId]);
 
   async function buy(id: string) {
+    productEvent("buy_click");
     setError(null);
     try {
       const p = await post<{ confirmation_url: string }>("/wallet/purchases", { package_id: id });
@@ -199,7 +249,7 @@ export function WalletPage() {
   }
 
   return (
-    <section>
+    <section class="wallet-page">
       <h1>Кошелёк</h1>
       {w.data && <p class="balance"><strong>{w.data.balance.toLocaleString("ru")}</strong> монет</p>}
       {w.data && w.data.debt > 0 && (
@@ -220,8 +270,8 @@ export function WalletPage() {
           <p class="muted">Оплата через ЮKassa. Чек придёт на подтверждённую почту.</p>
         </Fragment>
       )}
-      <h2>История</h2>
-      {!w.data ? <Loading /> : w.data.transactions.items.length === 0 ? <Empty>Операций пока не было.</Empty> : (
+      <div class="row wallet-history-heading"><h2>История</h2><button class="ghost" disabled={!w.data?.transactions.items.length} onClick={async()=>{if(!confirm("Очистить видимую историю кошелька? Баланс и финансовые записи сохранятся."))return;try{await post("/wallet/history/clear");w.reload()}catch(e){setError(e)}}}>Очистить историю</button></div>
+      {!w.data ? <Loading /> : w.data.transactions.items.length === 0 ? <Empty>История пуста. Новые операции появятся здесь.</Empty> : (
         <table class="tx">
           <thead><tr><th scope="col">Операция</th><th scope="col">С кем</th><th scope="col" class="num">Сумма</th><th scope="col">Когда</th></tr></thead>
           <tbody>
@@ -255,19 +305,19 @@ export function SettingsPage() {
       <h1>Безопасность</h1>
       <SecurityFactor/>
       <ErrorLine error={error} />
-      <h2>Где выполнен вход</h2>
+      <h2>Где выполнен вход</h2><p class="muted">Очистка завершит сеансы на остальных устройствах. Текущий вход сохранится.</p>
       {!sessions.data ? <Loading /> : (
         <ul class="plain-list">
           {sessions.data.items.map((s) => (
             <li key={s.id}>
-              <span>{s.user_agent || "Неизвестное устройство"}{s.current && <strong> — это устройство</strong>}<br />
+              <span>{deviceLabel(s.user_agent)}{s.current && <strong> — это устройство</strong>}<br />
                 <span class="muted">{s.ip ?? ""} <Time iso={s.last_active} /></span></span>
               {!s.current && <button class="ghost" onClick={() => act(() => del(`/sessions/${s.id}`), sessions.reload)}>Завершить</button>}
             </li>
           ))}
         </ul>
       )}
-      <button class="ghost" onClick={() => act(() => post("/sessions/revoke-others"), sessions.reload)}>Завершить все, кроме этого</button>
+      <button class="ghost" onClick={() => confirm("Завершить все остальные сеансы и очистить список устройств?") && act(() => post("/sessions/revoke-others"), sessions.reload)}>Очистить другие устройства</button>
       <h2>Приложения с доступом</h2>
       {!apps.data ? <Loading /> : apps.data.items.length === 0 ? <Empty>Сторонним приложениям доступ не выдавался.</Empty> : (
         <ul class="plain-list">
@@ -284,6 +334,8 @@ export function SettingsPage() {
         <li><a href="/legal/terms">Пользовательское соглашение</a></li>
         <li><a href="/legal/privacy">Политика обработки персональных данных</a></li>
         <li><a href="/legal/consent">Согласие на обработку персональных данных</a></li>
+        <li><a href="/legal/community">Правила сообщества</a></li>
+        <li><a href="/legal/moderation">Модерация и обжалование</a></li>
       </ul>
       <DeleteAccount />
     </section>
@@ -325,4 +377,7 @@ export function OAuthPage() {
 }
 
 // ---------- музыка и поиск ----------
+
+
+function deviceLabel(agent:string){const browser=agent.includes("Edg/")?"Edge":agent.includes("Firefox/")?"Firefox":agent.includes("Chrome/")?"Chrome":agent.includes("Safari/")?"Safari":"Браузер";const os=agent.includes("Android")?"Android":/iPhone|iPad/.test(agent)?"iOS":agent.includes("Windows")?"Windows":agent.includes("Mac")?"macOS":agent.includes("Linux")?"Linux":"Неизвестное устройство";return browser+" · "+os;}
 

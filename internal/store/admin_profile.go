@@ -32,7 +32,7 @@ func revokeCredentialsTx(ctx context.Context, tx pgx.Tx, id int64) error {
 func (s *Store) AdminUpdateProfile(ctx context.Context, id int64, p AdminProfile) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		var changed bool
-		if err := tx.QueryRow(ctx, `SELECT email <> $2::citext FROM users WHERE id=$1 FOR UPDATE`, id, p.Email).Scan(&changed); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT email <> $2::citext FROM users WHERE id=$1 AND system_identity IS NULL FOR UPDATE`, id, p.Email).Scan(&changed); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -50,7 +50,7 @@ func (s *Store) AdminUpdateProfile(ctx context.Context, id int64, p AdminProfile
 }
 func (s *Store) AdminSetPassword(ctx context.Context, id int64, hash string) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,updated_at=now() WHERE id=$1 AND bot_community_id IS NULL`, id, hash)
+		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,updated_at=now() WHERE id=$1 AND bot_community_id IS NULL AND system_identity IS NULL`, id, hash)
 		if err != nil {
 			return err
 		}

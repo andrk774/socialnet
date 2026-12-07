@@ -53,6 +53,10 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(token, apiTokenPrefix) {
+			if !s.cfg.Identity.LocalAllowed() {
+				writeError(w, 401, "mango_required", "Войдите через Mango ID")
+				return
+			}
 			s.apiTokenAuth(w, r, next, token)
 			return
 		}
@@ -60,6 +64,13 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
 			return
+		}
+		if !s.cfg.Identity.LocalAllowed() {
+			ok, e := s.store.MangoSession(r.Context(), sid)
+			if e != nil || !ok {
+				writeError(w, 401, "mango_required", "Войдите через Mango ID")
+				return
+			}
 		}
 		role, banned, sessionOK, legalRev, err := s.store.AuthInfo(r.Context(), id, sid)
 		if errors.Is(err, store.ErrNotFound) {

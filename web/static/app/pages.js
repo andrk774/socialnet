@@ -1,3 +1,6 @@
+import { FeedWelcome } from "./feedwelcome.js";
+import { NotificationActions } from "./notificationactions.js";
+import { AdvertisementSlot } from "./advertising.js";
 export { CommunitiesPage } from "./communities.js";
 import { rememberCommunity } from "./communities.js";
 import { useMe } from "./session.js";
@@ -11,12 +14,42 @@ import { DeleteAccount } from "./legal.js";
 import { CommunityFundraisers } from "./fundraisers.js";
 import { Stories } from "./stories.js";
 import { SecurityFactor } from "./securityfactor.js";
+import { FeedPreferences } from "./feedprefs.js";
+import { FeedNews } from "./news.js";
+import { CommunitySections } from "./communitysections.js";
+import { CommunityApps } from "./appdirectory.js";
+import { Icon } from "./shellparts.js";
 // ---------- лента, запись, хэштег ----------
 export function FeedPage() {
-    return (h("section", null,
-        h("h1", { class: "sr-only" }, "\u041B\u0435\u043D\u0442\u0430"),
-        h(Stories, null),
-        h(PostList, { path: "/feed", empty: "\u041B\u0435\u043D\u0442\u0430 \u043F\u0443\u0441\u0442\u0430\u044F. \u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0434\u0440\u0443\u0437\u0435\u0439 \u0438\u043B\u0438 \u0432\u0441\u0442\u0443\u043F\u0438\u0442\u0435 \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E \u2014 \u0438\u0445 \u0437\u0430\u043F\u0438\u0441\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0437\u0434\u0435\u0441\u044C.", header: (add) => h(Composer, { onPosted: add }) })));
+    const [mode, setMode] = useState("interests");
+    const [revision, setRevision] = useState(0);
+    return (h("section", { class: "feed-page" },
+        h("div", { class: "feed-top-card" },
+            h("header", { class: "feed-heading" },
+                h("h1", null, "\u041B\u0435\u043D\u0442\u0430"),
+                h("nav", { class: "feed-view-tabs", "aria-label": "\u0412\u0438\u0434 \u043B\u0435\u043D\u0442\u044B" }, [["interests", "Для вас"], ["subscriptions", "Подписки"]].map(([value, label]) => h("button", { class: mode === value ? "active" : "", "aria-pressed": mode === value, onClick: () => setMode(value) }, label))),
+                h("details", { class: "feed-options" },
+                    h("summary", { "aria-label": "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B" },
+                        "\u041F\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438 ",
+                        h("span", { "aria-hidden": "true" }, "\u2304")),
+                    h("div", { class: "feed-options-panel" },
+                        h("p", { class: "muted" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043D\u043E\u0432\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
+                        h("label", null,
+                            "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A",
+                            h("select", { value: mode, onChange: e => setMode(e.currentTarget.value) },
+                                h("option", { value: "subscriptions" }, "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0438"),
+                                h("option", { value: "interests" }, "\u041F\u043E \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0430\u043C"),
+                                h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),
+                                h("option", { value: "communities" }, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"))),
+                        h("details", { class: "feed-preferences" },
+                            h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u0438 \u0441\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
+                            h(FeedPreferences, { onSaved: () => setRevision(n => n + 1) }))))),
+            h(Stories, null)),
+        h(PostList, { key: `${mode}:${revision}`, path: `/feed?mode=${mode}`, empty: mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров.", header: (add) => h(Fragment, null,
+                h(Composer, { compact: true, onPosted: add }),
+                h(FeedWelcome, { onSaved: () => setRevision(n => n + 1) }),
+                h(FeedNews, null),
+                h(AdvertisementSlot, null)) })));
 }
 export function PostPage({ id }) {
     const p = useLoad(() => get(`/posts/${id}`), [id]);
@@ -31,9 +64,13 @@ export function TagPage({ tag }) {
             tag),
         h(PostList, { path: `/hashtags/${encodeURIComponent(tag)}/posts`, empty: "\u0421 \u044D\u0442\u0438\u043C \u0445\u044D\u0448\u0442\u0435\u0433\u043E\u043C \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u043D\u0435\u0442." })));
 }
+// ---------- уведомления ----------
+import { on } from "./realtime.js";
 export const notifText = {
+    admin_service: "Служебное уведомление", admin_team: "Личное сообщение от команды SocialNet",
+    live_reminder: "скоро начнёт эфир — откройте раздел «Эфиры»",
     like: "оценил(а) вашу запись", comment: "прокомментировал(а) запись", reply: "ответил(а) на комментарий",
-    mention: "упомянул(а) вас", friend_request: "хочет добавить вас в друзья", friend_accept: "принял(а) заявку в друзья",
+    mention: "упомянул(а) вас", friend_request: "хочет добавить вас в друзья", friend_accept: "принял(а) заявку в друзья", friend_accepted: "принял(а) заявку в друзья", message: "отправил(а) вам сообщение",
     gift: "отправил(а) вам подарок", transfer: "перевёл(а) вам монеты", donation: "поддержал(а) сообщество", join_request: "просит вступить в сообщество", video_ready: "Видео обработано и опубликовано",
     hike_application: "подал(а) заявку в поход", hike_approved: "принял(а) вашу заявку в поход", hike_rejected: "отклонил(а) заявку в поход",
     hike_removed: "убрал(а) вас из похода", event_seat: "Освободилось место — вы в походе",
@@ -45,23 +82,62 @@ export const notifText = {
 };
 export function NotificationsPage({ onRead }) {
     const list = useLoad(() => get("/notifications?limit=50"), []);
+    const [clearing, setClearing] = useState(false);
+    const [clearError, setClearError] = useState(null);
+    async function clear() {
+        if (clearing || !confirm("Очистить все уведомления? Это действие нельзя отменить."))
+            return;
+        setClearing(true);
+        setClearError(null);
+        try {
+            await del("/notifications");
+            list.reload();
+            onRead();
+        }
+        catch (e) {
+            setClearError(e);
+        }
+        finally {
+            setClearing(false);
+        }
+    }
+    useEffect(() => on("notification", () => list.reload()), []);
     useEffect(() => { if (list.data?.unread)
         post("/notifications/read", {}).then(onRead, () => { }); }, [list.data]);
-    if (list.error)
-        return h(ErrorLine, { error: list.error });
-    if (!list.data)
-        return h(Loading, null);
-    return (h("section", null,
-        h("h1", null, "\u0423\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F"),
-        list.data.items.length === 0 ? h(Empty, null, "\u041D\u043E\u0432\u044B\u0445 \u0441\u043E\u0431\u044B\u0442\u0438\u0439 \u043D\u0435\u0442.") : (h("ul", { class: "notif-list" }, list.data.items.map((n) => (h("li", { key: n.id, class: n.read ? "" : "unread" },
-            n.actor && h(Avatar, { user: n.actor, size: 32 }),
-            h("span", null,
+    return (h("section", { class: "notifications-page" },
+        h("header", { class: "notifications-heading" },
+            h("div", { class: "notifications-heading-main" },
+                h("span", { class: "notifications-heading-icon" },
+                    h(Icon, { name: "bell" })),
+                h("div", null,
+                    h("h1", null, "\u0423\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F"),
+                    h("p", null, "\u0420\u0435\u0430\u043A\u0446\u0438\u0438, \u043E\u0442\u0432\u0435\u0442\u044B \u0438 \u0432\u0430\u0436\u043D\u044B\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F"))),
+            h("button", { class: "ghost notifications-clear", disabled: clearing || !list.data?.items.length, onClick: clear, title: !list.data?.items.length ? "Нет уведомлений для очистки" : "Очистить все уведомления" },
+                h(Icon, { name: "trash" }),
+                h("span", null, clearing ? "Очистка…" : "Очистить"))),
+        h(ErrorLine, { error: clearError }),
+        list.error ? h(ErrorLine, { error: list.error }) : !list.data ? h(Loading, null) : list.data.items.length === 0 ? (h("div", { class: "notifications-empty", role: "status" },
+            h("div", { class: "notifications-empty-art", "aria-hidden": "true" },
+                h(Icon, { name: "bell" }),
+                h("span", null, "\u2713")),
+            h("h2", null, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0439"),
+            h("p", null, "\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0440\u0435\u0430\u043A\u0446\u0438\u0438 \u043D\u0430 \u0432\u0430\u0448\u0438 \u0437\u0430\u043F\u0438\u0441\u0438, \u043E\u0442\u0432\u0435\u0442\u044B \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F SocialNet."),
+            h("a", { class: "notifications-feed-link", href: "/" },
+                "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u043B\u0435\u043D\u0442\u0443 ",
+                h("span", { "aria-hidden": "true" }, "\u2192")))) : (h("ul", { class: "notif-list" }, list.data.items.map((n) => (h("li", { key: n.id, class: n.read ? "" : "unread" },
+            n.actor ? h(Avatar, { user: n.actor, size: 40 }) : h("span", { class: "notifications-event-icon" },
+                h(Icon, { name: "bell" })),
+            h("span", { class: "notifications-event-copy" },
                 n.actor && h(UserLink, { user: n.actor }),
                 " ",
                 n.post_id ? h("a", { href: `/p/${n.post_id}` }, notifText[n.type] ?? n.type) : n.event_id ? h("a", { href: `/events/${n.event_id}` }, notifText[n.type] ?? n.type)
                     : n.ride_id ? h("a", { href: `/rides#ride-${n.ride_id}` }, notifText[n.type] ?? n.type) : notifText[n.type] ?? n.type,
+                n.body && h("p", { class: "admin-notification-body" }, n.body),
+                n.conversation_id && h("a", { class: "notification-cta", href: `/im/${n.conversation_id}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u2192"),
                 h("br", null),
-                h(Time, { iso: n.created_at })))))))));
+                h(Time, { iso: n.created_at })),
+            h(NotificationActions, { id: n.id, onChanged: () => { list.reload(); onRead(); } }),
+            !n.read && h("span", { class: "notifications-unread-dot", "aria-label": "\u041D\u043E\u0432\u043E\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435" }))))))));
 }
 export function CommunityPage({ slug }) {
     const me = useMe();
@@ -92,9 +168,11 @@ export function CommunityPage({ slug }) {
             setError(e);
         }
     }
-    const canPost = ["editor", "admin", "owner"].includes(com.my_role);
+    const canPost = ["editor", "moderator", "admin", "owner"].includes(com.my_role);
     return (h("section", null,
         h("header", { class: "community-head" },
+            h("div", { class: "community-cover" }, com.cover_url && h("img", { src: com.cover_url, alt: "" })),
+            h("span", { class: "community-monogram", "aria-hidden": "true" }, com.avatar_url ? h("img", { src: com.avatar_url, alt: "" }) : com.name[0]),
             h("h1", null, com.name),
             h("p", { class: "muted" },
                 com.members_count,
@@ -102,11 +180,21 @@ export function CommunityPage({ slug }) {
                 com.visibility === "closed" ? ", закрытое" : ""),
             com.description && h("p", null, com.description),
             com.my_role !== "owner" && h("button", { class: com.my_role ? "ghost" : "primary", onClick: toggle }, com.my_role ? "Выйти" : com.visibility === "closed" ? "Подать заявку" : "Вступить"),
+            ["owner", "admin"].includes(com.my_role) && h("a", { class: "ghost-link", href: `/c/${com.slug}/manage` }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E\u043C"),
             canPost && h("a", { class: "ghost-link", href: `/scheduled?community=${com.id}` }, "\u041E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"),
             msg && h("p", { class: "note" }, msg),
             h(ErrorLine, { error: error }),
             ["admin", "owner"].includes(com.my_role) && h(EmojiManager, { communityId: com.id })),
+        h("nav", { class: "community-jump-links", "aria-label": "\u0421\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430" },
+            h("a", { href: "#community-posts", "data-external": true }, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438"),
+            h("a", { href: "#community-materials", "data-external": true }, "\u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
+            h("a", { href: "#community-apps", "data-external": true }, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F")),
         h(CommunityFundraisers, { communityId: com.id, admin: ["admin", "owner"].includes(com.my_role) }),
+        h("div", { id: "community-materials" },
+            h(CommunitySections, { id: com.id, role: com.my_role })),
+        h("div", { id: "community-apps" },
+            h(CommunityApps, { id: com.id })),
+        h("h2", { id: "community-posts" }, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438"),
         h(PostList, { path: `/communities/${com.id}/posts`, empty: com.visibility === "closed" && !com.my_role ? "Записи видят только участники." : "Записей пока нет.", header: (add) => (canPost ? h(Composer, { communityId: com.id, onPosted: add }) : null) })));
 }
 // EmojiManager — свои эмодзи сообщества (администраторам).
@@ -154,8 +242,11 @@ function EmojiManager({ communityId }) {
         h("p", { class: "hint" }, "\u0423\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u0438 \u0441\u043C\u043E\u0433\u0443\u0442 \u0440\u0435\u0430\u0433\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u044D\u0442\u0438\u043C\u0438 \u044D\u043C\u043E\u0434\u0437\u0438 \u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430."),
         h(ErrorLine, { error: error })));
 }
-const txKind = { transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Вывод", refund: "Возврат платежа", debt: "Погашение долга" };
+// ---------- кошелёк ----------
+import { productEvent } from "./productevents.js";
+const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Вывод", refund: "Возврат платежа", debt: "Погашение долга" };
 export function WalletPage() {
+    useEffect(() => { productEvent("store_view"); }, []);
     const w = useLoad(() => get("/wallet"), []);
     const packs = useLoad(() => get("/wallet/packages"), []);
     const [error, setError] = useState(null);
@@ -171,6 +262,7 @@ export function WalletPage() {
         }, setError);
     }, [paymentId]);
     async function buy(id) {
+        productEvent("buy_click");
         setError(null);
         try {
             const p = await post("/wallet/purchases", { package_id: id });
@@ -192,7 +284,7 @@ export function WalletPage() {
             setError(e);
         }
     }
-    return (h("section", null,
+    return (h("section", { class: "wallet-page" },
         h("h1", null, "\u041A\u043E\u0448\u0435\u043B\u0451\u043A"),
         w.data && h("p", { class: "balance" },
             h("strong", null, w.data.balance.toLocaleString("ru")),
@@ -213,8 +305,17 @@ export function WalletPage() {
                     " \u043C\u043E\u043D\u0435\u0442 ",
                     h("span", null, p.price))))),
             h("p", { class: "muted" }, "\u041E\u043F\u043B\u0430\u0442\u0430 \u0447\u0435\u0440\u0435\u0437 \u042EKassa. \u0427\u0435\u043A \u043F\u0440\u0438\u0434\u0451\u0442 \u043D\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u0443\u044E \u043F\u043E\u0447\u0442\u0443."))),
-        h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F"),
-        !w.data ? h(Loading, null) : w.data.transactions.items.length === 0 ? h(Empty, null, "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435 \u0431\u044B\u043B\u043E.") : (h("table", { class: "tx" },
+        h("div", { class: "row wallet-history-heading" },
+            h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F"),
+            h("button", { class: "ghost", disabled: !w.data?.transactions.items.length, onClick: async () => { if (!confirm("Очистить видимую историю кошелька? Баланс и финансовые записи сохранятся."))
+                    return; try {
+                    await post("/wallet/history/clear");
+                    w.reload();
+                }
+                catch (e) {
+                    setError(e);
+                } } }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u044E")),
+        !w.data ? h(Loading, null) : w.data.transactions.items.length === 0 ? h(Empty, null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043F\u0443\u0441\u0442\u0430. \u041D\u043E\u0432\u044B\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0437\u0434\u0435\u0441\u044C.") : (h("table", { class: "tx" },
             h("thead", null,
                 h("tr", null,
                     h("th", { scope: "col" }, "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F"),
@@ -244,9 +345,10 @@ export function SettingsPage() {
         h(SecurityFactor, null),
         h(ErrorLine, { error: error }),
         h("h2", null, "\u0413\u0434\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D \u0432\u0445\u043E\u0434"),
+        h("p", { class: "muted" }, "\u041E\u0447\u0438\u0441\u0442\u043A\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442 \u0441\u0435\u0430\u043D\u0441\u044B \u043D\u0430 \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0445 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430\u0445. \u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u0432\u0445\u043E\u0434 \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F."),
         !sessions.data ? h(Loading, null) : (h("ul", { class: "plain-list" }, sessions.data.items.map((s) => (h("li", { key: s.id },
             h("span", null,
-                s.user_agent || "Неизвестное устройство",
+                deviceLabel(s.user_agent),
                 s.current && h("strong", null, " \u2014 \u044D\u0442\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u043E"),
                 h("br", null),
                 h("span", { class: "muted" },
@@ -254,7 +356,7 @@ export function SettingsPage() {
                     " ",
                     h(Time, { iso: s.last_active }))),
             !s.current && h("button", { class: "ghost", onClick: () => act(() => del(`/sessions/${s.id}`), sessions.reload) }, "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C")))))),
-        h("button", { class: "ghost", onClick: () => act(() => post("/sessions/revoke-others"), sessions.reload) }, "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u0432\u0441\u0435, \u043A\u0440\u043E\u043C\u0435 \u044D\u0442\u043E\u0433\u043E"),
+        h("button", { class: "ghost", onClick: () => confirm("Завершить все остальные сеансы и очистить список устройств?") && act(() => post("/sessions/revoke-others"), sessions.reload) }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0434\u0440\u0443\u0433\u0438\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"),
         h("h2", null, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0441 \u0434\u043E\u0441\u0442\u0443\u043F\u043E\u043C"),
         !apps.data ? h(Loading, null) : apps.data.items.length === 0 ? h(Empty, null, "\u0421\u0442\u043E\u0440\u043E\u043D\u043D\u0438\u043C \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F\u043C \u0434\u043E\u0441\u0442\u0443\u043F \u043D\u0435 \u0432\u044B\u0434\u0430\u0432\u0430\u043B\u0441\u044F.") : (h("ul", { class: "plain-list" }, apps.data.items.map((a) => (h("li", { key: a.app_id },
             h("span", null,
@@ -269,7 +371,11 @@ export function SettingsPage() {
             h("li", null,
                 h("a", { href: "/legal/privacy" }, "\u041F\u043E\u043B\u0438\u0442\u0438\u043A\u0430 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0438 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445")),
             h("li", null,
-                h("a", { href: "/legal/consent" }, "\u0421\u043E\u0433\u043B\u0430\u0441\u0438\u0435 \u043D\u0430 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0443 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445"))),
+                h("a", { href: "/legal/consent" }, "\u0421\u043E\u0433\u043B\u0430\u0441\u0438\u0435 \u043D\u0430 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0443 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445")),
+            h("li", null,
+                h("a", { href: "/legal/community" }, "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430")),
+            h("li", null,
+                h("a", { href: "/legal/moderation" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u044F \u0438 \u043E\u0431\u0436\u0430\u043B\u043E\u0432\u0430\u043D\u0438\u0435"))),
         h(DeleteAccount, null)));
 }
 export function OAuthPage() {
@@ -317,3 +423,4 @@ export function OAuthPage() {
             h("button", { class: "ghost", onClick: () => decide(false) }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C"))));
 }
 // ---------- музыка и поиск ----------
+function deviceLabel(agent) { const browser = agent.includes("Edg/") ? "Edge" : agent.includes("Firefox/") ? "Firefox" : agent.includes("Chrome/") ? "Chrome" : agent.includes("Safari/") ? "Safari" : "Браузер"; const os = agent.includes("Android") ? "Android" : /iPhone|iPad/.test(agent) ? "iOS" : agent.includes("Windows") ? "Windows" : agent.includes("Mac") ? "macOS" : agent.includes("Linux") ? "Linux" : "Неизвестное устройство"; return browser + " · " + os; }

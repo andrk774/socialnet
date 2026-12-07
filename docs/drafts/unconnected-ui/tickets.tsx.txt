@@ -1,0 +1,63 @@
+import { h, Fragment } from "../vendor/preact/index.js";
+import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { post, get } from "./api.js";
+import { ErrorLine, Loading, useLoad } from "./ui.js";
+
+export function TicketsPage() {
+ const [tickets, setTickets] = useState([]);
+ const [newTicket, setNewTicket] = useState({ subject: "", message: "" });
+ const [error, setError] = useState<unknown>(null);
+ const [loading, setLoading] = useState(false);
+
+ useEffect(() => {
+  fetchTickets();
+ }, []);
+
+ async function fetchTickets() {
+  setLoading(true);
+  try {
+   const data = await get("/api/tickets");
+   setTickets(data);
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ async function submitTicket(e: React.FormEvent) {
+  e.preventDefault();
+  setLoading(true);
+  setError(null);
+  try {
+   await post("/api/tickets", { subject: newTicket.subject, message: newTicket.message });
+   setNewTicket({ subject: "", message: "" });
+   await fetchTickets();
+  } catch (e) {
+   setError(e);
+  } finally {
+   setLoading(false);
+  }
+ }
+
+ return (
+  <div class="tickets">
+   <h2>Обращения в службу поддержки</h2>
+   <form onSubmit={submitTicket}>
+    <input type="text" value={newTicket.subject} onChange={e => setNewTicket({ ...newTicket, subject: e.target.value })} placeholder="Тема" required />
+    <textarea value={newTicket.message} onChange={e => setNewTicket({ ...newTicket, message: e.target.value })} placeholder="Сообщение" required></textarea>
+    <button type="submit">Отправить</button>
+   </form>
+   <ErrorLine error={error} />
+   <Loading loading={loading} />
+   <div class="ticket-list">
+    {tickets.map(t => (
+     <div key={t.id} class="ticket-item">
+      <span>{t.subject}</span>
+      <span>{t.status}</span>
+     </div>
+    ))}
+   </div>
+  </div>
+ );
+}

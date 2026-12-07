@@ -1,0 +1,30 @@
+# URL<TAB>blocked<TAB>warning
+https://example.com/path?q=hello#part	false	false
+http://example.com	false	true
+https://пример.рф/path	false	true
+https://xn--e1afmkfd.xn--p1ai	false	true
+https://bit.ly/example	false	true
+https://vk.ru/away.php?to=https%3A%2F%2Fexample.com	false	true
+https://example.com:8443/path	false	true
+https://example.com.evil.com	false	false
+https://127.0.0.1/admin	true	true
+https://127.1/admin	true	true
+https://2130706433/admin	true	true
+https://0x7f000001/admin	true	true
+https://0177.0.0.1/admin	true	true
+https://192.168.1.1	true	true
+https://169.254.169.254/latest/meta-data	true	true
+https://[::1]/	true	true
+https://[::ffff:127.0.0.1]/	true	true
+https://localhost./	true	true
+https://router.local/	true	true
+https://name:password@example.com/	true	true
+https://social.mangoecosystem.ru@evil.com/	true	true
+javascript:alert(1)	true	true
+data:text/html,<script>alert(1)</script>	true	true
+file:///etc/passwd	true	true
+intent://example.com	true	true
+//example.com	true	true
+https://example.com\@evil.com	true	true
+https://exam ple.com	true	true
+not-a-url	true	true

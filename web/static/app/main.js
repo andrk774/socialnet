@@ -1,9 +1,32 @@
+import { FriendsPage } from "./friends.js";
+import { DataProtectionPage } from "./dataprotection.js";
+import { VideoHub } from "./videohub.js";
+import { AdvertisingPage } from "./advertising.js";
+import { LinkCheckPage } from "./link-check.js";
+import { installLinkGuard } from "./link-safety.js";
+import { DatingPage, MarketPage, SpokenPage, GamesPage, LoyaltyPage } from "./discover.js";
+import { ProfileEditor } from "./profileedit.js";
+import { ClipsPage } from "./clips.js";
+import { CommunityAdmin } from "./communityadmin.js";
+import { productEvent } from "./productevents.js";
+import { CollectionsPage } from "./collections.js";
+import { LivePage } from "./live.js";
+import { AuthorStudio } from "./authorstudio.js";
+import { QuickChats } from "./quickchats.js";
+import { ServicesPage } from "./services.js";
+import { FormsPage } from "./forms.js";
+import { FileManager } from "./filemanager.js";
+import { UsersPage } from "./users.js";
+import { TicketsPage } from "./tickets.js";
 import { NotificationMenu } from "./notificationmenu.js";
+import { playNotificationSound } from "./notificationsound.js";
 import { NearbyPage } from "./nearby.js";
 import { StatisticsPage } from "./statistics.js";
 import { CommentArchivePage } from "./commentarchive.js";
 import { CallsPage, CallManager } from "./calls.js";
+import { ConferencePage } from "./conference.js";
 import { DevelopersPage } from "./developers.js";
+import { AppLaunch } from "./appdirectory.js";
 import { SettingsHub } from "./settingshub.js";
 import { hiddenSections } from "./navprefs.js";
 import { HelpPage, InfoPage, LegalIndex, SidebarFooter } from "./helpcenter.js";
@@ -15,9 +38,9 @@ import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, logout, onAuthChange, post, refresh, signedIn } from "./api.js";
 import { AuthPage } from "./auth.js";
 import { ChatPage, ConversationsPage, DirectPage } from "./messages.js";
+import { AIChatPage } from "./ai-chat.js";
 import { CommunitiesPage, CommunityPage, FeedPage, NotificationsPage, OAuthPage, PostPage, TagPage, WalletPage } from "./pages.js";
 import { ProfilePage } from "./profile.js";
-import { VideosPage } from "./uploads.js";
 import { EventPage, HikeForm, HikesPage } from "./hikes.js";
 import { CompanionsPage } from "./companions.js";
 import { ConsentGate } from "./legal.js";
@@ -30,10 +53,10 @@ import { PlusPage } from "./plus.js";
 import { FundraisersPage } from "./fundraisers.js";
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accountlinks.js";
 import { AdminPage } from "./admin.js";
-import { BookmarksPage, DocumentsPage, ScheduledPage } from "./library.js";
+import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, navigate, query, usePath } from "./router.js";
-import { loadMe, setMe, useMe } from "./session.js";
+import { loadMe, me, setMe, useMe } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { SearchPage } from "./search.js";
@@ -42,9 +65,45 @@ import { setupNative } from "./native.js";
 import { QRApprovePage } from "./qrlogin.js";
 import { AccountMenu, FeedAside, Icon, navIcon } from "./shellparts.js";
 function routes(path, onRead, myId) {
+    if (match("/data_protection", path))
+        return h(DataProtectionPage, null);
+    if (match("/friends", path))
+        return h(FriendsPage, { userId: myId });
+    if (match("/ads", path))
+        return h(AdvertisingPage, { key: myId });
+    if (match("/dating", path))
+        return h(DatingPage, { key: myId });
+    if (match("/market", path))
+        return h(MarketPage, { key: myId });
+    if (match("/spoken", path))
+        return h(SpokenPage, { key: myId });
+    if (match("/games", path))
+        return h(GamesPage, { key: myId });
+    if (match("/loyalty", path))
+        return h(LoyaltyPage, { key: myId });
     if (match("/nearby", path))
         return h(NearbyPage, null);
+    if (match("/support", path))
+        return h(TicketsPage, null);
+    if (match("/admin/users", path))
+        return h(UsersPage, null);
+    if (match("/services", path))
+        return h(ServicesPage, null);
+    if (match("/forms", path))
+        return h(FormsPage, { key: myId });
     let p;
+    if ((p = match("/services/:slug", path)))
+        return h(ServicesPage, { key: p.slug, slug: p.slug });
+    if (match("/studio", path))
+        return h(AuthorStudio, null);
+    if (match("/live", path))
+        return h(LivePage, null);
+    if ((p = match("/live/:id", path)))
+        return h(LivePage, { id: +p.id });
+    if (match("/collections", path))
+        return h(CollectionsPage, null);
+    if ((p = match("/collections/:id", path)))
+        return h(CollectionsPage, { id: +p.id });
     if (match("/help", path))
         return h(HelpPage, null);
     if (match("/legal-info", path))
@@ -58,10 +117,14 @@ function routes(path, onRead, myId) {
         return h(ProfilePage, { username: p.name });
     if ((p = match("/p/:id", path)))
         return h(PostPage, { id: +p.id });
+    if (match("/clips", path))
+        return h(ClipsPage, null);
     if ((p = match("/tag/:tag", path)))
         return h(TagPage, { tag: p.tag });
     if (match("/im", path))
         return h(ConversationsPage, null);
+    if (match("/assistant", path))
+        return h(AIChatPage, { key: myId });
     if ((p = match("/im/u/:id", path)))
         return h(DirectPage, { userId: +p.id });
     if ((p = match("/im/:id", path)))
@@ -106,22 +169,30 @@ function routes(path, onRead, myId) {
         return h(ArticleEditor, { id: +p.id });
     if ((p = match("/articles/:id", path)))
         return h(ArticlePage, { id: +p.id });
+    if ((p = match("/c/:slug/manage", path)))
+        return h(CommunityAdmin, { slug: p.slug });
     if ((p = match("/c/:slug", path)))
         return h(CommunityPage, { slug: p.slug });
-    if (match("/music", path))
+    if (match("/music", path) || match("/music/artist", path))
         return null;
     if (match("/videos", path))
-        return h(VideosPage, { userId: myId });
+        return h(VideoHub, { key: myId, userId: myId });
     if (match("/wallet", path))
         return h(WalletPage, null);
     if (match("/statistics", path))
         return h(StatisticsPage, null);
+    if ((p = match("/calls/room/:id", path)))
+        return h(ConferencePage, { key: p.id, id: p.id });
     if (match("/calls", path))
         return h(CallsPage, null);
     if (match("/developers", path))
         return h(DevelopersPage, null);
+    if ((p = match("/mini-apps/:id", path)))
+        return h(AppLaunch, { key: p.id, id: Number(p.id) });
     if (match("/help/comments", path))
         return h(CommentArchivePage, null);
+    if (match("/edit", path))
+        return h(ProfileEditor, null);
     if (match("/settings", path))
         return h(SettingsHub, null);
     if (match("/search", path))
@@ -129,7 +200,7 @@ function routes(path, onRead, myId) {
     if (match("/bookmarks", path))
         return h(BookmarksPage, null);
     if (match("/documents", path))
-        return h(DocumentsPage, null);
+        return h(FileManager, null);
     if (match("/scheduled", path)) {
         const c = query("community");
         return h(ScheduledPage, { communityId: c ? +c : undefined });
@@ -144,35 +215,56 @@ function routes(path, onRead, myId) {
             h("a", { href: "/" }, "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F \u0432 \u043B\u0435\u043D\u0442\u0443")));
 }
 const navGroups = [
-    ["Общение", [["/", "Лента"], ["/feeds", "Мои ленты"], ["/im", "Сообщения"], ["/nearby", "Люди рядом"], ["/calls", "Звонки"], ["/notifications", "Уведомления"], ["/communities", "Сообщества"]]],
+    ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
     ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
-    ["Моё", [["/photos", "Фото"], ["/music", "Музыка"], ["/videos", "Видео"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
-            ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
+    ["Ещё", [["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
+            ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label
-const tabs = [["/", "Лента", "Лента"], ["/hikes", "Походы", "Походы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
+const tabs = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
 function Shell() {
     const path = usePath();
     const user = useMe();
+    useEffect(() => {
+        if (!user || user.consent_required)
+            return;
+        const track = () => { if (document.visibilityState === "visible")
+            productEvent("session"); };
+        track();
+        const timer = window.setInterval(track, 900000);
+        document.addEventListener("visibilitychange", track);
+        return () => { clearInterval(timer); document.removeEventListener("visibilitychange", track); };
+    }, [user?.id, user?.consent_required]);
     const [unread, setUnread] = useState(0);
     const [q, setQ] = useState("");
     const [more, setMore] = useState(false);
-    const musicActive = path.split("?")[0] === "/music";
-    const [musicLoaded, setMusicLoaded] = useState(musicActive);
+    const musicActive = ["/music", "/music/artist"].includes(path.split("?")[0]);
     const [player, setPlayer] = useState(null);
-    useEffect(() => { if (musicActive)
-        setMusicLoaded(true); }, [musicActive]);
+    useEffect(() => {
+        const icon = document.querySelector('link[rel="icon"]');
+        if (!icon || !player)
+            return;
+        const original = icon.getAttribute("href");
+        icon.href = player.paused ? "/static/music-play.svg" : "/static/music-pause.svg";
+        return () => { if (original !== null)
+            icon.setAttribute("href", original);
+        else
+            icon.removeAttribute("href"); };
+    }, [player !== null, player?.paused]);
     const [hidden, setHidden] = useState([]);
     useEffect(() => { const update = () => setHidden(user ? hiddenSections(user.id) : []); update(); window.addEventListener("sn-navigation", update); return () => window.removeEventListener("sn-navigation", update); }, [user?.id]);
     useEffect(() => setMore(false), [path]);
     const countUnread = () => get("/notifications?limit=1").then((r) => setUnread(r.unread), () => { });
     useEffect(() => {
         countUnread();
-        return on("notification", () => setUnread((n) => n + 1));
-    }, []);
+        const notification = on("notification", () => { setUnread((n) => n + 1); playNotificationSound(); });
+        const message = on("message", (m) => { if (!m.silent && user && m.sender_id && m.sender_id !== user.id)
+            playNotificationSound(); });
+        return () => { notification(); message(); };
+    }, [user?.id]);
     if (!user)
         return h(Loading, null);
-    if (user.consent_required && !path.startsWith("/settings"))
+    if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection"))
         return h(ConsentGate, null);
     const active = (href) => (href === "/" ? path === "/" : path.startsWith(href));
     const allGroups = user.role === "user" ? navGroups
@@ -192,7 +284,7 @@ function Shell() {
                 h("form", { class: "search", role: "search", onSubmit: (e) => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(q)}`); } },
                     h("label", { class: "sr-only", for: "q" }, "\u041F\u043E\u0438\u0441\u043A"),
                     h(Icon, { name: "search" }),
-                    h("input", { id: "q", type: "search", placeholder: "\u041F\u043E\u0438\u0441\u043A: \u043F\u043E\u0445\u043E\u0434\u044B, \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u044B, \u043B\u044E\u0434\u0438", value: q, onInput: (e) => setQ(e.target.value) })),
+                    h("input", { id: "q", type: "search", placeholder: "\u041B\u044E\u0434\u0438, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u043C\u0443\u0437\u044B\u043A\u0430 \u0438 \u0432\u0438\u0434\u0435\u043E", value: q, onInput: (e) => setQ(e.target.value) })),
                 h("div", { class: "topbar-actions" },
                     h(NotificationMenu, { unread: unread, onRead: countUnread }),
                     h("a", { href: "/music", class: "header-action", "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443" },
@@ -204,12 +296,16 @@ function Shell() {
                 h("a", { href: `/u/${user.username}`, "aria-label": "\u041C\u043E\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C", "aria-current": active(`/u/${user.username}`) ? "page" : undefined },
                     h(Icon, { name: "profile" }),
                     h("span", null, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C")),
-                groups.map(([title, items]) => (h("section", { key: title, class: "nav-group" },
+                groups.map(([title, items], index) => index === 0 ? (h("section", { key: title, class: "nav-group" },
                     h("h2", { class: "nav-title" }, title),
-                    h("ul", null, items.map(([href, label]) => h("li", { key: href }, link(href, label))))))),
+                    h("ul", null, items.map(([href, label]) => h("li", { key: href }, link(href, label)))))) : h("details", { class: "nav-group nav-secondary", key: title, open: items.some(([href]) => active(href)) },
+                    h("summary", null,
+                        title,
+                        h(Icon, { name: "chevron" })),
+                    h("ul", null, items.map(([href, label]) => h("li", { key: href }, link(href, label)))))),
                 h("ul", null,
                     h("li", null,
-                        h("button", { class: "link", onClick: () => logout() }, "\u0412\u044B\u0439\u0442\u0438"))),
+                        h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"))),
                 h(SidebarFooter, null)),
             h("nav", { class: "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
                 tabs.map(([href, label, full]) => link(href, label, "tab", full)),
@@ -219,13 +315,14 @@ function Shell() {
                 groups.map(([title, items]) => (h("section", { key: title },
                     h("h2", { class: "nav-title" }, title),
                     h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
-                h("button", { class: "ghost", onClick: () => logout() }, "\u0412\u044B\u0439\u0442\u0438"),
+                h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"),
                 h(SidebarFooter, null))),
-            h("main", { class: "content", id: "main" },
+            h("main", { class: "content", id: "main", tabIndex: -1 },
                 !user.email_verified && h(VerifyBanner, { email: user.email }),
-                (musicLoaded || musicActive) && h("div", { hidden: !musicActive },
+                h("div", { hidden: !musicActive },
                     h(MusicPage, { key: user.id, userId: user.id, active: musicActive, onPlayerChange: setPlayer })),
                 routes(path, () => setUnread(0), user.id)),
+            h(QuickChats, { key: user.id, path: path }),
             (path === "/" || path.startsWith("/?")) && h(FeedAside, null))));
 }
 function VerifyBanner({ email }) {
@@ -242,34 +339,90 @@ function VerifyBanner({ email }) {
 }
 function App() {
     const [state, setState] = useState("loading");
+    const [attempt, setAttempt] = useState(0);
     const lp = usePath().split("?")[0];
     useEffect(() => {
-        const off = onAuthChange(async (inNow) => {
-            if (inNow) {
-                await loadMe().catch(() => { });
+        let active = true, restoring = false, generation = 0;
+        const identify = async () => {
+            const run = ++generation;
+            setState("loading");
+            try {
+                await loadMe();
+                if (!active || run !== generation)
+                    return;
+                if (!signedIn()) {
+                    setMe(null);
+                    setState("out");
+                    return;
+                }
                 startRealtime();
                 setState("in");
             }
+            catch {
+                if (active && run === generation)
+                    setState("error");
+            }
+        };
+        const off = onAuthChange((inNow) => {
+            if (inNow) {
+                if (!restoring)
+                    void identify();
+            }
             else {
+                ++generation;
                 stopRealtime();
                 setMe(null);
-                setState("out");
+                if (active)
+                    setState("out");
             }
         });
-        // сеанс восстанавливается из HttpOnly-cookie
-        refresh().then((ok) => { if (!ok && !signedIn())
-            setState("out"); });
-        return () => { off(); };
-    }, []);
+        const restore = async () => {
+            if (restoring)
+                return;
+            restoring = true;
+            setState("loading");
+            try {
+                const ok = signedIn() || await refresh();
+                if (!active)
+                    return;
+                if (ok)
+                    await identify();
+                else
+                    setState("out");
+            }
+            catch {
+                if (active)
+                    setState("error");
+            }
+            finally {
+                restoring = false;
+            }
+        };
+        const online = () => { if (!me())
+            void restore(); };
+        window.addEventListener("online", online);
+        void restore();
+        return () => { active = false; ++generation; off(); window.removeEventListener("online", online); };
+    }, [attempt]);
     // ссылки из писем и восстановление пароля — без входа
     if (lp === "/verify-email")
         return h(VerifyEmailPage, null);
+    if (lp === "/data_protection" && state !== "in")
+        return h(DataProtectionPage, { standalone: true });
     if (lp === "/reset-password")
         return h(ResetPasswordPage, null);
     if (lp === "/forgot-password" && state !== "in")
         return h(ForgotPasswordPage, null);
     if (state === "loading")
         return h(Loading, null);
+    if (state === "error")
+        return h("main", { class: "content" },
+            h("h1", null, "\u0412\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u0432\u0445\u043E\u0434\u0430"),
+            h("p", { role: "status" }, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u0432\u044F\u0437\u0430\u0442\u044C\u0441\u044F \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u043C. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u2014 \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u0432\u0432\u043E\u0434\u0438\u0442\u044C \u043F\u0430\u0440\u043E\u043B\u044C \u043F\u043E\u043A\u0430 \u043D\u0435 \u043D\u0443\u0436\u043D\u043E."),
+            h("button", { class: "primary", onClick: () => setAttempt(n => n + 1) }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0432\u0445\u043E\u0434"),
+            h("p", null,
+                h("a", { href: "/offline" }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B")),
+            lp === "/offline" && h(OfflinePage, null));
     // без сети войти нельзя, но сохранённые маршруты доступны
     if (state === "out" && (!navigator.onLine || location.pathname === "/offline"))
         return h("main", { class: "content offline-only" },
@@ -284,7 +437,11 @@ function App() {
         h(Showcase, null)) : h(AuthPage, null);
 }
 setupNative(); // в приложении для Android — фоновая запись трека
-render(h(App, null), document.getElementById("app"));
+installLinkGuard();
+// A standalone public screen: no account lookup, previews or destination network requests.
+const appRoot = document.getElementById("app");
+appRoot.replaceChildren();
+render(location.pathname === "/away" ? h(LinkCheckPage, null) : h(App, null), appRoot);
 if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("service worker", e));
 }

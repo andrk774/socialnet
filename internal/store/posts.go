@@ -144,7 +144,7 @@ const postSelect = `
 	                         'mp4_url', CASE WHEN v.mp4 IS NOT NULL THEN '/video/' || v.id || '/' || v.mp4 || '.mp4' END)
 	                         ORDER BY pv.position)
 	                 FROM post_videos pv JOIN videos v ON v.id = pv.video_id
-	                 WHERE pv.post_id = p.id AND v.status = 'ready'), '[]'),
+	                 WHERE pv.post_id = p.id AND v.status = 'ready' AND video_visible_to($1,v.id)), '[]'),
 	       COALESCE((SELECT json_agg(json_build_object('id', d.id, 'title', d.title, 'ext', d.ext, 'size', d.size_bytes)
 	                         ORDER BY pd.position)
 	                 FROM post_documents pd JOIN documents d ON d.id = pd.document_id

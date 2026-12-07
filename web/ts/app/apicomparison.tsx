@@ -1,0 +1,10 @@
+import {h,Fragment} from "../vendor/preact/index.js";
+import {useState} from "../vendor/preact/hooks.js";
+import {ErrorLine,Loading,useLoad} from "./ui.js";
+interface Comparison{source:string;warning:string;method_count:number;group_count:number;groups:{name:string;methods:number;note:string}[];methods:{vk_method:string;status:string;local_route:string}[]}
+export function APIComparison(){
+ const data=useLoad(async()=>{const r=await fetch('/static/api-comparison.json');if(!r.ok)throw new Error('Не удалось загрузить сопоставление');return await r.json() as Comparison},[]);
+ const [q,setQ]=useState(''),[group,setGroup]=useState(''),[limit,setLimit]=useState(50);
+ const rows=data.data?.methods.filter(m=>(!group||m.vk_method.toLowerCase().startsWith(group.toLowerCase()+'.'))&&`${m.vk_method} ${m.local_route}`.toLowerCase().includes(q.toLowerCase()))??[];
+ return <section class="library-panel"><h1>Сопоставление с VK API</h1><ErrorLine error={data.error}/>{!data.data&&!data.error?<Loading/>:data.data&&<><p>{data.data.source}. {data.data.method_count} методов в {data.data.group_count} группах.</p><p>{data.data.warning}</p><label>Группа методов<select value={group} onChange={e=>{setGroup(e.currentTarget.value);setLimit(50)}}><option value="">Все группы</option>{data.data.groups.map(g=><option>{g.name}</option>)}</select></label>{group&&<p class="info-notice">{data.data.groups.find(g=>g.name===group)?.note}</p>}<label>Поиск метода<input type="search" value={q} onInput={e=>{setQ(e.currentTarget.value);setLimit(50)}}/></label><p>Найдено: {rows.length}</p><div style={{overflowX:'auto'}}><table><thead><tr><th>VK</th><th>Состояние</th><th>Маршрут socialnet</th></tr></thead><tbody>{rows.slice(0,limit).map(m=><tr><td><code>{m.vk_method}</code></td><td>{m.status}</td><td><code>{m.local_route||'—'}</code></td></tr>)}</tbody></table></div>{rows.length>limit&&<button onClick={()=>setLimit(limit+50)}>Показать ещё</button>}<details><summary>Состояние всех направлений</summary>{data.data.groups.map(g=><p><strong>{g.name}</strong> — {g.note}</p>)}</details></>}</section>
+}

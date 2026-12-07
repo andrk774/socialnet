@@ -440,10 +440,49 @@ func (s *Server) handleWall(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 	p := pageParams(r)
-	posts, err := s.store.Feed(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit)
+	mode := r.URL.Query().Get("mode")
+	switch mode {
+	case "", "subscriptions", "friends", "communities", "interests":
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_mode", "unknown feed mode")
+		return
+	}
+	posts, err := s.store.FeedMode(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit, mode)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
+}
+
+func (s *Server) handleClips(w http.ResponseWriter, r *http.Request) {
+	p := pageParams(r)
+	mode := r.URL.Query().Get("mode")
+	if mode == "" {
+		mode = "all"
+	}
+	if mode != "all" && mode != "subscriptions" && mode != "mine" {
+		writeError(w, http.StatusBadRequest, "invalid_mode", "unknown clips mode")
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(q)) > 64 {
+		writeError(w, http.StatusBadRequest, "invalid_query", "search is limited to 64 characters")
+		return
+	}
+	posts, err := s.store.ClipsFeed(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit, mode, q)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	for i := range posts {
+		videos := posts[i].Videos[:0]
+		for _, v := range posts[i].Videos {
+			if v.DurationSec > 0 && v.DurationSec <= 180 {
+				videos = append(videos, v)
+			}
+		}
+		posts[i].Videos = videos
 	}
 	writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
 }

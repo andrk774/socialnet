@@ -1,0 +1,34 @@
+package com.socialnet.mobile
+
+import android.content.Context
+import android.util.AtomicFile
+import java.io.File
+import java.security.MessageDigest
+
+/** Persistent, encrypted snapshots. Never shared between login sessions. */
+class ScreenCache(context: Context) {
+ private val prefs=context.getSharedPreferences("session",Context.MODE_PRIVATE)
+ private val root=File(context.filesDir,"screen-cache")
+ private val cipher=LocalStorageCipher()
+ private fun scope():String? {
+  if(!prefs.contains("refresh"))return null
+  return prefs.getString("screen_scope",null) ?: java.util.UUID.randomUUID().toString().also{prefs.edit().putString("screen_scope",it).commit()}
+ }
+ private fun key(path:String)=MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).joinToString(""){"%02x".format(it)}
+ @Synchronized fun read(path:String):ByteArray?=runCatching {
+  val scope=scope()?:return null
+  val file=File(root,"$scope/${key(path)}")
+  val bytes=cipher.decrypt(AtomicFile(file).readFully(),(BuildConfig.SERVER_URL+scope+path).toByteArray())
+  file.setLastModified(System.currentTimeMillis());bytes
+ }.getOrNull()
+ @Synchronized fun write(path:String,bytes:ByteArray){runCatching {
+  val scope=scope()?:return
+  val dir=File(root,scope).apply{mkdirs()};val file=AtomicFile(File(dir,key(path)))
+  val data=cipher.encrypt(bytes,(BuildConfig.SERVER_URL+scope+path).toByteArray())
+  val stream=file.startWrite();try{stream.write(data);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
+  val files=dir.listFiles().orEmpty().sortedBy{it.lastModified()};var total=files.sumOf{it.length()}
+  for(old in files){if(total<=150L*1024*1024)break;val size=old.length();if(old.delete())total-=size}
+ }}
+ @Synchronized fun remove(path:String){val scope=scope()?:return;AtomicFile(File(root,"$scope/${key(path)}")).delete()}
+ @Synchronized fun clear(){root.deleteRecursively();prefs.edit().remove("screen_scope").commit()}
+}

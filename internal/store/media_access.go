@@ -22,8 +22,9 @@ func (s *Store) MediaAccess(ctx context.Context, viewer int64, id string) (bool,
  AND (cm.parent_id IS NULL OR EXISTS (SELECT 1 FROM comments root WHERE root.id=cm.parent_id AND root.deleted_at IS NULL AND root.hidden_at IS NULL)) AND `+postVisible+`)
  OR EXISTS (SELECT 1 FROM message_attachments ma JOIN messages msg ON msg.id=ma.message_id
  JOIN conversation_state cs ON cs.conversation_id=msg.conversation_id AND cs.user_id=$1 WHERE ma.media_id=m.id)
- OR EXISTS (SELECT 1 FROM stories st JOIN users a ON a.id=st.author_id WHERE st.media_id=m.id AND st.expires_at>now() AND `+authorVisible+`)
+ OR EXISTS (SELECT 1 FROM stories st JOIN users a ON a.id=st.author_id WHERE st.media_id=m.id AND st.expires_at>now() AND `+authorVisible+` AND story_audience_allows($1,a.id))
  OR EXISTS (SELECT 1 FROM articles a JOIN users u ON u.id=a.author_id WHERE a.cover_media_id=m.id AND `+articleVisible+`)
+ OR EXISTS (SELECT 1 FROM communities c WHERE (c.avatar_media_id=m.id OR c.cover_media_id=m.id) AND c.hidden_at IS NULL)
  OR EXISTS (SELECT 1 FROM community_emoji ce JOIN communities c ON c.id=ce.community_id WHERE ce.media_id=m.id
  AND c.hidden_at IS NULL AND (c.visibility='open' OR EXISTS(SELECT 1 FROM community_members cm WHERE cm.community_id=c.id AND cm.user_id=$1)))
  ))`, viewer, id).Scan(&allowed)

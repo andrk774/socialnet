@@ -49,9 +49,9 @@ export function VideoDownloads({ video, userId }) {
             setBusy(false);
         }
     }
-    return h("div", { class: "music-download-actions" },
-        h("button", { disabled: busy, onClick: () => run(false) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C MP4"),
-        h("button", { disabled: busy, onClick: () => run(true) }, busy ? "Подождите…" : saved ? "Удалить офлайн" : "Сохранить офлайн"),
+    return h("div", { class: "music-download-actions video-download-actions" },
+        h("button", { class: "primary", disabled: busy, onClick: () => run(false) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C MP4"),
+        h("button", { class: saved ? "ghost danger" : "ghost", disabled: busy, onClick: () => run(true) }, busy ? "Подождите…" : saved ? "Удалить офлайн" : "Сохранить офлайн"),
         h(ErrorLine, { error: error }));
 }
 export function OfflineVideos() {

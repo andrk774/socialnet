@@ -1,6 +1,8 @@
 import { h, Fragment, ComponentChildren } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, UserCard, fullName } from "./api.js";
+import { guardedHref } from "./link-safety.js";
+import { AccountBadge } from "./account-labels.js";
 
 export function Avatar({ user, size = 40 }: { user: UserCard; size?: number }) {
   const letter = (user.first_name || user.username).slice(0, 1).toUpperCase();
@@ -12,7 +14,7 @@ export function Avatar({ user, size = 40 }: { user: UserCard; size?: number }) {
 }
 
 export function UserLink({ user }: { user: UserCard }) {
-  return <a class="user-link" href={`/u/${user.username}`}>{fullName(user)}</a>;
+  return <a class="user-link" href={`/u/${user.username}`}>{fullName(user)}<AccountBadge id={user.id} compact/></a>;
 }
 
 const rtf = new Intl.RelativeTimeFormat("ru", { numeric: "auto" });
@@ -43,7 +45,7 @@ export function RichText({ text }: { text: string }) {
       let url = m[3].replace(/[.,!?)]+$/, "");
       try {
         const u = new URL(url);
-        out.push(<a href={u.href} target="_blank" rel="noopener noreferrer nofollow ugc" data-external>{url}</a>);
+        out.push(<a href={guardedHref(u.href)} target="_blank" rel="noopener noreferrer nofollow ugc" data-external>{url}</a>);
       } catch { out.push(url); }
       if (url.length < m[3].length) out.push(m[3].slice(url.length));
     }
@@ -54,6 +56,12 @@ export function RichText({ text }: { text: string }) {
 }
 
 export function errorText(e: unknown): string {
+  if (e instanceof DOMException) {
+    if (e.name === "NotReadableError") return "Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.";
+    if (e.name === "NotAllowedError") return "Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.";
+    if (e.name === "NotFoundError") return "Микрофон или камера не найдены. Проверьте подключение устройства.";
+    if (e.name === "OverconstrainedError") return "Выбранное устройство недоступно. Выберите другой микрофон или камеру.";
+  }
   if (e instanceof ApiError) {
     const f = Object.values(e.fields);
     return f.length ? f.join("; ") : messages[e.code] ?? e.message;

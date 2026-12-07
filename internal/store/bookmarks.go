@@ -96,7 +96,7 @@ func (s *Store) Bookmarks(ctx context.Context, user int64, kind string, before i
 			}
 		}
 	case "video":
-		rows, err := s.pool.Query(ctx, `SELECT `+videoCols+` FROM videos WHERE id = ANY($1::uuid[]) AND status = 'ready'`, targets)
+		rows, err := s.pool.Query(ctx, `SELECT `+videoCols+` FROM videos WHERE id = ANY($1::uuid[]) AND status = 'ready' AND video_visible_to($2,id)`, targets, user)
 		if err != nil {
 			return nil, nil, err
 		}

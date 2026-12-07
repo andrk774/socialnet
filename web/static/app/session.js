@@ -1,11 +1,13 @@
 // Текущий пользователь — общий для всех экранов.
 import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { get } from "./api.js";
+import { get, withSessionDeadline } from "./api.js";
 let current = null;
+let revision = 0;
 const subs = new Set();
 export const me = () => current;
-export function setMe(u) { current = u; subs.forEach((f) => f()); }
-export async function loadMe() { setMe(await get("/users/me")); }
+export function setMe(u) { ++revision; current = u; subs.forEach((f) => f()); }
+export async function loadMe() { const before = revision; const user = await withSessionDeadline(signal => get("/users/me", signal)); if (before === revision)
+    setMe(user); }
 export function useMe() {
     const [, force] = useState(0);
     useEffect(() => { const f = () => force((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);

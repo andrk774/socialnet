@@ -1,6 +1,8 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fullName } from "./api.js";
+import { guardedHref } from "./link-safety.js";
+import { AccountBadge } from "./account-labels.js";
 export function Avatar({ user, size = 40 }) {
     const letter = (user.first_name || user.username).slice(0, 1).toUpperCase();
     // оттенок из id — у каждого свой, но в пределах палитры
@@ -10,7 +12,9 @@ export function Avatar({ user, size = 40 }) {
         : h("span", { class: "avatar avatar-letter", style: { width: size, height: size, fontSize: size * 0.42, background: `hsl(${hue} 35% 38%)` }, "aria-hidden": "true" }, letter);
 }
 export function UserLink({ user }) {
-    return h("a", { class: "user-link", href: `/u/${user.username}` }, fullName(user));
+    return h("a", { class: "user-link", href: `/u/${user.username}` },
+        fullName(user),
+        h(AccountBadge, { id: user.id, compact: true }));
 }
 const rtf = new Intl.RelativeTimeFormat("ru", { numeric: "auto" });
 const dtf = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -45,7 +49,7 @@ export function RichText({ text }) {
             let url = m[3].replace(/[.,!?)]+$/, "");
             try {
                 const u = new URL(url);
-                out.push(h("a", { href: u.href, target: "_blank", rel: "noopener noreferrer nofollow ugc", "data-external": true }, url));
+                out.push(h("a", { href: guardedHref(u.href), target: "_blank", rel: "noopener noreferrer nofollow ugc", "data-external": true }, url));
             }
             catch {
                 out.push(url);
@@ -59,6 +63,16 @@ export function RichText({ text }) {
     return h(Fragment, null, out);
 }
 export function errorText(e) {
+    if (e instanceof DOMException) {
+        if (e.name === "NotReadableError")
+            return "Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.";
+        if (e.name === "NotAllowedError")
+            return "Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.";
+        if (e.name === "NotFoundError")
+            return "Микрофон или камера не найдены. Проверьте подключение устройства.";
+        if (e.name === "OverconstrainedError")
+            return "Выбранное устройство недоступно. Выберите другой микрофон или камеру.";
+    }
     if (e instanceof ApiError) {
         const f = Object.values(e.fields);
         return f.length ? f.join("; ") : messages[e.code] ?? e.message;

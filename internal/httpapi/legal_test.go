@@ -33,7 +33,10 @@ func TestLegalPages(t *testing.T) {
 	if !strings.Contains(body, "ИП Иванов &lt;b&gt;И.И.&lt;/b&gt;") || !strings.Contains(body, "pd@hike.example") {
 		t.Errorf("operator details not substituted or not escaped: %.500s", body)
 	}
-	for _, d := range []string{"terms", "privacy", "consent"} {
+	if !strings.Contains(body, `<a href="/legal/privacy">Политикой обработки персональных данных</a>`) {
+		t.Fatal("consent privacy reference is not clickable")
+	}
+	for _, d := range []string{"terms", "privacy", "consent", "community", "moderation"} {
 		if code, _, _ := get("/legal/" + d); code != 200 {
 			t.Errorf("%s: %d", d, code)
 		}
@@ -42,7 +45,7 @@ func TestLegalPages(t *testing.T) {
 		t.Errorf("unknown doc: %d", code)
 	}
 	c := newClient(t, ts.URL)
-	if code, out := c.do("GET", "/api/v1/legal", "", nil); code != 200 || len(out["documents"].([]any)) != 3 {
+	if code, out := c.do("GET", "/api/v1/legal", "", nil); code != 200 || len(out["documents"].([]any)) != 5 {
 		t.Fatalf("legal list: %d %v", code, out)
 	}
 }
@@ -61,7 +64,7 @@ func TestConsents(t *testing.T) {
 
 	anna := register(t, ts, "anna")
 	st := anna.req("GET", p("/users/me/consents"), nil, 200)
-	if st["required"] != false || len(st["log"].([]any)) != 4 {
+	if st["required"] != false || len(st["log"].([]any)) != 6 {
 		t.Fatalf("consents after register: %v", st)
 	}
 	if me := anna.req("GET", p("/users/me"), nil, 200); me["consent_required"] != false {
@@ -82,7 +85,7 @@ func TestConsents(t *testing.T) {
 	anna.req("POST", p("/users/me/consents"), map[string]any{"age_confirmed": true, "accept_terms": true}, 422)
 	anna.req("POST", p("/users/me/consents"), map[string]any{"age_confirmed": true, "accept_terms": true, "pd_consent": true}, 204)
 	anna.req("POST", p("/posts"), map[string]any{"text": "привет"}, 201)
-	if n := len(anna.req("GET", p("/users/me/consents"), nil, 200)["log"].([]any)); n != 8 {
+	if n := len(anna.req("GET", p("/users/me/consents"), nil, 200)["log"].([]any)); n != 12 {
 		t.Fatalf("consent log: %d", n)
 	}
 }
@@ -119,8 +122,22 @@ func TestDeleteAccount(t *testing.T) {
 	anna.req("POST", p("/posts/%d/comments", bpid), map[string]any{"text": "Возьму", "reply_to_id": idOf(bobRoot)}, 201)
 
 	anna.req("DELETE", p("/users/me"), map[string]any{"password": "wrong-password"}, 403)
+	if _, err := srv.store.Pool().Exec(t.Context(), `INSERT INTO collections(owner_id,title) VALUES($1,'Private collection')`, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.Pool().Exec(t.Context(), `INSERT INTO post_drafts(user_id,scope,data) VALUES($1,'personal','{"text":"private draft"}')`, anna.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	anna.req("DELETE", p("/users/me"), map[string]any{"password": "password-anna"}, 204)
+	var retainedCollections int
+	if err := srv.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM collections WHERE owner_id=$1`, anna.ID).Scan(&retainedCollections); err != nil || retainedCollections != 0 {
+		t.Fatalf("collections retained after deletion: %d, %v", retainedCollections, err)
+	}
+	var retainedDrafts int
+	if err := srv.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM post_drafts WHERE user_id=$1`, anna.ID).Scan(&retainedDrafts); err != nil || retainedDrafts != 0 {
+		t.Fatalf("drafts retained after deletion: %d, %v", retainedDrafts, err)
+	}
 	// вход и токены больше не работают
 	anna.req("GET", p("/users/me"), nil, 401)
 	if code, _ := newClient(t, ts.URL).do("POST", "/api/v1/auth/login", "", map[string]any{"email": "anna@example.com", "password": "password-anna"}); code != 401 {

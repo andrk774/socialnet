@@ -54,6 +54,8 @@ func (s *Store) TargetAuthor(ctx context.Context, typ string, id int64) (int64, 
 		q = `SELECT author_id FROM posts WHERE id = $1 AND deleted_at IS NULL`
 	case "comment":
 		q = `SELECT author_id FROM comments WHERE id = $1 AND deleted_at IS NULL`
+	case "message":
+		q = `SELECT sender_id FROM messages WHERE id = $1`
 	case "user":
 		q = `SELECT id FROM users WHERE id = $1`
 	case "community":
@@ -105,6 +107,25 @@ func (s *Store) CreateReport(ctx context.Context, reporter int64, typ string, ta
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO reports (reporter_id, target_type, target_id, target_uuid, reason) VALUES ($1, $2, $3, $4::uuid, $5)
 		RETURNING id`, reporter, typ, target, targetUUID, reason).Scan(&id)
+	if _, ok := isUnique(err); ok {
+		return 0, ErrDuplicate
+	}
+	return id, err
+}
+
+// Membership and target eligibility are checked in the INSERT itself. Only the
+// reported message is exposed in the queue. History is available separately
+// through ReportConversation while the report is open, with an audit entry.
+func (s *Store) CreateMessageReport(ctx context.Context, reporter, target int64, reason string) (int64, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `INSERT INTO reports (reporter_id,target_type,target_id,reason)
+	 SELECT $1,'message',m.id,$3 FROM messages m
+	 JOIN conversation_state cs ON cs.conversation_id=m.conversation_id AND cs.user_id=$1
+	 WHERE m.id=$2 AND m.sender_id<>$1 AND m.deleted_at IS NULL AND m.kind<>'service'
+	 RETURNING id`, reporter, target, reason).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
 	if _, ok := isUnique(err); ok {
 		return 0, ErrDuplicate
 	}
@@ -194,6 +215,11 @@ func (s *Store) reports(ctx context.Context, where string, arg any, after int64,
 const reportTargetSQL = `
 	SELECT ''::text AS title, left(p.text, 300) AS snippet, p.author_id, p.hidden_at IS NOT NULL AS hidden, NULL::text AS ref
 	  FROM posts p WHERE r.target_type = 'post' AND p.id = r.target_id AND p.deleted_at IS NULL
+	UNION ALL
+	SELECT 'Сообщение', CASE WHEN m.deleted_at IS NOT NULL THEN 'Сообщение удалено'
+	 WHEN octet_length(m.ciphertext)>0 THEN 'Зашифрованное сообщение: текст недоступен модератору'
+	 ELSE COALESCE(NULLIF(left(m.body,300),''),'Сообщение с вложением') END,m.sender_id,false,NULL::text
+	 FROM messages m WHERE r.target_type='message' AND m.id=r.target_id
 	UNION ALL
 	SELECT '', left(c.text, 300), c.author_id, c.hidden_at IS NOT NULL, c.post_id::text
 	  FROM comments c WHERE r.target_type = 'comment' AND c.id = r.target_id AND c.deleted_at IS NULL
@@ -297,11 +323,19 @@ func (s *Store) Unban(ctx context.Context, userID int64) error {
 
 func (s *Store) SetRole(ctx context.Context, userID int64, role string) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
+		var managed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM mango_role_managed WHERE user_id=$1::bigint::text)`, userID).Scan(&managed); err != nil {
+			return err
+		}
+		if managed {
+			return errors.New("права этого аккаунта управляются через Mango ID")
+		}
+
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(83019244)`); err != nil {
 			return err
 		}
 		var current string
-		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&current); errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id=$1 AND system_identity IS NULL FOR UPDATE`, userID).Scan(&current); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err

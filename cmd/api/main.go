@@ -84,10 +84,18 @@ func run(log *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	if err := db.Migrate(ctx, pool); err != nil {
+	migrationCommand := len(os.Args) == 2 && os.Args[1] == "migrate"
+	if cfg.AutoMigrate || migrationCommand {
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		log.Info("migrations applied")
+	} else if err := db.CheckSchema(ctx, pool); err != nil {
 		return err
 	}
-	log.Info("migrations applied")
+	if migrationCommand {
+		return nil
+	}
 
 	// Назначить первого администратора:
 	//   docker compose exec api /api make-admin user@example.com
@@ -179,6 +187,8 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	go api.RunFormsWorker(ctx)
+	go api.RunAdminNotificationsWorker(ctx)
 	srv := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: api.Router(),

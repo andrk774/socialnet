@@ -170,6 +170,10 @@ func (s *Server) handleUpdateApp(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if app.NoCode && req.RedirectURIs != nil {
+		writeError(w, 422, "no_code", "no-code pages do not use OAuth redirects")
+		return
+	}
 	if errs := validateApp(req.Name, req.RedirectURIs); len(errs) > 0 {
 		writeFieldErrors(w, http.StatusUnprocessableEntity, "validation_failed", "invalid input", errs)
 		return

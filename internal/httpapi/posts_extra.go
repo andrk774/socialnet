@@ -477,6 +477,15 @@ func (s *Server) runScheduler(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if _, err := s.store.Pool().Exec(ctx, `DELETE FROM resumable_uploads WHERE id IN (SELECT id FROM resumable_uploads WHERE expires_at<now() LIMIT 20)`); err != nil && ctx.Err() == nil {
+				s.log.Error("upload cleanup", "err", err)
+			}
+			if err := s.liveMaintenance(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("live maintenance", "err", err)
+			}
+			if err := s.PublishDueMessages(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("scheduled messages", "err", err)
+			}
 			if n, err := s.PublishDue(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("scheduled posts", "err", err)
 			} else if n > 0 {
@@ -494,19 +503,7 @@ func (s *Server) runScheduler(ctx context.Context) {
 
 // videoVisible: готовое видео видно, если виден профиль владельца.
 func (s *Server) videoVisible(ctx context.Context, me int64, v *store.Video) (bool, error) {
-	if v.OwnerID == me {
-		return true, nil
-	}
-	if v.Status != "ready" {
-		return false, nil
-	}
-	owner, err := s.store.UserByID(ctx, v.OwnerID)
-	if err != nil {
-		return false, err
-	}
-	rel, err := s.store.Relationship(ctx, me, v.OwnerID)
-	if err != nil {
-		return false, err
-	}
-	return owner.BannedAt == nil && canSee(owner.ProfileVisibility, false, rel), nil
+	var allowed bool
+	err := s.store.Pool().QueryRow(ctx, `SELECT video_visible_to($1,$2)`, me, v.ID).Scan(&allowed)
+	return allowed, err
 }

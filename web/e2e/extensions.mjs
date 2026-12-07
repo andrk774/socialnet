@@ -1,0 +1,46 @@
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const base=process.argv[2];
+const browser=await chromium.launch({headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
+const errors=[];
+try{
+ async function user(name){const context=await browser.newContext({permissions:['camera','microphone']});const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));await page.goto(base);await page.evaluate(async name=>{const api=await import('/static/app/api.js');await api.login(`${name}@example.com`,`password-${name}`)},name);await page.goto(base+'/collections');return page}
+ const a=await user('alice'),b=await user('bob');
+ await a.getByLabel('Название',{exact:true}).fill('Browser collection');await a.getByRole('button',{name:'Создать коллекцию',exact:true}).click();await a.getByRole('link',{name:'Browser collection',exact:true}).click();
+ await a.getByLabel('Тип материала').selectOption('link');await a.getByLabel('Материал',{exact:true}).fill('https://example.com/');await a.getByRole('button',{name:'Добавить',exact:true}).click();await a.getByRole('link',{name:'https://example.com/',exact:true}).waitFor();
+ await a.getByRole('button',{name:'Разрешить просмотр по ссылке'}).click();await a.getByLabel('Ссылка на коллекцию').waitFor();await b.goto(a.url());await b.getByRole('link',{name:'https://example.com/',exact:true}).waitFor();
+ const community=await a.evaluate(async()=>{const api=await import('/static/app/api.js');return api.post('/communities',{slug:'browser_wiki',name:'Browser wiki'})});
+ await a.goto(base+'/c/browser_wiki');await a.getByRole('button',{name:'Добавить материал',exact:true}).click();await a.getByLabel('Название',{exact:true}).fill('Rules');await a.getByLabel('Содержимое',{exact:true}).fill('Wiki browser text');await a.getByRole('button',{name:'Сохранить',exact:true}).click();await a.getByText('Wiki browser text',{exact:true}).waitFor();
+ await a.goto(base+'/studio');await a.getByRole('heading',{name:'Кабинет автора',exact:true}).waitFor();await a.getByRole('button',{name:'Видеоаналитика',exact:true}).click();await a.getByRole('columnheader',{name:'25%',exact:true}).waitFor();
+ const live=await a.evaluate(async()=>{const api=await import('/static/app/api.js');return api.post('/live',{title:'Browser live'})});
+ await a.goto(base+'/developers?tab=apps');await a.getByRole('button',{name:'Создать без кода',exact:true}).click();
+ await a.getByLabel('Название приложения',{exact:true}).fill('Browser miniapp');await a.getByRole('button',{name:'Создать страницу',exact:true}).click();
+ await a.getByRole('heading',{name:'Browser miniapp',exact:true}).waitFor();await a.getByRole('button',{name:'Добавить блок',exact:true}).click();await a.getByLabel('Текст блока',{exact:true}).fill('Published miniapp content');
+ await a.getByLabel('Опубликовать в каталоге',{exact:true}).check();await a.getByRole('button',{name:'Сохранить карточку',exact:true}).click();
+ await a.waitForFunction(()=>document.querySelector('a[href^="/mini-apps/"]')&&document.querySelector('button.primary')?.disabled===false);
+ await a.getByRole('link',{name:'Предпросмотр',exact:true}).click();await a.getByText('Published miniapp content',{exact:true}).waitFor();
+ await a.getByRole('link',{name:'Управление приложением',exact:true}).waitFor();
+ await b.goto(a.url());await b.getByText('Published miniapp content',{exact:true}).waitFor();
+ assert.equal(await b.getByRole('link',{name:'Управление приложением',exact:true}).count(),0);
+ await a.goto(base+'/services');await a.getByLabel('Поиск приложений',{exact:true}).fill('Browser miniapp');
+ await a.getByRole('heading',{name:'Browser miniapp',exact:true}).waitFor();
+ await a.locator('.store-card-link').filter({hasText:'Browser miniapp'}).click();
+ await a.getByText('Published miniapp content',{exact:true}).waitFor();
+ await a.goto(base+`/live/${live.id}`);await a.getByRole('button',{name:'Начать трансляцию',exact:true}).click();await a.getByRole('button',{name:'Завершить эфир',exact:true}).waitFor({timeout:20000});
+ await b.goto(base+`/live/${live.id}`);await b.getByRole('button',{name:'Смотреть',exact:true}).click();
+ await b.waitForFunction(()=>{const v=document.querySelector('video');return v?.srcObject&&v.readyState>=2&&v.videoWidth>0},{},{timeout:45000});
+ await a.reload();await a.getByRole('button',{name:'Возобновить трансляцию',exact:true}).click();await a.getByRole('button',{name:'Завершить эфир',exact:true}).waitFor({timeout:20000});
+ await b.waitForFunction(()=>{const v=document.querySelector('video');return v?.srcObject&&v.readyState>=2&&v.videoWidth>0},{},{timeout:45000});
+ await b.getByLabel('Сообщение в эфир').fill('Live chat works');await b.getByRole('button',{name:'Отправить',exact:true}).click();await a.getByText('Live chat works',{exact:true}).waitFor({timeout:10000});
+ await a.getByRole('button',{name:'Завершить эфир',exact:true}).click();
+ await a.goto(base+'/live');await a.getByRole('button',{name:'Создать эфир',exact:true}).click();await a.getByLabel('Название эфира',{exact:true}).fill('External browser live');
+ await a.getByLabel('Источник',{exact:true}).selectOption('external');await a.getByLabel('Ссылка на трансляцию',{exact:true}).fill('https://example.com/live');
+ await a.getByRole('button',{name:'Создать страницу эфира',exact:true}).click();
+ await a.getByRole('link',{name:'Открыть внешнюю трансляцию ↗',exact:true}).waitFor();
+ assert.equal(await a.locator('video').count(),0);
+ await a.getByRole('button',{name:'Начать трансляцию',exact:true}).click();await a.getByRole('button',{name:'Завершить эфир',exact:true}).waitFor();
+ await b.goto(a.url());await b.getByRole('button',{name:'Присоединиться к обсуждению',exact:true}).click();await b.getByRole('button',{name:'Отключиться',exact:true}).waitFor();
+ await a.reload();await a.getByRole('button',{name:'Завершить эфир',exact:true}).click();
+ assert.deepEqual(errors,[]);console.log('Collections, wiki, studio, no-code apps, app store search, live WebRTC and chat passed');
+}catch(e){for(const c of browser.contexts())for(const p of c.pages())console.error('PAGE',p.url(),await p.locator('body').innerText());console.error('JS',errors);throw e}finally{await browser.close()}

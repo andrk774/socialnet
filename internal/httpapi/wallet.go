@@ -452,3 +452,12 @@ func (s *Server) handleMint(w http.ResponseWriter, r *http.Request) {
 	}
 	s.respondTx(w, r, rec, store.UserAccount(req.UserID))
 }
+
+func (s *Server) handleClearWalletHistory(w http.ResponseWriter, r *http.Request) {
+	_, err := s.store.Pool().Exec(r.Context(), `UPDATE accounts a SET history_hidden_through = GREATEST(history_hidden_through, COALESCE((SELECT max(id) FROM wallet_transactions t WHERE t.from_account=a.id OR t.to_account=a.id),0)) WHERE kind='user' AND owner_id=$1`, userIDFrom(r.Context()))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

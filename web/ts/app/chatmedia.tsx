@@ -1,7 +1,8 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { fetchBlob, get, post, upload } from "./api.js";
-import { ErrorLine } from "./ui.js";
+import { ApiError, fetchBlob, get, post, upload } from "./api.js";
+import { ErrorLine, RichText } from "./ui.js";
+import { Icon } from "./shellparts.js";
 
 export type VideoMessage = {id:string; duration_sec:number; url:string};
 export function PrivateVideo({url}:{url:string}) {
@@ -30,12 +31,12 @@ export function VideoRecorder({done,close}:{done:(v:VideoMessage)=>void;close:()
     const start=Date.now();timer.current=setInterval(()=>{const n=Math.floor((Date.now()-start)/1000);setSeconds(n);if(n>=59&&r.state!=="inactive")r.stop();},250);
   }catch(e){stream.current?.getTracks().forEach(t=>t.stop());setError(e);setState("idle");}}
   async function save(){if(!blob||state==="uploading")return;setState("uploading");setError(null);try{const v=await upload<VideoMessage>("/video-messages",new File([blob],blob.type.includes("mp4")?"message.mp4":"message.webm",{type:blob.type}));if(alive.current)done(v);}catch(e){if(alive.current){setError(e);setState("preview");}}}
-  return <section class="music-panel chat-video" aria-label="Запись видеосообщения"><h2>Видеосообщение</h2><p>До 60 секунд и 50 МБ. Перед отправкой запись можно посмотреть.</p><ErrorLine error={error}/>
+  return <section class="chat-video video-compose" aria-label="Запись видеосообщения"><div class="chat-section-heading"><span class="chat-tool-symbol"><Icon name="video"/></span><div><h3>Ближе, чем текст</h3><p class="muted">До 60 секунд · до 50 МБ</p></div></div><p class="muted">Запишите короткое видео или выберите готовое. Перед отправкой можно посмотреть результат.</p><ErrorLine error={error}/>
     <video ref={camera} hidden={state!=="recording"} muted playsInline/>
     {src&&<video src={src} controls playsInline/>}
-    {state==="recording"?<button onClick={()=>rec.current?.stop()}>■ Завершить · {seconds} с</button>:<button disabled={state==="permission"||state==="uploading"} onClick={start}>{blob?"Записать заново":"Включить камеру"}</button>}
-    <label>Выбрать видео <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={state==="recording"||state==="permission"||state==="uploading"} onChange={e=>{const f=e.currentTarget.files?.[0];if(f){if(f.size>50*1024*1024){setError(new Error("Максимум 50 МБ"));return;}setBlob(f);setState("preview");}}}/></label>
-    {blob&&state!=="recording"&&<button disabled={state==="uploading"||state==="permission"} onClick={save}>{state==="uploading"?"Обработка…":"Прикрепить к сообщению"}</button>}<button onClick={close}>Отмена</button>
+    <div class="video-actions">{state==="recording"?<button class="primary recording-button" onClick={()=>rec.current?.stop()}>■ Завершить · {seconds} с</button>:<button class="primary" disabled={state==="permission"||state==="uploading"} onClick={start}>{state==="permission"?"Ожидаем доступ к камере…":blob?"Записать заново":"Записать с камеры"}</button>}</div>
+    <label class="video-file"><Icon name="upload"/><strong>Выбрать видео с устройства</strong><small>MP4, WebM или MOV</small><input aria-label="Выбрать видео" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={state==="recording"||state==="permission"||state==="uploading"} onChange={e=>{const f=e.currentTarget.files?.[0];if(f){if(f.size>50*1024*1024){setError(new ApiError(400,"local_validation","Максимум 50 МБ"));return;}setError(null);setBlob(f);setState("preview");}}}/></label>
+    <div class="video-actions">{blob&&state!=="recording"&&<button class="primary" disabled={state==="uploading"||state==="permission"} onClick={save}>{state==="uploading"?"Обработка…":"Прикрепить к сообщению"}</button>}<button class="ghost" onClick={close}>Отмена</button></div><small class="muted">Прикрепление добавит видео в черновик сообщения.</small>
   </section>;
 }
 
@@ -52,5 +53,5 @@ export const chatServices=[{name:"Музыка",path:"/music"},{name:"Видео
 export function ServiceCard({body}:{body:string}) {
   const service=chatServices.find(s=>body.endsWith(`Сервис socialnet: ${s.name}\n${s.path}`));
   const prefix=service?body.slice(0,-`Сервис socialnet: ${service.name}\n${service.path}`.length).trim():"";
-  return service?<div>{prefix&&<p>{prefix}</p>}<a class="chat-service-card" href={service.path}>▦ {service.name} →</a></div>:<p>{body}</p>;
+  return service?<div>{prefix&&<p><RichText text={prefix}/></p>}<a class="chat-service-card" href={service.path}>▦ {service.name} →</a></div>:<p><RichText text={body}/></p>;
 }

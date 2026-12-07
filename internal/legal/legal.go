@@ -19,7 +19,7 @@ import (
 
 // Revision — общая редакция комплекта. Пользователь, принявший меньшую,
 // должен принять документы заново.
-const Revision = 1
+const Revision = 2
 
 type Doc struct {
 	Key     string // terms | privacy | consent
@@ -29,9 +29,11 @@ type Doc struct {
 }
 
 var Docs = []Doc{
-	{Key: "terms", Title: "Пользовательское соглашение", Version: "2026-10-26", file: "docs/terms.md"},
-	{Key: "privacy", Title: "Политика обработки персональных данных", Version: "2026-10-26", file: "docs/privacy.md"},
+	{Key: "terms", Title: "Пользовательское соглашение", Version: "2026-11-27", file: "docs/terms.md"},
+	{Key: "privacy", Title: "Политика обработки персональных данных", Version: "2026-11-27", file: "docs/privacy.md"},
 	{Key: "consent", Title: "Согласие на обработку персональных данных", Version: "2026-10-26", file: "docs/consent.md"},
+	{Key: "community", Title: "Правила сообщества", Version: "2026-11-27", file: "docs/community.md"},
+	{Key: "moderation", Title: "Модерация и обжалование", Version: "2026-11-27", file: "docs/moderation.md"},
 }
 
 //go:embed docs/*.md
@@ -120,17 +122,27 @@ func Render(d Doc, op Operator) ([]Block, error) {
 }
 
 // Page — HTML-страница документа (без скриптов, стили — общие).
-var Page = template.Must(template.New("legal").Parse(`<!doctype html>
+// Link only known local legal routes; all document/operator text stays escaped.
+func inlineLinks(text string) template.HTML {
+	escaped := template.HTMLEscapeString(text)
+	escaped = strings.ReplaceAll(escaped, "Пользовательское соглашение", `<a href="/legal/terms">Пользовательское соглашение</a>`)
+	escaped = strings.ReplaceAll(escaped, "Политикой обработки персональных данных", `<a href="/legal/privacy">Политикой обработки персональных данных</a>`)
+	// #nosec G203 -- all input is HTMLEscapeString-escaped before replacing literal labels with constant local links.
+	return template.HTML(strings.ReplaceAll(escaped, "Политика обработки персональных данных", `<a href="/legal/privacy">Политика обработки персональных данных</a>`))
+}
+
+var Page = template.Must(template.New("legal").Funcs(template.FuncMap{"inlineLinks": inlineLinks}).Parse(`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Doc.Title}} — socialnet</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/styles.css">
 </head><body class="legal-page"><main class="legal">
 <p><a href="/">← socialnet</a></p>
 <h1>{{.Doc.Title}}</h1>
 <p class="muted">Редакция от {{.Doc.Version}}</p>
 {{range .Blocks}}{{if eq .Kind "h2"}}<h2>{{.Text}}</h2>
-{{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>
-{{else}}<p>{{.Text}}</p>
+{{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{inlineLinks .}}</li>{{end}}</ul>
+{{else}}<p>{{inlineLinks .Text}}</p>
 {{end}}{{end}}
 <nav class="legal-nav">{{range .All}}<a href="/legal/{{.Key}}">{{.Title}}</a> {{end}}</nav>
 </main></body></html>

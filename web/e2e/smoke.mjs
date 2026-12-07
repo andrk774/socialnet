@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 // playwright ставится глобально; require учитывает NODE_PATH, а import — нет
 const { chromium } = createRequire(import.meta.url)("playwright");
 import assert from "node:assert/strict";
+import { trackNavigationAborts } from './navigation-aborts.mjs';
 
 const [base, shots, clip] = process.argv.slice(2);
 process.on("unhandledRejection", async (e) => {
@@ -13,6 +14,14 @@ process.on("unhandledRejection", async (e) => {
 const browser = await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 const problems = [];
 const offlineContexts = new WeakSet();
+
+async function openSidebarSection(page, href) {
+  const link = page.locator(`.sidenav a[href="${href}"]`);
+  await link.waitFor({ state: "attached" });
+  const group = page.locator(".sidenav details", { has: page.locator(`a[href="${href}"]`) });
+  if (await group.count() && !(await group.evaluate((el) => el.open))) await group.locator("summary").click();
+  await link.click();
+}
 
 async function newUser(name, viewport = { width: 1280, height: 860 }) {
   const ctx = await browser.newContext({ viewport, locale: "ru-RU", colorScheme: "light" });
@@ -25,15 +34,13 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   // Leaflet отменяет сам; обновление токена при загрузке обрывается переходом
   // на другую страницу, и сервер на этот случай принимает старый токен
   // ещё минуту (store.RefreshReuseGrace), так что сеанс не теряется.
-  let navigation = 0;
-  const requestNavigation = new WeakMap();
-  page.on("request", (r) => {
-    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navigation++;
-    requestNavigation.set(r, navigation);
-  });
+  const abortedByNavigation = trackNavigationAborts(page);
   const benignAbort = (r) => r.failure()?.errorText === "net::ERR_ABORTED" && (
     r.url().includes("/tiles/") || r.url().endsWith("/api/v1/auth/refresh") ||
-    (r.method() === "GET" && (r.url().endsWith("/api/v1/calls") || requestNavigation.get(r) < navigation))
+    // Chromium cancels lazy thumbnails removed by filtering/SPA rendering.
+    // Keep HTTP failures and all mutation failures visible to the test.
+    (r.method() === "GET" && r.resourceType() === "image" && /\/media\/[^/]+\/thumb(?:\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) ||
+    (r.method() === "GET" && r.url().endsWith("/api/v1/calls")) || abortedByNavigation(r)
   );
   page.on("requestfailed", (r) => {
     // Only the explicit offline scenario may cause a disconnected network.
@@ -49,13 +56,13 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   await page.getByLabel("Пароль").fill(`password-${name}`);
   // без отметок форма не отправляется: каждая обязательна и отдельна
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  assert.equal(await page.getByPlaceholder("Что у вас нового?").count(), 0, "registered without consents");
+  assert.equal(await page.getByLabel("Текст записи",{exact:true}).count(), 0, "registered without consents");
   await page.getByLabel("Мне исполнилось 18 лет").check();
   await page.getByLabel(/Принимаю пользовательское соглашение/).check();
   await page.getByLabel(/Даю согласие на обработку/).check();
   if (name === "anna") await page.screenshot({ path: `${shots}/00-register.png`, fullPage: true });
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByPlaceholder("Что у вас нового?").waitFor();
+  await openComposer(page);
   return { ctx, page };
 }
 
@@ -74,7 +81,8 @@ const anna = await newUser("anna");
   await p.locator('.profile-head img.avatar[src*="/media/"]').waitFor();
   await p.getByLabel("Меню фотографии профиля").click();
   await p.getByRole("button", { name: "Открыть фото", exact: true }).click();
-  await p.locator('.avatar-photo-dialog[open] img[src$="/full"]').waitFor();
+  await p.locator('.avatar-photo-dialog[open] img').waitFor();
+  await p.waitForFunction(()=>document.querySelector('.avatar-photo-dialog[open] img')?.naturalWidth>0);
   await p.keyboard.press("Escape");
   await p.getByLabel("Меню фотографии профиля").click();
   p.once("dialog", (d) => d.accept());
@@ -83,7 +91,7 @@ const anna = await newUser("anna");
   await p.reload();
   await p.locator('.profile-head .avatar-letter').waitFor();
   if (clip) {
-    const samples = 44100 * 2;
+    const samples = 44100 * 12;
     const wav = Buffer.alloc(44 + samples * 2);
     wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
     wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
@@ -99,19 +107,31 @@ const anna = await newUser("anna");
     await p.getByText("Трек добавлен в вашу музыку.", { exact: true }).waitFor();
     await p.locator('.music-dialog[open]').getByLabel("Закрыть окно").click();
     await p.locator('.tracks').getByText("Проверка музыки", { exact: true }).waitFor();
-    await p.locator('.track-btn').first().click();
-    await p.locator('.player audio').waitFor({ state: 'attached' });
-    await p.waitForFunction(() => { const a = document.querySelector('.player audio'); return a && !a.paused && a.currentTime > 0; });
+    // The music engine uses native Audio objects outside the DOM. Observe the
+    // real play call without stubbing playback, so time and continuity are tested.
+    await p.evaluate(() => {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) {
+        if (this instanceof HTMLAudioElement) window.__lastPlayedAudio = this;
+        return play.apply(this, args);
+      };
+    });
     await p.locator('.music-tracks .track-btn').first().click();
-    await p.waitForFunction(() => document.querySelector('.player audio').paused);
-    await p.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
-    await p.waitForFunction(() => !document.querySelector('.player audio').paused);
-    await p.getByRole('button',{name:'Повтор трека',exact:true}).click();
+    const deck = p.getByRole('region', {name: 'Музыкальный плеер', exact: true});
+    await deck.waitFor();
+    await p.waitForFunction(() => { const a = window.__lastPlayedAudio; return a && !a.paused && a.currentTime > 0; });
+    await p.locator('.music-tracks .track-btn').first().click();
+    await p.waitForFunction(() => window.__lastPlayedAudio.paused);
+    await deck.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
+    await p.waitForFunction(() => !window.__lastPlayedAudio.paused);
+    await deck.getByRole('button',{name:'Повтор выключен',exact:true}).click();
+    await deck.getByRole('button',{name:'Повтор всей очереди',exact:true}).click();
+    await deck.getByRole('button',{name:'Повтор одного трека',exact:true}).waitFor();
     await p.locator('.header-player-title').filter({hasText:'Проверка музыки'}).waitFor();
-    await p.evaluate(()=>{window.__musicElement=document.querySelector('.player audio');});
-    await p.locator('.sidenav a[href="/documents"]').click();
+    await p.evaluate(()=>{window.__musicElement=window.__lastPlayedAudio;});
+    await openSidebarSection(p, '/documents');
     await p.getByRole('heading',{name:/Файлы/}).waitFor();
-    await p.waitForFunction(()=>{const a=document.querySelector('.player audio');return a===window.__musicElement&&!a.paused;});
+    await p.waitForFunction(()=>window.__lastPlayedAudio===window.__musicElement&&!window.__musicElement.paused);
     await p.getByRole('button',{name:'Мини-плеер: пауза',exact:true}).click();
     await p.waitForFunction(()=>window.__musicElement.paused);
     await p.getByRole('button',{name:'Мини-плеер: воспроизвести',exact:true}).click();
@@ -142,15 +162,17 @@ const anna = await newUser("anna");
     await p.getByRole("button", { name: "По списку", exact: true }).click();
     await p.getByRole("button", { name: "Применить", exact: true }).click();
     await p.getByRole("button", { name: "Слушать мой микс", exact: true }).click();
-    await p.locator('.music-now').getByText("Проверка музыки", { exact: true }).waitFor();
+    await deck.getByText("Проверка музыки", { exact: true }).waitFor();
     await p.setViewportSize({ width: 390, height: 844 });
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "music mobile overflow");
     await p.setViewportSize({ width: 1280, height: 860 });
     await p.goto(base + "/videos");
+    await p.getByRole('navigation', {name: 'Разделы видео'}).getByRole('button', {name: 'Мои видео', exact: true}).click();
     await p.getByRole("button", { name: "Загрузить видео", exact: true }).click();
-    await p.getByLabel("Файл", { exact: true }).setInputFiles(clip);
-    await p.getByLabel("Название", { exact: true }).fill("Проверка загрузки видео");
-    await p.getByRole("button", { name: "Загрузить", exact: true }).click();
+    const videoUpload = p.getByRole("dialog", { name: "Загрузка видео", exact: true });
+    await videoUpload.getByLabel("Файл", { exact: true }).setInputFiles(clip);
+    await videoUpload.getByLabel("Название", { exact: true }).fill("Проверка загрузки видео");
+    await videoUpload.getByRole("button", { name: "Загрузить", exact: true }).click();
     await p.getByText("Видео загружено. После обработки здесь появится плеер.", { exact: true }).waitFor();
     await p.getByLabel("Закрыть загрузку видео", { exact: true }).click();
     await p.getByRole("button", { name: "Смотреть: Проверка загрузки видео", exact: true }).click({ timeout: 90000 });
@@ -166,7 +188,7 @@ const anna = await newUser("anna");
     await p.locator('figure.video video').waitFor();
   }
   await p.goto(base + "/");
-  await p.getByPlaceholder("Что у вас нового?").waitFor();
+  await openComposer(p);
 }
 
 // Каркас ленты: меню аккаунта, сохранение темы и реальные фотоистории.
@@ -179,7 +201,7 @@ const anna = await newUser("anna");
   await p.waitForFunction(() => document.documentElement.dataset.theme === "dark");
   assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), "dark");
   await p.reload();
-  await p.getByPlaceholder("Что у вас нового?").waitFor();
+  await openComposer(p);
   await p.waitForFunction(() => document.documentElement.dataset.theme === "dark");
   assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), "dark");
   await p.getByLabel("Меню аккаунта", { exact: true }).click();
@@ -206,9 +228,9 @@ const anna = await newUser("anna");
   assert.equal(await p.locator(".account-menu").evaluate((e) => e.open), false);
   await p.setViewportSize({ width: 390, height: 844 });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile horizontal overflow");
-  await p.getByRole("button", { name: "Ещё", exact: true }).click();
+  await p.locator('.tabbar').getByRole("button", { name: "Ещё", exact: true }).click();
   await p.getByRole("dialog", { name: "Все разделы" }).waitFor();
-  await p.getByRole("button", { name: "Ещё", exact: true }).click();
+  await p.locator('.tabbar').getByRole("button", { name: "Ещё", exact: true }).click();
   await p.screenshot({ path: `${shots}/01d-mobile-feed.png` });
   await p.setViewportSize({ width: 1280, height: 860 });
 }
@@ -231,9 +253,10 @@ const anna = await newUser("anna");
   await anna.page.getByRole("button", { name: "Подтвердить вход" }).click();
   await anna.page.getByRole("heading", { name: "Вход подтверждён" }).waitFor();
   // новое устройство входит само
-  await g.getByPlaceholder("Что у вас нового?").waitFor();
+  await openComposer(g);
   await g.context().close();
   await anna.page.goto(base + "/");
+await openComposer(anna.page);
 }
 
 // «Забыли пароль?» и ссылки из писем работают без входа
@@ -265,15 +288,17 @@ const anna = await newUser("anna");
 await anna.page.screenshot({ path: `${shots}/01-feed-empty.png`, fullPage: true });
 
 // публикация с хэштегом, упоминанием и ссылкой
-await anna.page.getByPlaceholder("Что у вас нового?").fill("Утро на Таганае. #урал @bob https://example.com/route?a=1.");
+await openComposer(anna.page);
+await anna.page.getByLabel("Текст записи",{exact:true}).fill("Утро на Таганае. #урал @bob https://example.com/route?a=1.");
 await anna.page.getByRole("button", { name: "Опубликовать" }).click();
 const post = anna.page.locator("article.post").first();
 await post.waitFor();
 assert.equal(await post.locator('a[href="/tag/%D1%83%D1%80%D0%B0%D0%BB"]').count(), 1, "hashtag link");
-assert.equal(await post.locator('a[href="https://example.com/route?a=1"]').getAttribute("rel"), "noopener noreferrer nofollow ugc");
+assert.equal(await post.locator('a[href="/away#' + encodeURIComponent('https://example.com/route?a=1') + '"]').getAttribute("rel"), "noopener noreferrer nofollow ugc");
 
 // XSS через текст записи не исполняется
-await anna.page.getByPlaceholder("Что у вас нового?").fill('<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>');
+await openComposer(anna.page);
+await anna.page.getByLabel("Текст записи",{exact:true}).fill('<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>');
 await anna.page.getByRole("button", { name: "Опубликовать" }).click();
 await anna.page.locator("article.post").nth(1).waitFor();
 assert.equal(await anna.page.evaluate(() => window.__xss), undefined, "xss executed");
@@ -329,12 +354,12 @@ await bob.page.getByRole("link", { name: /^Сообщения/ }).click();
 await bob.page.getByText("Диалогов пока нет").waitFor();
 await anna.page.goto(base + "/u/bob");
 await anna.page.getByRole("button", { name: "Написать" }).click();
-await anna.page.getByLabel("Сообщение").fill("Привет! Идёшь в субботу?");
+await anna.page.getByLabel("Сообщение", {exact:true}).fill("Привет! Идёшь в субботу?");
 await anna.page.getByRole("button", { name: "Отправить", exact: true }).click();
 await anna.page.waitForURL(/\/im\/\d+$/);
-await bob.page.getByText("Привет! Идёшь в субботу?").waitFor({ timeout: 5000 }); // список обновился по WebSocket
-await bob.page.getByRole("link", { name: /Анна/ }).click();
-await bob.page.getByLabel("Сообщение").fill("Иду!");
+await bob.page.locator('.conv-last').filter({ hasText: /^Привет! Идёшь в субботу\?$/ }).waitFor({ timeout: 5000 }); // список обновился по WebSocket
+await bob.page.locator('#main').getByRole("link", { name: /Анна/ }).click();
+await bob.page.getByLabel("Сообщение", {exact:true}).fill("Иду!");
 await bob.page.getByRole("button", { name: "Отправить", exact: true }).click();
 await anna.page.locator(".msg").filter({ hasText: "Иду!" }).waitFor({ timeout: 5000 });
 await anna.page.getByLabel("Сообщение", { exact: true }).fill("Первая строка");
@@ -347,6 +372,8 @@ await anna.page.screenshot({ path: `${shots}/03-chat.png` });
 
 // опрос: Анна спрашивает, Борис голосует и видит проценты
 await anna.page.goto(base + "/");
+await openComposer(anna.page);
+await openComposer(anna.page);
 await anna.page.getByRole("button", { name: "Опрос" }).click();
 await anna.page.getByLabel("Вопрос").fill("Куда в субботу?");
 await anna.page.getByLabel("Вариант 1").fill("Тургояк");
@@ -361,7 +388,7 @@ await pollPost.getByText("Проголосовали: 1").waitFor();
 // закладка
 const saved = bob.page.waitForEvent("requestfinished", (r) => r.url().includes("/bookmarks/post/"), { timeout: 5000 });
 await pollPost.getByRole("button", { name: "В закладки" }).click();
-await pollPost.getByRole("button", { name: "В закладках" }).waitFor();
+await pollPost.getByRole("button", { name: "Убрать из закладок", pressed: true }).waitFor();
 await saved; // запрос завершён целиком, и переход на другую страницу его не оборвёт
 await bob.page.goto(base + "/bookmarks");
 await bob.page.getByText("Куда в субботу?").waitFor();
@@ -370,9 +397,11 @@ await bob.page.screenshot({ path: `${shots}/08-poll-bookmarks.png`, fullPage: tr
 // документ в записи: Борис скачивает его, файл совпадает
 const pdf = "%PDF-1.4\n% маршрут\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
 await anna.page.goto(base + "/");
+await openComposer(anna.page);
 await anna.page.locator(".composer input[type=file]:not([accept])").setInputFiles({ name: "Маршрут.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) });
 await anna.page.locator(".composer .doc").getByText("Маршрут").waitFor();
-await anna.page.getByPlaceholder("Что у вас нового?").fill("Маршрут на субботу");
+await openComposer(anna.page);
+await anna.page.getByLabel("Текст записи",{exact:true}).fill("Маршрут на субботу");
 await anna.page.getByRole("button", { name: "Опубликовать" }).click();
 await anna.page.locator("article.post .doc").first().waitFor();
 await bob.page.goto(base + "/u/anna");
@@ -401,9 +430,11 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
     + pts.map(([lat, ele], i) => `<trkpt lat="${lat.toFixed(6)}" lon="60.1"><ele>${ele.toFixed(1)}</ele><time>${new Date(Date.UTC(2026, 6, 4, 6, 0, i * 10)).toISOString()}</time></trkpt>`).join("")
     + `</trkseg></trk><wpt lat="55.06" lon="60.1"><name>&lt;img src=x onerror=alert(1)&gt;Родник</name></wpt></gpx>`;
   await anna.page.goto(base + "/");
+await openComposer(anna.page);
   await anna.page.locator('.composer input[data-kind="gpx"]').setInputFiles({ name: "hike.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxText) });
   await anna.page.locator(".composer .doc").getByText("Двуглавая сопка").waitFor();
-  await anna.page.getByPlaceholder("Что у вас нового?").fill("Сходили на Двуглавую");
+  await openComposer(anna.page);
+await anna.page.getByLabel("Текст записи",{exact:true}).fill("Сходили на Двуглавую");
   await anna.page.getByRole("button", { name: "Опубликовать" }).click();
   const card = anna.page.locator("article.post section.route").first();
   await card.waitFor();
@@ -432,7 +463,7 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
   await map.click({ position: { x: mapBox.width / 2 + 8, y: mapBox.height / 2 } });
   await card.getByText(/^Место: 55\./).waitFor();
   await card.locator(".add-mark").getByLabel("Что это").selectOption({ label: "Родник" });
-  await card.locator(".add-mark").getByLabel("Название").fill("Родник у тропы");
+  await card.locator(".add-mark").getByLabel("Название", { exact: true }).fill("Родник у тропы");
   await card.locator(".add-mark").getByLabel("Заметка").fill("Течёт и в августе");
   await card.getByRole("button", { name: "Сохранить точку" }).click();
   await card.locator("li.mark-spring", { hasText: "Родник у тропы" }).waitFor();
@@ -488,10 +519,10 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
 
 // поход: Анна собирает группу по заявкам, Борис просится, Анна принимает
 {
-  await anna.page.getByRole("link", { name: "Походы", exact: true }).click();
+  await openSidebarSection(anna.page, "/hikes");
   await anna.page.getByText("Ближайших походов нет").waitFor();
   await anna.page.getByRole("link", { name: "Организовать поход" }).click();
-  await anna.page.getByLabel("Название").fill("Двуглавая сопка с ночёвкой");
+  await anna.page.getByLabel("Название", { exact: true }).fill("Двуглавая сопка с ночёвкой");
   const d = new Date(Date.now() + 5 * 864e5);
   const local = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
   await anna.page.getByLabel("Начало").fill(local(d));
@@ -550,7 +581,7 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
   await bob.page.getByRole("link", { name: "Чат похода" }).click();
   await bob.page.getByText("Чат похода: в нём все, кто идёт.").waitFor();
   await bob.page.locator(".msg-service", { hasText: "в группе похода" }).waitFor();
-  await bob.page.getByLabel("Сообщение").fill("Кто берёт котелок?");
+  await bob.page.getByLabel("Сообщение", {exact:true}).fill("Кто берёт котелок?");
   await bob.page.locator(".chat-form").getByRole("button", { name: "Отправить" }).click();
   await anna.page.goto(hikeURL);
   await anna.page.getByRole("link", { name: "Чат похода" }).click();
@@ -614,7 +645,7 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
 
 // попутчики: Борис ищет компанию, Анна находит объявление фильтром и откликается
 {
-  await bob.page.getByRole("link", { name: "Попутчики" }).click();
+  await openSidebarSection(bob.page, "/companions");
   await bob.page.getByText("Объявлений не нашлось").waitFor();
   await bob.page.getByText("Разместить объявление").click();
   const d = new Date(Date.now() + 7 * 864e5);
@@ -626,7 +657,7 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
   await bob.page.getByRole("button", { name: "Разместить" }).click();
   await bob.page.getByRole("heading", { name: "Мои объявления" }).waitFor();
 
-  await anna.page.getByRole("link", { name: "Попутчики" }).click();
+  await openSidebarSection(anna.page, "/companions");
   await anna.page.locator("form.filters").getByLabel("Район").fill("иремель");
   await anna.page.getByRole("button", { name: "Найти" }).click();
   await anna.page.getByText("Объявлений не нашлось").waitFor();
@@ -643,15 +674,15 @@ assert.equal(await bob.page.getByText("Маршрут на субботу").coun
 }
 
 // «Плюс»: что даёт и сколько стоит (покупка — после подтверждения почты, проверена в Go-тестах)
-await anna.page.getByRole("link", { name: "Плюс" }).click();
+await openSidebarSection(anna.page, "/plus");
 await anna.page.locator(".plus-table td", { hasText: "Своих лент" }).waitFor();
 await anna.page.getByRole("button", { name: /Подключить за \d+ монет/ }).waitFor();
 
 // своя лента по словам: «таганай» находит «на Таганае»
 {
-  await bob.page.getByRole("link", { name: "Мои ленты" }).click();
+  await openSidebarSection(bob.page, "/feeds");
   await bob.page.getByRole("button", { name: "Новая лента" }).click();
-  await bob.page.getByLabel("Название").fill("Таганай");
+  await bob.page.getByLabel("Название", { exact: true }).fill("Таганай");
   await bob.page.getByLabel("Слова через запятую").fill("таганай, иремель");
   await bob.page.getByLabel("Кроме слов").fill("продам");
   await bob.page.getByRole("button", { name: "Создать ленту" }).click();
@@ -661,7 +692,7 @@ await anna.page.getByRole("button", { name: /Подключить за \d+ мо�
 // статья: разметка, фото в тексте, предпросмотр; HTML из текста остаётся текстом
 {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  await anna.page.getByRole("link", { name: "Статьи" }).click();
+  await openSidebarSection(anna.page, "/articles");
   await anna.page.getByRole("link", { name: "Написать отчёт" }).click();
   await anna.page.getByLabel("Заголовок").fill("Три дня на Таганае");
   await anna.page.locator(".article-editor textarea").fill("## День первый\n\nВышли в **7 утра** от Белого ключа.\n\n<img src=x onerror=\"window.__xss=3\">\n\n- вода\n- палатка\n");
@@ -699,7 +730,7 @@ await anna.page.getByRole("button", { name: /Подключить за \d+ мо�
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await anna.page.getByRole("link", { name: "Сообщества" }).click();
   await anna.page.getByRole("button", {name:"Создать сообщество",exact:true}).click();
-  await anna.page.getByLabel("Название").fill("Клуб Таганая");
+  await anna.page.getByLabel("Название", { exact: true }).fill("Клуб Таганая");
   await anna.page.getByLabel("Адрес").fill("taganay_club");
   await anna.page.getByRole("dialog", { name: "Создать сообщество" }).getByRole("button", { name: "Создать", exact: true }).click();
   await anna.page.locator('.community-main .community-description').filter({hasText:"Клуб Таганая"}).click();
@@ -708,7 +739,8 @@ await anna.page.getByRole("button", { name: /Подключить за \d+ мо�
   await anna.page.locator(".emoji-manager").getByLabel("Картинка").setInputFiles({ name: "gora.png", mimeType: "image/png", buffer: png });
   await anna.page.locator(".emoji-manager").getByRole("button", { name: "Добавить" }).click();
   await anna.page.locator(".emoji-list li", { hasText: ":gora:" }).waitFor();
-  await anna.page.getByPlaceholder("Что у вас нового?").fill("Сбор клуба в субботу");
+  await openComposer(anna.page);
+await anna.page.getByLabel("Текст записи",{exact:true}).fill("Сбор клуба в субботу");
   await anna.page.getByRole("button", { name: "Опубликовать" }).click();
   await bob.page.goto(base + "/c/taganay_club");
   const cpost = bob.page.locator("article.post", { hasText: "Сбор клуба в субботу" });
@@ -730,7 +762,9 @@ await anna.page.getByRole("button", { name: /Подключить за \d+ мо�
 
 // отложенная запись
 await anna.page.goto(base + "/");
-await anna.page.getByPlaceholder("Что у вас нового?").fill("Это выйдет через час");
+await openComposer(anna.page);
+await openComposer(anna.page);
+await anna.page.getByLabel("Текст записи",{exact:true}).fill("Это выйдет через час");
 await anna.page.getByRole("button", { name: "Отложить" }).click();
 await anna.page.getByRole("button", { name: "Запланировать" }).click();
 await anna.page.getByText(/Запись выйдет/).waitFor();
@@ -779,7 +813,7 @@ await anna.page.getByPlaceholder(/id, почта/).fill("bob");
 await anna.page.getByRole("button", { name: "Найти" }).click();
 await anna.page.getByRole("link", { name: "Борис" }).click();
 await anna.page.getByText("Журнал безопасности").waitFor();
-assert.equal(await anna.page.locator(".admin-card").getByText(/хэш/).count(), 1, "explains why there is no password");
+await anna.page.locator(".admin-card").getByText(/Текущий пароль посмотреть нельзя/).waitFor();
 await anna.page.getByRole("button", { name: "Отправить ссылку для сброса пароля" }).click();
 await anna.page.getByText(/Письмо со ссылкой отправлено/).waitFor();
 await anna.page.screenshot({ path: `${shots}/11-admin-user.png`, fullPage: true });
@@ -789,7 +823,7 @@ await bob.page.getByRole("button", { name: "Войти" }).first().waitFor();
 
 // профиль, кошелёк, безопасность; после перезагрузки сеанс восстанавливается из cookie
 await anna.page.goto(base + "/wallet");
-await anna.page.getByText("Операций пока не было").waitFor();
+await anna.page.getByText("История пуста. Новые операции появятся здесь.",{exact:true}).waitFor();
 // без подтверждённой почты бонус не дают — интерфейс объясняет почему
 await anna.page.getByRole("button", { name: "Забрать ежедневный бонус" }).click();
 await anna.page.getByRole("alert").filter({ hasText: "подтвердите почту" }).waitFor();
@@ -816,8 +850,10 @@ if (clip) {
       if (r.status === "ready") break;
       await new Promise((res) => setTimeout(res, 300));
     }
-    await fetch("/api/v1/posts", { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" },
+    const createdPost = await fetch("/api/v1/posts", { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ text: "Видео с Ильменя", video_ids: [v.id] }) });
+    if (!createdPost.ok) throw new Error(`Video post HTTP ${createdPost.status}`);
+    await createdPost.arrayBuffer(); // Finish the response before navigating away.
     return v.id;
   }, bytes);
   console.log("uploaded video", vid);
@@ -835,7 +871,7 @@ if (clip) {
     await p.getByLabel("Почта").fill("anna@example.com");
     await p.getByLabel("Пароль").fill("password-anna");
     await p.getByRole("button", { name: "Войти" }).click();
-    await p.getByPlaceholder("Что у вас нового?").waitFor();
+    await openComposer(p);
     await p.goto(base + "/u/anna");
     const video = p.locator("figure.video video").first();
     await video.waitFor({ timeout: 10000 }).catch(async (e) => {
@@ -869,7 +905,7 @@ await mp.getByRole("button", { name: "Войти" }).first().waitFor();
 await mp.getByLabel("Почта").fill("bob@example.com");
 await mp.getByLabel("Пароль").fill("password-bob");
 await mp.getByRole("button", { name: "Войти" }).click();
-await mp.getByPlaceholder("Что у вас нового?").waitFor();
+await openComposer(mp);
 // что вылезает за экран: так причина видна сразу, даже если шрифты на машине другие
 const wide = async (page) => page.evaluate(() => [...document.querySelectorAll("body *")]
   .filter((el) => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).position !== "fixed")
@@ -908,7 +944,7 @@ assert.equal(await mp.locator(".more-sheet").count(), 0, "sheet closes after nav
   await mp.reload();
   await mp.getByText(/Есть незавершённая запись/).waitFor();
   await mp.getByRole("button", { name: "Завершить" }).click();
-  await mp.getByLabel("Название").fill("Утро на Таганае");
+  await mp.getByLabel("Название", { exact: true }).fill("Утро на Таганае");
   await mp.getByRole("button", { name: "Сохранить маршрут" }).click();
   await mp.getByRole("heading", { name: "Маршрут сохранён" }).waitFor();
   await mp.getByLabel("Рассказать в ленте").fill("Прогулка до родника");
@@ -947,7 +983,7 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
  await p.goto(base+'/developers?tab=docs');
  await p.getByRole('button',{name:'Авторизация OAuth',exact:true}).click();
  await p.getByRole('heading',{name:'Авторизация OAuth',exact:true}).waitFor();
- await p.goto(base+'/developers?tab=apps');
+ await p.goto(base+'/developers?tab=oauth');
  await p.getByRole('button',{name:'Создать приложение',exact:true}).click();
  const form=p.getByRole('dialog',{name:'Создать приложение',exact:true});
  await form.getByLabel('Название приложения').fill('Browser test application');
@@ -956,6 +992,8 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
  await p.getByRole('heading',{name:'Browser test application',exact:true}).waitFor();
  await p.reload();
  await p.getByRole('heading',{name:'Browser test application',exact:true}).waitFor();
+ await p.locator('.developer-app').filter({hasText:'Browser test application'}).getByRole('button',{name:'Изменить',exact:true}).click();
+ await p.getByRole('dialog',{name:'Изменить приложение',exact:true}).getByRole('button',{name:'Отмена',exact:true}).click();
  await p.locator('.developer-app').filter({hasText:'Browser test application'}).getByRole('button',{name:'Удалить приложение',exact:true}).click();
  await p.getByRole('heading',{name:'Browser test application',exact:true}).waitFor({state:'detached'});
 }
@@ -983,7 +1021,8 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await p.locator('.help-question[open]').getByRole('link',{name:'Открыть музыку'}).waitFor();
   assert.equal(await p.locator('.help-question').count(),1);
   await p.getByLabel('Поиск по справке').fill('ничегонет12345');
-  await p.getByText('Ничего не найдено. Попробуйте другое слово или выберите все темы.').waitFor();
+  await p.getByRole('heading', {name:'Пока ничего не нашлось', exact:true}).waitFor();
+  assert.equal(await p.locator('.help-question').count(),0);
   await p.goto(base+'/legal-info');
   await p.locator('.info-links a').first().waitFor();
   for(const a of await p.locator('.info-links a').all()) {
@@ -1046,13 +1085,17 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   const backup=(await factor.locator('.backup-codes').textContent()).split('\n')[0];
   await factor.getByRole('button',{name:'Я сохранил коды'}).click();
   await p.getByText('Двухфакторная защита включена',{exact:true}).waitFor();
+  // A 204 has no response stream: fetch resolves before Chromium dispatches
+  // loadingFinished. Wait for that event before reloading the document.
+  const disabled = p.waitForResponse(r => r.request().method() === 'POST' && r.status() === 204 && new URL(r.url()).pathname === '/api/v1/users/me/2fa/disable');
   await p.evaluate(async backup=>{const api=await import('/static/app/api.js');await api.post('/users/me/2fa/disable',{password:'password-anna',backup_code:backup});},backup);
+  assert.equal(await (await disabled).finished(), null, '2FA disable response completed');
   await p.reload();await p.getByText('Защиту можно усилить',{exact:true}).waitFor();
 }
 {
   await anna.page.getByRole('button',{name:'Открыть уведомления',exact:true}).click();
   const panel=anna.page.getByRole('region',{name:'Панель уведомлений'});
-  await panel.getByText('Показать все',{exact:true}).waitFor();
+  await panel.getByRole('link',{name:'Показать все уведомления',exact:true}).waitFor();
   await panel.getByLabel('Источники уведомлений').selectOption('social');
   await panel.screenshot({path:`${shots}/notifications-panel.png`});
   await anna.page.keyboard.press('Escape');
@@ -1131,7 +1174,8 @@ for (const width of [1280, 390]) {
   await anna.page.setViewportSize({ width, height: 860 });
   for (const [i, route] of auditPaths.entries()) {
     await anna.page.goto(base + route);
-    await anna.page.locator('#main').waitFor();
+    // The accessible boot screen also has #main; audit the rendered app only.
+    await anna.page.locator('#main:not(.app-boot)').waitFor();
     await anna.page.waitForFunction(() => !document.querySelector('#main .loading'), { timeout: 10000 }).catch(() => {});
     const issues = await anna.page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > innerWidth + 1,
@@ -1146,3 +1190,13 @@ console.log(`layout audit: ${auditPaths.length * 2} screens`);
 await browser.close();
 if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
 console.log("e2e ok");
+
+async function openComposer(page) {
+  const input=page.getByLabel("Текст записи",{exact:true});
+  await input.waitFor({state:"attached"});
+  const closed=page.locator("details.feed-create:not([open]) > summary");
+  if(await closed.count()) await closed.click();
+  await input.waitFor();
+  const more=page.locator('.composer-more[aria-expanded="false"]');
+  if(await more.count()) await more.click();
+}

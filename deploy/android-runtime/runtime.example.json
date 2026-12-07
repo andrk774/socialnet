@@ -1,0 +1,11 @@
+{
+  "origin": "https://android.example.net",
+  "parent": "https://social.mangoecosystem.ru",
+  "max_sessions": 1,
+  "apps": {
+    "123": {
+      "image": "registry.example.net/socialnet/calculator@sha256:REPLACE_WITH_IMAGE_DIGEST",
+      "activity": "com.example.calculator/.MainActivity"
+    }
+  }
+}

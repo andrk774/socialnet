@@ -1,0 +1,18 @@
+:root[data-native-theme="dark"] {
+  color-scheme: dark !important;
+  --paper: #101114 !important;
+  --surface: #17191e !important;
+  --ink: #f3f4f7 !important;
+  --ink-2: #bfc5d0 !important;
+  --line: #464e5b !important;
+  --malachite: #ffd85a !important;
+  --malachite-2: #ffe88e !important;
+  --deep: #484024 !important;
+  --band: #dce7f3 !important;
+  --tint: #343d48 !important;
+  --garnet: #ffb4ab !important;
+}
+:root[data-native-theme="dark"] body { background: var(--paper); color: var(--ink); }
+:root[data-native-theme="dark"] .primary { background: #ffd85a; color: #272109 !important; }
+:root[data-native-theme="dark"] :is(input, textarea, select) { background-color: var(--surface); color: var(--ink); }
+:root[data-native-theme="dark"] :is(button, a, input, textarea, select):focus-visible { outline-color: #ffd85a; }

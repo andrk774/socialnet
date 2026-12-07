@@ -13,7 +13,7 @@ import { ReportButton } from "./report.js";
 import { RouteReviews } from "./reviews.js";
 import { NoticeBanner } from "./notices.js";
 
-interface MapConfig { enabled: boolean; tiles: string; attribution: string; max_zoom: number }
+interface MapConfig { enabled: boolean; tiles: string; attribution: string; max_zoom: number; twogis_tiles?: string; osm_enabled?: boolean; default_provider?: string }
 let mapConfig: Promise<MapConfig> | null = null;
 let clientConfig: Promise<{ weather?: { enabled: boolean } }> | null = null;
 export function loadClientConfig(): Promise<{ weather?: { enabled: boolean } }> {
@@ -25,7 +25,7 @@ const CONFIG_KEY = "/offline/client-config.json";
 // loadMapConfig: настройки карты с сервера; без сети — сохранённые вместе с
 // офлайн-маршрутами (иначе карта без связи не построится).
 export function loadMapConfig(): Promise<MapConfig> {
-  mapConfig ??= get<{ map: MapConfig }>("/client-config").then((c) => {
+  mapConfig = get<{ map: MapConfig }>("/client-config").then((c) => {
     if (typeof caches !== "undefined") {
       caches.open("sn-offline-routes").then((cache) => cache.match(CONFIG_KEY).then((hit) =>
         hit ? cache.put(CONFIG_KEY, new Response(JSON.stringify(c.map))) : undefined)).catch(() => {});
@@ -127,6 +127,8 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
+  const [provider, setProvider] = useState("osm");
+  const [mapSettings, setMapSettings] = useState<MapConfig | null>(null);
   const [detail, setDetail] = useState<Route | null>(route.detail ? route : null);
   const [error, setError] = useState<unknown>(null);
   const mapRef = useRef<L.LeafletMap | null>(null);
@@ -144,11 +146,11 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
     let alive = true, m: L.LeafletMap | null = null;
     loadMapConfig().then((cfg) => {
       if (!alive || !box.current) return;
+      if (!cfg.enabled) { setError(new Error("Карты отключены администратором")); return; }
       m = L.map(box.current, printMode
         ? { zoomControl: false, scrollWheelZoom: false, dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, maxZoom: cfg.max_zoom }
         : { scrollWheelZoom: false, maxZoom: cfg.max_zoom });
       m.attributionControl.setPrefix(false);
-      L.tileLayer(cfg.tiles, { maxZoom: cfg.max_zoom, attribution: escapeHTML(cfg.attribution) }).addTo(m);
       const segs = detail.detail?.length ? detail.detail : [detail.preview];
       for (const seg of segs) {
         L.polyline(seg, { className: "map-route-halo", weight: 7, interactive: false }).addTo(m);
@@ -173,9 +175,23 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
       const [s, w, n, e] = detail.bbox;
       m.fitBounds([[s, w], [n, e]], { padding: [24, 24], maxZoom: 15 });
       mapRef.current = m;
+      setProvider(cfg.default_provider === "2gis" && cfg.twogis_tiles ? "2gis" : cfg.osm_enabled !== false ? "osm" : "2gis");
+      setMapSettings({ ...cfg });
     }, setError);
     return () => { alive = false; m?.remove(); mapRef.current = null; pickLayer.current = null; };
   }, [detail]);
+
+  // Replace only the basemap: keep the current viewport, GPX and selected point.
+  useEffect(() => {
+    const m = mapRef.current, cfg = mapSettings;
+    if (!m || !cfg) return;
+    const twoGIS = provider === "2gis" && !!cfg.twogis_tiles;
+    const layer = L.tileLayer(twoGIS ? cfg.twogis_tiles! : cfg.tiles, {
+      maxZoom: cfg.max_zoom,
+      attribution: twoGIS ? '<a href="https://2gis.ru/" target="_blank" rel="noopener">© 2ГИС</a>' : escapeHTML(cfg.attribution),
+    }).addTo(m);
+    return () => { layer.remove(); };
+  }, [mapSettings, provider]);
 
   // точка, выбранная щелчком для новой отметки
   useEffect(() => {
@@ -200,6 +216,11 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
       {!detail && !error && <Loading />}
       <ErrorLine error={error} />
       <div ref={box} class="route-map" aria-label="Карта маршрута" />
+      {!printMode && <div class="map-provider-switch" role="group" aria-label="Поставщик карты">
+        <button disabled={mapSettings?.osm_enabled === false} aria-pressed={provider === "osm"} onClick={() => setProvider("osm")}>OpenStreetMap</button>
+        <button aria-pressed={provider === "2gis"} disabled={!mapSettings?.twogis_tiles} onClick={() => setProvider("2gis")}>2ГИС</button>
+        {mapSettings && !mapSettings.twogis_tiles && <small>2ГИС пока не подключён</small>}
+      </div>}
       {detail && !printMode && <button class="map-full-toggle" onClick={() => setFull(!full)}>{full ? "Закрыть" : "Во весь экран"}</button>}
     </div>
   );

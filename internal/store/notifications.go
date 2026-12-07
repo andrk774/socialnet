@@ -9,15 +9,17 @@ import (
 )
 
 type Notification struct {
-	ID        int64     `json:"id"`
-	Type      string    `json:"type"`
-	Actor     *UserCard `json:"actor,omitempty"`
-	PostID    *int64    `json:"post_id,omitempty"`
-	CommentID *int64    `json:"comment_id,omitempty"`
-	EventID   *int64    `json:"event_id,omitempty"`
-	RideID    *int64    `json:"ride_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	Read      bool      `json:"read"`
+	ID             int64     `json:"id"`
+	Type           string    `json:"type"`
+	Body           string    `json:"body,omitempty"`
+	ConversationID *int64    `json:"conversation_id,omitempty"`
+	Actor          *UserCard `json:"actor,omitempty"`
+	PostID         *int64    `json:"post_id,omitempty"`
+	CommentID      *int64    `json:"comment_id,omitempty"`
+	EventID        *int64    `json:"event_id,omitempty"`
+	RideID         *int64    `json:"ride_id,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	Read           bool      `json:"read"`
 }
 
 type NewNotification struct {
@@ -61,7 +63,7 @@ func (s *Store) CreateNotification(ctx context.Context, n NewNotification) (*Not
 
 func (s *Store) Notifications(ctx context.Context, userID, before int64, limit int) ([]Notification, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT n.id, n.type, n.post_id, n.comment_id, n.event_id, n.ride_id, n.created_at, n.read_at IS NOT NULL,
+		SELECT n.id, n.type, n.post_id, n.comment_id, n.event_id, n.ride_id, n.created_at, n.read_at IS NOT NULL, n.body, n.conversation_id,
 		       u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text
 		FROM notifications n LEFT JOIN users u ON u.id = n.actor_id
 		WHERE n.user_id = $1 AND n.id < $2
@@ -78,7 +80,7 @@ func (s *Store) Notifications(ctx context.Context, userID, before int64, limit i
 			aUser, aFirst, aLast *string
 			avatar               *string
 		)
-		if err := rows.Scan(&n.ID, &n.Type, &n.PostID, &n.CommentID, &n.EventID, &n.RideID, &n.CreatedAt, &n.Read,
+		if err := rows.Scan(&n.ID, &n.Type, &n.PostID, &n.CommentID, &n.EventID, &n.RideID, &n.CreatedAt, &n.Read, &n.Body, &n.ConversationID,
 			&aID, &aUser, &aFirst, &aLast, &avatar); err != nil {
 			return nil, err
 		}
@@ -89,6 +91,11 @@ func (s *Store) Notifications(ctx context.Context, userID, before int64, limit i
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) ClearNotifications(ctx context.Context, userID int64) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM notifications WHERE user_id = $1`, userID)
+	return err
 }
 
 func (s *Store) UnreadNotifications(ctx context.Context, userID int64) (int, error) {

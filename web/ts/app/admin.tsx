@@ -1,3 +1,11 @@
+import { VerificationAdmin } from "./verification.js";
+import { AdvertisingPage } from "./advertising.js";
+import { MediaAnalytics } from "./mediaanalytics.js";
+import { ReportChat } from "./reportchat.js";
+import { LiveAdmin } from "./liveadmin.js";
+import { TicketsPage } from "./tickets.js";
+import { MapsAdmin } from "./mapsadmin.js";
+import { MonetizationTab } from "./monetization.js";
 // Админка: сводка, пользователи, жалобы, тревоги, журнал аудита.
 // Модератор видит только жалобы. Паролей здесь нет и быть не может:
 // сервер хранит лишь необратимый хэш, а помочь со входом можно письмом
@@ -9,6 +17,9 @@ import { navigate, query } from "./router.js";
 import { me } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
 import { NoticesTab } from "./notices.js";
+import { AdminNotificationProgress } from "./adminnotification.js";
+import { AdminNotificationDialog } from "./adminnotification.js";
+import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
 
 interface Stats {
@@ -33,27 +44,45 @@ interface Report { id: number; reporter: UserCard; target_type: string; target_i
 interface Alert { id: number; rule: string; subject: string; severity: "low" | "medium" | "high"; details: Record<string, unknown>; created_at: string; acknowledged_by: number | null }
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
-type Tab = "stats" | "system" | "roles" | "users" | "reports" | "notices" | "alerts" | "audit";
+type Tab = "verification" | "ads" | "video-analytics" | "audio-analytics" | "live" | "maps" | "monetization" | "tickets" | "stats" | "system" | "roles" | "users" | "reports" | "notices" | "alerts" | "audit" | "security";
 const tabs: [Tab, string, boolean][] = [
+ ["verification","Верификация",true],
+ ["ads", "Реклама", false],
+ ["video-analytics", "Видеоаналитика", true], ["audio-analytics", "Аудиоаналитика", true],
+ ["live", "\u042d\u0444\u0438\u0440\u044b", true],
+ ["maps", "Карты", true],
+ ["monetization", "Монетизация", true],
+ ["tickets", "Обращения", true],
   ["system", "Система", true], ["roles", "Роли", true],
   ["stats", "Сводка", true], ["users", "Пользователи", true], ["reports", "Жалобы", false],
-  ["notices", "Предупреждения", false], ["alerts", "Тревоги", true], ["audit", "Журнал", true],
+  ["notices", "Предупреждения", false], ["security", "Журнал безопасности", false], ["alerts", "Тревоги", false], ["audit", "Журнал", true],
 ];
 
 export function AdminPage() {
   const isAdmin = me()?.role === "admin";
-  const tab = (query("tab") as Tab | null) ?? (isAdmin ? "stats" : "reports");
+  const available=tabs.filter(([, , adminOnly]) => isAdmin || !adminOnly);
+  const requested=query("tab");
+  const tab:Tab=available.find(([key])=>key===requested)?.[0] ?? (isAdmin ? "stats" : "reports");
   const user = query("user");
-  if (me()?.role === "user") return <section><h1>Нет доступа</h1></section>;
+  if (!isAdmin&&me()?.role!=="moderator") return <section><h1>Нет доступа</h1></section>;
   return (
     <section class="admin">
       <header class="admin-heading"><div><span class="admin-eyebrow">Управление socialnet</span><h1>{isAdmin ? "Администрирование" : "Модерация"}</h1></div><span class={`admin-role-badge role-${isAdmin?"admin":"moderator"}`}>{isAdmin?"Администратор":"Модератор"}</span></header>
       <div class="tabs admin-navigation" role="tablist" aria-label="Разделы администрирования">
-        {tabs.filter(([, , adminOnly]) => isAdmin || !adminOnly).map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} class={tab === k ? "tab on" : "tab"} onClick={() => navigate(`/admin?tab=${k}`)}>{label}</button>
+        {available.map(([k, label],index) => (
+          <button key={k} id={`admin-tab-${k}`} role="tab" aria-controls="admin-panel" tabIndex={tab===k?0:-1} aria-selected={tab === k} class={tab === k ? "tab on" : "tab"} onClick={() => navigate(`/admin?tab=${k}`)} onKeyDown={e=>{const offset=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!offset&&e.key!=="Home"&&e.key!=="End")return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?available.length-1:(index+offset+available.length)%available.length;const key=available[next][0];navigate(`/admin?tab=${key}`);document.getElementById(`admin-tab-${key}`)?.focus();}}>{label}</button>
         ))}
       </div>
+      <div class="admin-content" id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
+      {tab === "verification" && isAdmin && <VerificationAdmin/>}
+      {tab === "ads" && <AdvertisingPage staff/>}
+      {tab === "tickets" && isAdmin && <TicketsPage staff/>}
+      {tab === "live" && isAdmin && <LiveAdmin/>}
+      {tab === "maps" && isAdmin && <MapsAdmin/>}
+      {tab === "monetization" && isAdmin && <MonetizationTab/>}
       {tab === "stats" && isAdmin && <StatsTab />}
+      {tab === "video-analytics" && isAdmin && <MediaAnalytics key="video" kind="video"/>}
+      {tab === "audio-analytics" && isAdmin && <MediaAnalytics key="audio" kind="audio"/>}
       {tab === "system" && isAdmin && <SystemTab />}
       {tab === "roles" && isAdmin && <><section class="admin-role-panel"><div class="admin-section-heading"><div><h2>Роли и права</h2><p class="muted">Выберите пользователя ниже, чтобы открыть его карточку и изменить доступ.</p></div><a class="link" href="/admin?tab=audit">Журнал изменений →</a></div><div class="admin-role-grid">
         <article><span class="admin-role-badge role-user">Пользователь</span><h3>Личный аккаунт</h3><p>Профиль, публикации, сообщения и медиа в пределах настроек доступа.</p></article>
@@ -63,8 +92,10 @@ export function AdminPage() {
       {tab === "users" && isAdmin && (user ? <UserCardView id={+user} /> : <UsersTab />)}
       {tab === "reports" && <ReportsTab />}
       {tab === "notices" && <NoticesTab />}
-      {tab === "alerts" && isAdmin && <AlertsTab />}
+      {tab === "alerts" && <AlertsTab />}
+      {tab === "security" && <StaffSecurityTab isAdmin={isAdmin} />}
       {tab === "audit" && isAdmin && <AuditTab />}
+      </div>
     </section>
   );
 }
@@ -96,8 +127,19 @@ function StatsTab() {
 
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
 
-function UsersTab() {
+export function UsersTab() {
   const [editing,setEditing] = useState<number|null>(null);
+  const [notifying,setNotifying] = useState<AdminUser|null>(null);
+
+  const [selected,setSelected] = useState<number[]>([]);
+  const [selectAll,setSelectAll] = useState(false);
+  const [total,setTotal] = useState<number|null>(null);
+  const [bulk,setBulk] = useState(false);
+  const batchStorage=`socialnet-admin-notification:${me()?.id}`;
+  const [batch,setBatch]=useState(()=>{try{return sessionStorage.getItem(batchStorage)||"";}catch{return "";}});
+  useEffect(()=>{get<{total:number}>("/admin/notification-recipients").then(r=>setTotal(r.total),()=>setTotal(null));},[]);
+  function queued(id:string){try{sessionStorage.setItem(batchStorage,id);}catch{/* Sending must still succeed when browser storage is unavailable. */}setBatch(id);setBulk(false);setNotifying(null);}
+
   const [q, setQ] = useState("");
   const [applied, setApplied] = useState({ q: "", filter: "all" });
   const [extra, setExtra] = useState<AdminUser[]>([]);
@@ -116,7 +158,7 @@ function UsersTab() {
   const all = [...(list.data?.items ?? []), ...extra];
   return (
     <section class="admin-user-panel" aria-label="Управление пользователями">
-      <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Поиск аккаунта и управление доступом</p></div>{list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}</div>
+      <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Выберите пользователя: колокольчик отправит ему уведомление и сообщение от SocialNet.</p></div>{list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}</div>
       <form class="row admin-search" onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied({ ...applied, q }); }}>
         <label class="sr-only" for="admin-q">Поиск</label>
         <input id="admin-q" type="search" placeholder="id, почта, имя пользователя или имя" value={q} maxLength={100} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
@@ -127,25 +169,37 @@ function UsersTab() {
         </select>
         <button class="primary">Найти</button>
       </form>
+      <div class="admin-bulk-actions" aria-label="Получатели уведомления">
+        <button class="ghost" disabled={total===null||total===0} onClick={()=>{setSelectAll(true);setSelected([]);}}>Выбрать всех пользователей{total!==null?` (${total})`:""}</button>
+        <span role="status">{selectAll?`Выбраны все доступные пользователи (${total})`:`Выбрано: ${selected.length}`}</span>
+        <button class="ghost" disabled={!selectAll&&!selected.length} onClick={()=>{setSelectAll(false);setSelected([]);}}>Снять выбор</button>
+        <button class="primary" disabled={!selectAll&&!selected.length} onClick={()=>setBulk(true)}>Уведомить выбранных</button>
+      </div>
+      {selectAll&&<p class="muted">Все пользователи сайта, включая другие страницы. Заблокированные, удалённые и служебные аккаунты исключены. Список фиксируется при отправке.</p>}
+      {batch&&<AdminNotificationProgress key={batch} requestId={batch} onDismiss={()=>{setBatch("");try{sessionStorage.removeItem(batchStorage);}catch{}}}/>}
       <ErrorLine error={list.error} />
       {!list.data ? <Loading /> : all.length === 0 ? <Empty>Никого не нашлось.</Empty> : (
         <div class="admin-table-scroll" tabIndex={0} role="region" aria-label="Список пользователей"><table class="tx admin-users">
-          <thead><tr><th scope="col">Пользователь</th><th scope="col">Почта</th><th scope="col">Роль</th><th scope="col">Регистрация</th><th scope="col">Управление</th></tr></thead>
+          <thead><tr><th scope="col"><span class="sr-only">Выбор</span></th><th scope="col">Пользователь</th><th scope="col">Почта</th><th scope="col">Роль</th><th scope="col">Регистрация</th><th scope="col">Управление</th></tr></thead>
           <tbody>
             {all.map((u) => (
               <tr key={u.id}>
+                <td><input type="checkbox" aria-label={`Выбрать ${fullName(u)}`} disabled={u.is_bot||!!u.banned_at||selectAll} checked={!u.is_bot&&!u.banned_at&&(selectAll||selected.includes(u.id))} onChange={e=>setSelected(ids=>e.currentTarget.checked?[...ids,u.id]:ids.filter(id=>id!==u.id))}/></td>
                 <td><div class="admin-person"><Avatar user={u} size={38}/><div><a href={`/admin?tab=users&user=${u.id}`}>{fullName(u)}</a><span class="muted">@{u.username} · #{u.id}</span>
                   {u.banned_at && <span class="pill bad">Заблокирован</span>}{u.is_bot && <span class="pill">Бот</span>}</div></div></td>
                 <td><span class="admin-email">{u.email}</span>{!u.email_verified && <small class="muted">Не подтверждена</small>}</td>
                 <td><span class={`admin-role-badge role-${u.role}`}>{roleLabel[u.role]}</span></td>
                 <td><Time iso={u.created_at} /></td>
-                <td><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></td>
+                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
               </tr>
             ))}
           </tbody>
         </table></div>
       )}
       {next ? <button class="ghost more" onClick={more}>Показать ещё</button> : null}
+      {notifying&&<AdminNotificationDialog users={[notifying]} selection={{user_ids:[notifying.id],all:false,total:1}} onClose={()=>setNotifying(null)} onSent={queued}/>}
+      {bulk&&<AdminNotificationDialog users={all.filter(u=>selected.includes(u.id))} selection={{user_ids:selectAll?[]:selected,all:selectAll,total:selectAll?total??0:selected.length}} onClose={()=>setBulk(false)} onSent={queued}/>}
+
       {editing!==null&&<UserEditDialog key={editing} id={editing} onClose={()=>setEditing(null)} onSaved={(id,role)=>{list.set({...list.data!,items:list.data!.items.map(u=>u.id===id?{...u,role}:u)});setExtra(xs=>xs.map(u=>u.id===id?{...u,role}:u));}}/>}
     </section>
   );
@@ -229,6 +283,7 @@ function UserCardView({ id }: { id: number }) {
 
   return (
     <div class="admin-card">
+      <AccountLabelEditor key={u.id} id={u.id}/>
       <p><a href="/admin?tab=users">‹ Все пользователи</a></p>
       <div class="profile-head">
         <Avatar user={u} size={64} />
@@ -272,7 +327,7 @@ function UserCardView({ id }: { id: number }) {
       <p class="muted">Пароль администратору недоступен: в базе хранится только его необратимый хэш.</p>
       {note && <p class="note" role="status">{note}</p>}
       <ErrorLine error={error} />
-      <h3>Журнал безопасности</h3>
+      <div class="row"><h3>Журнал безопасности</h3><button class="ghost" disabled={!u.recent_security_events.length} onClick={() => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.")}>Очистить журнал</button></div>
       {u.recent_security_events.length === 0 ? <Empty>Событий нет.</Empty> : (
         <ul class="plain-list">
           {u.recent_security_events.map((e) => (
@@ -285,7 +340,7 @@ function UserCardView({ id }: { id: number }) {
 }
 
 const targetLabel: Record<string, string> = {
-  post: "Запись", comment: "Комментарий", user: "Пользователь", community: "Сообщество", track: "Трек", video: "Видео",
+  post: "Запись", comment: "Комментарий", message: "Сообщение", user: "Пользователь", community: "Сообщество", track: "Трек", video: "Видео",
   document: "Документ", companion: "Объявление о попутчиках", article: "Статья", route_point: "Точка на маршруте", route: "Маршрут", review: "Отзыв",
 };
 // путь /mod/{type}/{id}/hide|unhide для каждого типа жалобы
@@ -360,8 +415,9 @@ function ReportsTab() {
                 «{r.reason}»<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
               </span>
               <span class="row tight">
+                {r.status === "open" && r.target_type === "message" && <ReportChat reportId={r.id} />}
                 {r.status === "open" && <button class="ghost" onClick={() => resolve(r, "dismiss")}>Отклонить</button>}
-                {r.status === "open" && r.target_type !== "user" && r.target && !r.target.hidden && <button class="ghost" onClick={() => resolve(r, "hide")}>Скрыть</button>}
+                {r.status === "open" && r.target_type !== "user" && r.target_type !== "message" && r.target && !r.target.hidden && <button class="ghost" onClick={() => resolve(r, "hide")}>Скрыть</button>}
                 {r.status !== "open" && r.target && r.target_type !== "user" && modPath[r.target_type] && (
                   r.target.hidden
                     ? <button class="ghost" onClick={() => setHidden(r, false)}>Вернуть</button>
@@ -384,11 +440,20 @@ const ruleLabel: Record<string, string> = {
 };
 
 function AlertsTab() {
+  const [clearing, setClearing] = useState(false);
+  const [notice, setNotice] = useState("");
+
   const [all, setAll] = useState(false);
-  const list = useLoad(() => get<Page<Alert>>(`/admin/alerts?limit=50${all ? "&status=all" : ""}`), [all]);
+  const list = useLoad(() => get<Page<Alert>>(`/mod/alerts?limit=50${all ? "&status=all" : ""}`), [all]);
   const [error, setError] = useState<unknown>(null);
   return (
     <Fragment>
+      <div class="row"><button class="ghost" disabled={clearing || !list.data?.items.length} onClick={async () => {
+        if (clearing || !confirm("Очистить все тревоги, включая разобранные? Записи будут скрыты из списка и сохранены для проверок безопасности.")) return;
+        setClearing(true); setError(null);
+        try { await post("/mod/alerts/clear"); list.reload(); setNotice("Тревоги очищены."); } catch(e) { setError(e); } finally { setClearing(false); }
+      }}>Очистить тревоги</button></div>
+      {notice && <p role="status">{notice}</p>}
       <label class="row"><input type="checkbox" checked={all} onChange={(e) => setAll((e.target as HTMLInputElement).checked)} /> Показывать разобранные</label>
       <ErrorLine error={error ?? list.error} />
       {!list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>Тревог нет.</Empty> : (
@@ -398,7 +463,7 @@ function AlertsTab() {
               <span><span class={`pill sev-${a.severity}`}>{a.severity}</span> {ruleLabel[a.rule] ?? a.rule} — {a.subject}
                 <br /><code class="muted">{JSON.stringify(a.details)}</code></span>
               <span class="row tight"><Time iso={a.created_at} />
-                {a.acknowledged_by === null && <button class="ghost" onClick={() => post(`/admin/alerts/${a.id}/ack`).then(list.reload, setError)}>Разобрано</button>}</span>
+                {a.acknowledged_by === null && <button class="ghost" onClick={() => post(`/mod/alerts/${a.id}/ack`).then(list.reload, setError)}>Разобрано</button>}</span>
             </li>
           ))}
         </ul>
@@ -408,17 +473,28 @@ function AlertsTab() {
 }
 
 function AuditTab() {
-  const list = useLoad(() => get<Page<Audit>>("/admin/audit?limit=50"), []);
+  const [archive, setArchive] = useState(false);
+  const list = useLoad(() => get<Page<Audit>>(`/admin/audit?limit=50${archive?"&archive=1":""}`), [archive]);
+  const [clearing, setClearing] = useState(false);
+  const [notice, setNotice] = useState("");
   const [check, setCheck] = useState<{ ok: boolean; checked: number; broken_at: number } | null>(null);
   const [error, setError] = useState<unknown>(null);
   return (
     <Fragment>
       <div class="row">
+        <button class="ghost" disabled={clearing || !list.data?.items.length} onClick={async()=>{
+          if(clearing||!confirm("Очистить отображаемый журнал? Записи будут скрыты только для вас. Архив и проверка целостности сохранятся."))return;
+          setClearing(true);setError(null);
+          try{await post("/admin/audit/clear");setArchive(false);setCheck(null);list.reload();setNotice("Журнал очищен. Новые действия, включая эту очистку, отображаются как обычно. Предыдущие записи доступны в архиве.");}catch(e){setError(e);}finally{setClearing(false);}
+        }}>{clearing?"Очистка…":"Очистить журнал"}</button>
         <button class="ghost" onClick={() => get<{ ok: boolean; checked: number; broken_at: number }>("/admin/audit/verify").then(setCheck, setError)}>Проверить целостность журнала</button>
         {check && (check.ok
           ? <span role="status">Цепочка цела, проверено записей: {check.checked}.</span>
           : <span class="error" role="alert">Журнал изменён задним числом начиная с записи #{check.broken_at}.</span>)}
       </div>
+      <label class="row"><input type="checkbox" checked={archive} onChange={e=>setArchive(e.currentTarget.checked)}/>Показать архив</label>
+      <p class="muted">Очистка скрывает старые записи из вашего списка. Проверка целостности всегда проверяет весь журнал.</p>
+      {notice&&<p role="status">{notice}</p>}
       <ErrorLine error={error ?? list.error} />
       {!list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>Записей нет.</Empty> : (
         <div class="table-scroll" tabIndex={0} role="region" aria-label="Audit log"><table class="tx">
@@ -438,3 +514,22 @@ function AuditTab() {
     </Fragment>
   );
 }
+
+function StaffSecurityTab({isAdmin}:{isAdmin:boolean}) {
+ const [input,setInput]=useState("");
+ const [id,setID]=useState(0);
+ return <section><h2>Журнал безопасности</h2><p class="muted">{isAdmin?"Все пользователи или журнал выбранного аккаунта. Очистка скрывает события из списка и сохраняет их для проверок безопасности.":"Введите ID пользователя, чтобы открыть и очистить его журнал."}</p><form class="row" onSubmit={e=>{e.preventDefault();setID(Number(input))}}>
+ <label>ID пользователя<input type="number" min="1" step="1" required value={input} onInput={e=>setInput(e.currentTarget.value)}/></label>
+ <button class="primary">Открыть журнал</button>{isAdmin&&<button type="button" class="ghost" onClick={()=>{setInput("");setID(0)}}>Все пользователи</button>}</form>{(isAdmin||id>0)&&<StaffSecurityList key={id} id={id}/>}</section>;
+}
+function StaffSecurityList({id}:{id:number}) {
+ const endpoint=id>0?`/mod/users/${id}/security-events`:"/admin/security-events";
+ const list=useLoad(()=>get<Page<{id:number;user_id?:number;type:string;created_at:string}>>(`${endpoint}?limit=50`),[id]);
+ const [busy,setBusy]=useState(false); const [error,setError]=useState<unknown>(null);
+ const [notice,setNotice]=useState("");
+ return <section><h3>{id>0?`Пользователь #${id}`:"Все пользователи"}</h3><button class="ghost" disabled={busy||!list.data?.items.length} onClick={async()=>{
+ if(busy||!confirm(`${id>0?"Очистить журнал этого пользователя?":"Очистить журнал безопасности всех пользователей?"} События останутся в базе для проверок безопасности.`))return;
+ setBusy(true);setError(null);try{await post(`${endpoint}/clear`);list.reload();setNotice("Журнал безопасности очищен.")}catch(e){setError(e)}finally{setBusy(false)}
+ }}>{busy?"Очистка…":"Очистить журнал"}</button>{notice&&<p role="status">{notice}</p>}<ErrorLine error={error??list.error}/>{!list.data?<Loading/>:list.data.items.length===0?<Empty>Событий нет.</Empty>:<ul class="plain-list">{list.data.items.map(e=><li key={e.id}><span>{e.user_id&&<a href={`/admin?tab=users&user=${e.user_id}`}>#{e.user_id} · </a>}{eventLabel[e.type]??e.type}</span><Time iso={e.created_at}/></li>)}</ul>}</section>;
+}
+import { AccountLabelEditor } from "./account-labels.js";

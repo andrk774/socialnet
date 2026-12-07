@@ -81,6 +81,7 @@ func (s *Server) handlePresence(w http.ResponseWriter, r *http.Request) {
 // ---------- настройки уведомлений ----------
 
 var notificationTypes = []string{
+	"admin_service", "admin_team",
 	"friend_request", "friend_accepted", "like", "comment", "reply", "mention", "message",
 	"gift", "transfer", "donation", "video_ready", "join_request",
 }
@@ -238,7 +239,7 @@ type pushPayload struct {
 // push отправляет уведомление на все устройства пользователя в фоне,
 // с учётом настроек и тихого режима. Протухшие подписки удаляются.
 func (s *Server) push(userID int64, p pushPayload) {
-	if s.vapid == nil {
+	if s.vapid == nil && s.fcm == nil {
 		return
 	}
 	go func() {
@@ -247,6 +248,10 @@ func (s *Server) push(userID int64, p pushPayload) {
 		settings, err := s.store.NotificationSettings(ctx, userID)
 		if err != nil || !settings.PushEnabled || slices.Contains(settings.MutedTypes, p.Type) ||
 			inQuietHours(settings, time.Now()) {
+			return
+		}
+		s.pushFCM(ctx, userID)
+		if s.vapid == nil {
 			return
 		}
 		subs, err := s.store.PushSubs(ctx, userID)
@@ -283,6 +288,12 @@ func pushText(n *store.Notification) pushPayload {
 	name := actorName(n.Actor)
 	p := pushPayload{Type: n.Type, Title: "Socialnet", URL: "/notifications"}
 	switch n.Type {
+	case "admin_service", "admin_team":
+		p.Title = name
+		p.Body = "Вам пришло новое уведомление"
+		if n.ConversationID != nil {
+			p.URL = "/im/" + strconv.FormatInt(*n.ConversationID, 10)
+		}
 	case "friend_request":
 		p.Body, p.URL = name+" хочет добавить вас в друзья", "/friends/requests"
 	case "friend_accepted":

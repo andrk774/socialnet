@@ -19,6 +19,7 @@ export function BookmarksPage() {
   return (
     <section>
       <h1>Закладки</h1>
+      <p><a href="/collections">Коллекции записей, фото, видео и ссылок</a></p>
       <div class="tabs" role="tablist">
         {kinds.map(([k, label]) => <button key={k} role="tab" aria-selected={kind === k} class={kind === k ? "tab on" : "tab"} onClick={() => setKind(k)}>{label}</button>)}
       </div>
@@ -51,6 +52,11 @@ export function ScheduledPage({ communityId }: { communityId?: number }) {
   const [error, setError] = useState<unknown>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [when, setWhen] = useState("");
+  const [month,setMonth]=useState(()=>new Date(new Date().getFullYear(),new Date().getMonth(),1));
+  const [day,setDay]=useState("");
+  const dayKey=(value:string|Date)=>{const d=new Date(value);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+  const offset=(month.getDay()+6)%7;
+  const days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
 
   async function save(s: Scheduled) {
     setError(null);
@@ -74,9 +80,17 @@ export function ScheduledPage({ communityId }: { communityId?: number }) {
     <section>
       {!communityId && <h1>Отложенные записи</h1>}
       <ErrorLine error={error ?? list.error} />
+      <div class="publication-calendar">
+      <div class="publication-calendar-toolbar"><div><span class="muted">План публикаций</span><h2>{month.toLocaleDateString("ru",{month:"long",year:"numeric"})}</h2></div><div class="publication-calendar-actions"><button aria-label="Предыдущий месяц" onClick={()=>{setMonth(new Date(month.getFullYear(),month.getMonth()-1,1));setDay("")}}>‹</button><button onClick={()=>{setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1));setDay(dayKey(new Date()))}}>Сегодня</button><button aria-label="Следующий месяц" onClick={()=>{setMonth(new Date(month.getFullYear(),month.getMonth()+1,1));setDay("")}}>›</button></div></div>
+      <div class="publication-calendar-grid" aria-label="Календарь публикаций">
+      {["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(x=><span class="calendar-weekday">{x}</span>)}
+      {Array.from({length:Math.ceil((offset+days)/7)*7},(_,i)=>{const date=new Date(month.getFullYear(),month.getMonth(),i-offset+1);const key=dayKey(date);const outside=date.getMonth()!==month.getMonth();const count=list.data?.items.filter(s=>dayKey(s.publish_at)===key).length??0;return <button class={`calendar-day ${outside?"outside":""} ${key===dayKey(new Date())?"today":""} ${day===key?"selected":""}`} aria-label={`${date.toLocaleDateString("ru",{day:"numeric",month:"long"})}, записей: ${count}`} aria-current={key===dayKey(new Date())?"date":undefined} aria-pressed={day===key} onClick={()=>setDay(key)}><span>{date.getDate()}</span>{count>0&&<small>{count}<span class="calendar-count-label"> запл.</span></small>}</button>})}
+      </div><div class="publication-calendar-footer"><span class="muted">Выберите день, чтобы увидеть записи</span><button class="link" onClick={()=>setDay("")}>Все даты</button></div>
+      </div>
+      {day&&<p>Публикации на {day}{!list.data?.items.some(s=>dayKey(s.publish_at)===day)&&": нет запланированных записей"}</p>}
       {!list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>Нет запланированных записей. В редакторе записи нажмите «Отложить».</Empty> : (
         <ul class="plain-list">
-          {list.data.items.map((s) => (
+          {list.data.items.filter(s=>!day||dayKey(s.publish_at)===day).map((s) => (
             <li key={s.id} class="scheduled">
               <span>
                 <strong>{new Date(s.publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</strong>

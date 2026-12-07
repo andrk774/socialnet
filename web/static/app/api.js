@@ -2,6 +2,7 @@ export class ApiError extends Error {
     status;
     code;
     fields;
+    retryAfterMs;
     constructor(status, code, message, fields = {}) {
         super(message);
         this.status = status;
@@ -10,11 +11,35 @@ export class ApiError extends Error {
     }
 }
 let token = null;
+let authRevision = 0;
+let localSignOut = false;
+const signOutKey = "sn-session-signed-out";
+function explicitlySignedOut() { try {
+    return localSignOut || localStorage.getItem(signOutKey) === "1";
+}
+catch {
+    return localSignOut;
+} }
+function rememberSignOut(value) { localSignOut = value; try {
+    if (value)
+        localStorage.setItem(signOutKey, "1");
+    else
+        localStorage.removeItem(signOutKey);
+}
+catch { /* storage may be unavailable */ } }
+function acceptLogin(t) { rememberSignOut(false); setToken(t); }
+// Called only by the completion document emitted after a verified OIDC login.
+// It enables normal HttpOnly-cookie restoration; it does not grant a session.
+export function completeProviderLogin() { rememberSignOut(false); }
+if (typeof window !== "undefined")
+    window.addEventListener("storage", e => { if (e.key === signOutKey && e.newValue === "1")
+        setToken(null); });
 let refreshing = null;
 const listeners = new Set();
 export const onAuthChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const signedIn = () => token !== null;
 function setToken(t) {
+    ++authRevision;
     const was = token !== null;
     token = t;
     if (was !== (t !== null))
@@ -32,28 +57,51 @@ async function parse(res) {
 }
 // refresh — один на все параллельные запросы, иначе ротация токена
 // сочтёт второй запрос повторным использованием и завершит сеанс.
+export async function withSessionDeadline(operation) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+        return await operation(controller.signal);
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
 export function refresh() {
-    refreshing ??= (async () => {
-        try {
-            const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin" });
-            if (!res.ok) {
-                setToken(null);
-                return false;
-            }
-            const body = (await res.json());
-            setToken(body.access_token);
-            return true;
-        }
-        catch {
+    const rotate = async (signal) => {
+        if (explicitlySignedOut()) {
+            setToken(null);
             return false;
         }
-        finally {
-            refreshing = null;
+        const revision = authRevision;
+        const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin", signal });
+        if (revision !== authRevision || explicitlySignedOut())
+            return signedIn() && !explicitlySignedOut();
+        if (res.status === 401) {
+            setToken(null);
+            return false;
         }
-    })();
+        if (!res.ok)
+            throw new ApiError(res.status, "refresh_unavailable", "Не удалось восстановить сеанс. Попробуйте ещё раз.");
+        const body = (await res.json());
+        if (revision !== authRevision || explicitlySignedOut())
+            return signedIn() && !explicitlySignedOut();
+        if (typeof body.access_token !== "string" || !body.access_token)
+            throw new Error("Сервер вернул некорректный сеанс");
+        setToken(body.access_token);
+        return true;
+    };
+    // Cookies are shared by tabs. Serialize rotation across tabs where Web Locks
+    // are available, so simultaneous startup cannot reuse an old refresh token.
+    refreshing ??= withSessionDeadline(async (signal) => {
+        if (typeof navigator !== "undefined" && navigator.locks) {
+            return await navigator.locks.request("socialnet-refresh", { signal }, () => rotate(signal));
+        }
+        return await rotate(signal);
+    }).finally(() => { refreshing = null; });
     return refreshing;
 }
-export async function api(method, path, body, retry = true) {
+export async function api(method, path, body, retry = true, signal) {
     const headers = {};
     let payload;
     if (body instanceof FormData)
@@ -64,19 +112,39 @@ export async function api(method, path, body, retry = true) {
     }
     if (token)
         headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch("/api/v1" + path, { method, headers, body: payload, credentials: "same-origin" });
+    const res = await fetch("/api/v1" + path, { method, headers, body: payload, credentials: "same-origin", signal });
+    let data;
+    try {
+        data = await parse(res);
+    }
+    catch (error) {
+        // A proxy can return an empty/malformed error body. Preserve HTTP status
+        // and Retry-After; a successful but unreadable upload remains ambiguous.
+        if (res.ok)
+            throw error;
+        data = null;
+    }
+    // Consume the rejected response before retrying. Leaving its body unread
+    // keeps the original request alive even after the retry succeeds.
     if (res.status === 401 && retry && !path.startsWith("/auth/")) {
         if (await refresh())
-            return api(method, path, body, false);
+            return api(method, path, body, false, signal);
     }
-    const data = await parse(res);
     if (!res.ok) {
         const e = data?.error;
-        throw new ApiError(res.status, e?.code ?? "http_" + res.status, e?.message ?? res.statusText, e?.fields ?? {});
+        const error = new ApiError(res.status, e?.code ?? "http_" + res.status, e?.message ?? res.statusText, e?.fields ?? {});
+        const after = res.headers.get("Retry-After");
+        if (after) {
+            const seconds = Number(after);
+            const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - Date.now();
+            if (Number.isFinite(delay))
+                error.retryAfterMs = Math.max(0, delay);
+        }
+        throw error;
     }
     return data;
 }
-export const get = (path) => api("GET", path);
+export const get = (path, signal) => api("GET", path, undefined, true, signal);
 export const post = (path, body) => api("POST", path, body);
 export const del = (path) => api("DELETE", path);
 export const patch = (path, body) => api("PATCH", path, body);
@@ -85,29 +153,37 @@ export async function login(email, password) {
     const r = await api("POST", "/auth/login", { email, password });
     if (r.mfa_required)
         return { mfa_token: r.mfa_token };
-    setToken(r.access_token);
+    acceptLogin(r.access_token);
     return {};
 }
 export async function verify2FA(mfa_token, code) {
     const backup = code.includes("-") || code.length > 8;
     const r = await api("POST", "/auth/2fa/verify", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
-    setToken(r.access_token);
+    acceptLogin(r.access_token);
 }
 export async function register(fields) {
     const r = await api("POST", "/auth/register", fields);
-    setToken(r.access_token);
+    acceptLogin(r.access_token);
 }
 export const qrLoginStart = () => api("POST", "/auth/qr/start");
 export async function qrLoginPoll(id, poll_token) {
     const r = await api("POST", "/auth/qr/poll", { id, poll_token });
     if (!r.access_token)
         return false;
-    setToken(r.access_token);
+    acceptLogin(r.access_token);
     return true;
 }
 export async function logout() {
+    rememberSignOut(true);
+    let redirect = "";
     try {
-        await api("POST", "/auth/logout");
+        try {
+            const result = await api("POST", "/auth/oidc/logout");
+            redirect = result.url;
+        }
+        catch {
+            await api("POST", "/auth/logout");
+        }
     }
     finally {
         setToken(null);
@@ -119,6 +195,8 @@ export async function logout() {
             await caches.delete("sn-offline-routes").catch(() => false);
             await caches.delete("sn-offline-tiles").catch(() => false);
         }
+        if (redirect)
+            window.location.assign(redirect);
     }
 }
 export async function upload(path, file, fields = {}) {

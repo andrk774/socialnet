@@ -20,7 +20,7 @@ export function ConsentChecks({ value, onChange }: { value: Consents; onChange: 
     <fieldset class="consents">
       <legend class="sr-only">Согласия</legend>
       <label class="check"><input {...box("age_confirmed")} /> <span>Мне исполнилось 18 лет</span></label>
-      <label class="check"><input {...box("accept_terms")} /> <span>Принимаю {doc("terms", "пользовательское соглашение")} и {doc("privacy", "политику обработки персональных данных")}</span></label>
+      <label class="check"><input {...box("accept_terms")} /> <span>Принимаю {doc("terms", "пользовательское соглашение")}, {doc("privacy", "политику обработки персональных данных")}, {doc("community", "правила сообщества")} и {doc("moderation", "порядок модерации и обжалования")}</span></label>
       <label class="check"><input {...box("pd_consent")} /> <span>Даю {doc("consent", "согласие на обработку персональных данных")}</span></label>
     </fieldset>
   );
@@ -44,7 +44,7 @@ export function ConsentGate() {
         <ErrorLine error={error} />
         <button class="primary wide">Продолжить</button>
       </form>
-      <p class="auth-switch"><button class="link" onClick={() => logout()}>Выйти</button> · <a href="/settings">Удалить аккаунт</a></p>
+      <p class="auth-switch"><button class="link" onClick={() => void logout().catch(() => {})}>Выйти</button> · <a href="/settings">Удалить аккаунт</a></p>
     </main>
   );
 }

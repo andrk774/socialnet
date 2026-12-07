@@ -319,7 +319,7 @@ type TxView struct {
 // History — операции счёта, свежие сверху.
 func (s *Store) History(ctx context.Context, a Account, before int64, limit int) ([]TxView, error) {
 	rows, err := s.pool.Query(ctx, `
-		WITH me AS (SELECT id FROM accounts WHERE kind = $1 AND owner_id = $2)
+		WITH me AS (SELECT id, history_hidden_through FROM accounts WHERE kind = $1 AND owner_id = $2)
 		SELECT t.id, t.kind, t.amount, t.memo, t.created_at,
 		       CASE WHEN t.to_account = me.id THEN 'in' ELSE 'out' END,
 		       other.kind, other.owner_id,
@@ -329,7 +329,7 @@ func (s *Store) History(ctx context.Context, a Account, before int64, limit int)
 		JOIN accounts other ON other.id = CASE WHEN t.to_account = me.id THEN t.from_account ELSE t.to_account END
 		LEFT JOIN users u ON other.kind = 'user' AND u.id = other.owner_id
 		LEFT JOIN communities c ON other.kind = 'community' AND c.id = other.owner_id
-		WHERE t.id < $3
+		WHERE t.id < $3 AND t.id > me.history_hidden_through
 		ORDER BY t.id DESC LIMIT $4`, a.Kind, a.Owner, before, limit)
 	if err != nil {
 		return nil, err

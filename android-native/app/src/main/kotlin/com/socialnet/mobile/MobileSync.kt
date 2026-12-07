@@ -1,0 +1,179 @@
+package com.socialnet.mobile
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.AtomicFile
+import androidx.work.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+// Mango outbox model adapted to socialnet: durable client ID, ACK before removal,
+// classified retries, account isolation and server reconciliation.
+class MobileSync private constructor(private val context:Context){
+ val api=SocialnetApi(context)
+ private val cipher=LocalStorageCipher("socialnet_outbox_v1")
+ private val mutex=Mutex()
+ private val root=File(context.filesDir,"mobile-sync").apply{mkdirs()}
+ private var active:Long=runCatching{read("active").optLong("id")}.getOrDefault(0)
+ private val policy=RetryPolicy()
+ private fun file(name:String)=AtomicFile(File(root,name))
+ private fun read(name:String):JSONObject {
+  val f=file(name);if(!f.baseFile.exists())return JSONObject()
+  return JSONObject(String(cipher.decrypt(f.readFully(),(BuildConfig.SERVER_URL+name).toByteArray())))
+ }
+ private fun write(name:String,value:JSONObject){
+  val f=file(name);val data=cipher.encrypt(value.toString().toByteArray(),(BuildConfig.SERVER_URL+name).toByteArray())
+  val stream=f.startWrite();try{stream.write(data);f.finishWrite(stream)}catch(e:Exception){f.failWrite(stream);throw e}
+ }
+ private fun key()="account-"+active
+ private fun attachmentFile(op:JSONObject):File {
+  val id=op.getString("id");require(UUID.fromString(id).toString()==id)
+  return File(root,"attachment-$active-$id")
+ }
+ private fun attachmentBinding(op:JSONObject,index:Int)=(BuildConfig.SERVER_URL+key()+":"+op.getString("id")+":"+index).toByteArray()
+ private fun state()=read(key())
+ private fun queue(s:JSONObject)=s.optJSONArray("queue")?:JSONArray().also{s.put("queue",it)}
+ suspend fun activate(user:JSONObject)=withContext(Dispatchers.IO){mutex.withLock{
+  active=user.getLong("id");write("active",JSONObject().put("id",active));val s=state();s.put("user",user);write(key(),s)
+  FirebasePush.schedule(context)
+ }}
+ suspend fun cached():JSONObject=withContext(Dispatchers.IO){mutex.withLock{if(active>0)state() else JSONObject()}}
+ suspend fun cache(name:String,value:JSONObject)=withContext(Dispatchers.IO){mutex.withLock{if(active>0){val s=state();s.put(name,value);write(key(),s)}}}
+ // Draft and outbox changes share one encrypted AtomicFile. Moving a draft to the
+ // outbox commits both changes together, so a crash cannot send it twice.
+ private fun drafts(s:JSONObject)=s.optJSONObject("drafts")?:JSONObject().also{s.put("drafts",it)}
+ private fun removeDraftFile(s:JSONObject,draft:JSONObject){
+  draft.optJSONObject("upload")?.let{upload->
+   val q=queue(s)
+   if((0 until q.length()).none{q.getJSONObject(it).optString("id")==upload.optString("id")})attachmentFile(upload).delete()
+  }
+ }
+ suspend fun saveDraft(owner:Long,conversation:Long,metadata:JSONObject)=withContext(Dispatchers.IO){mutex.withLock{
+  if(owner<=0||owner!=active)return@withLock
+  val s=state();val all=drafts(s);val old=all.optJSONObject(conversation.toString())?:JSONObject()
+  check(all.has(conversation.toString())||all.length()<100){"Сохранено 100 черновиков. Отправьте или удалите ненужные."}
+  val value=JSONObject(metadata.toString());old.optJSONObject("upload")?.let{value.put("upload",it)}
+  if(value.optString("body").isBlank()&&!value.has("upload")&&!value.has("sticker")&&!value.has("reply")&&!value.has("editing"))all.remove(conversation.toString())else all.put(conversation.toString(),value)
+  write(key(),s)
+ }}
+ suspend fun attachDraft(owner:Long,conversation:Long,uri:Uri?)=withContext(Dispatchers.IO){mutex.withLock{
+  check(owner>0&&owner==active){"Аккаунт изменился"}
+  val s=state();val all=drafts(s);val draft=all.optJSONObject(conversation.toString())?:JSONObject()
+  val old=JSONObject(draft.toString())
+  if(uri==null)draft.remove("upload")else{
+   check(all.has(conversation.toString())||all.length()<100){"Сохранено 100 черновиков"}
+   val resolver=context.contentResolver
+   val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?:"attachment"
+   val mime=resolver.getType(uri)?:"application/octet-stream";val kind=attachmentKind(mime,name)
+   val used=root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.sumOf{it.length()}?:0L
+   check(used+kind.maxBytes<=200L*1024*1024){"Хранилище вложений заполнено. Удалите ненужные черновики."}
+   val op=JSONObject().put("id",UUID.randomUUID().toString()).put("name",name).put("mime",mime)
+   val target=attachmentFile(op)
+   try{
+    val size=resolver.openInputStream(uri)?.use{input->java.io.FileOutputStream(target).use{out->val count=AttachmentChunks.store(input,out,kind.maxBytes){bytes,index->cipher.encrypt(bytes,attachmentBinding(op,index))};out.fd.sync();count}}?:throw java.io.FileNotFoundException()
+    op.put("file_size",size);draft.put("upload",op).remove("sticker")
+    all.put(conversation.toString(),draft);write(key(),s)
+   }catch(e:Exception){target.delete();throw e}
+  }
+  if(uri==null){all.put(conversation.toString(),draft);write(key(),s)}
+  removeDraftFile(s,old)
+ }}
+ suspend fun discardDraft(owner:Long,conversation:Long)=withContext(Dispatchers.IO){mutex.withLock{
+  if(owner<=0||owner!=active)return@withLock
+  val s=state();val old=drafts(s).remove(conversation.toString()) as? JSONObject
+  write(key(),s);old?.let{removeDraftFile(s,it)}
+ }}
+ suspend fun enqueueDraft(owner:Long,conversation:Long,text:String,photoId:String?):Unit=withContext(Dispatchers.IO){mutex.withLock{
+  check(owner>0&&owner==active){"Аккаунт изменился"}
+  val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
+  val draft=drafts(s).optJSONObject(conversation.toString())?:JSONObject()
+  val op=draft.optJSONObject("upload")?.let{JSONObject(it.toString())}?:JSONObject().put("id",UUID.randomUUID().toString())
+  op.put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
+  if(photoId!=null){require(!op.has("file_size"));require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
+  require(text.isNotBlank()||op.has("file_size")||photoId!=null){"Сообщение пустое"}
+  q.put(op);drafts(s).remove(conversation.toString());write(key(),s);schedule()
+ }}
+ suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
+  check(active>0){"Войдите в аккаунт"};val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
+  val op=JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
+  if(photoId!=null){require(uri==null);require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
+  if(uri!=null){
+   val resolver=context.contentResolver
+   val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}?:"attachment"
+   val mime=resolver.getType(uri)?:"application/octet-stream"
+   val kind=attachmentKind(mime,name)
+   val used=root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.sumOf{it.length()}?:0L
+   val remaining=200L*1024*1024-used;check(remaining>kind.maxBytes){"Очередь вложений заполнена. Дождитесь отправки файлов."}
+   val saved=attachmentFile(op)
+   try{
+    val size=resolver.openInputStream(uri)?.use{input->saved.outputStream().use{out->AttachmentChunks.store(input,out,kind.maxBytes){bytes,index->cipher.encrypt(bytes,attachmentBinding(op,index))}}}?:throw java.io.FileNotFoundException()
+    op.put("file_size",size).put("name",name).put("mime",mime)
+   }catch(e:Exception){saved.delete();throw e}
+  }
+  try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};schedule()
+ }}
+ suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0)}};write(key(),s);schedule()}}
+ suspend fun enqueueForward(conversation:Long,message:Long,preview:String)=withContext(Dispatchers.IO){mutex.withLock{
+  check(active>0){"Войдите в аккаунт"};require(conversation>0&&message>0)
+  val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
+  q.put(JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation).put("forward_message_id",message).put("body",preview).put("name","Пересланное вложение").put("status","pending").put("attempt",0).put("next",0))
+  write(key(),s);schedule()
+ }}
+ suspend fun flush()=withContext(Dispatchers.IO){mutex.withLock{
+  if(active<=0||!api.hasSession())return@withLock
+  // Never send cached operations until the server confirms the current account.
+  val me=api.request("/users/me");check(me.getLong("id")==active){"Account changed"}
+  val s=state();val q=queue(s);var i=0;val blocked=mutableSetOf<Long>()
+  while(i<q.length()){
+   val op=q.getJSONObject(i)
+   val conversation=op.getLong("conversation")
+   if(conversation in blocked||op.optString("status")=="failed"||op.optLong("next")>System.currentTimeMillis()){blocked.add(conversation);i++;continue}
+   try{
+    if((op.has("bytes")||op.has("file_size"))&&!op.has("attachment")){
+     val mime=op.getString("mime");val kind=attachmentKind(mime,op.getString("name"))
+     val result=if(op.has("file_size"))api.uploadAttachment(kind.route,op.getString("name"),mime,op.getLong("file_size")){out->
+      attachmentFile(op).inputStream().use{input->AttachmentChunks.restore(input,out,op.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(op,index))}}
+     }else api.upload(kind.route,op.getString("name"),mime,android.util.Base64.decode(op.getString("bytes"),android.util.Base64.NO_WRAP))
+     op.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));op.remove("bytes");write(key(),s)
+    }
+    val request=JSONObject().put("body",op.getString("body")).put("client_id",op.getString("id"))
+    if(op.has("forward_message_id")){request.remove("body");request.put("forward_message_id",op.getLong("forward_message_id"))}
+    if(op.has("attachment"))request.put("attachments",JSONArray().put(op.getJSONObject("attachment")))
+    api.request("/conversations/"+op.getLong("conversation")+"/messages",request)
+    q.remove(i);write(key(),s);if(op.has("file_size"))attachmentFile(op).delete()
+   }catch(e:Exception){
+    if(e is kotlinx.coroutines.CancellationException)throw e
+    val error=when(e){is ApiFailure->when(e.status){401->AppError.Unauthorized;403->AppError.Forbidden;404->AppError.NotFound();409->AppError.Conflict();429->AppError.RateLimited();in 500..599->AppError.Server(e.status);else->AppError.Validation(emptyMap())};is java.io.IOException->AppError.Network(e);else->AppError.Storage(e)}
+    val attempt=op.optInt("attempt")+1;op.put("attempt",attempt).put("error",mobileOperationError(e))
+    op.put("status",if(policy.shouldRetry(error,attempt))"pending" else "failed")
+    op.put("next",System.currentTimeMillis()+policy.effectiveDelayMillis(error,attempt))
+    blocked.add(conversation);write(key(),s);if(error is AppError.Network||error is AppError.Unauthorized)throw e;i++
+   }
+  }
+ }}
+ suspend fun hasPending():Boolean=withContext(Dispatchers.IO){mutex.withLock{if(active<=0)false else {val q=queue(state());(0 until q.length()).any{q.getJSONObject(it).optString("status")=="pending"}}}}
+ suspend fun logout()=withContext(Dispatchers.IO){mutex.withLock{try{FirebasePush.disconnect(context);api.logout()}finally{
+  BackgroundNotifications.clear(context)
+  if(active>0){file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;file("active").delete();File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
+ }}}
+ fun schedule(){
+  val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+  val manager=WorkManager.getInstance(context)
+  manager.enqueueUniqueWork("socialnet-outbox",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<MobileSyncWorker>().setConstraints(constraints).build())
+  manager.enqueueUniquePeriodicWork("socialnet-sync",ExistingPeriodicWorkPolicy.KEEP,PeriodicWorkRequestBuilder<MobileSyncWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).build())
+ }
+ companion object{ @Volatile private var instance:MobileSync?=null
+ fun get(context:Context):MobileSync=instance?:synchronized(this){instance?:MobileSync(context.applicationContext).also{instance=it}}
+ }
+}
+class MobileSyncWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
+ override suspend fun doWork():Result=try{val sync=MobileSync.get(applicationContext);sync.flush();if(sync.hasPending())Result.retry() else Result.success()}catch(e:ApiFailure){if(e.status==401)Result.failure() else Result.retry()}catch(e:Exception){Result.retry()}
+}

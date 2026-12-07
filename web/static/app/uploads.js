@@ -1,11 +1,14 @@
+import { Stories } from "./stories.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, put, post, upload } from "./api.js";
 import { setMe } from "./session.js";
+import { uploadVideoResumable } from "./resumable.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
 import { Video } from "./posts.js";
 export function AvatarUpload({ user, onSaved }) {
     const [file, setFile] = useState(null);
+    const [storyOpen, setStoryOpen] = useState(false);
     const [preview, setPreview] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
@@ -74,15 +77,20 @@ export function AvatarUpload({ user, onSaved }) {
         }
     }
     return h("div", { class: "avatar-upload" },
+        storyOpen && h(Stories, { composerOnly: true, onClose: () => setStoryOpen(false) }),
         h("details", { ref: menu, class: "profile-avatar-menu" },
-            h("summary", { "aria-label": "\u041C\u0435\u043D\u044E \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F" },
+            h("summary", { "aria-label": "\u041C\u0435\u043D\u044E \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", title: "\u0424\u043E\u0442\u043E \u043F\u0440\u043E\u0444\u0438\u043B\u044F \u0438 \u0438\u0441\u0442\u043E\u0440\u0438\u044F" },
                 h(Avatar, { user: user, size: 144 }),
-                h("span", { class: "avatar-plus", "aria-hidden": "true" }, "+")),
+                h("span", { class: "avatar-plus", "aria-hidden": "true" },
+                    h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" },
+                        h("path", { d: "M12 5v14M5 12h14" })))),
             h("div", { class: "profile-avatar-options" },
                 user.avatar_url && h("button", { type: "button", onClick: () => { if (menu.current)
                         menu.current.open = false; viewer.current?.showModal(); } }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0444\u043E\u0442\u043E"),
                 h("button", { type: "button", disabled: busy, onClick: () => { if (menu.current)
                         menu.current.open = false; input.current?.click(); } }, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0444\u043E\u0442\u043E"),
+                h("button", { type: "button", onClick: () => { if (menu.current)
+                        menu.current.open = false; setStoryOpen(true); } }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u044E"),
                 user.avatar_url && h("button", { type: "button", class: "avatar-delete", disabled: busy, onClick: remove }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0444\u043E\u0442\u043E"))),
         h("input", { ref: input, type: "file", class: "sr-only", "aria-label": "\u041D\u043E\u0432\u043E\u0435 \u0444\u043E\u0442\u043E \u043F\u0440\u043E\u0444\u0438\u043B\u044F", accept: "image/jpeg,image/png,image/gif", disabled: busy, onChange: (e) => {
                 const el = e.currentTarget;
@@ -109,6 +117,7 @@ export function AvatarUpload({ user, onSaved }) {
         h(ErrorLine, { error: error }));
 }
 export function MediaUpload({ kind, onUploaded }) {
+    const [progress, setProgress] = useState(0);
     const [file, setFile] = useState(null);
     const [title, setTitle] = useState("");
     const [artist, setArtist] = useState("");
@@ -125,7 +134,10 @@ export function MediaUpload({ kind, onUploaded }) {
         setError(null);
         setDone(false);
         try {
-            await upload(music ? "/tracks" : "/videos", file, music ? { title, artist } : { title });
+            if (music)
+                await upload("/tracks", file, { title, artist });
+            else
+                await uploadVideoResumable(file, title, setProgress);
             setFile(null);
             setTitle("");
             setArtist("");
@@ -175,7 +187,7 @@ export function MediaUpload({ kind, onUploaded }) {
                 "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C",
                 h("input", { value: artist, maxLength: 200, disabled: busy, onInput: (e) => setArtist(e.currentTarget.value) })),
             h("button", { class: "primary", disabled: busy }, busy ? "Загрузка и обработка…" : "Загрузить")),
-        busy && h("p", { role: "status" }, "\u041D\u0435 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u0439\u0442\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443 \u0434\u043E \u043E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u044F \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438."),
+        busy && h("p", { role: "status" }, music ? "Загружаем…" : `Загружено ${progress}%. После обрыва выберите тот же файл и нажмите «Загрузить», чтобы продолжить.`),
         done && h("p", { role: "status" }, music ? "Трек добавлен в вашу музыку." : "Видео загружено. После обработки здесь появится плеер."),
         h(ErrorLine, { error: error }));
 }
@@ -186,6 +198,24 @@ export function VideosPage({ userId }) {
     const [filter, setFilter] = useState("all");
     const [selected, setSelected] = useState(null);
     const [viewError, setViewError] = useState(null);
+    const [publishing, setPublishing] = useState(false);
+    const [published, setPublished] = useState({});
+    async function publishClip(v) {
+        if (publishing || published[v.id])
+            return;
+        setPublishing(true);
+        setViewError(null);
+        try {
+            const result = await post("/posts", { text: v.title, video_ids: [v.id], audience: "everyone" });
+            setPublished(old => ({ ...old, [v.id]: result.id }));
+        }
+        catch (e) {
+            setViewError(e);
+        }
+        finally {
+            setPublishing(false);
+        }
+    }
     const viewer = useRef(null);
     const uploader = useRef(null);
     useEffect(() => { if (selected)
@@ -207,7 +237,7 @@ export function VideosPage({ userId }) {
             h("span", { class: "sr-only" }, "\u041F\u043E\u0438\u0441\u043A \u0432\u0438\u0434\u0435\u043E"),
             h("input", { type: "search", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044E", value: query, onInput: (e) => setQuery(e.currentTarget.value) })),
         h("nav", { class: "video-filters", "aria-label": "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0432\u0438\u0434\u0435\u043E" }, [["all", "Все"], ["ready", "Готовые"], ["processing", "Обрабатываются"], ["failed", "С ошибкой"]].map(([id, label]) => h("button", { class: filter === id ? "chip active" : "chip", "aria-pressed": filter === id, onClick: () => setFilter(id) }, label))),
-        h(ErrorLine, { error: list.error }),
+        h(ErrorLine, { error: viewError ?? list.error }),
         !list.data ? h(Loading, null) : !videos.length ? h(Empty, null, list.data.items.length ? "Нет видео по выбранным условиям." : "Загрузите своё первое видео.") : h("div", { class: "video-grid" }, videos.map((v) => h("article", { class: "video-card", key: v.id },
             h("button", { class: "video-thumbnail", disabled: v.status !== "ready", "aria-label": `Смотреть: ${v.title}`, onClick: () => { setViewError(null); setSelected(v); } },
                 v.poster_url ? h("img", { src: v.poster_url, alt: "", loading: "lazy" }) : h("span", { class: "video-placeholder", "aria-hidden": "true" }, "\u25B7"),
@@ -215,14 +245,21 @@ export function VideosPage({ userId }) {
                     h("span", { class: "video-play", "aria-hidden": "true" }, "\u25B6"),
                     v.duration_sec !== undefined && h("span", { class: "video-duration" }, duration(v.duration_sec))),
                 v.status !== "ready" && h("span", { class: "video-state" }, v.status === "failed" ? "Ошибка обработки" : "Обрабатывается…")),
-            h("h2", null, v.title),
-            h("p", { class: "muted" },
-                v.views ?? 0,
-                " \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432"),
-            h("p", { class: "muted" },
-                h(Time, { iso: v.created_at })),
+            h("div", { class: "video-card-info" },
+                h("h2", null, v.title),
+                h("p", { class: "video-meta muted" },
+                    h("span", null,
+                        v.views ?? 0,
+                        " \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432"),
+                    h("span", { "aria-hidden": "true" }, "\u00B7"),
+                    h(Time, { iso: v.created_at }))),
             v.status === "ready" && h(VideoDownloads, { video: v, userId: userId }),
-            v.status === "failed" && h("p", { class: "error" }, "\u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0434\u0440\u0443\u0433\u043E\u0439 \u0444\u0430\u0439\u043B.")))),
+            v.status === "ready" && !!v.duration_sec && v.duration_sec <= 180 && h("div", { class: "video-publish" },
+                published[v.id] ? h("a", { href: `/p/${published[v.id]}` }, "\u041A\u043B\u0438\u043F \u043E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u043D") : h("button", { class: "ghost video-publish-button", disabled: publishing, onClick: () => void publishClip(v) }, "\u041E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C \u0432 \u043A\u043B\u0438\u043F\u0430\u0445"),
+                h("small", { class: "video-publish-hint" }, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u0434\u043B\u044F \u0432\u0441\u0435\u0445. \u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u0432\u0438\u0434\u0435\u043E \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F.")),
+            v.status === "failed" && h("div", { class: "video-retry" },
+                h("button", { class: "ghost", onClick: () => post(`/videos/${v.id}/retry`).then(list.reload, setViewError) }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0443"),
+                h("p", { class: "hint" }, "\u041F\u043E\u0432\u0442\u043E\u0440 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D 7 \u0434\u043D\u0435\u0439, \u0435\u0441\u043B\u0438 \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u043B\u0441\u044F. \u0418\u043D\u0430\u0447\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0444\u0430\u0439\u043B \u0437\u0430\u043D\u043E\u0432\u043E."))))),
         h("dialog", { ref: uploader, class: "music-dialog", "aria-label": "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0432\u0438\u0434\u0435\u043E" },
             h("button", { class: "music-dialog-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u0432\u0438\u0434\u0435\u043E", onClick: () => uploader.current?.close() }, "\u00D7"),
             h(MediaUpload, { kind: "video", onUploaded: () => { list.reload(); setFilter("all"); setQuery(""); } })),

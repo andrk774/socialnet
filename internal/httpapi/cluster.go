@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"socialnet/internal/config"
@@ -87,8 +88,9 @@ func (l *redisLimiter) allow(key string) bool {
 // ---------- тикеты WebSocket ----------
 
 type ticketStore interface {
-	issue(userID int64) string
+	issue(userID int64, sessions ...string) string
 	consume(id string) (int64, bool)
+	consumeSession(id string) (wsTicket, bool)
 }
 
 type redisTickets struct {
@@ -103,39 +105,51 @@ func ticketKey(id string) string {
 	return "sn:wst:" + hex.EncodeToString(h[:])
 }
 
-func (t *redisTickets) issue(userID int64) string {
+func (t *redisTickets) issue(userID int64, sessions ...string) string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	id := base64.RawURLEncoding.EncodeToString(b)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if _, err := t.r.Do(ctx, "SET", ticketKey(id), strconv.FormatInt(userID, 10), "EX", 30, "NX"); err != nil {
+	sid := ""
+	if len(sessions) > 0 {
+		sid = sessions[0]
+	}
+	if _, err := t.r.Do(ctx, "SET", ticketKey(id), strconv.FormatInt(userID, 10)+"|"+sid, "EX", 30, "NX"); err != nil {
 		t.log.Warn("redis ws ticket, using local", "err", err)
-		return t.local.issue(userID)
+		return t.local.issue(userID, sessions...)
 	}
 	return id
 }
 
 func (t *redisTickets) consume(id string) (int64, bool) {
+	v, ok := t.consumeSession(id)
+	return v.userID, ok
+}
+func (t *redisTickets) consumeSession(id string) (wsTicket, bool) {
 	if id == "" || len(id) > 100 {
-		return 0, false
+		return wsTicket{}, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	v, err := t.r.String(ctx, "GETDEL", ticketKey(id)) // одноразовость атомарно
 	if errors.Is(err, redisx.ErrNil) {
-		return t.local.consume(id) // мог быть выдан локально, пока Redis лежал
+		return t.local.consumeSession(id) // мог быть выдан локально, пока Redis лежал
 	}
 	if err != nil {
 		t.log.Warn("redis ws ticket", "err", err)
-		return t.local.consume(id)
+		return t.local.consumeSession(id)
 	}
-	uid, err := strconv.ParseInt(v, 10, 64)
-	return uid, err == nil
+	parts := strings.SplitN(v, "|", 2)
+	if len(parts) != 2 {
+		return wsTicket{}, false
+	}
+	uid, err := strconv.ParseInt(parts[0], 10, 64)
+	return wsTicket{userID: uid, sid: parts[1]}, err == nil
 }
 
 func (s *Server) limiter(name string, rps float64, burst int) limiter {
-	if !s.cfg.RateLimitsEnabled {
+	if !s.cfg.RateLimitsEnabled && name != "auth" {
 		return unrestrictedLimiter{}
 	}
 	if s.redis != nil {

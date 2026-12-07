@@ -1,0 +1,14 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Сборка аудио — socialnet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>[hidden]{display:none!important}*{box-sizing:border-box}body{font:16px/1.5 system-ui;max-width:850px;margin:40px auto;padding:20px;color:#18212c}button,select,input{font:inherit;padding:10px;margin:6px 0;max-width:100%}select{width:100%}button{cursor:pointer}audio{width:100%}#status{white-space:pre-wrap}a{display:block;margin:20px 0}</style>
+<h1>Сборка DASH / HLS в аудиофайл</h1>
+<p>Сначала во вкладке VK нажмите «Найти ссылки vkuseraudio», переключите песню и вернитесь сюда. Название песни не определяется по потоку: проверьте результат прослушиванием.</p>
+<button id="refresh">Обновить список потоков</button><select id="streams" aria-label="Манифест"></select>
+<button id="build">Собрать файл</button> <button id="cancel" disabled>Остановить</button>
+<p id="status" role="status"></p><audio id="preview" controls hidden></audio><a id="save" hidden>Сохранить файл</a>
+<h2>Проверить сохранённый аудиофайл</h2>
+<p>Если файл назван MP3, но внутри AAC, сохраните копию с правильным расширением. Проверка выполняется на этом устройстве, без загрузки на сервер.</p>
+<input id="local-file" type="file" accept="audio/*,.mp3,.aac,.m4a,.ogg,.flac,.wav" aria-label="Аудиофайл для проверки">
+<button id="check-file">Проверить формат</button>
+<p>Поддерживаются статический DASH (SegmentBase, SegmentList) и завершённый HLS (fMP4, AAC, MPEG-TS). MPEG-TS сохраняется как .ts без преобразования в MP3. DRM, шифрование, прямые эфиры и смена формата внутри потока не поддерживаются. Лимит — 50 МиБ. Cookies не передаются.</p>
+<script src="core.js"></script><script src="stream-parser.js"></script><script src="assembler.js"></script></html>

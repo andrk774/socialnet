@@ -66,7 +66,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       AUTH_RATE_PER_MIN: ${AUTH_RATE_PER_MIN:-10}
-      RATE_LIMITS_ENABLED: ${RATE_LIMITS_ENABLED:-false}
+      RATE_LIMITS_ENABLED: ${RATE_LIMITS_ENABLED:-true}
       AUTH_RATE_BURST: ${AUTH_RATE_BURST:-20}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       MEDIA_DIR: /data/media
@@ -84,6 +84,7 @@ services:
       TILE_URL: ${TILE_URL-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
       TILE_ATTRIBUTION: ${TILE_ATTRIBUTION:-© участники OpenStreetMap}
       TILE_MAX_ZOOM: ${TILE_MAX_ZOOM:-17}
+      TWOGIS_API_KEY: ${TWOGIS_API_KEY:-}
       # Прогноз погоды на маршруте (Open-Meteo, через сервер). Пусто — выключен.
       WEATHER_URL: ${WEATHER_URL-https://api.open-meteo.com/v1/forecast}
       TOTP_ENC_KEY: ${TOTP_ENC_KEY:-}
@@ -124,7 +125,7 @@ services:
     volumes:
       - media:/data/media
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${SOCIALNET_HTTP_PORT:-8080}:8080"
       # 9090 (/metrics) наружу не публикуется: его читает Prometheus по сети backend
     networks: [default, backend]
     read_only: true

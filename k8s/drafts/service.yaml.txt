@@ -1,0 +1,59 @@
+"apiVersion: v1
+kind: Service
+metadata:
+  name: socialnet-api
+  labels:
+    app: socialnet-api
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+  selector:
+    app: socialnet-api
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: socialnet-db
+  labels:
+    app: socialnet-db
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5432
+    targetPort: 5432
+    protocol: TCP
+  selector:
+    app: socialnet-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: socialnet-redis
+  labels:
+    app: socialnet-redis
+spec:
+  type: ClusterIP
+  ports:
+  - port: 6379
+    targetPort: 6379
+    protocol: TCP
+  selector:
+    app: socialnet-redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: socialnet-mailpit
+  labels:
+    app: socialnet-mailpit
+spec:
+  type: ClusterIP
+  ports:
+  - port: 1025
+    targetPort: 1025
+    protocol: TCP
+  selector:
+    app: socialnet-mailpit

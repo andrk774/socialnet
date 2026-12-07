@@ -50,6 +50,25 @@ func Connect(ctx context.Context, url string, timeout time.Duration) (*pgxpool.P
 // экземплярам API мигрировать одновременно.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error { return migrateUpTo(ctx, pool, "") }
 
+// CheckSchema is read-only: a runtime role never needs schema ownership or DDL.
+func CheckSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	files, err := fs.Glob(migrationsFS, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		version := strings.TrimSuffix(strings.TrimPrefix(f, "migrations/"), ".sql")
+		var applied bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version=$1)`, version).Scan(&applied); err != nil {
+			return fmt.Errorf("schema check failed; run the migration job first: %w", err)
+		}
+		if !applied {
+			return fmt.Errorf("missing schema migration %s; run the migration job first", version)
+		}
+	}
+	return nil
+}
+
 // migrateUpTo применяет миграции с версией <= upTo ("" — все); нужно тестам обновления.
 func migrateUpTo(ctx context.Context, pool *pgxpool.Pool, upTo string) error {
 	conn, err := pool.Acquire(ctx)
