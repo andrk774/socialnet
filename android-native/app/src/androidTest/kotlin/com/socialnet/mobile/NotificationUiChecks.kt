@@ -81,7 +81,7 @@ fun verifyNotificationUI(i: Instrumentation): String {
         Thread.sleep(250);check(NotificationSetup.allowed(c));BackgroundNotifications.notify(c)
         val manager=c.getSystemService(NotificationManager::class.java)
         manager.notify("socialnet-chat-qa",1,notification)
-        i.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close();Thread.sleep(700)
+        i.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close();waitFor("Анна · проверка");Thread.sleep(400)
         i.uiAutomation.takeScreenshot()?.let{image->File(c.cacheDir,"conversation-notification.png").outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};image.recycle()}
         i.uiAutomation.executeShellCommand("cmd statusbar collapse").close()
         repeat(20){if(manager.activeNotifications.any{it.tag=="socialnet-notifications"})return "PASS: native menu, own-row removal, category mute, settings navigation and Android notification renderer; all API writes intercepted locally.\n";Thread.sleep(100)}
