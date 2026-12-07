@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 // playwright ставится глобально; require учитывает NODE_PATH, а import — нет
 const { chromium } = createRequire(import.meta.url)("playwright");
 import assert from "node:assert/strict";
+import { trackNavigationAborts } from './navigation-aborts.mjs';
 
 const [base, shots, clip] = process.argv.slice(2);
 process.on("unhandledRejection", async (e) => {
@@ -33,26 +34,13 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   // Leaflet отменяет сам; обновление токена при загрузке обрывается переходом
   // на другую страницу, и сервер на этот случай принимает старый токен
   // ещё минуту (store.RefreshReuseGrace), так что сеанс не теряется.
-  let navigation = 0;
-  const requestNavigation = new WeakMap();
-  // Record test-driven navigation before calling Playwright: Chromium can
-  // abort the previous document's reads before emitting the new request.
-  // The failure filter below still reports aborted mutations and any read
-  // failures unrelated to leaving the document.
-  for (const method of ["goto", "reload"]) {
-    const navigate = page[method].bind(page);
-    page[method] = (...args) => { navigation++; return navigate(...args); };
-  }
-  page.on("request", (r) => {
-    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navigation++;
-    requestNavigation.set(r, navigation);
-  });
+  const abortedByNavigation = trackNavigationAborts(page);
   const benignAbort = (r) => r.failure()?.errorText === "net::ERR_ABORTED" && (
     r.url().includes("/tiles/") || r.url().endsWith("/api/v1/auth/refresh") ||
     // Chromium cancels lazy thumbnails removed by filtering/SPA rendering.
     // Keep HTTP failures and all mutation failures visible to the test.
     (r.method() === "GET" && r.resourceType() === "image" && /\/media\/[^/]+\/thumb(?:\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) ||
-    (r.method() === "GET" && (r.url().endsWith("/api/v1/calls") || requestNavigation.get(r) < navigation))
+    (r.method() === "GET" && r.url().endsWith("/api/v1/calls")) || abortedByNavigation(r)
   );
   page.on("requestfailed", (r) => {
     // Only the explicit offline scenario may cause a disconnected network.
@@ -103,7 +91,7 @@ const anna = await newUser("anna");
   await p.reload();
   await p.locator('.profile-head .avatar-letter').waitFor();
   if (clip) {
-    const samples = 44100 * 2;
+    const samples = 44100 * 12;
     const wav = Buffer.alloc(44 + samples * 2);
     wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
     wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
@@ -119,19 +107,31 @@ const anna = await newUser("anna");
     await p.getByText("Трек добавлен в вашу музыку.", { exact: true }).waitFor();
     await p.locator('.music-dialog[open]').getByLabel("Закрыть окно").click();
     await p.locator('.tracks').getByText("Проверка музыки", { exact: true }).waitFor();
-    await p.locator('.track-btn').first().click();
-    await p.locator('.player audio').waitFor({ state: 'attached' });
-    await p.waitForFunction(() => { const a = document.querySelector('.player audio'); return a && !a.paused && a.currentTime > 0; });
+    // The music engine uses native Audio objects outside the DOM. Observe the
+    // real play call without stubbing playback, so time and continuity are tested.
+    await p.evaluate(() => {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) {
+        if (this instanceof HTMLAudioElement) window.__lastPlayedAudio = this;
+        return play.apply(this, args);
+      };
+    });
     await p.locator('.music-tracks .track-btn').first().click();
-    await p.waitForFunction(() => document.querySelector('.player audio').paused);
-    await p.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
-    await p.waitForFunction(() => !document.querySelector('.player audio').paused);
-    await p.getByRole('button',{name:'Повтор трека',exact:true}).click();
+    const deck = p.getByRole('region', {name: 'Музыкальный плеер', exact: true});
+    await deck.waitFor();
+    await p.waitForFunction(() => { const a = window.__lastPlayedAudio; return a && !a.paused && a.currentTime > 0; });
+    await p.locator('.music-tracks .track-btn').first().click();
+    await p.waitForFunction(() => window.__lastPlayedAudio.paused);
+    await deck.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
+    await p.waitForFunction(() => !window.__lastPlayedAudio.paused);
+    await deck.getByRole('button',{name:'Повтор выключен',exact:true}).click();
+    await deck.getByRole('button',{name:'Повтор всей очереди',exact:true}).click();
+    await deck.getByRole('button',{name:'Повтор одного трека',exact:true}).waitFor();
     await p.locator('.header-player-title').filter({hasText:'Проверка музыки'}).waitFor();
-    await p.evaluate(()=>{window.__musicElement=document.querySelector('.player audio');});
-    await p.locator('.sidenav a[href="/documents"]').click();
+    await p.evaluate(()=>{window.__musicElement=window.__lastPlayedAudio;});
+    await openSidebarSection(p, '/documents');
     await p.getByRole('heading',{name:/Файлы/}).waitFor();
-    await p.waitForFunction(()=>{const a=document.querySelector('.player audio');return a===window.__musicElement&&!a.paused;});
+    await p.waitForFunction(()=>window.__lastPlayedAudio===window.__musicElement&&!window.__musicElement.paused);
     await p.getByRole('button',{name:'Мини-плеер: пауза',exact:true}).click();
     await p.waitForFunction(()=>window.__musicElement.paused);
     await p.getByRole('button',{name:'Мини-плеер: воспроизвести',exact:true}).click();
@@ -162,11 +162,12 @@ const anna = await newUser("anna");
     await p.getByRole("button", { name: "По списку", exact: true }).click();
     await p.getByRole("button", { name: "Применить", exact: true }).click();
     await p.getByRole("button", { name: "Слушать мой микс", exact: true }).click();
-    await p.locator('.music-now').getByText("Проверка музыки", { exact: true }).waitFor();
+    await deck.getByText("Проверка музыки", { exact: true }).waitFor();
     await p.setViewportSize({ width: 390, height: 844 });
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "music mobile overflow");
     await p.setViewportSize({ width: 1280, height: 860 });
     await p.goto(base + "/videos");
+    await p.getByRole('navigation', {name: 'Разделы видео'}).getByRole('button', {name: 'Мои видео', exact: true}).click();
     await p.getByRole("button", { name: "Загрузить видео", exact: true }).click();
     const videoUpload = p.getByRole("dialog", { name: "Загрузка видео", exact: true });
     await videoUpload.getByLabel("Файл", { exact: true }).setInputFiles(clip);
@@ -1173,7 +1174,8 @@ for (const width of [1280, 390]) {
   await anna.page.setViewportSize({ width, height: 860 });
   for (const [i, route] of auditPaths.entries()) {
     await anna.page.goto(base + route);
-    await anna.page.locator('#main').waitFor();
+    // The accessible boot screen also has #main; audit the rendered app only.
+    await anna.page.locator('#main:not(.app-boot)').waitFor();
     await anna.page.waitForFunction(() => !document.querySelector('#main .loading'), { timeout: 10000 }).catch(() => {});
     const issues = await anna.page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > innerWidth + 1,

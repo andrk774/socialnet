@@ -72,6 +72,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: ffmpeg для браузерных сценариев музыки и видео
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
       # Playwright — точная версия: с ней приходит конкретный Chromium, и новый
       # браузер не меняет поведение теста сам по себе (1.65 принёс Chromium 158,
       # который сообщает об отменённых переходом запросах как об ошибке).
@@ -83,6 +89,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Повтор запроса после восстановления сеанса
         run: node web/tools/test-api-retry.cjs
+      - name: Отмена запросов при смене страницы
+        run: node web/e2e/navigation-aborts.test.mjs
       - name: Просмотр фото, доступность и восстановление загрузки
         run: node web/tools/test-chat-photo-and-startup.cjs
       - name: Ссылки в сообщениях и ограниченное ожидание сеанса
