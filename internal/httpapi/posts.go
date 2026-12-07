@@ -18,17 +18,18 @@ import (
 const maxPhotos = 10
 
 type createPostRequest struct {
-	Text        string         `json:"text"`
-	PhotoIDs    []string       `json:"photo_ids"`
-	TrackIDs    []string       `json:"track_ids"`
-	VideoIDs    []string       `json:"video_ids"`
-	DocumentIDs []string       `json:"document_ids"`
-	RouteIDs    []string       `json:"route_ids"`
-	CommunityID *int64         `json:"community_id"`
-	Audience    string         `json:"audience,omitempty"`     // everyone | friends | only_me | list
-	AudienceIDs []int64        `json:"audience_ids,omitempty"` // для list: друзья, которым виден пост
-	Poll        *store.NewPoll `json:"poll,omitempty"`
-	PublishAt   *time.Time     `json:"publish_at,omitempty"` // отложенная публикация
+	Location    *store.ContentLocation `json:"location,omitempty"`
+	Text        string                 `json:"text"`
+	PhotoIDs    []string               `json:"photo_ids"`
+	TrackIDs    []string               `json:"track_ids"`
+	VideoIDs    []string               `json:"video_ids"`
+	DocumentIDs []string               `json:"document_ids"`
+	RouteIDs    []string               `json:"route_ids"`
+	CommunityID *int64                 `json:"community_id"`
+	Audience    string                 `json:"audience,omitempty"`     // everyone | friends | only_me | list
+	AudienceIDs []int64                `json:"audience_ids,omitempty"` // для list: друзья, которым виден пост
+	Poll        *store.NewPoll         `json:"poll,omitempty"`
+	PublishAt   *time.Time             `json:"publish_at,omitempty"` // отложенная публикация
 }
 
 const (
@@ -45,6 +46,9 @@ func postCursor(p store.Post) int64 { return p.ID }
 func (req *createPostRequest) validate(at time.Time) map[string]string {
 	req.Text = strings.TrimSpace(req.Text)
 	errs := map[string]string{}
+	if !req.Location.Valid() {
+		errs["location"] = "Проверьте координаты и название места"
+	}
 	if utf8.RuneCountInString(req.Text) > 10000 {
 		errs["text"] = "max 10000 characters"
 	}
@@ -165,7 +169,7 @@ func (s *Server) publishPost(ctx context.Context, me int64, req createPostReques
 		AuthorID: me, CommunityID: req.CommunityID, Text: req.Text,
 		MediaIDs: req.PhotoIDs, TrackIDs: req.TrackIDs, VideoIDs: req.VideoIDs, DocumentIDs: req.DocumentIDs,
 		RouteIDs: req.RouteIDs, Hashtags: textparse.Hashtags(req.Text), Audience: req.Audience, AudienceIDs: req.AudienceIDs,
-		Poll: req.Poll, ScheduledID: scheduledID,
+		Poll: req.Poll, ScheduledID: scheduledID, Location: req.Location,
 	})
 	if err != nil {
 		return nil, err

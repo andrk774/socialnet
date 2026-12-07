@@ -74,6 +74,7 @@ export function SearchPage() {
         h("h1", null,
             "\u041F\u043E\u0438\u0441\u043A",
             q && `: ${q}`),
+        h("a", { class: "geo-entry", href: "/search/geo" }, "\u2316 \u0424\u043E\u0442\u043E \u0438 \u0437\u0430\u043F\u0438\u0441\u0438 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435"),
         h("div", { class: "tabs", role: "tablist" }, tabs.map(([k, label]) => h("button", { key: k, role: "tab", "aria-selected": type === k, class: type === k ? "tab on" : "tab", onClick: () => setType(k) }, label))),
         q.trim().length < 2 ? h(Empty, null, "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u0434\u0432\u0435 \u0431\u0443\u043A\u0432\u044B: \u0438\u043C\u044F, \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435, \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u0442\u0435\u043C\u0443 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438.") :
             res.error ? h(ErrorLine, { error: res.error }) : !d ? h(Loading, null) : type !== "all" ? (d.items.length === 0 ? h(Empty, null, "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0448\u043B\u043E\u0441\u044C. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0435 \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u0438\u0435.") :

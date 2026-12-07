@@ -36,7 +36,7 @@ export function SearchPage() {
   const d = res.data;
   return (
     <section class="search-page">
-      <h1>Поиск{q && `: ${q}`}</h1>
+      <h1>Поиск{q && `: ${q}`}</h1><a class="geo-entry" href="/search/geo">⌖ Фото и записи на карте</a>
       <div class="tabs" role="tablist">
         {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={type === k} class={type === k ? "tab on" : "tab"} onClick={() => setType(k)}>{label}</button>)}
       </div>

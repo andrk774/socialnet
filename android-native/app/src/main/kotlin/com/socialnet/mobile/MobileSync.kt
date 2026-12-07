@@ -139,9 +139,9 @@ class MobileSync private constructor(private val context:Context){
    try{
     if((op.has("bytes")||op.has("file_size"))&&!op.has("attachment")){
      val mime=op.getString("mime");val kind=attachmentKind(mime,op.getString("name"))
-     val result=if(op.has("file_size"))api.uploadAttachment(kind.route,op.getString("name"),mime,op.getLong("file_size")){out->
+     val result=if(op.has("file_size"))api.uploadAttachment(kind.route,op.getString("name"),mime,op.getLong("file_size"),purpose="message"){out->
       attachmentFile(op).inputStream().use{input->AttachmentChunks.restore(input,out,op.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(op,index))}}
-     }else api.upload(kind.route,op.getString("name"),mime,android.util.Base64.decode(op.getString("bytes"),android.util.Base64.NO_WRAP))
+     }else api.upload(kind.route,op.getString("name"),mime,android.util.Base64.decode(op.getString("bytes"),android.util.Base64.NO_WRAP),purpose="message")
      op.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));op.remove("bytes");write(key(),s)
     }
     val request=JSONObject().put("body",op.getString("body")).put("client_id",op.getString("id"))

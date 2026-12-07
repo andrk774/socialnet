@@ -1,52 +1,152 @@
-# Сопоставление с VK API
+# VK API и SocialNet: чего не хватает
 
-Предоставленный пользователем api.txt, 26.11.2026. 464 методов, 42 групп.
+Проверено 2026-12-07. Основа SocialNet: `aca9cf6`. Дополнительно учтён геопоиск из этого изменения. Состояние развёртывания проверяется отдельно от аудита исходников.
 
-Это функциональное сопоставление. REST API socialnet не совместим с VK API. Названия без документации параметров не подтверждают эквивалентность. «Не сопоставлен» не означает автоматически «не реализован».
+Каталог: **569 методов, 44 группы** из [официальной схемы VK API 5.199](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/README.md), пакет `5.199.99`, commit `333481bd082ad747d4873ef4a77f9247097eeef0`.
 
-| Группа | Методов | Состояние socialnet |
-| --- | ---: | --- |
-| Account | 1 | OAuth и отзыв доступа есть; аналог account.getAppPermissions отдельно не реализован. |
-| Ads | 47 | Рекламного кабинета, кампаний, аукциона и таргетингов нет. |
-| AppWidgets | 8 | Плагины представлены карточками и ссылками; динамических виджетов VK нет. |
-| Apps | 20 | Каталог, типы/категории, редакторы, страницы без кода и OAuth; игровых достижений/рейтингов API нет. |
-| Board | 7 | Раздел обсуждений использует wiki-материалы; ветки ответов и полноценный форум не реализованы. |
-| Bugtracker | 14 | Есть обращения поддержки; отдельный публичный багтрекер не реализован. |
-| Calls | 2 | Есть браузерные звонки и P2P-эфиры; это не совместимый Calls API. |
-| CrowdCustomer | 2 | Отдельная платформа распределённых заданий не реализована. |
-| Database | 3 | Справочники стран/городов/учебных заведений по контрактам VK отсутствуют. |
-| Docs | 5 | Загрузка и управление документами есть; загрузочный протокол отличается. |
-| Donut | 3 | Есть пожертвования/кошелёк; совместимость с подписками VK Donut не реализована. |
-| Friends | 10 | Друзья и заявки есть; модели и ответы отличаются от VK. |
-| Gifts | 1 | Есть подарки; контракты отличаются. |
-| Groups | 42 | Сообщества, роли, заявки, wiki, события, боты и Callback есть; не все методы VK. |
-| LeadForms | 7 | Рекламные лид-формы и CRM-доставка не реализованы. |
-| Likes | 2 | Лайки и реакции записей/комментариев есть; REST вместо likes.*. |
-| LoyaltyTeen | 11 | Отдельная программа лояльности не реализована. |
-| Market | 44 | Товарный каталог, корзина и товарные заказы не реализованы. |
-| Messages | 47 | Беседы, вложения, темы и расписание есть; сообщения REST/WebSocket, не VK Long Poll. |
-| Newsfeed | 7 | Лента, фильтры и интересы есть; ML-рекомендации не реализованы. |
-| Notifications | 2 | Центр уведомлений и настройки есть; без совместимости с VK. |
-| Orders | 7 | Кошелёк и покупки монет не заменяют товарный Orders API. |
-| Pages | 8 | Wiki с версиями и правами раздела есть; разметка/контракты отличаются. |
-| PartnerStats | 4 | Отчёты рекламных партнёров не реализованы. |
-| Photos | 39 | Загрузка, альбомы, комментарии и приватность есть; не все методы VK. |
-| Podcasts | 1 | Аудиозагрузка есть; отдельный каталог подкастов и эпизодов не реализован. |
-| Polls | 7 | Опросы встроены в записи; не самостоятельный совместимый объект polls.*. |
-| PrettyCards | 6 | Рекламные карусели PrettyCards не реализованы. |
-| Search | 1 | Поиск пользователей, сообществ и контента есть; контракт другой. |
-| Secure | 8 | Есть OAuth/PKCE, но группа Secure для внешних приложений не реализована. |
-| Stats | 3 | Есть статистика пользователя и кабинет автора; полного набора метрик VK нет. |
-| Status | 1 | Статус профиля есть; отдельные status.* отсутствуют. |
-| Storage | 3 | Произвольное key-value хранилище для мини-приложений не реализовано. |
-| Store | 5 | Есть отдельные подарки/эмодзи; общего Store API нет. |
-| Stories | 16 | Истории, просмотры и удаление есть; не все методы VK. |
-| Translations | 1 | API переводов приложений не реализован. |
-| UserLinking | 1 | Связывание идентификаторов по контрактам VK не реализовано. |
-| Users | 4 | Профили и настройки есть; пакетные/специальные методы требуют отдельной сверки. |
-| Utils | 7 | Полного набора служебных методов VK нет. |
-| Video | 31 | Загрузка, обработка, субтитры, прогресс, аудитория, P2P-эфиры; нет массовой серверной раздачи. |
-| Wall | 24 | Записи, комментарии, реакции, аудитория и расписание; рекламные stealth-публикации отсутствуют. |
-| Widgets | 2 | Встраиваемые внешние социальные виджеты не реализованы. |
+Это аудит исходников и функциональных аналогов, а не проверка всех методов в работающем сервисе. Портал dev.vk.ru не удалось прочитать напрямую; опубликованная схема может отставать от портала. REST API SocialNet не совместим с VK API. Отсутствие одноимённого метода или маршрута в таблице не доказывает отсутствия пользовательского сценария. Один маршрут может заменять несколько методов VK. Дополнительно учтён геопоиск из этого изменения. Состояние развёртывания проверяется отдельно от аудита исходников.
 
-Построчное сопоставление: [CSV](VK_API_COMPARISON.csv). Исходный список: [vk-api-methods.txt](reference/vk-api-methods.txt). Проверка маршрутов выполняется tools/compare_vk_api.py по api/openapi.json. Категории приложений взяты из предоставленных скриншотов; они не являются готовыми бизнес-модулями.
+## Как читать результат
+
+- Проверены группы методов, параметры снимка VK, обработчики, модели и маршруты SocialNet. Приведённые файлы — основания выводов; они не являются доказательством успешного промышленного испытания.
+- «Есть близкая функция» означает похожий сценарий, а не равенство полей, лимитов, ошибок или прав. «Частично» указывает на конкретное отличие. «Аналог операции не найден» относится к проверенным исходникам и описанной операции, а не автоматически ко всему разделу.
+- Пустой маршрут означает, что точный REST-маршрут в этой строке не сопоставлен. Вывод о функции находится в колонке note и в обзоре группы.
+- Административные полномочия VK, инструменты сотрудников из видео 2017 года и внутренние API не раскрываются публичной схемой. Их нельзя восстановить по этому каталогу.
+- В этом снимке нет группы audio. Музыка SocialNet не считается отсутствующей и не оценивается по отсутствующей группе VK.
+
+## Что сделать в первую очередь
+
+| Приоритет | Направление | Конкретное дополнение |
+| --- | --- | --- |
+| P1 | Сообщения | Реакции, важные сообщения, отзываемые ссылки-приглашения, аватар беседы, отдельная выдача вложений и восстановление удалённого. |
+| P1 | Записи | Репост с исходным автором, закрепление, восстановление, редактирование комментария и открытие/закрытие комментариев. |
+| P1 | Фото | Отметки людей и подтверждение отметок, полноценное управление альбомами, управление комментариями и отдельная жалоба на фото. |
+| P1 | Видео | Видеоальбомы, отдельные комментарии к видео, выбранная автором миниатюра и oEmbed. |
+| P1 | Друзья и сообщества | Произвольные списки друзей, темы обсуждений, адреса/ссылки сообщества, несколько Callback-серверов. |
+| P1 | Bug Tracker | Исполнитель, приоритет, продукт/сборка, внутренние заметки с отдельной видимостью и уведомления. |
+| P2 | Реклама и монетизация | Действующий биллинг вместо тестового, ретаргетинг, пиксели, аудитории, лид-формы и подписки на авторов. |
+| P2 | Маркет | Варианты/SKU, свойства, альбомы, фото товара, отзывы и жалобы на товары. |
+| P2 | Платформа приложений | Изолированное KV-хранилище, виджеты сообщества, группы тестирования и согласия на уведомления приложения. |
+| P2 | API для разработчиков | Выбрать необходимые уже реализованные операции и безопасно открыть их через scopes, с тестами запрета и разграничения доступа. |
+
+P1 — основные пользовательские сценарии и инструменты сопровождения; P2 — расширения платформы; P3 — специальные возможности по потребности. Это предлагаемая очерёдность, не список автоматически разрешённых изменений.
+
+## Покрытие API для сторонних приложений
+
+В локальном OpenAPI описано **585 HTTP-операций**, включая внутренние и административные. В `scopeRoutes` перечислено **167 разрешённых шаблонов операций** для API-токенов. Эти числа не сопоставимы напрямую с числом методов VK и не дают процент готовности.
+
+Например, получение фотоальбомов, изменение/удаление сообщения и управление рекламой присутствуют в приложении, но соответствующие маршруты не включены в allowlist сторонних API-токенов. Это может быть намеренным ограничением, а не дефектом. Разрешение scope не отменяет проверки владельца, аудитории, роли и дополнительных ограничений бота. Основание: [scopes.go](../internal/httpapi/scopes.go) и [OpenAPI](../api/openapi.json).
+
+## Все группы
+
+| Группа | Методов | Уже реализовано в SocialNet | Что отсутствует или неполно |
+| --- | ---: | --- | --- |
+| [account](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/account/methods.json) | 18 | Профиль, пароль, блокировки, присутствие, устройства FCM/WebPush, настройки уведомлений, OAuth-разрешения и отзыв доступа. | Не весь набор счётчиков и настроек VK сопоставлен. Нет выделенной модели рекламных offers; её необходимость для SocialNet не установлена. |
+| [ads](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/ads/methods.json) | 47 | Кампании, креатив с текстом и ссылкой, бюджет/CPM, модерация, показ, события показа/клика, город и ограничение частоты. | Нет агентских кабинетов/клиентов, ретаргетинговых аудиторий и пикселей, look-alike, загрузки контактов, демографии и прогноза охвата. Сервер явно возвращает mode=test и billing_enabled=false; действующий рекламный биллинг не реализован в этом обработчике. |
+| [apps](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/apps/methods.json) | 20 | Каталог приложений, страницы без кода, hosted-пакеты, OAuth/scopes, редакторы и preview; рейтинги игр и достижения. | Нет управляемых групп тестировщиков с метаданными сборки, app-snippets, приглашений app-request и промоподарков как самостоятельных API. Preview не заменяет группы тестирования. Также нет отдельных политик мини-приложения и согласия на его уведомления. |
+| [appWidgets](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/appWidgets/methods.json) | 8 | Приложения можно добавлять в сообщества. | Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета. |
+| [auth](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/auth/methods.json) | 1 | Есть восстановление пароля и независимые от Mango ID способы входа. | Нужен отдельный разбор семантики auth.restore; отличие протокола входа не считается отсутствием восстановления. |
+| [board](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/board/methods.json) | 13 | Есть раздел обсуждений сообщества как редактируемые материалы wiki. | Нет полноценной модели тем форума: отдельные комментарии темы, закрепление, закрытие/открытие, восстановление комментариев. |
+| [bugtracker](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/bugtracker/methods.json) | 14 | Обращения поддержки с ответами и статусом open/closed; отчёты об уязвимостях; проекты тестирования и заявки с рассмотрением. | Нет полноценного Bug Tracker: приоритетов, исполнителей, продуктов/версий/сборок и групп сотрудников. Флаг staff обозначает автора ответа, а не скрытый внутренний комментарий; отдельной видимости внутренних заметок нет. Уведомления по жизненному циклу заявки требуют реализации/проверки. |
+| [calls](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/calls/methods.json) | 2 | Создание и завершение звонков, история, комнаты, конфигурация и серверный медиарежим. | Нет подтверждения полного соответствия calls.start/forceFinish. Проверка звонков между разными сетями — отдельная задача, наличие маршрута её не заменяет. |
+| [database](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/database/methods.json) | 12 | В профиле есть город; есть карты и геопоиск. | Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник. |
+| [docs](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/docs/methods.json) | 12 | Загрузка, список своих документов, переименование, удаление и скачивание. | Нет публичного поиска по каталогу документов, добавления чужого документа в свою библиотеку, восстановления удалённых и API типов документов. Специальные upload-server методы VK заменены прямой загрузкой. |
+| [donut](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/donut/methods.json) | 4 | Есть пожертвования, кошелёк и Plus. | Нет отдельных платных подписок на автора/сообщество с периодическим продлением и проверкой прав подписчика; Plus и разовый донат не равны Donut. |
+| [downloadedGames](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/downloadedGames/methods.json) | 1 | Есть браузерные игры. | Нет учёта купленной лицензии загружаемой игры и API проверки оплаченного доступа. |
+| [execute](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/execute/methods.json) | 1 | Есть отдельные REST-вызовы. | Нет исполнения пакетного серверного сценария, аналогичного execute. Такой механизм необязателен: безопасный ограниченный batch API можно проектировать отдельно. |
+| [fave](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/fave/methods.json) | 23 | Закладки для записей, видео и треков; коллекции с записями, фотографиями, видео и внешними ссылками. | Нет единого каталога закладок всех типов VK, меток с переупорядочиванием/множественным назначением, отметки просмотра и специальных операций для страниц/товаров/статей. Коллекции частично решают задачу группировки. |
+| [friends](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/friends/methods.json) | 17 | Друзья, входящие/исходящие заявки, отклонение, возможные друзья, фиксированные категории и настройки видимости списка. | Нет произвольных списков друзей с созданием/переименованием/удалением. Отдельных API взаимных, недавно добавленных, друзей приложения и пакетной проверки отношений не найдено; онлайн/поиск можно частично получать из списка. |
+| [gifts](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/gifts/methods.json) | 1 | Каталог подарков, отправка и список подарков пользователя. | Основной пользовательский сценарий есть. Полное равенство полей и правил видимости gifts.get не устанавливалось. |
+| [groups](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/groups/methods.json) | 51 | Сообщества, участники, роли, приглашения, заявки, баны, разделы, события, бот-токены, Callback и Long Poll. | Нет справочника адресов филиалов, управляемых ссылок с порядком, CRM-меток/заметок об участниках и нескольких Callback-серверов на сообщество. Полный набор online/market-переключателей VK не сопоставлен. |
+| [leadForms](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/leadForms/methods.json) | 7 | Есть фиксированный workflow формы с текстом, файлами, согласием и доставкой в CloudBox/Messenger. | Нет конструктора рекламных лид-форм с произвольными полями, самостоятельным CRUD форм, каталогом лидов по форме и привязкой к рекламной кампании. |
+| [likes](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/likes/methods.json) | 4 | Лайки/реакции записей и комментариев, списки реагировавших. | Не реализована единая реакционная модель для всех типов объектов VK; отдельно проверить фото, видео, товары. |
+| [market](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/market/methods.json) | 45 | Товары, категории, цены/остатки, корзина, покупатель/продавец, заказы, статусы, трекинг и расчёт внутренними монетами. | Нет альбомов товаров, характеристик/вариантов и группировки SKU, отдельной загрузки фотографий товара, отзывов/комментариев товара, восстановления и переупорядочивания. Наличие внутренних расчётов не подтверждает реальный эквайринг. Общая система жалоб не принимает объект товара. |
+| [messages](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/messages/methods.json) | 48 | Диалоги, беседы, роли, текст и вложения, пересылка, поиск, редактирование/удаление, read/typing, закрепление, темы, расписание и WebSocket. | Нет отдельных реакций на сообщения, важных сообщений/бесед, статуса «обработано», приглашения по ссылке с отзывом, аватара беседы и восстановления удалённого. Нет самостоятельной выдачи всех вложений диалога. WebSocket вместо Long Poll сам по себе не недостаток. Нет отдельного выдаваемого/отзываемого согласия на сообщения сообщества; действуют другие правила приватности и ответа бота. |
+| [newsfeed](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/newsfeed/methods.json) | 15 | Лента друзей/сообществ/интересов, рекомендации источников, фильтры авторов/слов/тем, пользовательские ленты «антенны» и поиск. | Нет отдельных лент упоминаний и комментариев, индивидуального ignore/unignore записи и полного управления подпиской на обсуждение. Наличие рекомендации по интересам не доказывает ML-ранжирование. |
+| [notes](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/notes/methods.json) | 10 | Есть статьи с созданием, редактированием, просмотром и удалением. | Нет самостоятельной модели заметки VK с отдельными комментариями, их редактированием и восстановлением; статьи являются лишь близким форматом. |
+| [notifications](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/notifications/methods.json) | 3 | Центр уведомлений, отметка прочтения, настройки, mute/remove, WebPush/FCM и административная отправка. | Нет общего разрешённого SDK-вызова для стороннего приложения, эквивалентного notifications.sendMessage; административная отправка требует других полномочий. |
+| [orders](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/orders/methods.json) | 7 | Есть внутренние покупки, кошелёк, Plus и товарные заказы. | Нет универсального API платёжных заказов/подписок стороннего приложения с service-token и состояниями как orders.*. Это другой домен, чем market.getOrders. |
+| [pages](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/pages/methods.json) | 8 | Материалы wiki сообществ, история версий, редактирование и права доступа. | Нет отдельного публичного парсера синтаксиса VK wiki и команды очистки его кэша. По версиям/названиям нужен разбор формата ответов; имеющаяся wiki не отсутствует. |
+| [photos](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/photos/methods.json) | 44 | Фото, альбомы (список/создание), перенос, архив, описание, комментарии, аватар/обложка. Геопоиск с радиусом и датами включён в это изменение и проверен локально. | Нет отметок людей с подтверждением, списка новых отметок, восстановления фото/комментария, редактирования/удаления комментария, переименования/удаления/обложки и порядка альбомов. Приватные фото из сообщений и стикеры не должны попадать в общую выдачу. Также нет отдельной жалобы на фото/комментарий фото; доступна жалоба на запись с фотографией. |
+| [podcasts](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/podcasts/methods.json) | 1 | Отдельные серии подкастов/аудиокниг, эпизоды, публикация, подписки, прогресс и поиск. | Для единственного метода podcasts.searchPodcast прямой пробел функции не найден; параметры и ответы не совместимы с VK. |
+| [polls](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/polls/methods.json) | 9 | Опросы в записях, несколько вариантов, анонимность, закрытие по времени, голосование/отзыв, список голосовавших с защитой анонимности. | Нет самостоятельного редактора уже созданного опроса, каталога фонов и загрузки фонового изображения опроса. |
+| [prettyCards](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/prettyCards/methods.json) | 6 | В рекламе есть обычный текстовый креатив со ссылкой. | Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards. |
+| [search](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/search/methods.json) | 1 | Поиск людей, сообществ и контента; в это изменение включён геопоиск с радиусом и датами. | Отдельный контракт подсказок search.getHints не воспроизведён. Это не означает отсутствия поиска в SocialNet. |
+| [secure](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/secure/methods.json) | 10 | OAuth/PKCE, API-токены и scopes, серверные проверки доступа. | Нет платформенного API баланса/транзакций приложения, app-событий, уровней, выдачи event-стикеров, SMS от приложения и внешнего счётчика. Проверку токена нужно отдельно сопоставить; безопасность сервера не равна группе secure.*. |
+| [stats](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/stats/methods.json) | 3 | Статистика пользователя, кабинет автора, просмотры записей, статистика видео/аудио и CSV. | Нет полного отчёта охвата с демографией/источниками и всеми срезами VK. Просмотры и вовлечённость уже считаются. |
+| [status](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/status/methods.json) | 2 | Поле status_text профиля читается и изменяется через профиль. | Основная функция есть; status.get/status.set не нужны как дубликаты REST. Музыкальный статус и статус сообщества отдельно не сопоставлены. |
+| [storage](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/storage/methods.json) | 3 | Сохранения некоторых встроенных игр /arcade/saves/{game}. | Нет универсального key-value хранилища с ключами и изоляцией пользователь × стороннее приложение. Фиксированные сохранения игр не заменяют storage.*. |
+| [store](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/store/methods.json) | 5 | Пользовательские стикеры, генерация ИИ, эмодзи сообществ и подарки. | Нет отдельного избранного стикеров, словаря ключевых слов и каталога продуктов/пакетов стикеров через Store API. |
+| [stories](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/stories/methods.json) | 16 | Создание фото/видеоисторий, аудитория, лента, просмотры/зрители и удаление. | Нет отдельного скрытия историй автора, ответов на историю с управлением видимостью, поиска историй и самостоятельного API интеракций. |
+| [streaming](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/streaming/methods.json) | 3 | Есть WebSocket пользовательских событий, Callback/Long Poll сообщества и видеоэфиры. | Нет общего сервиса выборки публичного потока событий по правилам/ключевым словам, его статистики и стемминга как Streaming API. Это не API видеотрансляций. |
+| [translations](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/translations/methods.json) | 1 | Есть универсальные ИИ-функции. | Нет выделенного пакетного API перевода texts + translation_language. translations.translate не является редактором локализации интерфейса; админка переводов — отдельная задача. |
+| [users](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/users/methods.json) | 5 | Профили, короткие имена, поиск, приватность и жалобы. | Нет отдельных API списков подписчиков/подписок пользователя и пакетного users.get с набором ID в формате VK. Друзья и список сообществ частично покрывают смежные задачи. |
+| [utils](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/utils/methods.json) | 7 | Разрешение имён профилей/сообществ и экран внешней ссылки. | Нет сервиса коротких ссылок с историей/удалением и статистикой переходов, отдельного API серверного времени. Экран перехода не доказывает проверку антивирусом; защиту URL оценивать отдельно. |
+| [video](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/video/methods.json) | 34 | Загрузка/обработка, миниатюры, поиск/видеолента, подписки, сохранённое, история, прогресс, субтитры, аудитория и эфиры с серверным медиарежимом. | Нет видеоальбомов с управлением порядком, отдельных веток комментариев видео и восстановления, oEmbed для сторонних сайтов и загрузки выбранной автором миниатюры. Комментарии к посту с видео не заменяют отдельный video comment. Нет отдельного справочника категорий эфиров. |
+| [wall](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/wall/methods.json) | 25 | Записи, вложения, аудитория, черновики, расписание, комментарии/ответы/реакции, удаление, поиск. | Нет отдельного репоста с исходным автором и списком репостов, закрепления записи профиля/сообщества, восстановления, редактирования комментария и переключателя open/closeComments. Нет рекламных stealth-публикаций и проверки ссылки на правообладателя. |
+| [widgets](https://github.com/VKCOM/vk-api-schema/blob/333481bd082ad747d4873ef4a77f9247097eeef0/widgets/methods.json) | 2 | Есть свой сайт и мини-приложения. | Нет внешних социальных виджетов для сайтов партнёров и API их страниц/комментариев. |
+
+## Основания по исходникам
+
+- **account**: [internal/httpapi/profile.go](../internal/httpapi/profile.go), [internal/httpapi/security_methods.go](../internal/httpapi/security_methods.go), [internal/httpapi/scopes.go](../internal/httpapi/scopes.go), [internal/httpapi/oauth.go](../internal/httpapi/oauth.go).
+- **ads**: [internal/httpapi/advertising.go](../internal/httpapi/advertising.go).
+- **apps**: [internal/httpapi/app_directory.go](../internal/httpapi/app_directory.go), [internal/httpapi/app_previews.go](../internal/httpapi/app_previews.go), [internal/httpapi/hosted_apps.go](../internal/httpapi/hosted_apps.go), [internal/httpapi/spoken_games.go](../internal/httpapi/spoken_games.go), [internal/httpapi/scopes.go](../internal/httpapi/scopes.go).
+- **appWidgets**: [internal/httpapi/app_directory.go](../internal/httpapi/app_directory.go), [internal/httpapi/hosted_apps.go](../internal/httpapi/hosted_apps.go).
+- **auth**: [internal/httpapi/auth_handlers.go](../internal/httpapi/auth_handlers.go), [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **board**: [internal/httpapi/community_sections.go](../internal/httpapi/community_sections.go).
+- **bugtracker**: [internal/httpapi/tickets.go](../internal/httpapi/tickets.go), [internal/httpapi/platform_programs.go](../internal/httpapi/platform_programs.go).
+- **calls**: [internal/httpapi/calls.go](../internal/httpapi/calls.go), [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **database**: [internal/httpapi/profile.go](../internal/httpapi/profile.go), [internal/httpapi/profile_sections.go](../internal/httpapi/profile_sections.go), [internal/httpapi/geo.go](../internal/httpapi/geo.go).
+- **docs**: [internal/httpapi/documents.go](../internal/httpapi/documents.go), [internal/store/documents.go](../internal/store/documents.go).
+- **donut**: [internal/httpapi/monetization.go](../internal/httpapi/monetization.go), [internal/store/plus.go](../internal/store/plus.go), [internal/store/monetization.go](../internal/store/monetization.go).
+- **downloadedGames**: [internal/httpapi/spoken_games.go](../internal/httpapi/spoken_games.go), [internal/httpapi/arcade.go](../internal/httpapi/arcade.go).
+- **execute**: [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **fave**: [internal/store/bookmarks.go](../internal/store/bookmarks.go), [internal/httpapi/collections.go](../internal/httpapi/collections.go).
+- **friends**: [internal/httpapi/social.go](../internal/httpapi/social.go), [internal/httpapi/friend_categories.go](../internal/httpapi/friend_categories.go), [internal/httpapi/friend_suggestions.go](../internal/httpapi/friend_suggestions.go).
+- **gifts**: [internal/httpapi/server.go](../internal/httpapi/server.go), [internal/store/wallet.go](../internal/store/wallet.go).
+- **groups**: [internal/httpapi/community_management.go](../internal/httpapi/community_management.go), [internal/httpapi/community_sections.go](../internal/httpapi/community_sections.go), [internal/httpapi/community_appearance.go](../internal/httpapi/community_appearance.go), [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **leadForms**: [internal/httpapi/form_workflow.go](../internal/httpapi/form_workflow.go).
+- **likes**: [internal/httpapi/posts.go](../internal/httpapi/posts.go), [internal/httpapi/post_reactors.go](../internal/httpapi/post_reactors.go), [internal/store/post_reactors.go](../internal/store/post_reactors.go).
+- **market**: [internal/httpapi/market.go](../internal/httpapi/market.go), [internal/httpapi/discovery.go](../internal/httpapi/discovery.go), [internal/store/market_payment.go](../internal/store/market_payment.go).
+- **messages**: [internal/httpapi/messages.go](../internal/httpapi/messages.go), [internal/httpapi/message_edit.go](../internal/httpapi/message_edit.go), [internal/httpapi/message_search.go](../internal/httpapi/message_search.go), [internal/httpapi/chat_extras.go](../internal/httpapi/chat_extras.go), [internal/httpapi/ws.go](../internal/httpapi/ws.go).
+- **newsfeed**: [internal/store/feed_preferences.go](../internal/store/feed_preferences.go), [internal/httpapi/feed_preferences.go](../internal/httpapi/feed_preferences.go), [internal/store/antennas.go](../internal/store/antennas.go), [internal/store/search.go](../internal/store/search.go).
+- **notes**: [internal/store/articles.go](../internal/store/articles.go), [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **notifications**: [internal/httpapi/notifications.go](../internal/httpapi/notifications.go), [internal/httpapi/admin_notifications.go](../internal/httpapi/admin_notifications.go), [internal/httpapi/admin_notification_batches.go](../internal/httpapi/admin_notification_batches.go), [internal/httpapi/scopes.go](../internal/httpapi/scopes.go).
+- **orders**: [internal/store/payments.go](../internal/store/payments.go), [internal/store/plus.go](../internal/store/plus.go), [internal/httpapi/market.go](../internal/httpapi/market.go).
+- **pages**: [internal/httpapi/community_sections.go](../internal/httpapi/community_sections.go).
+- **photos**: [internal/httpapi/photo_library.go](../internal/httpapi/photo_library.go), [internal/httpapi/photo_comments.go](../internal/httpapi/photo_comments.go), [internal/store/photo_library.go](../internal/store/photo_library.go), [internal/httpapi/geo.go](../internal/httpapi/geo.go), [internal/httpapi/moderation.go](../internal/httpapi/moderation.go).
+- **podcasts**: [internal/httpapi/spoken_games.go](../internal/httpapi/spoken_games.go).
+- **polls**: [internal/store/polls.go](../internal/store/polls.go), [internal/httpapi/posts.go](../internal/httpapi/posts.go).
+- **prettyCards**: [internal/httpapi/advertising.go](../internal/httpapi/advertising.go).
+- **search**: [internal/store/search.go](../internal/store/search.go), [internal/httpapi/geo.go](../internal/httpapi/geo.go).
+- **secure**: [internal/httpapi/scopes.go](../internal/httpapi/scopes.go), [internal/httpapi/oauth.go](../internal/httpapi/oauth.go), [internal/store/developer.go](../internal/store/developer.go).
+- **stats**: [internal/httpapi/author_studio.go](../internal/httpapi/author_studio.go), [internal/httpapi/personal_stats.go](../internal/httpapi/personal_stats.go), [internal/httpapi/media_analytics.go](../internal/httpapi/media_analytics.go).
+- **status**: [internal/httpapi/profile.go](../internal/httpapi/profile.go).
+- **storage**: [internal/httpapi/arcade.go](../internal/httpapi/arcade.go), [internal/httpapi/scopes.go](../internal/httpapi/scopes.go).
+- **store**: [internal/httpapi/server.go](../internal/httpapi/server.go), [internal/store/emoji.go](../internal/store/emoji.go).
+- **stories**: [internal/httpapi/stories_events.go](../internal/httpapi/stories_events.go), [internal/httpapi/story_privacy.go](../internal/httpapi/story_privacy.go), [internal/store/stories.go](../internal/store/stories.go).
+- **streaming**: [internal/httpapi/ws.go](../internal/httpapi/ws.go), [internal/httpapi/community_management.go](../internal/httpapi/community_management.go), [internal/httpapi/live.go](../internal/httpapi/live.go).
+- **translations**: [internal/httpapi/ai.go](../internal/httpapi/ai.go), [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **users**: [internal/httpapi/profile.go](../internal/httpapi/profile.go), [internal/store/social.go](../internal/store/social.go), [internal/httpapi/server.go](../internal/httpapi/server.go).
+- **utils**: [internal/httpapi/server.go](../internal/httpapi/server.go), [web/ts/app/link-check.tsx](../web/ts/app/link-check.tsx), [web/ts/app/link-safety.ts](../web/ts/app/link-safety.ts).
+- **video**: [internal/httpapi/videos.go](../internal/httpapi/videos.go), [internal/httpapi/video_experience.go](../internal/httpapi/video_experience.go), [internal/httpapi/discovery_polish.go](../internal/httpapi/discovery_polish.go), [internal/httpapi/live.go](../internal/httpapi/live.go).
+- **wall**: [internal/httpapi/posts.go](../internal/httpapi/posts.go), [internal/httpapi/posts_extra.go](../internal/httpapi/posts_extra.go), [internal/store/posts.go](../internal/store/posts.go).
+- **widgets**: [internal/httpapi/server.go](../internal/httpapi/server.go), [internal/httpapi/hosted_apps.go](../internal/httpapi/hosted_apps.go).
+
+## Неопределённости
+
+Построчная классификация завершена; точное совпадение параметров, лимитов и поведения не заявляется.
+
+## Полный построчный список и воспроизведение
+
+- [CSV: все методы, параметры, типы токенов, выводы, маршруты и основания](VK_API_COMPARISON.csv).
+- [Снимок официальной схемы](reference/vk-api-schema-5.199.json) и [лицензия MIT](reference/VK_API_SCHEMA_LICENSE.txt).
+- [Результаты ручной сверки](reference/vk-api-review.json). Генератор проверяет полноту, существование файлов и явно сопоставленных маршрутов; он не выполняет анализ поведения автоматически.
+- Старый [список названий](reference/vk-api-methods.txt) сохранён как исторический материал и не используется для текущего подсчёта. Его группы нельзя смешивать с данным снимком.
+
+```sh
+python tools/compare_vk_api.py
+python tools/compare_vk_api.py --check
+```
+
+Для обновления сначала обновите снимок и вручную пересмотрите выводы по исходникам. Генератор не должен превращать несопоставленный метод в отсутствующую функцию.

@@ -26,3 +26,16 @@ func connectedServices(mangoEnabled bool) []map[string]string {
 	}
 	return services
 }
+
+// Only a configured Mango installation can offer the shared Android lab.
+// Availability and operator permissions are checked by Mango, not this hint.
+func androidLabURL(mangoEnabled bool) string {
+	if !mangoEnabled {
+		return ""
+	}
+	u, err := url.Parse(strings.TrimSpace(os.Getenv("MANGO_ANDROID_LAB_URL")))
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.RawPath != "" || u.Path != "/lab" {
+		return ""
+	}
+	return u.String()
+}

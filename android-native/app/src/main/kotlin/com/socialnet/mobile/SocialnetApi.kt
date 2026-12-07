@@ -165,18 +165,18 @@ class SocialnetApi(context: Context) {
   }
   true
  }}
- suspend fun upload(path:String,name:String,mime:String,bytes:ByteArray):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+ suspend fun upload(path:String,name:String,mime:String,bytes:ByteArray,purpose:String="photo"):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   if(token.isEmpty())refresh()
-  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file",name,bytes.toRequestBody(mime.toMediaType())).build()
+  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file",name,bytes.toRequestBody(mime.toMediaType())).apply{if(path=="/media")addFormDataPart("purpose",purpose)}.build()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}
- internal suspend fun uploadAttachment(path:String,name:String,mime:String,size:Long,write:(java.io.OutputStream)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+ internal suspend fun uploadAttachment(path:String,name:String,mime:String,size:Long,purpose:String="photo",write:(java.io.OutputStream)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   require(path in setOf("/media","/documents","/video-messages"))
   val job=kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
   val payload=object:RequestBody(){override fun contentType()=mime.toMediaType();override fun contentLength()=size;override fun writeTo(sink:okio.BufferedSink){
    val out=object:java.io.FilterOutputStream(sink.outputStream()) {override fun write(b:ByteArray,off:Int,len:Int){if(!job.isActive)throw java.io.InterruptedIOException("Загрузка отменена");out.write(b,off,len)}};write(out)
   }}
-  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file",name,payload).build()
+  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file",name,payload).apply{if(path=="/media")addFormDataPart("purpose",purpose)}.build()
   if(token.isEmpty())refresh()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}

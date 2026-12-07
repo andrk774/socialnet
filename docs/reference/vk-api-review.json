@@ -1,0 +1,3274 @@
+{
+  "reviewed_on": "2026-12-07",
+  "socialnet_base_commit": "aca9cf6",
+  "working_tree_note": "Дополнительно учтён геопоиск из этого изменения. Состояние развёртывания проверяется отдельно от аудита исходников.",
+  "groups": {
+    "account": {
+      "available": "Профиль, пароль, блокировки, присутствие, устройства FCM/WebPush, настройки уведомлений, OAuth-разрешения и отзыв доступа.",
+      "missing": "Не весь набор счётчиков и настроек VK сопоставлен. Нет выделенной модели рекламных offers; её необходимость для SocialNet не установлена.",
+      "evidence": [
+        "internal/httpapi/profile.go",
+        "internal/httpapi/security_methods.go",
+        "internal/httpapi/scopes.go",
+        "internal/httpapi/oauth.go"
+      ],
+      "priority": "P2"
+    },
+    "ads": {
+      "available": "Кампании, креатив с текстом и ссылкой, бюджет/CPM, модерация, показ, события показа/клика, город и ограничение частоты.",
+      "missing": "Нет агентских кабинетов/клиентов, ретаргетинговых аудиторий и пикселей, look-alike, загрузки контактов, демографии и прогноза охвата. Сервер явно возвращает mode=test и billing_enabled=false; действующий рекламный биллинг не реализован в этом обработчике.",
+      "evidence": [
+        "internal/httpapi/advertising.go"
+      ],
+      "priority": "P2"
+    },
+    "apps": {
+      "available": "Каталог приложений, страницы без кода, hosted-пакеты, OAuth/scopes, редакторы и preview; рейтинги игр и достижения.",
+      "missing": "Нет управляемых групп тестировщиков с метаданными сборки, app-snippets, приглашений app-request и промоподарков как самостоятельных API. Preview не заменяет группы тестирования. Также нет отдельных политик мини-приложения и согласия на его уведомления.",
+      "evidence": [
+        "internal/httpapi/app_directory.go",
+        "internal/httpapi/app_previews.go",
+        "internal/httpapi/hosted_apps.go",
+        "internal/httpapi/spoken_games.go",
+        "internal/httpapi/scopes.go"
+      ],
+      "priority": "P2"
+    },
+    "appWidgets": {
+      "available": "Приложения можно добавлять в сообщества.",
+      "missing": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "evidence": [
+        "internal/httpapi/app_directory.go",
+        "internal/httpapi/hosted_apps.go"
+      ],
+      "priority": "P2"
+    },
+    "auth": {
+      "available": "Есть восстановление пароля и независимые от Mango ID способы входа.",
+      "missing": "Нужен отдельный разбор семантики auth.restore; отличие протокола входа не считается отсутствием восстановления.",
+      "evidence": [
+        "internal/httpapi/auth_handlers.go",
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P2"
+    },
+    "board": {
+      "available": "Есть раздел обсуждений сообщества как редактируемые материалы wiki.",
+      "missing": "Нет полноценной модели тем форума: отдельные комментарии темы, закрепление, закрытие/открытие, восстановление комментариев.",
+      "evidence": [
+        "internal/httpapi/community_sections.go"
+      ],
+      "priority": "P1"
+    },
+    "bugtracker": {
+      "available": "Обращения поддержки с ответами и статусом open/closed; отчёты об уязвимостях; проекты тестирования и заявки с рассмотрением.",
+      "missing": "Нет полноценного Bug Tracker: приоритетов, исполнителей, продуктов/версий/сборок и групп сотрудников. Флаг staff обозначает автора ответа, а не скрытый внутренний комментарий; отдельной видимости внутренних заметок нет. Уведомления по жизненному циклу заявки требуют реализации/проверки.",
+      "evidence": [
+        "internal/httpapi/tickets.go",
+        "internal/httpapi/platform_programs.go"
+      ],
+      "priority": "P1"
+    },
+    "calls": {
+      "available": "Создание и завершение звонков, история, комнаты, конфигурация и серверный медиарежим.",
+      "missing": "Нет подтверждения полного соответствия calls.start/forceFinish. Проверка звонков между разными сетями — отдельная задача, наличие маршрута её не заменяет.",
+      "evidence": [
+        "internal/httpapi/calls.go",
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P1"
+    },
+    "database": {
+      "available": "В профиле есть город; есть карты и геопоиск.",
+      "missing": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "evidence": [
+        "internal/httpapi/profile.go",
+        "internal/httpapi/profile_sections.go",
+        "internal/httpapi/geo.go"
+      ],
+      "priority": "P2"
+    },
+    "docs": {
+      "available": "Загрузка, список своих документов, переименование, удаление и скачивание.",
+      "missing": "Нет публичного поиска по каталогу документов, добавления чужого документа в свою библиотеку, восстановления удалённых и API типов документов. Специальные upload-server методы VK заменены прямой загрузкой.",
+      "evidence": [
+        "internal/httpapi/documents.go",
+        "internal/store/documents.go"
+      ],
+      "priority": "P2"
+    },
+    "donut": {
+      "available": "Есть пожертвования, кошелёк и Plus.",
+      "missing": "Нет отдельных платных подписок на автора/сообщество с периодическим продлением и проверкой прав подписчика; Plus и разовый донат не равны Donut.",
+      "evidence": [
+        "internal/httpapi/monetization.go",
+        "internal/store/plus.go",
+        "internal/store/monetization.go"
+      ],
+      "priority": "P2"
+    },
+    "downloadedGames": {
+      "available": "Есть браузерные игры.",
+      "missing": "Нет учёта купленной лицензии загружаемой игры и API проверки оплаченного доступа.",
+      "evidence": [
+        "internal/httpapi/spoken_games.go",
+        "internal/httpapi/arcade.go"
+      ],
+      "priority": "P3"
+    },
+    "execute": {
+      "available": "Есть отдельные REST-вызовы.",
+      "missing": "Нет исполнения пакетного серверного сценария, аналогичного execute. Такой механизм необязателен: безопасный ограниченный batch API можно проектировать отдельно.",
+      "evidence": [
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P3"
+    },
+    "fave": {
+      "available": "Закладки для записей, видео и треков; коллекции с записями, фотографиями, видео и внешними ссылками.",
+      "missing": "Нет единого каталога закладок всех типов VK, меток с переупорядочиванием/множественным назначением, отметки просмотра и специальных операций для страниц/товаров/статей. Коллекции частично решают задачу группировки.",
+      "evidence": [
+        "internal/store/bookmarks.go",
+        "internal/httpapi/collections.go"
+      ],
+      "priority": "P2"
+    },
+    "friends": {
+      "available": "Друзья, входящие/исходящие заявки, отклонение, возможные друзья, фиксированные категории и настройки видимости списка.",
+      "missing": "Нет произвольных списков друзей с созданием/переименованием/удалением. Отдельных API взаимных, недавно добавленных, друзей приложения и пакетной проверки отношений не найдено; онлайн/поиск можно частично получать из списка.",
+      "evidence": [
+        "internal/httpapi/social.go",
+        "internal/httpapi/friend_categories.go",
+        "internal/httpapi/friend_suggestions.go"
+      ],
+      "priority": "P1"
+    },
+    "gifts": {
+      "available": "Каталог подарков, отправка и список подарков пользователя.",
+      "missing": "Основной пользовательский сценарий есть. Полное равенство полей и правил видимости gifts.get не устанавливалось.",
+      "evidence": [
+        "internal/httpapi/server.go",
+        "internal/store/wallet.go"
+      ],
+      "priority": "P2"
+    },
+    "groups": {
+      "available": "Сообщества, участники, роли, приглашения, заявки, баны, разделы, события, бот-токены, Callback и Long Poll.",
+      "missing": "Нет справочника адресов филиалов, управляемых ссылок с порядком, CRM-меток/заметок об участниках и нескольких Callback-серверов на сообщество. Полный набор online/market-переключателей VK не сопоставлен.",
+      "evidence": [
+        "internal/httpapi/community_management.go",
+        "internal/httpapi/community_sections.go",
+        "internal/httpapi/community_appearance.go",
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P1"
+    },
+    "leadForms": {
+      "available": "Есть фиксированный workflow формы с текстом, файлами, согласием и доставкой в CloudBox/Messenger.",
+      "missing": "Нет конструктора рекламных лид-форм с произвольными полями, самостоятельным CRUD форм, каталогом лидов по форме и привязкой к рекламной кампании.",
+      "evidence": [
+        "internal/httpapi/form_workflow.go"
+      ],
+      "priority": "P2"
+    },
+    "likes": {
+      "available": "Лайки/реакции записей и комментариев, списки реагировавших.",
+      "missing": "Не реализована единая реакционная модель для всех типов объектов VK; отдельно проверить фото, видео, товары.",
+      "evidence": [
+        "internal/httpapi/posts.go",
+        "internal/httpapi/post_reactors.go",
+        "internal/store/post_reactors.go"
+      ],
+      "priority": "P2"
+    },
+    "market": {
+      "available": "Товары, категории, цены/остатки, корзина, покупатель/продавец, заказы, статусы, трекинг и расчёт внутренними монетами.",
+      "missing": "Нет альбомов товаров, характеристик/вариантов и группировки SKU, отдельной загрузки фотографий товара, отзывов/комментариев товара, восстановления и переупорядочивания. Наличие внутренних расчётов не подтверждает реальный эквайринг. Общая система жалоб не принимает объект товара.",
+      "evidence": [
+        "internal/httpapi/market.go",
+        "internal/httpapi/discovery.go",
+        "internal/store/market_payment.go"
+      ],
+      "priority": "P2"
+    },
+    "messages": {
+      "available": "Диалоги, беседы, роли, текст и вложения, пересылка, поиск, редактирование/удаление, read/typing, закрепление, темы, расписание и WebSocket.",
+      "missing": "Нет отдельных реакций на сообщения, важных сообщений/бесед, статуса «обработано», приглашения по ссылке с отзывом, аватара беседы и восстановления удалённого. Нет самостоятельной выдачи всех вложений диалога. WebSocket вместо Long Poll сам по себе не недостаток. Нет отдельного выдаваемого/отзываемого согласия на сообщения сообщества; действуют другие правила приватности и ответа бота.",
+      "evidence": [
+        "internal/httpapi/messages.go",
+        "internal/httpapi/message_edit.go",
+        "internal/httpapi/message_search.go",
+        "internal/httpapi/chat_extras.go",
+        "internal/httpapi/ws.go"
+      ],
+      "priority": "P1"
+    },
+    "newsfeed": {
+      "available": "Лента друзей/сообществ/интересов, рекомендации источников, фильтры авторов/слов/тем, пользовательские ленты «антенны» и поиск.",
+      "missing": "Нет отдельных лент упоминаний и комментариев, индивидуального ignore/unignore записи и полного управления подпиской на обсуждение. Наличие рекомендации по интересам не доказывает ML-ранжирование.",
+      "evidence": [
+        "internal/store/feed_preferences.go",
+        "internal/httpapi/feed_preferences.go",
+        "internal/store/antennas.go",
+        "internal/store/search.go"
+      ],
+      "priority": "P2"
+    },
+    "notes": {
+      "available": "Есть статьи с созданием, редактированием, просмотром и удалением.",
+      "missing": "Нет самостоятельной модели заметки VK с отдельными комментариями, их редактированием и восстановлением; статьи являются лишь близким форматом.",
+      "evidence": [
+        "internal/store/articles.go",
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P3"
+    },
+    "notifications": {
+      "available": "Центр уведомлений, отметка прочтения, настройки, mute/remove, WebPush/FCM и административная отправка.",
+      "missing": "Нет общего разрешённого SDK-вызова для стороннего приложения, эквивалентного notifications.sendMessage; административная отправка требует других полномочий.",
+      "evidence": [
+        "internal/httpapi/notifications.go",
+        "internal/httpapi/admin_notifications.go",
+        "internal/httpapi/admin_notification_batches.go",
+        "internal/httpapi/scopes.go"
+      ],
+      "priority": "P2"
+    },
+    "orders": {
+      "available": "Есть внутренние покупки, кошелёк, Plus и товарные заказы.",
+      "missing": "Нет универсального API платёжных заказов/подписок стороннего приложения с service-token и состояниями как orders.*. Это другой домен, чем market.getOrders.",
+      "evidence": [
+        "internal/store/payments.go",
+        "internal/store/plus.go",
+        "internal/httpapi/market.go"
+      ],
+      "priority": "P2"
+    },
+    "pages": {
+      "available": "Материалы wiki сообществ, история версий, редактирование и права доступа.",
+      "missing": "Нет отдельного публичного парсера синтаксиса VK wiki и команды очистки его кэша. По версиям/названиям нужен разбор формата ответов; имеющаяся wiki не отсутствует.",
+      "evidence": [
+        "internal/httpapi/community_sections.go"
+      ],
+      "priority": "P2"
+    },
+    "photos": {
+      "available": "Фото, альбомы (список/создание), перенос, архив, описание, комментарии, аватар/обложка. Геопоиск с радиусом и датами включён в это изменение и проверен локально.",
+      "missing": "Нет отметок людей с подтверждением, списка новых отметок, восстановления фото/комментария, редактирования/удаления комментария, переименования/удаления/обложки и порядка альбомов. Приватные фото из сообщений и стикеры не должны попадать в общую выдачу. Также нет отдельной жалобы на фото/комментарий фото; доступна жалоба на запись с фотографией.",
+      "evidence": [
+        "internal/httpapi/photo_library.go",
+        "internal/httpapi/photo_comments.go",
+        "internal/store/photo_library.go",
+        "internal/httpapi/geo.go",
+        "internal/httpapi/moderation.go"
+      ],
+      "priority": "P1"
+    },
+    "podcasts": {
+      "available": "Отдельные серии подкастов/аудиокниг, эпизоды, публикация, подписки, прогресс и поиск.",
+      "missing": "Для единственного метода podcasts.searchPodcast прямой пробел функции не найден; параметры и ответы не совместимы с VK.",
+      "evidence": [
+        "internal/httpapi/spoken_games.go"
+      ],
+      "priority": "P2"
+    },
+    "polls": {
+      "available": "Опросы в записях, несколько вариантов, анонимность, закрытие по времени, голосование/отзыв, список голосовавших с защитой анонимности.",
+      "missing": "Нет самостоятельного редактора уже созданного опроса, каталога фонов и загрузки фонового изображения опроса.",
+      "evidence": [
+        "internal/store/polls.go",
+        "internal/httpapi/posts.go"
+      ],
+      "priority": "P2"
+    },
+    "prettyCards": {
+      "available": "В рекламе есть обычный текстовый креатив со ссылкой.",
+      "missing": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "evidence": [
+        "internal/httpapi/advertising.go"
+      ],
+      "priority": "P2"
+    },
+    "search": {
+      "available": "Поиск людей, сообществ и контента; в это изменение включён геопоиск с радиусом и датами.",
+      "missing": "Отдельный контракт подсказок search.getHints не воспроизведён. Это не означает отсутствия поиска в SocialNet.",
+      "evidence": [
+        "internal/store/search.go",
+        "internal/httpapi/geo.go"
+      ],
+      "priority": "P2"
+    },
+    "secure": {
+      "available": "OAuth/PKCE, API-токены и scopes, серверные проверки доступа.",
+      "missing": "Нет платформенного API баланса/транзакций приложения, app-событий, уровней, выдачи event-стикеров, SMS от приложения и внешнего счётчика. Проверку токена нужно отдельно сопоставить; безопасность сервера не равна группе secure.*.",
+      "evidence": [
+        "internal/httpapi/scopes.go",
+        "internal/httpapi/oauth.go",
+        "internal/store/developer.go"
+      ],
+      "priority": "P3"
+    },
+    "stats": {
+      "available": "Статистика пользователя, кабинет автора, просмотры записей, статистика видео/аудио и CSV.",
+      "missing": "Нет полного отчёта охвата с демографией/источниками и всеми срезами VK. Просмотры и вовлечённость уже считаются.",
+      "evidence": [
+        "internal/httpapi/author_studio.go",
+        "internal/httpapi/personal_stats.go",
+        "internal/httpapi/media_analytics.go"
+      ],
+      "priority": "P2"
+    },
+    "status": {
+      "available": "Поле status_text профиля читается и изменяется через профиль.",
+      "missing": "Основная функция есть; status.get/status.set не нужны как дубликаты REST. Музыкальный статус и статус сообщества отдельно не сопоставлены.",
+      "evidence": [
+        "internal/httpapi/profile.go"
+      ],
+      "priority": "P2"
+    },
+    "storage": {
+      "available": "Сохранения некоторых встроенных игр /arcade/saves/{game}.",
+      "missing": "Нет универсального key-value хранилища с ключами и изоляцией пользователь × стороннее приложение. Фиксированные сохранения игр не заменяют storage.*.",
+      "evidence": [
+        "internal/httpapi/arcade.go",
+        "internal/httpapi/scopes.go"
+      ],
+      "priority": "P2"
+    },
+    "store": {
+      "available": "Пользовательские стикеры, генерация ИИ, эмодзи сообществ и подарки.",
+      "missing": "Нет отдельного избранного стикеров, словаря ключевых слов и каталога продуктов/пакетов стикеров через Store API.",
+      "evidence": [
+        "internal/httpapi/server.go",
+        "internal/store/emoji.go"
+      ],
+      "priority": "P2"
+    },
+    "stories": {
+      "available": "Создание фото/видеоисторий, аудитория, лента, просмотры/зрители и удаление.",
+      "missing": "Нет отдельного скрытия историй автора, ответов на историю с управлением видимостью, поиска историй и самостоятельного API интеракций.",
+      "evidence": [
+        "internal/httpapi/stories_events.go",
+        "internal/httpapi/story_privacy.go",
+        "internal/store/stories.go"
+      ],
+      "priority": "P2"
+    },
+    "streaming": {
+      "available": "Есть WebSocket пользовательских событий, Callback/Long Poll сообщества и видеоэфиры.",
+      "missing": "Нет общего сервиса выборки публичного потока событий по правилам/ключевым словам, его статистики и стемминга как Streaming API. Это не API видеотрансляций.",
+      "evidence": [
+        "internal/httpapi/ws.go",
+        "internal/httpapi/community_management.go",
+        "internal/httpapi/live.go"
+      ],
+      "priority": "P3"
+    },
+    "translations": {
+      "available": "Есть универсальные ИИ-функции.",
+      "missing": "Нет выделенного пакетного API перевода texts + translation_language. translations.translate не является редактором локализации интерфейса; админка переводов — отдельная задача.",
+      "evidence": [
+        "internal/httpapi/ai.go",
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P3"
+    },
+    "users": {
+      "available": "Профили, короткие имена, поиск, приватность и жалобы.",
+      "missing": "Нет отдельных API списков подписчиков/подписок пользователя и пакетного users.get с набором ID в формате VK. Друзья и список сообществ частично покрывают смежные задачи.",
+      "evidence": [
+        "internal/httpapi/profile.go",
+        "internal/store/social.go",
+        "internal/httpapi/server.go"
+      ],
+      "priority": "P2"
+    },
+    "utils": {
+      "available": "Разрешение имён профилей/сообществ и экран внешней ссылки.",
+      "missing": "Нет сервиса коротких ссылок с историей/удалением и статистикой переходов, отдельного API серверного времени. Экран перехода не доказывает проверку антивирусом; защиту URL оценивать отдельно.",
+      "evidence": [
+        "internal/httpapi/server.go",
+        "web/ts/app/link-check.tsx",
+        "web/ts/app/link-safety.ts"
+      ],
+      "priority": "P2"
+    },
+    "video": {
+      "available": "Загрузка/обработка, миниатюры, поиск/видеолента, подписки, сохранённое, история, прогресс, субтитры, аудитория и эфиры с серверным медиарежимом.",
+      "missing": "Нет видеоальбомов с управлением порядком, отдельных веток комментариев видео и восстановления, oEmbed для сторонних сайтов и загрузки выбранной автором миниатюры. Комментарии к посту с видео не заменяют отдельный video comment. Нет отдельного справочника категорий эфиров.",
+      "evidence": [
+        "internal/httpapi/videos.go",
+        "internal/httpapi/video_experience.go",
+        "internal/httpapi/discovery_polish.go",
+        "internal/httpapi/live.go"
+      ],
+      "priority": "P1"
+    },
+    "wall": {
+      "available": "Записи, вложения, аудитория, черновики, расписание, комментарии/ответы/реакции, удаление, поиск.",
+      "missing": "Нет отдельного репоста с исходным автором и списком репостов, закрепления записи профиля/сообщества, восстановления, редактирования комментария и переключателя open/closeComments. Нет рекламных stealth-публикаций и проверки ссылки на правообладателя.",
+      "evidence": [
+        "internal/httpapi/posts.go",
+        "internal/httpapi/posts_extra.go",
+        "internal/store/posts.go"
+      ],
+      "priority": "P1"
+    },
+    "widgets": {
+      "available": "Есть свой сайт и мини-приложения.",
+      "missing": "Нет внешних социальных виджетов для сайтов партнёров и API их страниц/комментариев.",
+      "evidence": [
+        "internal/httpapi/server.go",
+        "internal/httpapi/hosted_apps.go"
+      ],
+      "priority": "P3"
+    }
+  },
+  "methods": {
+    "docs.get": {
+      "status": "related",
+      "route": "GET /api/v1/documents",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "docs.delete": {
+      "status": "related",
+      "route": "DELETE /api/v1/documents/{did}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "friends.add": {
+      "status": "related",
+      "route": "POST /api/v1/users/{id}/friend",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "friends.delete": {
+      "status": "related",
+      "route": "DELETE /api/v1/users/{id}/friend",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "friends.get": {
+      "status": "related",
+      "route": "GET /api/v1/users/{id}/friends",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "friends.getRequests": {
+      "status": "related",
+      "route": "GET /api/v1/friends/requests",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "gifts.get": {
+      "status": "related",
+      "route": "GET /api/v1/users/{id}/gifts",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.create": {
+      "status": "related",
+      "route": "POST /api/v1/communities",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.edit": {
+      "status": "related",
+      "route": "PATCH /api/v1/communities/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.get": {
+      "status": "related",
+      "route": "GET /api/v1/communities",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.getById": {
+      "status": "related",
+      "route": "GET /api/v1/communities/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.getMembers": {
+      "status": "related",
+      "route": "GET /api/v1/communities/{id}/members",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.join": {
+      "status": "related",
+      "route": "POST /api/v1/communities/{id}/join",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.leave": {
+      "status": "related",
+      "route": "POST /api/v1/communities/{id}/leave",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "groups.editManager": {
+      "status": "related",
+      "route": "PUT /api/v1/communities/{id}/members/{userID}/role",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "messages.send": {
+      "status": "related",
+      "route": "POST /api/v1/conversations/{id}/messages",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "messages.getHistory": {
+      "status": "related",
+      "route": "GET /api/v1/conversations/{id}/messages",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "messages.edit": {
+      "status": "related",
+      "route": "PUT /api/v1/conversations/{id}/messages/{mid}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "messages.delete": {
+      "status": "related",
+      "route": "DELETE /api/v1/conversations/{id}/messages/{mid}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "messages.getConversations": {
+      "status": "related",
+      "route": "GET /api/v1/conversations",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "newsfeed.get": {
+      "status": "related",
+      "route": "GET /api/v1/feed",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "notifications.get": {
+      "status": "related",
+      "route": "GET /api/v1/notifications",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "notifications.markAsViewed": {
+      "status": "related",
+      "route": "POST /api/v1/notifications/read",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "photos.get": {
+      "status": "related",
+      "route": "GET /api/v1/photos",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "photos.getAlbums": {
+      "status": "related",
+      "route": "GET /api/v1/photo-albums",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "photos.createAlbum": {
+      "status": "related",
+      "route": "POST /api/v1/photo-albums",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "photos.createComment": {
+      "status": "related",
+      "route": "POST /api/v1/photos/{id}/comments",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "photos.getComments": {
+      "status": "related",
+      "route": "GET /api/v1/photos/{id}/comments",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "stories.get": {
+      "status": "related",
+      "route": "GET /api/v1/stories/feed",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "stories.delete": {
+      "status": "related",
+      "route": "DELETE /api/v1/stories/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "stories.getViewers": {
+      "status": "related",
+      "route": "GET /api/v1/stories/{id}/viewers",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "users.get": {
+      "status": "related",
+      "route": "GET /api/v1/users/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "users.search": {
+      "status": "related",
+      "route": "GET /api/v1/search",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "video.get": {
+      "status": "related",
+      "route": "GET /api/v1/users/{id}/videos",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "video.edit": {
+      "status": "related",
+      "route": "PATCH /api/v1/videos/{vid}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "video.delete": {
+      "status": "related",
+      "route": "DELETE /api/v1/videos/{vid}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.get": {
+      "status": "related",
+      "route": "GET /api/v1/users/{id}/posts",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.getById": {
+      "status": "related",
+      "route": "GET /api/v1/posts/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.post": {
+      "status": "related",
+      "route": "POST /api/v1/posts",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.edit": {
+      "status": "related",
+      "route": "PATCH /api/v1/posts/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.delete": {
+      "status": "related",
+      "route": "DELETE /api/v1/posts/{id}",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.getComments": {
+      "status": "related",
+      "route": "GET /api/v1/posts/{id}/comments",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "wall.createComment": {
+      "status": "related",
+      "route": "POST /api/v1/posts/{id}/comments",
+      "note": "Близкий пользовательский сценарий; контракт VK не воспроизводится."
+    },
+    "appWidgets.getAppImages": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.getAppImageUploadServer": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.getGroupImages": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.getGroupImageUploadServer": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.getImagesById": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.saveAppImage": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.saveGroupImage": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "appWidgets.update": {
+      "status": "gap",
+      "note": "Нет динамического виджета приложения на странице сообщества и отдельного хранилища/жизненного цикла изображений виджета.",
+      "route": ""
+    },
+    "database.getChairs": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getCities": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getCitiesById": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getCountries": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getCountriesById": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getFaculties": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getMetroStations": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getMetroStationsById": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getRegions": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getSchoolClasses": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getSchools": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "database.getUniversities": {
+      "status": "gap",
+      "note": "Нет централизованных связанных справочников стран, регионов, городов, метро, школ, университетов, факультетов и кафедр. Текстовое поле города не заменяет справочник.",
+      "route": ""
+    },
+    "downloadedGames.getPaidStatus": {
+      "status": "gap",
+      "note": "Нет учёта купленной лицензии загружаемой игры и API проверки оплаченного доступа.",
+      "route": ""
+    },
+    "execute": {
+      "status": "gap",
+      "note": "Нет исполнения пакетного серверного сценария, аналогичного execute. Такой механизм необязателен: безопасный ограниченный batch API можно проектировать отдельно.",
+      "route": ""
+    },
+    "prettyCards.create": {
+      "status": "gap",
+      "note": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "route": ""
+    },
+    "prettyCards.delete": {
+      "status": "gap",
+      "note": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "route": ""
+    },
+    "prettyCards.edit": {
+      "status": "gap",
+      "note": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "route": ""
+    },
+    "prettyCards.get": {
+      "status": "gap",
+      "note": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "route": ""
+    },
+    "prettyCards.getById": {
+      "status": "gap",
+      "note": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "route": ""
+    },
+    "prettyCards.getUploadURL": {
+      "status": "gap",
+      "note": "Нет самостоятельных каруселей карточек с отдельным CRUD и загрузкой изображений PrettyCards.",
+      "route": ""
+    },
+    "storage.get": {
+      "status": "gap",
+      "note": "Нет универсального key-value хранилища с ключами и изоляцией пользователь × стороннее приложение. Фиксированные сохранения игр не заменяют storage.*.",
+      "route": ""
+    },
+    "storage.getKeys": {
+      "status": "gap",
+      "note": "Нет универсального key-value хранилища с ключами и изоляцией пользователь × стороннее приложение. Фиксированные сохранения игр не заменяют storage.*.",
+      "route": ""
+    },
+    "storage.set": {
+      "status": "gap",
+      "note": "Нет универсального key-value хранилища с ключами и изоляцией пользователь × стороннее приложение. Фиксированные сохранения игр не заменяют storage.*.",
+      "route": ""
+    },
+    "streaming.getServerUrl": {
+      "status": "gap",
+      "note": "Нет общего сервиса выборки публичного потока событий по правилам/ключевым словам, его статистики и стемминга как Streaming API. Это не API видеотрансляций.",
+      "route": ""
+    },
+    "streaming.getStats": {
+      "status": "gap",
+      "note": "Нет общего сервиса выборки публичного потока событий по правилам/ключевым словам, его статистики и стемминга как Streaming API. Это не API видеотрансляций.",
+      "route": ""
+    },
+    "streaming.getStem": {
+      "status": "gap",
+      "note": "Нет общего сервиса выборки публичного потока событий по правилам/ключевым словам, его статистики и стемминга как Streaming API. Это не API видеотрансляций.",
+      "route": ""
+    },
+    "translations.translate": {
+      "status": "gap",
+      "note": "Нет выделенного пакетного API перевода texts + translation_language. translations.translate не является редактором локализации интерфейса; админка переводов — отдельная задача.",
+      "route": ""
+    },
+    "widgets.getComments": {
+      "status": "gap",
+      "note": "Нет внешних социальных виджетов для сайтов партнёров и API их страниц/комментариев.",
+      "route": ""
+    },
+    "widgets.getPages": {
+      "status": "gap",
+      "note": "Нет внешних социальных виджетов для сайтов партнёров и API их страниц/комментариев.",
+      "route": ""
+    },
+    "account.ban": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.unban": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.getBanned": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.changePassword": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.getProfileInfo": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.saveProfileInfo": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.setOnline": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.registerDevice": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.unregisterDevice": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.getPushSettings": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.setPushSettings": {
+      "status": "related",
+      "note": "Есть профиль, блокировки, присутствие или регистрация устройства; см. источники группы.",
+      "route": ""
+    },
+    "account.getAppPermissions": {
+      "status": "partial",
+      "note": "Часть данных/настроек доступна через профиль, scopes и уведомления; точные поля и сценарии VK требуют отдельного сопоставления.",
+      "route": ""
+    },
+    "account.getInfo": {
+      "status": "partial",
+      "note": "Часть данных/настроек доступна через профиль, scopes и уведомления; точные поля и сценарии VK требуют отдельного сопоставления.",
+      "route": ""
+    },
+    "account.setInfo": {
+      "status": "partial",
+      "note": "Часть данных/настроек доступна через профиль, scopes и уведомления; точные поля и сценарии VK требуют отдельного сопоставления.",
+      "route": ""
+    },
+    "account.setSilenceMode": {
+      "status": "partial",
+      "note": "Часть данных/настроек доступна через профиль, scopes и уведомления; точные поля и сценарии VK требуют отдельного сопоставления.",
+      "route": ""
+    },
+    "account.getCounters": {
+      "status": "partial",
+      "note": "Часть данных/настроек доступна через профиль, scopes и уведомления; точные поля и сценарии VK требуют отдельного сопоставления.",
+      "route": ""
+    },
+    "account.setOffline": {
+      "status": "partial",
+      "note": "Часть данных/настроек доступна через профиль, scopes и уведомления; точные поля и сценарии VK требуют отдельного сопоставления.",
+      "route": ""
+    },
+    "account.getActiveOffers": {
+      "status": "gap",
+      "note": "Нет самостоятельной модели активных рекламных предложений VK Offers.",
+      "route": ""
+    },
+    "auth.restore": {
+      "status": "partial",
+      "note": "Есть восстановление входа, но протокол и требования auth.restore не воспроизводятся.",
+      "route": ""
+    },
+    "ads.createAds": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "POST /api/v1/ads/campaigns"
+    },
+    "ads.createCampaigns": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "POST /api/v1/ads/campaigns"
+    },
+    "ads.getAds": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.getAdsLayout": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.getCampaigns": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.updateAds": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "PUT /api/v1/ads/campaigns/{id}"
+    },
+    "ads.updateCampaigns": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "PUT /api/v1/ads/campaigns/{id}"
+    },
+    "ads.getBudget": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.getRejectionReason": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.getStatistics": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.getAdsTargeting": {
+      "status": "partial",
+      "note": "Кампания и креатив объединены, есть основные счётчики/бюджет/город/модерация. Нет всей структуры и срезов рекламного API VK.",
+      "route": "GET /api/v1/ads/campaigns"
+    },
+    "ads.createClients": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.deleteClients": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getClients": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.updateClients": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.addOfficeUsers": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.removeOfficeUsers": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.updateOfficeUsers": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getOfficeUsers": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.createTargetGroup": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.updateTargetGroup": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.deleteTargetGroup": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getTargetGroups": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.shareTargetGroup": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.createTargetPixel": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.updateTargetPixel": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.deleteTargetPixel": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getTargetPixels": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.createLookalikeRequest": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getLookalikeRequests": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.saveLookalikeRequestResult": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.importTargetContacts": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.removeTargetContacts": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getDemographics": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "ads.getTargetingStats": {
+      "status": "gap",
+      "note": "Нет агентской/ретаргетинговой модели, look-alike, пикселей, контактных аудиторий и связанных отчётов; см. пробелы ads.",
+      "route": ""
+    },
+    "apps.get": {
+      "status": "related",
+      "note": "Каталог и карточки приложений реализованы.",
+      "route": "GET /api/v1/app-directory/{id}"
+    },
+    "apps.getCatalog": {
+      "status": "related",
+      "note": "Каталог и карточки приложений реализованы.",
+      "route": "GET /api/v1/app-directory"
+    },
+    "apps.getLeaderboard": {
+      "status": "partial",
+      "note": "Рейтинги/баллы игр есть; точные режимы рейтинга и контракт VK не сопоставлены.",
+      "route": "GET /api/v1/games/{id}/ranking"
+    },
+    "apps.getScore": {
+      "status": "partial",
+      "note": "Рейтинги/баллы игр есть; точные режимы рейтинга и контракт VK не сопоставлены.",
+      "route": "GET /api/v1/games/{id}/ranking"
+    },
+    "apps.getScopes": {
+      "status": "partial",
+      "note": "Есть фиксированный каталог scopes и проверка API-токенов, но не контракт apps.getScopes.",
+      "route": ""
+    },
+    "apps.addUsersToTestingGroup": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.removeUsersFromTestingGroups": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.getTestingGroups": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.removeTestingGroup": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.updateMetaForTestingGroup": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.addSnippet": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.deleteSnippet": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.getSnippets": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.sendRequest": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.deleteAppRequests": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.promoHasActiveGift": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "apps.promoUseGift": {
+      "status": "gap",
+      "note": "Нет отдельной модели тестовых групп, snippets, app-request или промоподарков; preview/обычный подарок не эквивалентны.",
+      "route": ""
+    },
+    "board.getTopics": {
+      "status": "partial",
+      "note": "Можно вести редактируемые страницы раздела «обсуждения», но сущности forum topic с комментариями нет.",
+      "route": ""
+    },
+    "board.addTopic": {
+      "status": "partial",
+      "note": "Можно вести редактируемые страницы раздела «обсуждения», но сущности forum topic с комментариями нет.",
+      "route": ""
+    },
+    "board.editTopic": {
+      "status": "partial",
+      "note": "Можно вести редактируемые страницы раздела «обсуждения», но сущности forum topic с комментариями нет.",
+      "route": ""
+    },
+    "board.deleteTopic": {
+      "status": "partial",
+      "note": "Можно вести редактируемые страницы раздела «обсуждения», но сущности forum topic с комментариями нет.",
+      "route": ""
+    },
+    "board.closeTopic": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.openTopic": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.fixTopic": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.unfixTopic": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.createComment": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.getComments": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.editComment": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.deleteComment": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "board.restoreComment": {
+      "status": "gap",
+      "note": "Нет жизненного цикла форумной темы и самостоятельных комментариев обсуждения.",
+      "route": ""
+    },
+    "bugtracker.changeBugreportStatus": {
+      "status": "partial",
+      "note": "Есть обращения поддержки с ответами и open/closed; не полноценная баг-карточка с внутренними заметками.",
+      "route": ""
+    },
+    "bugtracker.createComment": {
+      "status": "partial",
+      "note": "Есть обращения поддержки с ответами и open/closed; не полноценная баг-карточка с внутренними заметками.",
+      "route": ""
+    },
+    "bugtracker.getBugreportById": {
+      "status": "partial",
+      "note": "Есть обращения поддержки с ответами и open/closed; не полноценная баг-карточка с внутренними заметками.",
+      "route": ""
+    },
+    "bugtracker.addCompanyGroupsMembers": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.addCompanyMembers": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.getCompanyGroupMembers": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.getCompanyMembers": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.removeCompanyGroupMember": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.removeCompanyMember": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.setCompanyMemberRole": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.getDownloadVersionUrl": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.getProductBuildUploadServer": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.saveProductVersion": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "bugtracker.setProductIsOver": {
+      "status": "gap",
+      "note": "Нет модели компании/команд/продукта/версий в Bug Tracker. Общая загрузка APK не заменяет сборки продукта багтрекера.",
+      "route": ""
+    },
+    "calls.start": {
+      "status": "partial",
+      "note": "Создать/завершить звонок можно; права, формат комнаты и серверный контракт другие.",
+      "route": ""
+    },
+    "calls.forceFinish": {
+      "status": "partial",
+      "note": "Создать/завершить звонок можно; права, формат комнаты и серверный контракт другие.",
+      "route": ""
+    },
+    "docs.getUploadServer": {
+      "status": "related",
+      "note": "Используется прямая multipart-загрузка вместо выдачи URL сервера загрузки.",
+      "route": "POST /api/v1/documents"
+    },
+    "docs.getWallUploadServer": {
+      "status": "related",
+      "note": "Используется прямая multipart-загрузка вместо выдачи URL сервера загрузки.",
+      "route": "POST /api/v1/documents"
+    },
+    "docs.getMessagesUploadServer": {
+      "status": "related",
+      "note": "Используется прямая multipart-загрузка вместо выдачи URL сервера загрузки.",
+      "route": "POST /api/v1/documents"
+    },
+    "docs.save": {
+      "status": "related",
+      "note": "Используется прямая multipart-загрузка вместо выдачи URL сервера загрузки.",
+      "route": "POST /api/v1/documents"
+    },
+    "docs.edit": {
+      "status": "related",
+      "note": "Документ можно переименовать.",
+      "route": "PATCH /api/v1/documents/{did}"
+    },
+    "docs.add": {
+      "status": "gap",
+      "note": "Нет операции добавления чужого документа, восстановления, публичного каталога поиска/типов.",
+      "route": ""
+    },
+    "docs.restore": {
+      "status": "gap",
+      "note": "Нет операции добавления чужого документа, восстановления, публичного каталога поиска/типов.",
+      "route": ""
+    },
+    "docs.search": {
+      "status": "gap",
+      "note": "Нет операции добавления чужого документа, восстановления, публичного каталога поиска/типов.",
+      "route": ""
+    },
+    "docs.getTypes": {
+      "status": "gap",
+      "note": "Нет операции добавления чужого документа, восстановления, публичного каталога поиска/типов.",
+      "route": ""
+    },
+    "donut.getFriends": {
+      "status": "gap",
+      "note": "Нет самостоятельной подписки на автора/сообщество с продлением; Plus и пожертвования другой продукт.",
+      "route": ""
+    },
+    "donut.getSubscription": {
+      "status": "gap",
+      "note": "Нет самостоятельной подписки на автора/сообщество с продлением; Plus и пожертвования другой продукт.",
+      "route": ""
+    },
+    "donut.getSubscriptions": {
+      "status": "gap",
+      "note": "Нет самостоятельной подписки на автора/сообщество с продлением; Plus и пожертвования другой продукт.",
+      "route": ""
+    },
+    "donut.isDon": {
+      "status": "gap",
+      "note": "Нет самостоятельной подписки на автора/сообщество с продлением; Plus и пожертвования другой продукт.",
+      "route": ""
+    },
+    "fave.addPost": {
+      "status": "related",
+      "note": "Реализованы закладки записей/видео, но не все типы объектов VK.",
+      "route": "PUT /api/v1/bookmarks/{kind}/{target}"
+    },
+    "fave.addVideo": {
+      "status": "related",
+      "note": "Реализованы закладки записей/видео, но не все типы объектов VK.",
+      "route": "PUT /api/v1/bookmarks/{kind}/{target}"
+    },
+    "fave.removePost": {
+      "status": "related",
+      "note": "Реализованы закладки записей/видео, но не все типы объектов VK.",
+      "route": "DELETE /api/v1/bookmarks/{kind}/{target}"
+    },
+    "fave.removeVideo": {
+      "status": "related",
+      "note": "Реализованы закладки записей/видео, но не все типы объектов VK.",
+      "route": "DELETE /api/v1/bookmarks/{kind}/{target}"
+    },
+    "fave.get": {
+      "status": "related",
+      "note": "Реализованы закладки записей/видео, но не все типы объектов VK.",
+      "route": "GET /api/v1/bookmarks"
+    },
+    "fave.addLink": {
+      "status": "partial",
+      "note": "Коллекции поддерживают ссылки и именованные подборки. Это не метки закладок с несколькими назначениями.",
+      "route": ""
+    },
+    "fave.removeLink": {
+      "status": "partial",
+      "note": "Коллекции поддерживают ссылки и именованные подборки. Это не метки закладок с несколькими назначениями.",
+      "route": ""
+    },
+    "fave.addTag": {
+      "status": "partial",
+      "note": "Коллекции поддерживают ссылки и именованные подборки. Это не метки закладок с несколькими назначениями.",
+      "route": ""
+    },
+    "fave.editTag": {
+      "status": "partial",
+      "note": "Коллекции поддерживают ссылки и именованные подборки. Это не метки закладок с несколькими назначениями.",
+      "route": ""
+    },
+    "fave.removeTag": {
+      "status": "partial",
+      "note": "Коллекции поддерживают ссылки и именованные подборки. Это не метки закладок с несколькими назначениями.",
+      "route": ""
+    },
+    "fave.getTags": {
+      "status": "partial",
+      "note": "Коллекции поддерживают ссылки и именованные подборки. Это не метки закладок с несколькими назначениями.",
+      "route": ""
+    },
+    "fave.addArticle": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.addPage": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.addProduct": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.getPages": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.removeArticle": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.removePage": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.removeProduct": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.markSeen": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.reorderTags": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.setPageTags": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.setTags": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "fave.trackPageInteraction": {
+      "status": "gap",
+      "note": "Нет указанных типов/операций в общей модели закладок; см. поддерживаемые виды и коллекции.",
+      "route": ""
+    },
+    "friends.getSuggestions": {
+      "status": "related",
+      "note": "Есть рекомендации возможных друзей.",
+      "route": "GET /api/v1/friends/suggestions"
+    },
+    "friends.getLists": {
+      "status": "partial",
+      "note": "Есть пять фиксированных категорий друзей и назначение категории; произвольных списков нет.",
+      "route": ""
+    },
+    "friends.edit": {
+      "status": "partial",
+      "note": "Есть пять фиксированных категорий друзей и назначение категории; произвольных списков нет.",
+      "route": ""
+    },
+    "friends.addList": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.editList": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.deleteList": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.getMutual": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.getRecent": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.getAppUsers": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.areFriends": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.deleteAllRequests": {
+      "status": "gap",
+      "note": "Нет отдельной операции; произвольные списки и специализированные массовые выборки друзей отсутствуют.",
+      "route": ""
+    },
+    "friends.getOnline": {
+      "status": "partial",
+      "note": "Есть список друзей с данными профиля и общий поиск; специализированная серверная выборка требует доработки.",
+      "route": ""
+    },
+    "friends.search": {
+      "status": "partial",
+      "note": "Есть список друзей с данными профиля и общий поиск; специализированная серверная выборка требует доработки.",
+      "route": ""
+    },
+    "groups.approveRequest": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.ban": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.unban": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getBanned": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getRequests": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getInvites": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getInvitedUsers": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.invite": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.removeUser": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.search": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getSettings": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.setSettings": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getLongPollServer": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getLongPollSettings": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.setLongPollSettings": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.getTokenPermissions": {
+      "status": "related",
+      "note": "Есть соответствующие операции управления сообществом/ботом; точные параметры VK не воспроизводятся.",
+      "route": ""
+    },
+    "groups.addCallbackServer": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "PUT /api/v1/communities/{id}/callback"
+    },
+    "groups.editCallbackServer": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "PUT /api/v1/communities/{id}/callback"
+    },
+    "groups.deleteCallbackServer": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "DELETE /api/v1/communities/{id}/callback"
+    },
+    "groups.getCallbackServers": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "GET /api/v1/communities/{id}/callback"
+    },
+    "groups.getCallbackSettings": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "GET /api/v1/communities/{id}/callback"
+    },
+    "groups.setCallbackSettings": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "PUT /api/v1/communities/{id}/callback"
+    },
+    "groups.getCallbackConfirmationCode": {
+      "status": "partial",
+      "note": "Есть один Callback на сообщество и подтверждение, а не список серверов.",
+      "route": "GET /api/v1/communities/{id}/callback"
+    },
+    "groups.addAddress": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.editAddress": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.deleteAddress": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.getAddresses": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.addLink": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.editLink": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.deleteLink": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.reorderLink": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.getTagList": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.setUserNote": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.tagAdd": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.tagBind": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.tagDelete": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "groups.tagUpdate": {
+      "status": "gap",
+      "note": "Нет адресов филиалов, редактора списка ссылок и CRM-меток/заметок участников.",
+      "route": ""
+    },
+    "leadForms.create": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "leadForms.delete": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "leadForms.get": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "leadForms.list": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "leadForms.update": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "leadForms.getLeads": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "leadForms.getUploadURL": {
+      "status": "partial",
+      "note": "Есть фиксированная форма/доставка вложений, но конструктора рекламных лид-форм с самостоятельной сущностью и полями нет.",
+      "route": ""
+    },
+    "likes.add": {
+      "status": "partial",
+      "note": "Поддержаны реакции записей/комментариев; не единый API всех типов VK.",
+      "route": ""
+    },
+    "likes.delete": {
+      "status": "partial",
+      "note": "Поддержаны реакции записей/комментариев; не единый API всех типов VK.",
+      "route": ""
+    },
+    "likes.getList": {
+      "status": "partial",
+      "note": "Поддержаны реакции записей/комментариев; не единый API всех типов VK.",
+      "route": ""
+    },
+    "likes.isLiked": {
+      "status": "partial",
+      "note": "Поддержаны реакции записей/комментариев; не единый API всех типов VK.",
+      "route": ""
+    },
+    "market.add": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.edit": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.get": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.getCategories": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.search": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.searchItems": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.searchItemsBasic": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.filterCategories": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.getOrders": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.getGroupOrders": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.getOrderById": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.getOrderItems": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.editOrder": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.getById": {
+      "status": "partial",
+      "note": "Есть каталог/поиск и заказы с ограниченной моделью. Нет всей системы карточек, вариантов и фильтров VK.",
+      "route": ""
+    },
+    "market.addAlbum": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.deleteAlbum": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.editAlbum": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.addToAlbum": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.removeFromAlbum": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.getAlbums": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.getAlbumById": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.reorderAlbums": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.reorderItems": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.addProperty": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.editProperty": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.deleteProperty": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.addPropertyVariant": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.editPropertyVariant": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.deletePropertyVariant": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.getProperties": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.groupItems": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.ungroupItems": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.createComment": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.deleteComment": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.editComment": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.getComments": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.restore": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.restoreComment": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.getProductPhotoUploadServer": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.saveProductPhoto": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "market.saveProductPhotoBulk": {
+      "status": "gap",
+      "note": "Нет товарных альбомов/вариантов/характеристик, комментариев, отдельной загрузки фото и восстановления.",
+      "route": ""
+    },
+    "messages.createChat": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.addChatUser": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.removeChatUser": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.editChat": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.getConversationMembers": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.markAsRead": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.setActivity": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.pin": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.unpin": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.search": {
+      "status": "related",
+      "note": "Реализовано в REST/событиях чата; см. источники группы.",
+      "route": ""
+    },
+    "messages.addChatUsers": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getChat": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getConversationsById": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.searchConversations": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getById": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getByConversationMessageId": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getLongPollHistory": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getLongPollServer": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.getLastActivity": {
+      "status": "partial",
+      "note": "Есть списки/история/поиск/участники и WebSocket; специализированные пакетные выборки и Long Poll VK не повторены.",
+      "route": ""
+    },
+    "messages.sendReaction": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.deleteReaction": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getMessagesReactions": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getReactedPeers": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getReactionsAssets": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.markReactionsAsRead": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getImportantMessages": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.markAsImportant": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.markAsImportantConversation": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.markAsAnsweredConversation": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getInviteLink": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.joinChatByInviteLink": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getChatPreview": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.setChatPhoto": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.deleteChatPhoto": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.restore": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "messages.getHistoryAttachments": {
+      "status": "gap",
+      "note": "Нет отдельного интерфейса/модели реакций сообщения, важных, обработанных, приглашений по ссылке, аватара беседы, восстановления или выдачи всех вложений.",
+      "route": ""
+    },
+    "newsfeed.getRecommended": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.getSuggestedSources": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.addBan": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.deleteBan": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.getBanned": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.getLists": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.saveList": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.deleteList": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.search": {
+      "status": "partial",
+      "note": "Есть рекомендации по интересам, фильтры авторов/слов/тем, антенны и поиск; семантика VK отличается.",
+      "route": ""
+    },
+    "newsfeed.getMentions": {
+      "status": "gap",
+      "note": "Нет выделенной ленты упоминаний/комментариев и операций скрытия отдельной записи/подписки на обсуждение.",
+      "route": ""
+    },
+    "newsfeed.getComments": {
+      "status": "gap",
+      "note": "Нет выделенной ленты упоминаний/комментариев и операций скрытия отдельной записи/подписки на обсуждение.",
+      "route": ""
+    },
+    "newsfeed.ignoreItem": {
+      "status": "gap",
+      "note": "Нет выделенной ленты упоминаний/комментариев и операций скрытия отдельной записи/подписки на обсуждение.",
+      "route": ""
+    },
+    "newsfeed.unignoreItem": {
+      "status": "gap",
+      "note": "Нет выделенной ленты упоминаний/комментариев и операций скрытия отдельной записи/подписки на обсуждение.",
+      "route": ""
+    },
+    "newsfeed.unsubscribe": {
+      "status": "gap",
+      "note": "Нет выделенной ленты упоминаний/комментариев и операций скрытия отдельной записи/подписки на обсуждение.",
+      "route": ""
+    },
+    "notes.add": {
+      "status": "partial",
+      "note": "Статьи дают близкий формат; отдельной сущности notes нет.",
+      "route": ""
+    },
+    "notes.edit": {
+      "status": "partial",
+      "note": "Статьи дают близкий формат; отдельной сущности notes нет.",
+      "route": ""
+    },
+    "notes.get": {
+      "status": "partial",
+      "note": "Статьи дают близкий формат; отдельной сущности notes нет.",
+      "route": ""
+    },
+    "notes.getById": {
+      "status": "partial",
+      "note": "Статьи дают близкий формат; отдельной сущности notes нет.",
+      "route": ""
+    },
+    "notes.delete": {
+      "status": "partial",
+      "note": "Статьи дают близкий формат; отдельной сущности notes нет.",
+      "route": ""
+    },
+    "notes.createComment": {
+      "status": "gap",
+      "note": "Нет комментариев самостоятельной заметки и их восстановления.",
+      "route": ""
+    },
+    "notes.deleteComment": {
+      "status": "gap",
+      "note": "Нет комментариев самостоятельной заметки и их восстановления.",
+      "route": ""
+    },
+    "notes.editComment": {
+      "status": "gap",
+      "note": "Нет комментариев самостоятельной заметки и их восстановления.",
+      "route": ""
+    },
+    "notes.getComments": {
+      "status": "gap",
+      "note": "Нет комментариев самостоятельной заметки и их восстановления.",
+      "route": ""
+    },
+    "notes.restoreComment": {
+      "status": "gap",
+      "note": "Нет комментариев самостоятельной заметки и их восстановления.",
+      "route": ""
+    },
+    "notifications.sendMessage": {
+      "status": "partial",
+      "note": "Администратор может отправлять уведомления; обычному стороннему приложению этот маршрут не разрешён.",
+      "route": "POST /api/v1/admin/notifications"
+    },
+    "orders.get": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "orders.getAmount": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "orders.getById": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "orders.changeState": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "orders.cancelSubscription": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "orders.getUserSubscriptionById": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "orders.getUserSubscriptions": {
+      "status": "partial",
+      "note": "Есть внутренние платежи/Plus/заказы, но нет service-token API коммерческих операций стороннего приложения как VK orders.",
+      "route": ""
+    },
+    "pages.get": {
+      "status": "related",
+      "note": "Есть wiki-страницы, история/версии и права раздела; формат и REST-контракт свои.",
+      "route": ""
+    },
+    "pages.getHistory": {
+      "status": "related",
+      "note": "Есть wiki-страницы, история/версии и права раздела; формат и REST-контракт свои.",
+      "route": ""
+    },
+    "pages.getTitles": {
+      "status": "related",
+      "note": "Есть wiki-страницы, история/версии и права раздела; формат и REST-контракт свои.",
+      "route": ""
+    },
+    "pages.getVersion": {
+      "status": "related",
+      "note": "Есть wiki-страницы, история/версии и права раздела; формат и REST-контракт свои.",
+      "route": ""
+    },
+    "pages.save": {
+      "status": "related",
+      "note": "Есть wiki-страницы, история/версии и права раздела; формат и REST-контракт свои.",
+      "route": ""
+    },
+    "pages.saveAccess": {
+      "status": "related",
+      "note": "Есть wiki-страницы, история/версии и права раздела; формат и REST-контракт свои.",
+      "route": ""
+    },
+    "pages.parseWiki": {
+      "status": "gap",
+      "note": "Нет публичного парсера разметки VK и очистки его кэша.",
+      "route": ""
+    },
+    "pages.clearCache": {
+      "status": "gap",
+      "note": "Нет публичного парсера разметки VK и очистки его кэша.",
+      "route": ""
+    },
+    "photos.getUploadServer": {
+      "status": "related",
+      "note": "Прямая загрузка в media с назначением вместо отдельных upload-server/save циклов.",
+      "route": "POST /api/v1/media"
+    },
+    "photos.getMessagesUploadServer": {
+      "status": "related",
+      "note": "Прямая загрузка в media с назначением вместо отдельных upload-server/save циклов.",
+      "route": "POST /api/v1/media"
+    },
+    "photos.getWallUploadServer": {
+      "status": "related",
+      "note": "Прямая загрузка в media с назначением вместо отдельных upload-server/save циклов.",
+      "route": "POST /api/v1/media"
+    },
+    "photos.save": {
+      "status": "related",
+      "note": "Прямая загрузка в media с назначением вместо отдельных upload-server/save циклов.",
+      "route": "POST /api/v1/media"
+    },
+    "photos.saveMessagesPhoto": {
+      "status": "related",
+      "note": "Прямая загрузка в media с назначением вместо отдельных upload-server/save циклов.",
+      "route": "POST /api/v1/media"
+    },
+    "photos.saveWallPhoto": {
+      "status": "related",
+      "note": "Прямая загрузка в media с назначением вместо отдельных upload-server/save циклов.",
+      "route": "POST /api/v1/media"
+    },
+    "photos.getOwnerPhotoUploadServer": {
+      "status": "partial",
+      "note": "Есть загрузка и назначение аватара/обложки профиля; операции разделены иначе.",
+      "route": ""
+    },
+    "photos.saveOwnerPhoto": {
+      "status": "partial",
+      "note": "Есть загрузка и назначение аватара/обложки профиля; операции разделены иначе.",
+      "route": ""
+    },
+    "photos.getOwnerCoverPhotoUploadServer": {
+      "status": "partial",
+      "note": "Есть загрузка и назначение аватара/обложки профиля; операции разделены иначе.",
+      "route": ""
+    },
+    "photos.saveOwnerCoverPhoto": {
+      "status": "partial",
+      "note": "Есть загрузка и назначение аватара/обложки профиля; операции разделены иначе.",
+      "route": ""
+    },
+    "photos.edit": {
+      "status": "partial",
+      "note": "Есть описание, перенос и список фото/альбомов; некоторые выборки выполняются через список, а не отдельный метод.",
+      "route": ""
+    },
+    "photos.move": {
+      "status": "partial",
+      "note": "Есть описание, перенос и список фото/альбомов; некоторые выборки выполняются через список, а не отдельный метод.",
+      "route": ""
+    },
+    "photos.getAll": {
+      "status": "partial",
+      "note": "Есть описание, перенос и список фото/альбомов; некоторые выборки выполняются через список, а не отдельный метод.",
+      "route": ""
+    },
+    "photos.getAlbumsCount": {
+      "status": "partial",
+      "note": "Есть описание, перенос и список фото/альбомов; некоторые выборки выполняются через список, а не отдельный метод.",
+      "route": ""
+    },
+    "photos.getById": {
+      "status": "partial",
+      "note": "Есть описание, перенос и список фото/альбомов; некоторые выборки выполняются через список, а не отдельный метод.",
+      "route": ""
+    },
+    "photos.delete": {
+      "status": "related",
+      "note": "Удаление собственного медиа.",
+      "route": "DELETE /api/v1/media/{id}"
+    },
+    "photos.search": {
+      "status": "partial",
+      "note": "Добавлен локальный геопоиск с радиусом, датами, текстом и приватностью. Проверки прошли; публикация ещё не выполнена.",
+      "route": "GET /api/v1/search/geo"
+    },
+    "photos.confirmTag": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.getNewTags": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.getTags": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.getUserPhotos": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.putTag": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.removeTag": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.deleteAlbum": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.editAlbum": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.makeCover": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.reorderAlbums": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.reorderPhotos": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.restore": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.restoreComment": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.editComment": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.deleteComment": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "photos.getAllComments": {
+      "status": "gap",
+      "note": "Нет отметок людей, полного управления альбомом, восстановления и перечисленных операций с комментариями.",
+      "route": ""
+    },
+    "podcasts.searchPodcast": {
+      "status": "related",
+      "note": "Есть поиск серий подкастов/аудиокниг.",
+      "route": "GET /api/v1/spoken"
+    },
+    "polls.create": {
+      "status": "related",
+      "note": "Опрос встроен в запись; есть голосование/отзыв и защита анонимности.",
+      "route": ""
+    },
+    "polls.addVote": {
+      "status": "related",
+      "note": "Опрос встроен в запись; есть голосование/отзыв и защита анонимности.",
+      "route": ""
+    },
+    "polls.deleteVote": {
+      "status": "related",
+      "note": "Опрос встроен в запись; есть голосование/отзыв и защита анонимности.",
+      "route": ""
+    },
+    "polls.getById": {
+      "status": "related",
+      "note": "Опрос встроен в запись; есть голосование/отзыв и защита анонимности.",
+      "route": ""
+    },
+    "polls.getVoters": {
+      "status": "related",
+      "note": "Опрос встроен в запись; есть голосование/отзыв и защита анонимности.",
+      "route": ""
+    },
+    "polls.edit": {
+      "status": "gap",
+      "note": "Нет редактора существующего опроса и его фоновых изображений.",
+      "route": ""
+    },
+    "polls.getBackgrounds": {
+      "status": "gap",
+      "note": "Нет редактора существующего опроса и его фоновых изображений.",
+      "route": ""
+    },
+    "polls.getPhotoUploadServer": {
+      "status": "gap",
+      "note": "Нет редактора существующего опроса и его фоновых изображений.",
+      "route": ""
+    },
+    "polls.savePhoto": {
+      "status": "gap",
+      "note": "Нет редактора существующего опроса и его фоновых изображений.",
+      "route": ""
+    },
+    "search.getHints": {
+      "status": "partial",
+      "note": "Общий поиск есть; контракт быстрых подсказок не повторён.",
+      "route": "GET /api/v1/search"
+    },
+    "secure.checkToken": {
+      "status": "partial",
+      "note": "API-токены валидируются сервером; отдельная service-token introspection как secure.checkToken не сопоставлена.",
+      "route": ""
+    },
+    "secure.addAppEvent": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.getAppBalance": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.getSMSHistory": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.getTransactionsHistory": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.getUserLevel": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.giveEventSticker": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.sendNotification": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.sendSMSNotification": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "secure.setCounter": {
+      "status": "gap",
+      "note": "Нет платформенного API приложения для этих операций. Внутренний кошелёк/административные уведомления не дают стороннему приложению таких прав.",
+      "route": ""
+    },
+    "stats.get": {
+      "status": "partial",
+      "note": "Есть статистика пользователя/автора и просмотры; полного отчёта охвата с демографией и источниками нет.",
+      "route": ""
+    },
+    "stats.getPostReach": {
+      "status": "partial",
+      "note": "Есть статистика пользователя/автора и просмотры; полного отчёта охвата с демографией и источниками нет.",
+      "route": ""
+    },
+    "stats.trackVisitor": {
+      "status": "partial",
+      "note": "Есть статистика пользователя/автора и просмотры; полного отчёта охвата с демографией и источниками нет.",
+      "route": ""
+    },
+    "status.get": {
+      "status": "related",
+      "note": "status_text входит в профиль.",
+      "route": "GET /api/v1/users/{id}"
+    },
+    "status.set": {
+      "status": "related",
+      "note": "status_text изменяется вместе с профилем.",
+      "route": "PATCH /api/v1/users/me"
+    },
+    "store.addStickersToFavorite": {
+      "status": "gap",
+      "note": "Есть личные стикеры, но нет Store API пакетов, избранного и ключевых слов.",
+      "route": ""
+    },
+    "store.getFavoriteStickers": {
+      "status": "gap",
+      "note": "Есть личные стикеры, но нет Store API пакетов, избранного и ключевых слов.",
+      "route": ""
+    },
+    "store.removeStickersFromFavorite": {
+      "status": "gap",
+      "note": "Есть личные стикеры, но нет Store API пакетов, избранного и ключевых слов.",
+      "route": ""
+    },
+    "store.getStickersKeywords": {
+      "status": "gap",
+      "note": "Есть личные стикеры, но нет Store API пакетов, избранного и ключевых слов.",
+      "route": ""
+    },
+    "store.getProducts": {
+      "status": "gap",
+      "note": "Есть личные стикеры, но нет Store API пакетов, избранного и ключевых слов.",
+      "route": ""
+    },
+    "stories.getPhotoUploadServer": {
+      "status": "related",
+      "note": "Создание истории из загруженного медиа без upload-server протокола VK.",
+      "route": "POST /api/v1/stories"
+    },
+    "stories.getVideoUploadServer": {
+      "status": "related",
+      "note": "Создание истории из загруженного медиа без upload-server протокола VK.",
+      "route": "POST /api/v1/stories"
+    },
+    "stories.save": {
+      "status": "related",
+      "note": "Создание истории из загруженного медиа без upload-server протокола VK.",
+      "route": "POST /api/v1/stories"
+    },
+    "stories.getById": {
+      "status": "partial",
+      "note": "Лента/список пользователя и просмотры есть; отдельная расширенная выдача/статистика требует детализации.",
+      "route": ""
+    },
+    "stories.getStats": {
+      "status": "partial",
+      "note": "Лента/список пользователя и просмотры есть; отдельная расширенная выдача/статистика требует детализации.",
+      "route": ""
+    },
+    "stories.banOwner": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.unbanOwner": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.getBanned": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.getReplies": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.hideReply": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.hideAllReplies": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.search": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "stories.sendInteraction": {
+      "status": "gap",
+      "note": "Нет самостоятельного скрытия историй автора, ответов/поиска и API интеракций.",
+      "route": ""
+    },
+    "users.report": {
+      "status": "related",
+      "note": "Жалоба на пользователя через общую систему.",
+      "route": "POST /api/v1/reports"
+    },
+    "users.getFollowers": {
+      "status": "gap",
+      "note": "Нет самостоятельных API выдачи подписчиков/подписок пользователя; друзья и сообщества не полностью эквивалентны.",
+      "route": ""
+    },
+    "users.getSubscriptions": {
+      "status": "gap",
+      "note": "Нет самостоятельных API выдачи подписчиков/подписок пользователя; друзья и сообщества не полностью эквивалентны.",
+      "route": ""
+    },
+    "utils.resolveScreenName": {
+      "status": "partial",
+      "note": "Есть отдельное разрешение username пользователя и slug сообщества.",
+      "route": ""
+    },
+    "utils.checkLink": {
+      "status": "partial",
+      "note": "Есть экран внешнего перехода и проверка URL; работа антивирусного/репутационного движка этим не подтверждена.",
+      "route": ""
+    },
+    "utils.getShortLink": {
+      "status": "gap",
+      "note": "Нет сервиса коротких ссылок со статистикой/историей и выделенного API серверного времени.",
+      "route": ""
+    },
+    "utils.getLinkStats": {
+      "status": "gap",
+      "note": "Нет сервиса коротких ссылок со статистикой/историей и выделенного API серверного времени.",
+      "route": ""
+    },
+    "utils.deleteFromLastShortened": {
+      "status": "gap",
+      "note": "Нет сервиса коротких ссылок со статистикой/историей и выделенного API серверного времени.",
+      "route": ""
+    },
+    "utils.getLastShortenedLinks": {
+      "status": "gap",
+      "note": "Нет сервиса коротких ссылок со статистикой/историей и выделенного API серверного времени.",
+      "route": ""
+    },
+    "utils.getServerTime": {
+      "status": "gap",
+      "note": "Нет сервиса коротких ссылок со статистикой/историей и выделенного API серверного времени.",
+      "route": ""
+    },
+    "video.search": {
+      "status": "partial",
+      "note": "Есть видеопоиск, загрузка, сохранённое и эфиры; модель и права отличаются от VK.",
+      "route": ""
+    },
+    "video.save": {
+      "status": "partial",
+      "note": "Есть видеопоиск, загрузка, сохранённое и эфиры; модель и права отличаются от VK.",
+      "route": ""
+    },
+    "video.add": {
+      "status": "partial",
+      "note": "Есть видеопоиск, загрузка, сохранённое и эфиры; модель и права отличаются от VK.",
+      "route": ""
+    },
+    "video.startStreaming": {
+      "status": "partial",
+      "note": "Есть видеопоиск, загрузка, сохранённое и эфиры; модель и права отличаются от VK.",
+      "route": ""
+    },
+    "video.stopStreaming": {
+      "status": "partial",
+      "note": "Есть видеопоиск, загрузка, сохранённое и эфиры; модель и права отличаются от VK.",
+      "route": ""
+    },
+    "video.addAlbum": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.deleteAlbum": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.editAlbum": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.addToAlbum": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.removeFromAlbum": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.getAlbumById": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.getAlbums": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.getAlbumsByVideo": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.reorderAlbums": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.reorderVideos": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.createComment": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.getComments": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.editComment": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.deleteComment": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.deleteThread": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.restore": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.restoreComment": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.restoreThread": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.getOembed": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.getThumbUploadUrl": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.saveUploadedThumb": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "video.unpinComment": {
+      "status": "gap",
+      "note": "Нет видеоальбомов, независимых комментариев/веток и их восстановления, oEmbed и загрузки пользовательской миниатюры.",
+      "route": ""
+    },
+    "wall.search": {
+      "status": "related",
+      "note": "Есть общий поиск и поиск по хештегам; контракты отличаются.",
+      "route": "GET /api/v1/search"
+    },
+    "wall.reportComment": {
+      "status": "related",
+      "note": "Есть общий маршрут жалоб.",
+      "route": "POST /api/v1/reports"
+    },
+    "wall.reportPost": {
+      "status": "related",
+      "note": "Есть общий маршрут жалоб.",
+      "route": "POST /api/v1/reports"
+    },
+    "wall.repost": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.getReposts": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.pin": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.unpin": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.restore": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.restoreComment": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.editComment": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.closeComments": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.openComments": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.editAdsStealth": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.postAdsStealth": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "wall.checkCopyrightLink": {
+      "status": "gap",
+      "note": "Нет самостоятельного репоста/закрепления стены, восстановления, редактирования комментария/режима комментариев и указанных рекламных/правообладательских операций.",
+      "route": ""
+    },
+    "ads.checkLink": {
+      "status": "partial",
+      "note": "Есть проверка URL креатива; нет подтверждения допустимости рекламного объекта/кампании по правилам VK.",
+      "route": ""
+    },
+    "ads.deleteAds": {
+      "status": "partial",
+      "note": "Можно остановить кампанию (pause); отдельного архива, соответствующего этим методам VK, нет.",
+      "route": ""
+    },
+    "ads.deleteCampaigns": {
+      "status": "partial",
+      "note": "Можно остановить кампанию (pause); отдельного архива, соответствующего этим методам VK, нет.",
+      "route": ""
+    },
+    "ads.getAccounts": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getCategories": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getFloodStats": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getMusicians": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getMusiciansByIds": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getPostsReach": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getSuggestions": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getUploadURL": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "ads.getVideoUploadURL": {
+      "status": "gap",
+      "note": "Нет соответствующего отдельного рекламного API: кабинетов/справочников таргетинга/расширенного охвата/медиакреативов. Общее медиа и страницы артистов эту функцию не заменяют.",
+      "route": ""
+    },
+    "apps.getFriendsList": {
+      "status": "gap",
+      "note": "Список друзей есть, но фильтрации по использованию конкретного приложения и доступности приглашения/request нет.",
+      "route": ""
+    },
+    "apps.isNotificationsAllowed": {
+      "status": "gap",
+      "note": "Есть общие настройки уведомлений и scope notifications для чтения. Отдельной модели согласия на уведомления конкретного приложения и API проверки этого согласия не найдено.",
+      "route": ""
+    },
+    "apps.getMiniAppPolicies": {
+      "status": "gap",
+      "note": "Есть общие согласия SocialNet и OAuth scopes; отдельных документов политики/условий для каждого мини-приложения и их выдачи по app_id не найдено.",
+      "route": ""
+    },
+    "docs.getById": {
+      "status": "partial",
+      "note": "Есть список и скачивание документа по ID, но нет пакетной выдачи метаданных документов по набору ID.",
+      "route": ""
+    },
+    "groups.disableOnline": {
+      "status": "gap",
+      "note": "Нет самостоятельного управления online-состоянием сообщества и переключателя каталога товаров сообщества.",
+      "route": ""
+    },
+    "groups.enableOnline": {
+      "status": "gap",
+      "note": "Нет самостоятельного управления online-состоянием сообщества и переключателя каталога товаров сообщества.",
+      "route": ""
+    },
+    "groups.getOnlineStatus": {
+      "status": "gap",
+      "note": "Нет самостоятельного управления online-состоянием сообщества и переключателя каталога товаров сообщества.",
+      "route": ""
+    },
+    "groups.toggleMarket": {
+      "status": "gap",
+      "note": "Нет самостоятельного управления online-состоянием сообщества и переключателя каталога товаров сообщества.",
+      "route": ""
+    },
+    "groups.getCatalogInfo": {
+      "status": "partial",
+      "note": "Каталог/участники сообщества доступны; отдельные справочники каталога и пакетная проверка членства отличаются.",
+      "route": ""
+    },
+    "groups.isMember": {
+      "status": "partial",
+      "note": "Каталог/участники сообщества доступны; отдельные справочники каталога и пакетная проверка членства отличаются.",
+      "route": ""
+    },
+    "market.delete": {
+      "status": "partial",
+      "note": "Товар можно отключить через active; отдельного удаления/восстановления карточки нет.",
+      "route": ""
+    },
+    "market.getFavesForAttach": {
+      "status": "gap",
+      "note": "В закладках нет типа товара; общая жалоба не принимает товар/товарный комментарий.",
+      "route": ""
+    },
+    "market.report": {
+      "status": "gap",
+      "note": "В закладках нет типа товара; общая жалоба не принимает товар/товарный комментарий.",
+      "route": ""
+    },
+    "market.reportComment": {
+      "status": "gap",
+      "note": "В закладках нет типа товара; общая жалоба не принимает товар/товарный комментарий.",
+      "route": ""
+    },
+    "messages.allowMessagesFromGroup": {
+      "status": "partial",
+      "route": "",
+      "note": "Есть запрет боту начинать диалог в handleSendDirect, проверки истории UserWroteTo, приватности, блокировок и messages_enabled сообщества. Отдельного согласия пользователь × сообщество с выдачей/отзывом и API чтения такого согласия не найдено; имеющиеся ограничения не равны этому контракту."
+    },
+    "messages.denyMessagesFromGroup": {
+      "status": "partial",
+      "route": "",
+      "note": "Есть запрет боту начинать диалог в handleSendDirect, проверки истории UserWroteTo, приватности, блокировок и messages_enabled сообщества. Отдельного согласия пользователь × сообщество с выдачей/отзывом и API чтения такого согласия не найдено; имеющиеся ограничения не равны этому контракту."
+    },
+    "messages.isMessagesFromGroupAllowed": {
+      "status": "partial",
+      "route": "",
+      "note": "Есть запрет боту начинать диалог в handleSendDirect, проверки истории UserWroteTo, приватности, блокировок и messages_enabled сообщества. Отдельного согласия пользователь × сообщество с выдачей/отзывом и API чтения такого согласия не найдено; имеющиеся ограничения не равны этому контракту."
+    },
+    "messages.deleteConversation": {
+      "status": "gap",
+      "note": "Нет удаления истории всего диалога, intent-подписок, отдельного mute упоминаний и ответа на callback-событие кнопки бота.",
+      "route": ""
+    },
+    "messages.getIntentUsers": {
+      "status": "gap",
+      "note": "Нет удаления истории всего диалога, intent-подписок, отдельного mute упоминаний и ответа на callback-событие кнопки бота.",
+      "route": ""
+    },
+    "messages.muteChatMentions": {
+      "status": "gap",
+      "note": "Нет удаления истории всего диалога, intent-подписок, отдельного mute упоминаний и ответа на callback-событие кнопки бота.",
+      "route": ""
+    },
+    "messages.sendMessageEventAnswer": {
+      "status": "gap",
+      "note": "Нет удаления истории всего диалога, intent-подписок, отдельного mute упоминаний и ответа на callback-событие кнопки бота.",
+      "route": ""
+    },
+    "photos.copy": {
+      "status": "partial",
+      "note": "Фото можно включить в коллекцию при наличии доступа; отдельной копии в альбом «Сохранённые» нет.",
+      "route": ""
+    },
+    "photos.getChatUploadServer": {
+      "status": "gap",
+      "note": "Нет аватара беседы/альбома товаров. Общая жалоба не принимает самостоятельное фото или photo_comment; жалоба на содержащий их пост — другой объект.",
+      "route": ""
+    },
+    "photos.getMarketAlbumUploadServer": {
+      "status": "gap",
+      "note": "Нет аватара беседы/альбома товаров. Общая жалоба не принимает самостоятельное фото или photo_comment; жалоба на содержащий их пост — другой объект.",
+      "route": ""
+    },
+    "photos.saveMarketAlbumPhoto": {
+      "status": "gap",
+      "note": "Нет аватара беседы/альбома товаров. Общая жалоба не принимает самостоятельное фото или photo_comment; жалоба на содержащий их пост — другой объект.",
+      "route": ""
+    },
+    "photos.report": {
+      "status": "gap",
+      "note": "Нет аватара беседы/альбома товаров. Общая жалоба не принимает самостоятельное фото или photo_comment; жалоба на содержащий их пост — другой объект.",
+      "route": ""
+    },
+    "photos.reportComment": {
+      "status": "gap",
+      "note": "Нет аватара беседы/альбома товаров. Общая жалоба не принимает самостоятельное фото или photo_comment; жалоба на содержащий их пост — другой объект.",
+      "route": ""
+    },
+    "video.getLongPollServer": {
+      "status": "partial",
+      "note": "Пользовательские события идут через WebSocket, отдельного Long Poll видео нет; равноценность набора событий не проверялась.",
+      "route": ""
+    },
+    "video.liveGetCategories": {
+      "status": "gap",
+      "note": "В liveStream нет категории и отдельной выдачи категорий эфиров. Категории обычных видео не являются этим API; сами эфиры существуют.",
+      "route": ""
+    },
+    "video.report": {
+      "status": "related",
+      "note": "Общий маршрут жалоб принимает video с UUID.",
+      "route": "POST /api/v1/reports"
+    },
+    "video.reportComment": {
+      "status": "gap",
+      "note": "Нет самостоятельной сущности комментария видео; жалоба на комментарий поста не заменяет её.",
+      "route": ""
+    },
+    "wall.deleteComment": {
+      "status": "related",
+      "note": "Комментарий записи можно удалить.",
+      "route": "DELETE /api/v1/comments/{id}"
+    },
+    "wall.getComment": {
+      "status": "partial",
+      "note": "Есть список комментариев и ответы; отдельная выдача одного комментария не опубликована как метод.",
+      "route": ""
+    },
+    "wall.parseAttachedLink": {
+      "status": "gap",
+      "note": "Отдельный API разбора прикреплённых ссылок с расширенными данными не найден. Экран внешнего перехода проверяет другой сценарий.",
+      "route": ""
+    }
+  }
+}

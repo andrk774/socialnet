@@ -4,14 +4,16 @@ import {me} from "./session.js";
 import {get} from "./api.js";
 import {navigate,usePath} from "./router.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
-import {services} from "./servicecatalog.js";
+import {services as builtinServices} from "./servicecatalog.js";
+import {AndroidLabPanel,androidLabService,useAndroidLab} from "./androidlab.js";
 import {appColor,StoreBrand,StoreCard,StoreFacts,StoreGlyph,StoreIcon,StoreListing,storeKinds} from "./storeparts.js";
 
 const tabs=[["home","Для вас"],["miniapp","Приложения"],["game","Игры"],["plugin","Плагины"],["saved","Избранное"]];
 const serviceUrl=(url:string)=>`/services/${url.slice(1)}`;
-function read(key:string):string[]{try{const a:unknown=JSON.parse(localStorage.getItem(key)??"[]");return Array.isArray(a)?a.filter((v):v is string=>typeof v==="string"&&(services.some(s=>s.url===v)||/^\/mini-apps\/\d+$/.test(v))):[]}catch{return []}}
+function read(key:string):string[]{try{const a:unknown=JSON.parse(localStorage.getItem(key)??"[]");return Array.isArray(a)?a.filter((v):v is string=>typeof v==="string"&&(builtinServices.some(s=>s.url===v)||v===androidLabService.url||/^\/mini-apps\/\d+$/.test(v))):[]}catch{return []}}
 
 export function ServicesPage({slug}:{slug?:string}){
+ const lab=useAndroidLab(),services=lab.ready?[androidLabService,...builtinServices]:builtinServices;
  const path=usePath(),params=new URLSearchParams(path.split("?")[1]??"");
  const tab=tabs.some(([id])=>id===params.get("tab"))?params.get("tab")!:"home";
  const category=params.get("category")??"",q=params.get("q")??"";
@@ -42,11 +44,12 @@ export function ServicesPage({slug}:{slug?:string}){
  const builtins=services.filter(s=>(tab==="home"||tab==="miniapp"||tab==="saved"&&favorites.includes(s.url))&&(!category||category===s.category)&&matches(s.name,s.text,s.category));
  const apps=(current?.items??[]).filter(a=>tab!=="saved"||favorites.includes(`/mini-apps/${a.id}`));
  const offlineGame=(tab==="home"||tab==="game")&&(!category||category==="Головоломки")&&matches("Офлайн-игры: Тетрис, Змейка, 2048, Сапёр, Судоку","Игры без интернета, скачивание и сохранение партий","Головоломки");
- const serviceCard=(s:typeof services[number])=><StoreCard key={s.url} name={s.name} description={s.text} category={s.category} url={serviceUrl(s.url)} icon={s.icon} color={s.color} saved={favorites.includes(s.url)} onSave={()=>favorite(s.url)} tag="От socialnet"/>;
+ const serviceCard=(s:typeof services[number])=><StoreCard key={s.url} name={s.name} description={s.text} category={s.category} url={serviceUrl(s.url)} icon={s.icon} color={s.color} saved={favorites.includes(s.url)} onSave={()=>favorite(s.url)} onVisit={()=>visit(s.url)} tag={s.url===androidLabService.url?"Mango · устройство подключено":"От socialnet"}/>;
  const appCard=(a:StoreListing)=><StoreCard key={a.id} name={a.name} description={a.description} category={a.category} url={`/mini-apps/${a.id}`} icon={a.kind==="game"?"game":a.kind==="plugin"?"plugin":"apps"} color={appColor(a.id)} saved={favorites.includes(`/mini-apps/${a.id}`)} onSave={()=>favorite(`/mini-apps/${a.id}`)} tag={storeKinds[a.kind]??"Приложение"}/>;
  const selected=slug?services.find(s=>s.url===`/${slug}`):undefined;
  const header=<header class="store-header"><StoreBrand/><a class="store-developer-link" href="/developers?tab=apps">Разработчикам</a></header>;
- if(slug)return <section class="app-store">{header}<a class="store-back" href="/services">Все приложения</a>{selected?<>
+ if(slug==="android-lab")return <section class="app-store">{lab.monitor}{header}<a class="store-back" href="/services">Все приложения</a><AndroidLabPanel lab={lab}/></section>;
+ if(slug)return <section class="app-store">{lab.monitor}{header}<a class="store-back" href="/services">Все приложения</a>{selected?<>
   <div class="store-detail-heading"><div><span class="store-eyebrow">СЕРВИС SOCIALNET</span><h1>{selected.name}</h1><p class="store-publisher">socialnet</p><p>{selected.text}</p></div><StoreIcon name={selected.icon} color={selected.color} large/></div>
   <StoreFacts category={selected.category} kind="Встроенный сервис" access="Без установки"/>
   <div class="store-actions"><a class="store-primary" href={selected.url} onClick={()=>visit(selected.url)}>Открыть сервис</a><button class="store-secondary" aria-pressed={favorites.includes(selected.url)} onClick={()=>favorite(selected.url)}><StoreGlyph name="bookmark"/>{favorites.includes(selected.url)?"В избранном":"В избранное"}</button></div>
@@ -55,7 +58,7 @@ export function ServicesPage({slug}:{slug?:string}){
   <section class="store-section"><h2>Также в категории «{selected.category}»</h2><div class="store-grid">{services.filter(s=>s.category===selected.category&&s.url!==selected.url).slice(0,3).map(serviceCard)}</div></section>
  </>:<div class="store-empty"><StoreGlyph name="search"/><h1>Сервис не найден</h1><p>Вернитесь в каталог, чтобы выбрать приложение.</p></div>}{notice&&<p role="status">{notice}</p>}</section>;
  const browsing=tab==="home"&&!q&&!category;
- return <section class="app-store">{header}
+ return <section class="app-store">{lab.monitor}{header}
   <form class="store-search" role="search" onSubmit={e=>{e.preventDefault();filter({q:draft},true)}}><StoreGlyph name="search"/><input type="search" aria-label="Поиск приложений" placeholder="Поиск приложений, игр и сервисов" value={draft} onInput={e=>setDraft(e.currentTarget.value)}/>{draft&&<button type="button" aria-label="Очистить поиск" onClick={()=>{setDraft("");filter({q:""},true)}}>×</button>}</form>
   <nav class="store-tabs" aria-label="Разделы магазина">{tabs.map(([id,title])=><button key={id} aria-pressed={tab===id} class={tab===id?"active":""} onClick={()=>filter({tab:id,category:""})}>{title}</button>)}</nav>
   <div class="store-categories" aria-label="Категории приложений"><button aria-pressed={!category} onClick={()=>filter({category:""})}>Все категории</button>{availableCategories.map(c=><button key={c} aria-pressed={category===c} onClick={()=>filter({category:c})}>{c}</button>)}</div>

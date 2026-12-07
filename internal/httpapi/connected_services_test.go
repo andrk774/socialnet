@@ -2,6 +2,19 @@ package httpapi
 
 import "testing"
 
+func TestAndroidLabConnectionIsExplicit(t *testing.T) {
+	for _, bad := range []string{"", "http://mango.test/lab", "https://user:password@mango.test/lab", "https://mango.test/lab?token=x", "https://mango.test/lab#x", "https://mango.test/other", "https://mango.test/%6cab"} {
+		t.Setenv("MANGO_ANDROID_LAB_URL", bad)
+		if androidLabURL(true) != "" {
+			t.Fatalf("invalid lab URL accepted: %q", bad)
+		}
+	}
+	t.Setenv("MANGO_ANDROID_LAB_URL", "https://mango.test/lab")
+	if androidLabURL(false) != "" || androidLabURL(true) != "https://mango.test/lab" {
+		t.Fatal("lab should require both Mango ID and explicit configuration")
+	}
+}
+
 func TestConnectedServicesExplicitAndIndependent(t *testing.T) {
 	t.Setenv("MANGO_MESSENGER_URL", "")
 	t.Setenv("MANGO_CLOUDBOX_URL", "")

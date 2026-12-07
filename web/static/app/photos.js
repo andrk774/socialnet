@@ -44,7 +44,7 @@ export function PhotosPage() {
     const [album, setAlbum] = useState(null);
     const [selecting, setSelecting] = useState(false);
     const [selected, setSelected] = useState([]);
-    const [current, setCurrent] = useState(null);
+    const [current, setCurrent] = useState(new URLSearchParams(location.search).get("photo"));
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [progress, setProgress] = useState("");
@@ -139,6 +139,9 @@ export function PhotosPage() {
     return h("section", { class: "photo-library" },
         h("header", { class: "library-panel" },
             h("h1", null, "\u041C\u043E\u0438 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438"),
+            h("a", { class: "geo-entry", href: "/search/geo" },
+                h(Icon, { name: "map" }),
+                " \u041F\u043E\u0438\u0441\u043A \u043D\u0430 \u043A\u0430\u0440\u0442\u0435"),
             h("div", { class: "library-toolbar" },
                 h("nav", { class: "library-tabs", "aria-label": "\u0424\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438" },
                     h("button", { "aria-pressed": tab === "photos", onClick: () => switchTab("photos") }, "\u0424\u043E\u0442\u043E"),

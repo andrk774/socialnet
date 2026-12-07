@@ -1,10 +1,12 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { LocationPicker, LocationLink } from "./geopicker.js";
 import { del, fullName, patch, put } from "./api.js";
 import { Avatar, ErrorLine, Time } from "./ui.js";
 import { setMe, useMe } from "./session.js";
 import { PhotoComments } from "./photocomments.js";
 export function LibraryViewer({ photo, index, total, album, onStep, onClose, onChanged }) {
+    const [placePicker, setPlacePicker] = useState(false);
     const me = useMe();
     const dialog = useRef(null);
     const menu = useRef(null);
@@ -80,5 +82,9 @@ export function LibraryViewer({ photo, index, total, album, onStep, onClose, onC
                     h("button", { class: "link", onClick: () => setEditing(true) }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043E\u043F\u0438\u0441\u0430\u043D\u0438\u0435")),
                 h(ErrorLine, { error: error }),
                 h("p", { role: "status" }, notice)),
+            h("div", { class: "geo-photo-place" },
+                photo.location && h(LocationLink, { place: photo.location }),
+                h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, photo.location ? "Изменить место" : "Указать место на карте")),
+            placePicker && h(LocationPicker, { initial: photo.location, hint: "\u041C\u0435\u0442\u043A\u0430 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0432\u0430\u043C. \u0414\u043B\u044F \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u043C\u0435\u0441\u0442\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0435\u0433\u043E \u043A \u0437\u0430\u043F\u0438\u0441\u0438.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/photos/${photo.id}/location`, { location: value }); setPlacePicker(false); onChanged(); } }),
             h(PhotoComments, { key: photo.id, id: photo.id })));
 }

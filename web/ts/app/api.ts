@@ -32,7 +32,9 @@ export interface Mark {
   id: number; route_id: string; author: UserCard; kind: MarkKind; lat: number; lon: number; title: string; note: string;
   photo_url: string | null; thumb_url: string | null; verified_on: string; checks: number; my_check: boolean; created_at: string;
 }
+export interface ContentLocation { lat:number; lon:number; name:string }
 export interface Post {
+ location?: ContentLocation | null;
   id: number; author: UserCard; community?: { id: number; slug: string; name: string }; text: string;
   photos: Photo[]; tracks: PostTrack[]; videos: PostVideo[]; documents: PostDocument[]; routes: Route[]; poll: Poll | null;
   audience: Audience; bookmarked: boolean; likes_count: number; comments_count: number;
@@ -206,6 +208,7 @@ export async function logout() {
 
 export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
   const fd = new FormData();
+  if (path === "/media" && !fields.purpose) fd.append("purpose", "photo");
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   fd.append("file", file);
   return api<T>("POST", path, fd);

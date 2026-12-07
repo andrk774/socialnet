@@ -14,13 +14,14 @@ func (s *Store) PopularCommunities(ctx context.Context, viewer int64) ([]Communi
 }
 
 type LibraryPhoto struct {
-	ID          string    `json:"id"`
-	URL         string    `json:"url"`
-	ThumbURL    string    `json:"thumb_url"`
-	AlbumID     *int64    `json:"album_id"`
-	Archived    bool      `json:"archived"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
+	Location    *ContentLocation `json:"location,omitempty"`
+	ID          string           `json:"id"`
+	URL         string           `json:"url"`
+	ThumbURL    string           `json:"thumb_url"`
+	AlbumID     *int64           `json:"album_id"`
+	Archived    bool             `json:"archived"`
+	Description string           `json:"description"`
+	CreatedAt   time.Time        `json:"created_at"`
 }
 type PhotoAlbum struct {
 	ID       int64   `json:"id"`
@@ -30,7 +31,7 @@ type PhotoAlbum struct {
 }
 
 func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, limit int) ([]LibraryPhoto, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text, album_id, archived, created_at,description FROM media WHERE owner_id=$1 AND NOT is_sticker AND ($2='' OR id::text>$2) ORDER BY id::text LIMIT $3`, owner, after, limit)
+	rows, err := s.pool.Query(ctx, `SELECT id::text, album_id, archived, created_at,description,location FROM media WHERE owner_id=$1 AND NOT is_sticker AND upload_purpose<>'message' AND ($2='' OR id::text>$2) ORDER BY id::text LIMIT $3`, owner, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +39,7 @@ func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, li
 	out := []LibraryPhoto{}
 	for rows.Next() {
 		var p LibraryPhoto
-		if err := rows.Scan(&p.ID, &p.AlbumID, &p.Archived, &p.CreatedAt, &p.Description); err != nil {
+		if err := rows.Scan(&p.ID, &p.AlbumID, &p.Archived, &p.CreatedAt, &p.Description, &p.Location); err != nil {
 			return nil, err
 		}
 		p.URL = *MediaURL(&p.ID, "full")
@@ -48,7 +49,7 @@ func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, li
 	return out, rows.Err()
 }
 func (s *Store) DescribePhoto(ctx context.Context, owner int64, id, description string) error {
-	tag, err := s.pool.Exec(ctx, `UPDATE media SET description=$3 WHERE id=$1::uuid AND owner_id=$2 AND NOT is_sticker`, id, owner, description)
+	tag, err := s.pool.Exec(ctx, `UPDATE media SET description=$3 WHERE id=$1::uuid AND owner_id=$2 AND NOT is_sticker AND upload_purpose<>'message'`, id, owner, description)
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func (s *Store) DescribePhoto(ctx context.Context, owner int64, id, description 
 	return nil
 }
 func (s *Store) PhotoAlbums(ctx context.Context, owner int64) ([]PhotoAlbum, error) {
-	rows, err := s.pool.Query(ctx, `SELECT a.id,a.title,(SELECT count(*) FROM media m WHERE m.album_id=a.id AND NOT m.archived AND NOT m.is_sticker),(SELECT m.id::text FROM media m WHERE m.album_id=a.id AND NOT m.archived AND NOT m.is_sticker ORDER BY m.created_at DESC LIMIT 1) FROM photo_albums a WHERE owner_id=$1 ORDER BY a.id DESC`, owner)
+	rows, err := s.pool.Query(ctx, `SELECT a.id,a.title,(SELECT count(*) FROM media m WHERE m.album_id=a.id AND NOT m.archived AND NOT m.is_sticker AND m.upload_purpose<>'message'),(SELECT m.id::text FROM media m WHERE m.album_id=a.id AND NOT m.archived AND NOT m.is_sticker AND m.upload_purpose<>'message' ORDER BY m.created_at DESC LIMIT 1) FROM photo_albums a WHERE owner_id=$1 ORDER BY a.id DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +99,7 @@ func (s *Store) OrganizePhotos(ctx context.Context, owner int64, ids []string, a
 			return ErrNotFound
 		}
 	}
-	tag, err := tx.Exec(ctx, `UPDATE media SET album_id=CASE WHEN $3::bigint IS NULL THEN album_id ELSE NULLIF($3,0) END,archived=COALESCE($4,archived) WHERE owner_id=$1 AND NOT is_sticker AND id=ANY($2::uuid[])`, owner, ids, album, archived)
+	tag, err := tx.Exec(ctx, `UPDATE media SET upload_purpose='photo',album_id=CASE WHEN $3::bigint IS NULL THEN album_id ELSE NULLIF($3,0) END,archived=COALESCE($4,archived) WHERE owner_id=$1 AND NOT is_sticker AND upload_purpose<>'message' AND id=ANY($2::uuid[])`, owner, ids, album, archived)
 	if err != nil {
 		return err
 	}

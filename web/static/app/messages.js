@@ -409,7 +409,8 @@ export function ChatPage({ id }) {
                     h(Avatar, { user: (m.sender_id === self ? me() : conv.peer) })),
                 selected.includes(m.id) && h("span", { class: "badge" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043E"),
                 m.encrypted ? h("em", null, "\u0417\u0430\u0448\u0438\u0444\u0440\u043E\u0432\u0430\u043D\u043D\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435") : m.body && h(ServiceCard, { body: m.body }),
-                m.attachments.map((a) => (a.kind === "photo" ? h(ChatPhoto, { key: a.id, photo: a, photos: m.attachments.filter(item => item.kind === "photo") }) :
+                m.attachments.map((a) => (a.kind === "photo" ? h(ChatPhoto, { key: a.id, photo: a, photos: m.attachments.filter(item => item.kind === "photo"), message: m, sender: m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null, onReply: () => { setReply(m); if (editing)
+                        cancelEdit(); } }) :
                     a.kind === "video" ? h(PrivateVideo, { key: a.id, url: a.url }) :
                         a.kind === "track" ? h("span", { key: a.id, class: "track" },
                             a.artist,
@@ -515,7 +516,7 @@ export function ChatPage({ id }) {
                 } }),
             h("input", { ref: photoInput, type: "file", accept: "image/*", hidden: true, onChange: async (e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f)
                     try {
-                        setPhoto(await upload("/media", f));
+                        setPhoto(await upload("/media", f, { purpose: "message" }));
                     }
                     catch (e) {
                         setError(e);

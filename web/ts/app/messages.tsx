@@ -237,7 +237,7 @@ export function ChatPage({ id }: { id: number }) {
               {selected.includes(m.id)&&<span class="badge">Выбрано</span>}
               {m.encrypted ? <em>Зашифрованное сообщение</em> : m.body && <ServiceCard body={m.body}/>}
               {m.attachments.map((a) => (
-                a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} /> :
+                a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} message={m} sender={m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null} onReply={()=>{setReply(m);if(editing)cancelEdit();}} /> :
                 a.kind === "video" ? <PrivateVideo key={a.id} url={a.url}/> :
                 a.kind === "track" ? <span key={a.id} class="track">{a.artist} — {a.title} <audio controls preload="none" src={a.url} /></span> :
                 a.kind === "document" ? <DocList key={a.id} docs={[{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }]} /> :
@@ -288,7 +288,7 @@ export function ChatPage({ id }: { id: number }) {
           const f = (e.target as HTMLInputElement).files?.[0];
           if (f) { setError(null); try { setDoc(await upload<Doc>("/documents", f)); } catch (err) { setError(err); } }
         }} />
-        <input ref={photoInput} type="file" accept="image/*" hidden onChange={async e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)try{setPhoto(await upload("/media",f));}catch(e){setError(e);}}}/>
+        <input ref={photoInput} type="file" accept="image/*" hidden onChange={async e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)try{setPhoto(await upload("/media",f,{purpose:"message"}));}catch(e){setError(e);}}}/>
         {!editing&&<button type="button" class="icon-btn" aria-label="Прикрепить" aria-haspopup="dialog" aria-expanded={attachMenu} onClick={()=>setAttachMenu(true)}><Icon name="plus"/></button>}
         <button type="button" class="icon-btn" aria-label="Стикеры" title="Стикеры" onClick={()=>setShowStickers(true)}><Icon name="sticker"/></button><MessageField value={text} onInput={input} />
         <button type="button" class="icon-btn" aria-label="Эмодзи" title="Эмодзи" aria-pressed={emoji} onClick={()=>setEmoji(!emoji)}><Icon name="smile"/></button>
