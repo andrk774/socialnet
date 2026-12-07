@@ -155,7 +155,8 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	allowed := c.Enabled && c.KeySet && (c.AllowUsers || viewerFrom(r.Context()).Role == "admin")
-	writeJSON(w, 200, map[string]any{"text": allowed && c.TextModel != "", "images": allowed && c.ImageModel != "" && c.Mode != "gateway"})
+	images := allowed && c.ImageModel != "" && c.Mode != "gateway"
+	writeJSON(w, 200, map[string]any{"text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image")})
 }
 func aiRequest(ctx context.Context, c aiSettings, path string, body any, out any) error {
 	raw, e := json.Marshal(body)
@@ -217,12 +218,13 @@ func aiRequestBody(ctx context.Context, c aiSettings, path string, body io.Reade
 }
 func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		RequestID     string          `json:"request_id"`
-		Kind          string          `json:"kind"`
-		Prompt        string          `json:"prompt"`
-		SourceText    string          `json:"source_text,omitempty"`
-		SourceMediaID string          `json:"source_media_id,omitempty"`
-		History       []aiChatMessage `json:"history,omitempty"`
+		RequestID        string          `json:"request_id"`
+		Kind             string          `json:"kind"`
+		Prompt           string          `json:"prompt"`
+		SourceText       string          `json:"source_text,omitempty"`
+		SourceMediaID    string          `json:"source_media_id,omitempty"`
+		ReferenceMediaID string          `json:"reference_media_id,omitempty"`
+		History          []aiChatMessage `json:"history,omitempty"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -256,6 +258,23 @@ func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "source_image", "Исходное изображение недоступно. Загрузите свою картинку заново.")
 			return
 		}
+	}
+	var referenceImages [][]byte
+	if req.ReferenceMediaID != "" {
+		if req.Kind != "image" || req.SourceMediaID == "" || !validUUID(req.ReferenceMediaID) {
+			writeError(w, 422, "validation", "Для картинки-примера нужен рисунок или исходное изображение")
+			return
+		}
+		if !strings.HasPrefix(c.ImageModel, "gpt-image") {
+			writeError(w, 422, "reference_unsupported", "Выбранная модель ИИ не поддерживает отдельную картинку-пример")
+			return
+		}
+		reference, err := s.aiSourceImage(r.Context(), userIDFrom(r.Context()), req.ReferenceMediaID)
+		if err != nil {
+			writeError(w, 422, "reference_image", "Картинка-пример недоступна. Загрузите свою картинку заново.")
+			return
+		}
+		referenceImages = append(referenceImages, reference)
 	}
 	if req.RequestID == "" {
 		req.RequestID = rand.Text()
@@ -329,7 +348,7 @@ func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 	if len(sourceImage) > 0 {
 		var editBody []byte
 		var contentType string
-		editBody, contentType, e = aiImageEditBody(c.ImageModel, req.Prompt, sourceImage)
+		editBody, contentType, e = aiImageEditBody(c.ImageModel, req.Prompt, sourceImage, referenceImages...)
 		if e == nil {
 			e = aiRequestBody(r.Context(), c, "/images/edits", bytes.NewReader(editBody), contentType, &out)
 		}

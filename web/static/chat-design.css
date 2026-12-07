@@ -72,3 +72,21 @@
 .chat .chat-form .icon-btn.is-recording{color:#bc2345;background:#fff0f3;border-color:#e8a1b1}
 .chat .chat-form .icon-btn.is-recording .nav-icon{fill:currentColor;stroke:none;width:20px;height:20px}
 .chat .chat-form .icon-btn:disabled{opacity:.4;cursor:not-allowed}
+.ai-sticker-editor{min-width:0}.ai-sticker-editor>h4{display:flex;align-items:center;gap:8px}.ai-sticker-editor>h4 svg{color:var(--malachite)}
+.graffiti-modes{display:flex;flex-wrap:wrap;gap:6px;padding:6px;margin:16px 0;background:var(--tint);border-radius:16px}
+.graffiti-modes button{flex:1;padding:10px 12px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--ink-2);white-space:nowrap;font-size:14px;min-height:44px}
+.graffiti-modes button[aria-pressed=true]{background:var(--surface);color:var(--malachite);border-color:var(--line);box-shadow:0 2px 5px #00000008}
+.graffiti-editor{padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--paper);margin-bottom:20px}
+.graffiti-tools,.graffiti-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.graffiti-tools button,.graffiti-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 12px;font-size:13px;border-radius:12px}
+.graffiti-tools button[aria-pressed=true]{background:var(--tint);border-color:var(--malachite);color:var(--malachite)}
+.graffiti-color{display:flex;align-items:center;gap:6px;font-size:13px;margin:0}.graffiti-color input{padding:3px;width:44px;height:44px;border-radius:10px;cursor:pointer}
+.graffiti-width{display:grid;grid-template-columns:1fr auto;gap:2px 8px;flex:1;min-width:110px;max-width:180px;font-size:13px;margin:0}.graffiti-width input{grid-column:1/-1;width:100%;padding:0;min-height:24px;accent-color:var(--malachite)}
+.graffiti-surface{position:relative;max-width:400px;margin:16px auto;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 4px 18px #00000006}
+.graffiti-surface canvas{display:block;width:100%;height:auto;aspect-ratio:1;touch-action:none;cursor:crosshair;outline-offset:-3px}
+.graffiti-surface canvas[aria-disabled=true]{cursor:wait}.graffiti-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;pointer-events:none;color:#77879c;font-size:14px}
+.graffiti-actions button:last-child{margin-left:auto}.graffiti-editor .muted,.graffiti-reference .muted{font-size:12px;line-height:1.6;margin:12px 0 0}
+.graffiti-description{display:grid;gap:8px;margin:16px 0;font-weight:600}.graffiti-description textarea{font-weight:400;width:100%;min-height:96px}
+.graffiti-reference{margin:16px 0}.graffiti-reference .ai-sticker-file{display:block;font-size:14px}.graffiti-reference .ai-sticker-file>svg{vertical-align:middle;margin-right:6px;color:var(--malachite)}
+.graffiti-generate{display:flex;width:100%;justify-content:center;min-height:48px;border-radius:14px}.ai-sticker-result h5{margin:0 0 8px;font-size:16px}
+@media(max-width:480px){.graffiti-editor{padding:10px}.graffiti-modes button{flex:1 1 auto;font-size:13px;padding:8px}.graffiti-actions{gap:6px}.graffiti-actions button{flex:1;padding:7px;font-size:12px}.graffiti-actions button:last-child{margin-left:0}.graffiti-width{max-width:none}.graffiti-tools{gap:6px}}

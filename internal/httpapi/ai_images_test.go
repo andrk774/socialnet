@@ -27,6 +27,7 @@ func TestAIImageSourceOwnership(t *testing.T) {
 	part, _ := writer.CreateFormFile("file", "source.png")
 	_, _ = part.Write(pngBytes(40, 30))
 	_ = writer.Close()
+	uploadedBody := append([]byte(nil), form.Bytes()...)
 	req, _ := http.NewRequest("POST", ts.URL+p("/media"), &form)
 	req.Header.Set("Authorization", "Bearer "+a.Token)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
@@ -58,6 +59,39 @@ func TestAIImageSourceOwnership(t *testing.T) {
 	}
 	b.req("POST", p("/ai/generate"), map[string]any{"kind": "image", "prompt": "Edit", "source_media_id": id}, 422)
 	a.req("POST", p("/ai/generate"), map[string]any{"kind": "image", "prompt": "Edit", "source_media_id": "https://internal.example/secret"}, 422)
+	a.req("POST", p("/ai/generate"), map[string]any{"kind": "image", "prompt": "Edit", "reference_media_id": id}, 422)
+	a.req("POST", p("/ai/generate"), map[string]any{"kind": "image", "prompt": "Edit", "source_media_id": id, "reference_media_id": "https://internal.example/secret"}, 422)
+	// A valid own drawing must not allow attaching somebody else's example.
+	otherReq, _ := http.NewRequest("POST", ts.URL+p("/media"), bytes.NewReader(uploadedBody))
+	otherReq.Header.Set("Authorization", "Bearer "+b.Token)
+	otherReq.Header.Set("Content-Type", writer.FormDataContentType())
+	otherResponse, err := http.DefaultClient.Do(otherReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otherResponse.Body.Close()
+	if otherResponse.StatusCode != 201 {
+		t.Fatal(otherResponse.StatusCode)
+	}
+	var otherAsset map[string]any
+	if err = json.NewDecoder(otherResponse.Body).Decode(&otherAsset); err != nil {
+		t.Fatal(err)
+	}
+	rejected := b.req("POST", p("/ai/generate"), map[string]any{"kind": "image", "prompt": "Edit", "source_media_id": otherAsset["id"], "reference_media_id": id}, 422)
+	if rejected["error"].(map[string]any)["code"] != "reference_image" {
+		t.Fatal("reference ownership not checked", rejected)
+	}
+	if a.req("GET", p("/ai/status"), nil, 200)["image_references"] != true {
+		t.Fatal("reference capability missing")
+	}
+	a.req("PUT", p("/admin/ai"), map[string]any{"enabled": true, "allow_users": true, "base_url": "https://api.openai.com/v1", "image_model": "dall-e-2"}, 204)
+	if a.req("GET", p("/ai/status"), nil, 200)["image_references"] != false {
+		t.Fatal("unsupported reference enabled")
+	}
+	rejected = a.req("POST", p("/ai/generate"), map[string]any{"kind": "image", "prompt": "Edit", "source_media_id": id, "reference_media_id": id}, 422)
+	if rejected["error"].(map[string]any)["code"] != "reference_unsupported" {
+		t.Fatal(rejected)
+	}
 	var count int
 	if err = s.store.Pool().QueryRow(t.Context(), "SELECT count(*) FROM ai_requests").Scan(&count); err != nil || count != 0 {
 		t.Fatal("invalid source consumed budget", count, err)
@@ -90,6 +124,43 @@ func TestAIImageEditMultipart(t *testing.T) {
 	got, err := io.ReadAll(stream)
 	if err != nil || !bytes.Equal(got, image) || file.Header.Get("Content-Type") != "image/png" {
 		t.Fatal("source image not sent intact", err)
+	}
+}
+func TestAIImageEditSeparateReference(t *testing.T) {
+	source, reference := pngBytes(32, 32), pngBytes(24, 40)
+	raw, contentType, err := aiImageEditBody("gpt-image-2", "Use the colors of the example", source, reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := multipart.NewReader(bytes.NewReader(raw), params["boundary"]).ReadForm(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer form.RemoveAll()
+	files := form.File["image[]"]
+	if len(files) != 2 || len(form.File["image"]) != 0 {
+		t.Fatal("both ordered inputs required")
+	}
+	for i, expected := range [][]byte{source, reference} {
+		file, err := files[i].Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(file)
+		_ = file.Close()
+		if err != nil || !bytes.Equal(got, expected) {
+			t.Fatal("input missing or order changed", i, err)
+		}
+	}
+	if files[0].Filename != "source.png" || files[1].Filename != "reference.png" || !strings.Contains(form.Value["prompt"][0], "SECOND image only as a reference") {
+		t.Fatal("input roles lost")
+	}
+	if _, _, err := aiImageEditBody("dall-e-2", "Edit", source, reference); err == nil {
+		t.Fatal("reference silently discarded for unsupported model")
 	}
 }
 func TestAIConfiguredImageEditSmoke(t *testing.T) {
