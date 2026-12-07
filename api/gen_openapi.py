@@ -431,6 +431,7 @@ r("GET", A + "/music/imports/capabilities", "music", "Версия и возмо
 r("GET", A + "/music/imports/tracks/{key}", "music", "Результат импорта по ключу VK текущего пользователя; 404 — нет записи, 410 — трек снят", resp=S("Track"))
 r("POST", A + "/music/imports/playlists", "music", "Синхронизировать известный порядок; сохранить остальные треки. Не более 1000 треков", obj(import_key={"type":"string","pattern":r"^vk-playlist:[a-f0-9]{64}$"},title=str_,track_ids=arr(uuid),**{"playlist_id?":int_,"previous_import_key?":str_}), resp=obj(id=int_))
 r("POST", A + "/music/imports/inspect", "music", "Проверить до 100 собственных импортов без записи на сервере", obj(items={**arr(obj(key=str_,**{"track_id?":str_})),"maxItems":100}), resp=obj(items=arr(obj(key=str_,state=enum("new","imported","removed"),**{"track?":S("Track")}))))
+r("POST", A + "/music/imports/restore", "music", "Восстановить связь VK по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed", obj(key={"type":"string","pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"},source_sha256={"type":"string","pattern":r"^[a-fA-F0-9]{64}$"},title={"type":"string","minLength":1},artist={"type":"string","minLength":1}), resp={"oneOf":[obj(key=str_,state=enum("imported"),track=S("Track")),obj(key=str_,state=enum("missing","ambiguous"))]})
 r("GET", A + "/music/imports/duplicates", "music", "До 100 групп по 50 треков с одинаковым хешем исходного файла в своей библиотеке", resp=obj(groups=arr(arr(S("Track"))),more=bool_))
 r("POST", A + "/music/imports/duplicates/merge", "music", "Объединить только свою библиотеку и плейлисты; исходные файлы и чужие ссылки сохраняются", obj(keep_id=uuid,duplicate_ids={**arr(uuid),"minItems":1,"maxItems":49,"uniqueItems":True}), resp=obj(id=uuid,merged=int_,originals_preserved=bool_))
 r("GET", A + "/tracks/{tid}", "music", "Трек", resp=S("Track"))
@@ -798,6 +799,12 @@ def build(routes_file=None):
         else:
             ok = {"description": "Успешно", "content": {"application/json": {"schema": resp}}}
         op["responses"] = {str(d["code"]): ok, "default": {"description": "Ошибка", "content": {"application/json": {"schema": S("Error")}}}}
+        if path == A+"/music/imports/restore":
+            op["description"] = "Full user session and current consents required. Scoped API tokens are denied. Only a unique, non-removed track uploaded by the caller with the exact source SHA-256 can be bound. No music file is uploaded. Existing conflicting or removed receipts return 409; foreign matches return missing."
+            op["requestBody"]["content"]["application/json"]["example"] = {"key":"vk:12_34","source_sha256":"a"*64,"title":"Song","artist":"Artist"}
+            op["responses"]["200"]["content"]["application/json"]["example"] = {"key":"vk:12_34","state":"missing"}
+            for status, description in {"400":"Invalid JSON", "401":"Authentication required", "403":"API token or account is not permitted", "409":"import_conflict: key already belongs to different or removed content", "422":"validation_failed: invalid key, SHA-256 or empty title/artist", "428":"Current consents required", "429":"Request rate limit"}.items():
+                op["responses"][status] = {"description":description,"content":{"application/json":{"schema":S("Error")}}}
         if path == A+"/connections/events":
             op["responses"]["200"] = {"description": "Поток событий; соединение остаётся открытым",
                 "content": {"text/event-stream": {"schema": str_}}}

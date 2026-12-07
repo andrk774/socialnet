@@ -40,7 +40,7 @@ test('catalogue survives session loss with metadata only and reacquires fresh so
 });
 test('new server capability is checked and result comparison catches missing/reordered tracks',()=>{
  const caps={version:1,features:['playlist_identity','inspect','duplicates'],minimum_extension:'0.1.44'};
- assert.equal(helper.compatibility(caps),'');assert(helper.compatibility({...caps,features:[]}));assert(helper.compatibility({...caps,minimum_extension:'0.1.45'}));assert(helper.compatibility({version:2}));
+ assert.equal(helper.compatibility(caps),'');assert(helper.compatibility({...caps,features:[]}));assert(helper.compatibility({...caps,minimum_extension:'9.0.0'}));assert(helper.compatibility({version:2}));
  assert.deepEqual(helper.comparePlaylist(['a','b'],['b','a','c']),{missing:[],order_ok:false,extra:1});
  assert.deepEqual(helper.comparePlaylist(['a','b'],['a']),{missing:['b'],order_ok:false,extra:0});
  assert.deepEqual(helper.comparePlaylist(['a','a'],['a','extra']),{missing:[],order_ok:true,extra:1});

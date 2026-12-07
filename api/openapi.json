@@ -23824,6 +23824,194 @@
     }
    }
   },
+  "/api/v1/music/imports/restore": {
+   "post": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Восстановить связь VK по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed",
+    "operationId": "post_api_v1_music_imports_restore",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^vk:-?[0-9]{1,20}_[0-9]{1,20}$"
+         },
+         "source_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+         },
+         "title": {
+          "type": "string",
+          "minLength": 1
+         },
+         "artist": {
+          "type": "string",
+          "minLength": 1
+         }
+        },
+        "required": [
+         "key",
+         "source_sha256",
+         "title",
+         "artist"
+        ]
+       },
+       "example": {
+        "key": "vk:12_34",
+        "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "title": "Song",
+        "artist": "Artist"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "key": {
+             "type": "string"
+            },
+            "state": {
+             "type": "string",
+             "enum": [
+              "imported"
+             ]
+            },
+            "track": {
+             "$ref": "#/components/schemas/Track"
+            }
+           },
+           "required": [
+            "key",
+            "state",
+            "track"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "key": {
+             "type": "string"
+            },
+            "state": {
+             "type": "string",
+             "enum": [
+              "missing",
+              "ambiguous"
+             ]
+            }
+           },
+           "required": [
+            "key",
+            "state"
+           ]
+          }
+         ]
+        },
+        "example": {
+         "key": "vk:12_34",
+         "state": "missing"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "API token or account is not permitted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "import_conflict: key already belongs to different or removed content",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "validation_failed: invalid key, SHA-256 or empty title/artist",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Current consents required",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Request rate limit",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Full user session and current consents required. Scoped API tokens are denied. Only a unique, non-removed track uploaded by the caller with the exact source SHA-256 can be bound. No music file is uploaded. Existing conflicting or removed receipts return 409; foreign matches return missing."
+   }
+  },
   "/api/v1/music/imports/tracks/{key}": {
    "get": {
     "tags": [
