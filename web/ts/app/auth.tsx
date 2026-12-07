@@ -28,7 +28,7 @@ export function AuthPage() {
   }
 
   return (
-    <main class="auth auth-landing"><section class="auth-entry">
+    <main class="auth auth-landing" id="main" tabIndex={-1}><section class="auth-entry">
       <div class="auth-brand">socialnet<span>На связи с важным</span></div>
       <h1 class="auth-headline">Ваши люди.<br />Ваши истории.</h1>
       <p class="auth-lead">Общайтесь, делитесь моментами и находите то, что вам близко.</p>

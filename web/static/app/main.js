@@ -317,7 +317,7 @@ function Shell() {
                     h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
                 h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"),
                 h(SidebarFooter, null))),
-            h("main", { class: "content", id: "main" },
+            h("main", { class: "content", id: "main", tabIndex: -1 },
                 !user.email_verified && h(VerifyBanner, { email: user.email }),
                 h("div", { hidden: !musicActive },
                     h(MusicPage, { key: user.id, userId: user.id, active: musicActive, onPlayerChange: setPlayer })),

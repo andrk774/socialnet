@@ -28,6 +28,9 @@ document.addEventListener("click", (e) => {
     const a = e.target.closest?.("a");
     if (!a || a.target || a.hasAttribute("download") || a.origin !== location.origin || a.dataset.external !== undefined)
         return;
+    // Let the browser move focus/scroll to same-page anchors (including the skip link).
+    if (a.hash && a.pathname === location.pathname && a.search === location.search)
+        return;
     // Authentication redirects and file responses must reach the server.
     const serverPaths = ["/api/", "/legal/", "/media/", "/audio/", "/video/", "/static/", "/.well-known/"];
     if (serverPaths.some((prefix) => a.pathname.startsWith(prefix)) || a.pathname === "/away" || location.pathname === "/away")

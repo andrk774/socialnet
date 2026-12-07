@@ -40,8 +40,9 @@ a:hover { color: var(--malachite-2); }
 img { max-width: 100%; }
 :focus-visible { outline: 3px solid var(--band); outline-offset: 2px; border-radius: 4px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip { position: absolute; left: -999px; top: 0; background: var(--deep); color: #fff; padding: .5rem 1rem; z-index: 10; }
-.skip:focus { left: 1rem; }
+.skip { position: fixed; left: 1rem; top: .5rem; transform: translateY(calc(-100% - 1rem)); background: #174d85; color: #fff; padding: .5rem 1rem; z-index: 1000; }
+.skip:focus-visible { transform: none; }
+.skip:hover,.skip:focus { color: #fff; }
 .muted { color: var(--ink-2); font-size: var(--step--1); }
 .error { color: var(--garnet); font-size: var(--step--1); }
 .note { background: var(--tint); padding: .5rem .75rem; border-radius: var(--radius-s); }

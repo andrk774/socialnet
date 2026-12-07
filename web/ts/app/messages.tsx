@@ -1,4 +1,5 @@
 import { ChatTools } from "./chattools.js";
+import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
 import { VideoRecorder, PrivateVideo, VideoMessage, ChatGifts, chatServices, ServiceCard } from "./chatmedia.js";
 import { AIChatEntry } from "./ai-chat.js";
@@ -236,7 +237,7 @@ export function ChatPage({ id }: { id: number }) {
               {selected.includes(m.id)&&<span class="badge">Выбрано</span>}
               {m.encrypted ? <em>Зашифрованное сообщение</em> : m.body && <ServiceCard body={m.body}/>}
               {m.attachments.map((a) => (
-                a.kind === "photo" ? <img key={a.id} src={a.thumb_url ?? a.url} alt="" /> :
+                a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} /> :
                 a.kind === "video" ? <PrivateVideo key={a.id} url={a.url}/> :
                 a.kind === "track" ? <span key={a.id} class="track">{a.artist} — {a.title} <audio controls preload="none" src={a.url} /></span> :
                 a.kind === "document" ? <DocList key={a.id} docs={[{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }]} /> :

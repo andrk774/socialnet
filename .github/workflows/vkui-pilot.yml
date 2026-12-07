@@ -1,4 +1,4 @@
-name: React VKUI mini-app pilot
+name: React UI mini-app pilot
 on:
   push:
     paths: ['tools/vkui-pilot/**', '.github/workflows/vkui-pilot.yml']

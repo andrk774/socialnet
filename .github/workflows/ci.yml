@@ -83,6 +83,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Повтор запроса после восстановления сеанса
         run: node web/tools/test-api-retry.cjs
+      - name: Просмотр фото, доступность и восстановление загрузки
+        run: node web/tools/test-chat-photo-and-startup.cjs
+      - name: Ссылки в сообщениях и ограниченное ожидание сеанса
+        run: |
+          node web/tools/test-message-links.cjs
+          node web/tools/test-session-deadline.cjs
       - name: Сквозной тест в браузере
         env:
           TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/socialnet_test?sslmode=disable

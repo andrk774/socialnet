@@ -1,4 +1,5 @@
 import { ChatTools } from "./chattools.js";
+import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
 import { VideoRecorder, PrivateVideo, ChatGifts, chatServices, ServiceCard } from "./chatmedia.js";
 import { AIChatEntry } from "./ai-chat.js";
@@ -408,7 +409,7 @@ export function ChatPage({ id }) {
                     h(Avatar, { user: (m.sender_id === self ? me() : conv.peer) })),
                 selected.includes(m.id) && h("span", { class: "badge" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043E"),
                 m.encrypted ? h("em", null, "\u0417\u0430\u0448\u0438\u0444\u0440\u043E\u0432\u0430\u043D\u043D\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435") : m.body && h(ServiceCard, { body: m.body }),
-                m.attachments.map((a) => (a.kind === "photo" ? h("img", { key: a.id, src: a.thumb_url ?? a.url, alt: "" }) :
+                m.attachments.map((a) => (a.kind === "photo" ? h(ChatPhoto, { key: a.id, photo: a, photos: m.attachments.filter(item => item.kind === "photo") }) :
                     a.kind === "video" ? h(PrivateVideo, { key: a.id, url: a.url }) :
                         a.kind === "track" ? h("span", { key: a.id, class: "track" },
                             a.artist,

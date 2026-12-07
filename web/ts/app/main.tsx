@@ -236,7 +236,7 @@ function Shell() {
           <SidebarFooter/>
         </div>
       )}
-      <main class="content" id="main">
+      <main class="content" id="main" tabIndex={-1}>
         {!user.email_verified && <VerifyBanner email={user.email} />}
         {<div hidden={!musicActive}><MusicPage key={user.id} userId={user.id} active={musicActive} onPlayerChange={setPlayer}/></div>}
         {routes(path, () => setUnread(0), user.id)}

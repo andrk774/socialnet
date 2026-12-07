@@ -38,7 +38,7 @@ export function AuthPage() {
             setBusy(false);
         }
     }
-    return (h("main", { class: "auth auth-landing" },
+    return (h("main", { class: "auth auth-landing", id: "main", tabIndex: -1 },
         h("section", { class: "auth-entry" },
             h("div", { class: "auth-brand" },
                 "socialnet",
