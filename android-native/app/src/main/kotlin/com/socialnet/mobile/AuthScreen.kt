@@ -27,6 +27,17 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(vm: MobileModel, onMesh: () -> Unit) {
+ val context=LocalContext.current
+ var background by remember { mutableStateOf(AuthBackground.read(context)) }
+ var registering by rememberSaveable { mutableStateOf(false) }
+ AuthAppearance(background){
+  if(registering)RegistrationScreen(vm,{registering=false})
+  else AuthContent(vm,onMesh,background,{background=it;AuthBackground.save(context,it)},{registering=true})
+ }
+}
+
+@Composable
+private fun AuthContent(vm:MobileModel,onMesh:()->Unit,background:AuthBackground,onBackground:(AuthBackground)->Unit,onRegister:()->Unit){
  var email by rememberSaveable { mutableStateOf("") }
  var password by remember { mutableStateOf("") }
  var code by remember { mutableStateOf("") }
@@ -47,14 +58,11 @@ fun AuthScreen(vm: MobileModel, onMesh: () -> Unit) {
    if(code.isNotBlank()&&verifier.isNotBlank())vm.mangoLogin(code,verifier)
   } else { vm.browserError(result.data?.getStringExtra("error").orEmpty()) }
  }
- var background by remember { mutableStateOf(AuthBackground.read(context)) }
  var info by remember { mutableStateOf("") }
- fun registration(){try{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(BuildConfig.SERVER_URL+"?mode=register")))}catch(_:android.content.ActivityNotFoundException){info="Не удалось открыть браузер. Откройте ${BuildConfig.SERVER_URL} и нажмите «Зарегистрироваться»."}}
  val shape=RoundedCornerShape(16.dp)
  val blue=MaterialTheme.colorScheme.primary
- val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f
  BackHandler(vm.challenge.isNotBlank()) { if(!vm.busy){vm.cancelMfa();password=""} }
- Surface(color=if(dark)MaterialTheme.colorScheme.background else background.color) {
+ Surface(color=MaterialTheme.colorScheme.background) {
  BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
  val pageHeight=maxHeight
  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=pageHeight).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -89,13 +97,13 @@ fun AuthScreen(vm: MobileModel, onMesh: () -> Unit) {
   Spacer(Modifier.height(20.dp))
   Spacer(Modifier.weight(1f))
   Spacer(Modifier.height(48.dp))
-  TextButton(onClick={info="Для входа используйте аккаунт socialnet. Регистрация доступна на сайте вашего сервера. Вход по телефону и QR-коду в этом приложении пока не подключён."},modifier=Modifier.fillMaxWidth()){Text("Нет аккаунта?",color=blue)}
-  Button(onClick=::registration,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=blue),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text("Регистрация на сайте",style=MaterialTheme.typography.titleMedium)}
+  TextButton(onClick=onRegister,modifier=Modifier.fillMaxWidth()){Text("Нет аккаунта?",color=blue)}
+  Button(onClick=onRegister,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=blue),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text("Регистрация",style=MaterialTheme.typography.titleMedium)}
 
-  TextButton(onClick={info="Для входа нужен интернет и доступ к серверу socialnet. Mango ID появляется после проверки подключения на сервере. Для чата рядом включите Wi-Fi и Bluetooth."},modifier=Modifier.padding(vertical=12.dp)){Text("Помощь",color=MaterialTheme.colorScheme.onSurfaceVariant)}
+  TextButton(onClick={openSection(context,"/support")},modifier=Modifier.padding(vertical=12.dp)){Text("Обращения в службу поддержки",color=MaterialTheme.colorScheme.onSurfaceVariant)}
  }
  }
  }
- if(appearance) AuthBackgroundDialog(background,{background=it;AuthBackground.save(context,it)},{appearance=false})
+ if(appearance) AuthBackgroundDialog(background,onBackground,{appearance=false})
  if(info.isNotBlank())AlertDialog(containerColor=MaterialTheme.colorScheme.surface,onDismissRequest={info=""},title={Text("socialnet")},text={Text(info)},confirmButton={TextButton(onClick={info=""}){Text("Понятно")}})
 }

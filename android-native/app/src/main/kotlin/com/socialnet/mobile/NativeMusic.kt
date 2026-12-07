@@ -125,11 +125,13 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  PlayerAction("Поделиться треком",Icons.Default.Share){share()}
  PlayerAction("Перейти к исполнителю",Icons.Default.Person){artistPage=t.optString("artist");sheet=""}
  PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
+ PlayerAction("Текст песни",Icons.Default.Article){sheet="lyrics"}
+ PlayerAction("Выбрать устройство",Icons.Default.SpeakerGroup){sheet="";showMusicOutputPicker(context)}
  PlayerAction("Анимация",Icons.Default.GraphicEq){sheet="animation"}
  PlayerAction("Настройки воспроизведения",Icons.Default.Settings){sheet="settings"}
  PlayerAction(if(s.saved)"Удалить из моей музыки"else "Добавить в мою музыку",if(s.saved)Icons.Default.RemoveCircleOutline else Icons.Default.Add,enabled=!s.saving){s.toggleSaved();sheet=""}
  }
- }else if(sheet=="animation"){MusicAnalysisControls(s)}else if(sheet=="queue"){OutlinedButton(onClick={playlist=s.queue.toList()},enabled=s.queue.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlaylistAdd,null);Text("Сохранить как плейлист")};MusicQueue(s,api)}else if(sheet=="lyrics"){Text(s.current?.optString("lyrics")?.takeUnless{it.isBlank()||it=="null"}?:"Текст для этого трека не добавлен.",Modifier.padding(vertical=24.dp))}else{
+ }else if(sheet=="animation"){MusicAnalysisControls(s)}else if(sheet=="queue"){OutlinedButton(onClick={playlist=s.queue.toList()},enabled=s.queue.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlaylistAdd,null);Text("Сохранить как плейлист")};MusicQueue(s,api)}else if(sheet=="lyrics"){s.current?.let{key(it.optString("id")){MusicLyrics(api,it)}}}else{
  Row(verticalAlignment=Alignment.CenterVertically){Text("Сохранять кэш музыки",Modifier.weight(1f));Switch(s.cacheEnabled,{s.changeCacheEnabled(it)})}
  Text("Треки сохраняются после начала прослушивания, в том числе через мобильный интернет. Полностью сохранённые треки доступны без сети.",style=MaterialTheme.typography.bodySmall)
  Text("Кэш: ${"%.1f".format(s.cacheBytes/1048576.0)} МБ · ${s.cachedTracks.size} треков")

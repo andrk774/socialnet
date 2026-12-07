@@ -15,6 +15,7 @@ suspend fun verifyPushDelivery(context: Context): String = withTimeout(60000) {
     check(api.hasSession()) { "Sign-in required" }
     check(FirebasePush.register(context)) { "Device registration failed" }
     val previous = FirebasePush.prefs(context).getLong("received_at", 0)
+    FirebasePush.prefs(context).edit().putLong("test_until",System.currentTimeMillis()+60000).apply()
     val result = api.request("/push/fcm/test", FirebasePush.registration(context))
     check(result.optString("status") == "accepted") { "Server did not accept test" }
     while (FirebasePush.prefs(context).getLong("received_at", 0) <= previous) delay(500)

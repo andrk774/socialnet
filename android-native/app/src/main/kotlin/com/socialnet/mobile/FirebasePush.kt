@@ -13,6 +13,7 @@ import androidx.work.*
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -27,7 +28,8 @@ object FirebasePush {
     private const val WORK = "socialnet-fcm-register"
     private val mutex = Mutex()
     fun prefs(c: Context) = c.getSharedPreferences("socialnet-fcm", Context.MODE_PRIVATE)
-    fun available(c: Context) = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(c) == ConnectionResult.SUCCESS
+    fun available(c: Context) = FirebaseApp.getApps(c).any { it.name == FirebaseApp.DEFAULT_APP_NAME } &&
+        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(c) == ConnectionResult.SUCCESS
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", false)
     fun status(c: Context) = prefs(c).getString("status", "FCM выключен") ?: ""
     fun status(c: Context, value: String) { prefs(c).edit().putString("status", value).apply() }
@@ -40,7 +42,7 @@ object FirebasePush {
         val p = prefs(c)
         p.edit().putBoolean("opt_in", value).apply()
         if (value) {
-            check(available(c)) { "Google Play Services недоступны. Используйте уведомления без Google." }
+            check(available(c)) { "Firebase или Google Play Services недоступны. Используйте фоновые уведомления." }
             if (!enabled(c)) p.edit().putBoolean("enabled", true).putString("binding", UUID.randomUUID().toString()).apply()
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
             status(c, "Получение токена и регистрация…")
@@ -49,6 +51,7 @@ object FirebasePush {
             // Invalidate locally before network operations so in-flight pushes are ignored.
             val request = registration(c)
             p.edit().putBoolean("enabled", false).remove("binding").remove("user").remove("token").apply()
+            ConversationNotifications.clear(c)
             WorkManager.getInstance(c).cancelUniqueWork(WORK)
             if (available(c)) {
                 FirebaseMessaging.getInstance().isAutoInitEnabled = false
@@ -88,9 +91,17 @@ object FirebasePush {
         val now = System.currentTimeMillis()
         p.edit().putLong("received_at", now).apply()
         if (NotificationSetup.allowed(c)) {
-            try { BackgroundNotifications.notify(c) } catch (_: SecurityException) { status(c, "Показ уведомлений запрещён в Android"); return }
+            // The explicit own-device delivery check must still render a card even
+            // when the account has no unread content to fetch.
+            if (p.getLong("test_until", 0) >= now) {
+                p.edit().remove("test_until").apply()
+                BackgroundNotifications.notify(c)
+            }
+            WorkManager.getInstance(c).enqueueUniqueWork("socialnet-conversation-push", ExistingWorkPolicy.APPEND_OR_REPLACE,
+                OneTimeWorkRequestBuilder<ConversationPushWorker>().setInputData(workDataOf("binding" to data["binding"], "owner" to data["user_id"]?.toLongOrNull()))
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
             status(c, "Push получен телефоном: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(now)))
-            Log.i("SocialnetFCM", "Data message received and notification posted")
+            Log.i("SocialnetFCM", "Data message received; authenticated notification refresh scheduled")
         } else { status(c, "Push получен, но показ уведомлений запрещён в Android"); Log.i("SocialnetFCM", "Data message received; notifications disabled") }
     }
 }
@@ -113,7 +124,7 @@ class SocialnetMessagingService : FirebaseMessagingService() {
     fun change(value: Boolean) { scope.launch { busy = true; try { FirebasePush.setEnabled(c, value); enabled = FirebasePush.enabled(c) } catch (e: CancellationException) { throw e } catch (e: Exception) { FirebasePush.status(c, e.message ?: "Ошибка FCM") } finally { busy = false } } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) change(true) else FirebasePush.status(c, "Разрешите уведомления в настройках Android") }
     LaunchedEffect(Unit) { while (true) { status = FirebasePush.status(c); delay(1500) } }
-    ListItem(headlineContent = { Text("Мгновенные уведомления") }, supportingContent = { Text(if (available) status else "Нет Google Play Services. Доступны фоновые уведомления без Google.") },
+    ListItem(headlineContent = { Text("Мгновенные уведомления") }, supportingContent = { Text(if (available) status else "Firebase или Google Play Services недоступны. Доступны фоновые уведомления.") },
         trailingContent = { Switch(enabled, { if (it && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else change(it) }, enabled = available && !busy) })
     if (enabled) TextButton(enabled = !busy, onClick = { scope.launch {
         busy = true
@@ -121,6 +132,7 @@ class SocialnetMessagingService : FirebaseMessagingService() {
             check(NotificationSetup.allowed(c)) { "Разрешите уведомления в настройках Android" }
             check(FirebasePush.register(c)) { "Устройство ещё не зарегистрировано. Проверьте подключение." }
             val previous = FirebasePush.prefs(c).getLong("received_at", 0)
+            FirebasePush.prefs(c).edit().putLong("test_until",System.currentTimeMillis()+60000).apply()
             FirebasePush.status(c, "Отправляем тестовое уведомление…")
             MobileSync.get(c).api.request("/push/fcm/test", FirebasePush.registration(c))
             if (FirebasePush.prefs(c).getLong("received_at", 0) <= previous)

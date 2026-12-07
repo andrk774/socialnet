@@ -194,6 +194,13 @@ class MobileModel(app:Application):AndroidViewModel(app){
   lines=if(latest)reconcileChatLines(lines,fresh,data.pageCursor()==null)else mergeChatLines(lines,fresh)
  }
  private suspend fun loadMessages(){if(viewingHistory)return;val id=selected?.id?:return;val data=refreshChatWindow(api,id,lines.maxOfOrNull{it.id});sync.cache("messages-"+id,data);if(selected?.id==id&&!viewingHistory){if(!historyExtended)messageCursor=data.pageCursor();applyMessages(data,latest=true)}}
+ internal val recordingOwner:Long get()=draftOwner
+ suspend fun sendRecordedNote(owner:Long,conversation:Long,uri:Uri){
+  check(ready&&owner>0&&owner==draftOwner&&selected?.id==conversation){"Беседа или аккаунт изменились"}
+  // Once submission begins, complete the atomic local queue write even if the UI closes.
+  kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable){sync.enqueue(conversation,"",uri,expectedOwner=owner)}
+  try{loadPending()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* The durable queue already accepted the note. */}
+ }
  fun send()=run{val id=selected?.id?:return@run;draftJob?.join();check(draftError.isBlank()){draftError};val text=draft.trim();if(text.isBlank()&&attachment==null&&sticker==null)return@run
   val edit=editing
   if(edit!=null){api.update("/conversations/$id/messages/${edit.id}",JSONObject().put("body",text),"PUT");sync.discardDraft(draftOwner,id);restoreComposer();loadMessages()}
@@ -209,22 +216,25 @@ class MobileModel(app:Application):AndroidViewModel(app){
 
 }
 class MainActivity:ComponentActivity(){
- companion object { const val OPEN_NOTIFICATIONS="com.socialnet.mobile.OPEN_NOTIFICATIONS"; const val OPEN_MUSIC="com.socialnet.mobile.OPEN_MUSIC" }
+ companion object { const val OPEN_NOTIFICATIONS="com.socialnet.mobile.OPEN_NOTIFICATIONS"; const val OPEN_MUSIC="com.socialnet.mobile.OPEN_MUSIC"; const val OPEN_CONVERSATION="com.socialnet.mobile.OPEN_CONVERSATION" }
  private var openNotifications by mutableStateOf(false)
  private var openMusic by mutableStateOf(false)
  private var sharedTrack by mutableStateOf<String?>(null)
+ private var conversationRequest by mutableStateOf<Pair<Long,Long>?>(null)
+ private fun readConversationIntent(intent:android.content.Intent){if(intent.action==OPEN_CONVERSATION){val owner=intent.getLongExtra("owner",0);val chat=intent.getLongExtra("conversation",0);conversationRequest=if(owner>0&&chat>0)owner to chat else null}}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
+  if(savedInstanceState==null)readConversationIntent(intent)else{val owner=savedInstanceState.getLong("notificationOwner");val chat=savedInstanceState.getLong("notificationChat");if(owner>0&&chat>0)conversationRequest=owner to chat}
   openNotifications=intent.action==OPEN_NOTIFICATIONS
   openMusic=savedInstanceState?.getBoolean("openMusic") ?: (intent.action==OPEN_MUSIC)
   sharedTrack=if(savedInstanceState!=null)savedInstanceState.getString("sharedTrack")else MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)
-  enableEdgeToEdge();setContent{MangoTheme{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null})}}}
+  enableEdgeToEdge();setContent{MangoTheme{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null})}}}
  }
- override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
- override fun onSaveInstanceState(outState:Bundle){outState.putBoolean("openMusic",openMusic);outState.putString("sharedTrack",sharedTrack);super.onSaveInstanceState(outState)}
+ override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);readConversationIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
+ override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putString("sharedTrack",sharedTrack);super.onSaveInstanceState(outState)}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={}){
+@Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={},conversationRequest:Pair<Long,Long>?=null,onConversationOpened:()->Unit={}){
  var mesh by remember{mutableStateOf(false)}
  if(mesh){BackHandler{mesh=false};MeshScreen(onClose={mesh=false});return}
  if(!vm.ready){AuthScreen(vm,onMesh={mesh=true});return}
@@ -262,6 +272,10 @@ class MainActivity:ComponentActivity(){
  if(fullMusic)MusicFull(vm.api,music,onClose={fullMusic=false})
  LaunchedEffect(tab){directory="";communitySlug=""}
  LaunchedEffect(openNotifications){if(openNotifications){vm.back();directory="notifications";settings=false;searching=false;onNotificationsOpened()}}
+ LaunchedEffect(conversationRequest,vm.busy){conversationRequest?.let{(owner,id)->if(!vm.busy){
+  if(vm.recordingOwner==owner){directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,"Беседа","",0))}
+  onConversationOpened()
+ }}}
  BackHandler(directory.isNotBlank()){directory=""}
  BackHandler(communitySlug.isNotBlank()){communitySlug=""}
  BackHandler(vm.selected!=null){vm.back()}

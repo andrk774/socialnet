@@ -30,6 +30,7 @@ object BackgroundNotifications {
         preferences(c).edit().putString("generation", java.util.UUID.randomUUID().toString()).apply()
         val manager = WorkManager.getInstance(c)
         if (!enabled) {
+            ConversationNotifications.clear(c)
             manager.cancelUniqueWork(WORK)
             NotificationManagerCompat.from(c).cancel(WORK, 1)
             return
@@ -83,7 +84,10 @@ class BackgroundNotificationWorker(c: Context, p: WorkerParameters) : CoroutineW
             // A logout/account switch while HTTP was in flight must not publish anything.
             if (!api.hasSession() || api.request("/users/me").getLong("id") != account ||
                 !BackgroundNotifications.enabled(c) || prefs.getString("generation", null) != generation) return Result.success()
-            if (update.alert) BackgroundNotifications.notify(c)
+            ConversationNotifications.refresh(c, account, true) {
+                BackgroundNotifications.enabled(c) && prefs.getString("generation", null) == generation
+            }
+            if (update.alert && BackgroundNotifications.enabled(c) && prefs.getString("generation", null) == generation) BackgroundNotifications.notify(c)
             check(prefs.edit().putLong(key, update.newest).commit())
             Result.success()
         } catch (e: CancellationException) { throw e }

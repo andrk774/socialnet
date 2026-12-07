@@ -104,7 +104,8 @@ class MobileSync private constructor(private val context:Context){
   require(text.isNotBlank()||op.has("file_size")||photoId!=null){"Сообщение пустое"}
   q.put(op);drafts(s).remove(conversation.toString());write(key(),s);outboxChanged();schedule()
  }}
- suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
+ suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null,expectedOwner:Long?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
+  check(expectedOwner==null||expectedOwner==active){"Аккаунт изменился"}
   check(active>0){"Войдите в аккаунт"};val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
   val op=JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
   if(photoId!=null){require(uri==null);require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
@@ -122,6 +123,16 @@ class MobileSync private constructor(private val context:Context){
    }catch(e:Exception){saved.delete();throw e}
   }
   try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};outboxChanged();schedule()
+ }}
+ suspend fun enqueueNotificationReply(owner:Long,conversation:Long,id:String,text:String)=withContext(Dispatchers.IO){mutex.withLock{
+  check(owner>0&&owner==active&&api.hasSession()){"Аккаунт изменился"}
+  require(conversation>0&&text.isNotBlank()&&text.length<=4000&&UUID.fromString(id).toString()==id)
+  val s=state();val seen=s.optJSONArray("notification_replies")?:JSONArray();val q=queue(s)
+  if((0 until seen.length()).any{seen.getString(it)==id}||(0 until q.length()).any{q.getJSONObject(it).optString("id")==id})return@withLock
+  check(q.length()<100){"Очередь заполнена"}
+  q.put(JSONObject().put("id",id).put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0))
+  val recent=JSONArray();for(i in maxOf(0,seen.length()-255) until seen.length())recent.put(seen.getString(i));recent.put(id);s.put("notification_replies",recent)
+  write(key(),s);outboxChanged();schedule()
  }}
  suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0).remove("error")}};write(key(),s);outboxChanged();schedule()}}
  suspend fun enqueueForward(conversation:Long,message:Long,preview:String)=withContext(Dispatchers.IO){mutex.withLock{

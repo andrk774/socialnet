@@ -60,20 +60,20 @@ internal data class ChatColors(val background:Color,val bottom:Color,val glass:C
    }
    if(chat.peerId>0)Box{
     IconButton(onClick={calls=true}){Icon(Icons.Default.Call,"Звонок")}
-    DropdownMenu(expanded=calls,onDismissRequest={calls=false}){
-     DropdownMenuItem(text={Text("Аудиозвонок")},leadingIcon={Icon(Icons.Default.Call,null)},onClick={calls=false;openSection(context,"im/${chat.id}?call=audio")})
-     DropdownMenuItem(text={Text("Видеозвонок")},leadingIcon={Icon(Icons.Default.Videocam,null)},onClick={calls=false;openSection(context,"im/${chat.id}?call=video")})
+    SocialDropdownMenu(expanded=calls,onDismissRequest={calls=false}){
+     SocialDropdownMenuItem(text={Text("Аудиозвонок")},leadingIcon={Icon(Icons.Default.Call,null)},onClick={calls=false;openSection(context,"im/${chat.id}?call=audio")})
+     SocialDropdownMenuItem(text={Text("Видеозвонок")},leadingIcon={Icon(Icons.Default.Videocam,null)},onClick={calls=false;openSection(context,"im/${chat.id}?call=video")})
     }
    }
    Box{
     IconButton(onClick={menu=true}){Icon(Icons.Default.MoreHoriz,"Меню чата")}
-    DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+    SocialDropdownMenu(expanded=menu,onDismissRequest={menu=false}){
      if(chat.kind=="direct"&&chat.username.isNotBlank()&&chat.username!="null"){
-      DropdownMenuItem(text={Text("Профиль собеседника")},leadingIcon={Icon(Icons.Default.Person,null)},onClick={menu=false;openSection(context,"u/${android.net.Uri.encode(chat.username)}")})
+      SocialDropdownMenuItem(text={Text("Профиль собеседника")},leadingIcon={Icon(Icons.Default.Person,null)},onClick={menu=false;openSection(context,"u/${android.net.Uri.encode(chat.username)}")})
      }
-     DropdownMenuItem(text={Text("Информация и поиск")},leadingIcon={Icon(Icons.Default.Search,null)},onClick={menu=false;onInfo()})
-     DropdownMenuItem(text={Text("Возможности чата")},leadingIcon={Icon(Icons.Default.Apps,null)},onClick={menu=false;vm.chatPanel="Возможности чата"})
-     DropdownMenuItem(text={Text("Обновить сообщения")},leadingIcon={Icon(Icons.Default.Refresh,null)},enabled=!vm.busy,onClick={menu=false;vm.refresh()})
+     SocialDropdownMenuItem(text={Text("Информация и поиск")},leadingIcon={Icon(Icons.Default.Search,null)},onClick={menu=false;onInfo()})
+     SocialDropdownMenuItem(text={Text("Возможности чата")},leadingIcon={Icon(Icons.Default.Apps,null)},onClick={menu=false;vm.chatPanel="Возможности чата"})
+     SocialDropdownMenuItem(text={Text("Обновить сообщения")},leadingIcon={Icon(Icons.Default.Refresh,null)},enabled=!vm.busy,onClick={menu=false;vm.refresh()})
     }
    }
   }

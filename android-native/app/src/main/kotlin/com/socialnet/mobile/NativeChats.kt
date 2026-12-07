@@ -53,9 +53,9 @@ internal fun filterChats(chats: List<Chat>, query: String, filter: Int): List<Ch
         SocialSearch(query, { query = it }, "Поиск чатов", Modifier.weight(1f))
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, "Действия со списком чатов") }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(text = { Text("Поиск по всей переписке") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, onClick = { menu = false; messageSearch = true })
-                DropdownMenuItem(text = { Text("Обновить") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, enabled = !vm.busy && !vm.syncing, onClick = { menu = false; vm.refresh() })
+            SocialDropdownMenu(menu, { menu = false }) {
+                SocialDropdownMenuItem(text = { Text("Поиск по всей переписке") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, onClick = { menu = false; messageSearch = true })
+                SocialDropdownMenuItem(text = { Text("Обновить") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, enabled = !vm.busy && !vm.syncing, onClick = { menu = false; vm.refresh() })
             }
         }
     }
