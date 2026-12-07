@@ -63,9 +63,9 @@ export function TagPage({ tag }: { tag: string }) {
 
 import { on } from "./realtime.js";
 
-export interface Notification { id: number; type: string; actor?: UserCard; body?: string; conversation_id?: number; post_id?: number; event_id?: number; ride_id?: number; created_at: string; read: boolean }
+export interface Notification { id: number; type: string; actor?: UserCard; body?: string; conversation_id?: number; ticket_id?: number; ticket_staff?: boolean; post_id?: number; event_id?: number; ride_id?: number; created_at: string; read: boolean }
 export const notifText: Record<string, string> = {
-  admin_service: "Служебное уведомление", admin_team: "Личное сообщение от команды SocialNet",
+  ticket_update: "Обновление обращения", admin_service: "Служебное уведомление", admin_team: "Личное сообщение от команды SocialNet",
   live_reminder: "скоро начнёт эфир — откройте раздел «Эфиры»",
   like: "оценил(а) вашу запись", comment: "прокомментировал(а) запись", reply: "ответил(а) на комментарий",
   mention: "упомянул(а) вас", friend_request: "хочет добавить вас в друзья", friend_accept: "принял(а) заявку в друзья", friend_accepted: "принял(а) заявку в друзья", message: "отправил(а) вам сообщение",
@@ -115,7 +115,7 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
                 {n.actor && <UserLink user={n.actor} />} {n.post_id ? <a href={`/p/${n.post_id}`}>{notifText[n.type] ?? n.type}</a> : n.event_id ? <a href={`/events/${n.event_id}`}>{notifText[n.type] ?? n.type}</a>
                   : n.ride_id ? <a href={`/rides#ride-${n.ride_id}`}>{notifText[n.type] ?? n.type}</a> : notifText[n.type] ?? n.type}
                 {n.body&&<p class="admin-notification-body">{n.body}</p>}{n.conversation_id&&<a class="notification-cta" href={`/im/${n.conversation_id}`}>Открыть сообщение →</a>}
-                <br /><Time iso={n.created_at} />
+                {n.ticket_id&&<a class="notification-cta" href={n.ticket_staff?`/admin?tab=tickets&ticket=${n.ticket_id}`:`/support?ticket=${n.ticket_id}`}>Открыть обращение →</a>}<br /><Time iso={n.created_at} />
               </span>
               <NotificationActions id={n.id} onChanged={()=>{list.reload();onRead()}}/>{!n.read && <span class="notifications-unread-dot" aria-label="Новое уведомление" />}
             </li>

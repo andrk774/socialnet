@@ -81,7 +81,7 @@ func (s *Server) handlePresence(w http.ResponseWriter, r *http.Request) {
 // ---------- настройки уведомлений ----------
 
 var notificationTypes = []string{
-	"admin_service", "admin_team",
+	"admin_service", "admin_team", "ticket_update",
 	"friend_request", "friend_accepted", "like", "comment", "reply", "mention", "message",
 	"gift", "transfer", "donation", "video_ready", "join_request",
 }
@@ -288,6 +288,14 @@ func pushText(n *store.Notification) pushPayload {
 	name := actorName(n.Actor)
 	p := pushPayload{Type: n.Type, Title: "Socialnet", URL: "/notifications"}
 	switch n.Type {
+	case "ticket_update":
+		p.Body = "В обращении есть обновление"
+		if n.TicketID != nil {
+			p.URL = "/support?ticket=" + strconv.FormatInt(*n.TicketID, 10)
+			if n.TicketStaff {
+				p.URL = "/admin?tab=tickets&ticket=" + strconv.FormatInt(*n.TicketID, 10)
+			}
+		}
 	case "admin_service", "admin_team":
 		p.Title = name
 		p.Body = "Вам пришло новое уведомление"

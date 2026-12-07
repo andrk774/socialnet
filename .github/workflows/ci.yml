@@ -45,6 +45,8 @@ jobs:
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: OpenAPI в актуальном состоянии
         run: python3 api/gen_openapi.py && git diff --exit-code api/openapi.json
+      - name: Словарь браузера соответствует серверу
+        run: python3 scripts/generate_i18n.py && git diff --exit-code web/ts/app/i18n-catalog.ts
       - name: Полнота и актуальность сравнения с VK API
         run: python3 tools/compare_vk_api.py --check
       - run: go vet ./...
@@ -97,6 +99,8 @@ jobs:
         run: node web/e2e/livepost.test.mjs
       - name: Служебный доступ и автоматическая проверка ссылок
         run: node web/e2e/staff-link-safety.cjs
+      - name: Bug Tracker и публикация переводов
+        run: node web/e2e/support-localization.cjs
       - name: Геопоиск, даты, карта и мобильная вёрстка
         run: node web/tools/test-geo-search.cjs
       - name: Рисунок и отдельный пример для ИИ

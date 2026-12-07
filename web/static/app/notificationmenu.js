@@ -39,7 +39,7 @@ export function NotificationMenu({ unread, onRead }) {
         setBusy(false);
     } }
     const visible = (items ?? []).filter(n => filter === "all" || filter === "social" && ["like", "comment", "reply", "mention", "friend_request", "friend_accept"].includes(n.type) || filter === "other" && !["like", "comment", "reply", "mention", "friend_request", "friend_accept"].includes(n.type));
-    const href = (n) => n.conversation_id ? `/im/${n.conversation_id}` : n.post_id ? `/p/${n.post_id}` : n.event_id ? `/events/${n.event_id}` : n.ride_id ? `/rides#ride-${n.ride_id}` : n.type === "video_ready" ? "/videos" : n.actor ? `/u/${n.actor.username}` : "/notifications";
+    const href = (n) => n.ticket_id ? (n.ticket_staff ? `/admin?tab=tickets&ticket=${n.ticket_id}` : `/support?ticket=${n.ticket_id}`) : n.conversation_id ? `/im/${n.conversation_id}` : n.post_id ? `/p/${n.post_id}` : n.event_id ? `/events/${n.event_id}` : n.ride_id ? `/rides#ride-${n.ride_id}` : n.type === "video_ready" ? "/videos" : n.actor ? `/u/${n.actor.username}` : "/notifications";
     return h("div", { class: "notification-menu", ref: root },
         h("button", { ref: trigger, class: "header-action", "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F", "aria-expanded": open, "aria-controls": "notification-popover", onClick: () => setOpen(!open) },
             h(Icon, { name: "bell" }),
@@ -74,7 +74,7 @@ export function NotificationMenu({ unread, onRead }) {
                             h("p", { class: "notification-event" }, notifText[n.type] ?? "Новое событие"),
                             n.body && h("p", { class: "admin-notification-body" }, n.body),
                             h("a", { class: "notification-cta", href: href(n) },
-                                n.conversation_id ? "Открыть сообщение" : n.post_id ? "Открыть запись" : n.event_id ? "К мероприятию" : n.ride_id ? "К поездке" : n.type === "video_ready" ? "Смотреть видео" : n.actor ? "Открыть профиль" : "Подробнее",
+                                n.ticket_id ? "Открыть обращение" : n.conversation_id ? "Открыть сообщение" : n.post_id ? "Открыть запись" : n.event_id ? "К мероприятию" : n.ride_id ? "К поездке" : n.type === "video_ready" ? "Смотреть видео" : n.actor ? "Открыть профиль" : "Подробнее",
                                 h("span", { "aria-hidden": "true" }, " \u2192"))),
                         h(NotificationActions, { id: n.id, onChanged: () => { void get("/notifications?limit=50").then(r => setItems(r.items), setError); onRead(); } }),
                         !n.read && h("span", { class: "notification-dot", "aria-label": "\u041D\u0435 \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u043D\u043E" }))))))),

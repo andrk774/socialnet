@@ -1,3 +1,4 @@
+import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
 import { VerificationAdmin } from "./verification.js";
 import { AdvertisingPage } from "./advertising.js";
@@ -48,7 +49,7 @@ interface Audit { id: number; actor_id: number; actor_role: string; action: stri
 const tabs = [
  ["stats","Сводка","analytics.read"], ["users","Пользователи","users.read"],
  ["reports","Жалобы","reports.read"], ["notices","Предупреждения","notices.manage"],
- ["tickets","Обращения","support.read"], ["verification","Верификация","verification.manage"],
+ ["tickets","Поддержка и ошибки","support.read"], ["localization","Переводы","localization.edit|localization.publish"], ["verification","Верификация","verification.manage"],
  ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
  ["ads","Реклама","ads.read"], ["video-analytics","Видеоаналитика","analytics.read"],
  ["audio-analytics","Аудиоаналитика","analytics.read"], ["live","Эфиры","system.read"],
@@ -77,6 +78,7 @@ export function AdminPage() {
       {tab === "verification" && <VerificationAdmin/>}
       {tab === "ads" && <AdvertisingPage staff/>}
       {tab === "tickets" && <TicketsPage staff/>}
+      {tab === "localization" && <LocalizationPanel/>}
       {tab === "live" && <LiveAdmin/>}
       {tab === "maps" && <MapsAdmin/>}
       {tab === "monetization" && <MonetizationTab/>}

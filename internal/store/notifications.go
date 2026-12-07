@@ -13,6 +13,8 @@ type Notification struct {
 	Type           string    `json:"type"`
 	Body           string    `json:"body,omitempty"`
 	ConversationID *int64    `json:"conversation_id,omitempty"`
+	TicketID       *int64    `json:"ticket_id,omitempty"`
+	TicketStaff    bool      `json:"ticket_staff,omitempty"`
 	Actor          *UserCard `json:"actor,omitempty"`
 	PostID         *int64    `json:"post_id,omitempty"`
 	CommentID      *int64    `json:"comment_id,omitempty"`
@@ -63,9 +65,10 @@ func (s *Store) CreateNotification(ctx context.Context, n NewNotification) (*Not
 
 func (s *Store) Notifications(ctx context.Context, userID, before int64, limit int) ([]Notification, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT n.id, n.type, n.post_id, n.comment_id, n.event_id, n.ride_id, n.created_at, n.read_at IS NOT NULL, n.body, n.conversation_id,
-		       u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text
+		SELECT n.id, n.type, n.post_id, n.comment_id, n.event_id, n.ride_id, n.created_at, n.read_at IS NOT NULL, n.body, n.conversation_id,n.ticket_id,
+		       u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text,coalesce(t.owner_id<>n.user_id,false)
 		FROM notifications n LEFT JOIN users u ON u.id = n.actor_id
+		LEFT JOIN support_tickets t ON t.id=n.ticket_id
 		WHERE n.user_id = $1 AND n.id < $2
 		ORDER BY n.id DESC LIMIT $3`, userID, before, limit)
 	if err != nil {
@@ -80,8 +83,8 @@ func (s *Store) Notifications(ctx context.Context, userID, before int64, limit i
 			aUser, aFirst, aLast *string
 			avatar               *string
 		)
-		if err := rows.Scan(&n.ID, &n.Type, &n.PostID, &n.CommentID, &n.EventID, &n.RideID, &n.CreatedAt, &n.Read, &n.Body, &n.ConversationID,
-			&aID, &aUser, &aFirst, &aLast, &avatar); err != nil {
+		if err := rows.Scan(&n.ID, &n.Type, &n.PostID, &n.CommentID, &n.EventID, &n.RideID, &n.CreatedAt, &n.Read, &n.Body, &n.ConversationID, &n.TicketID,
+			&aID, &aUser, &aFirst, &aLast, &avatar, &n.TicketStaff); err != nil {
 			return nil, err
 		}
 		if aID != nil {
