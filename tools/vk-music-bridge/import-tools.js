@@ -1,5 +1,5 @@
 globalThis.SocialnetImportTools = {
- version:'0.1.44',
+ version:'0.1.46',
  safeMessage(value){return String(value||'').replace(/https?:\/\/[^\s]+/gi,'[ссылка скрыта]').replace(/(?:access_token|token|authorization|cookie)\s*[:=]\s*\S+/gi,'[секрет скрыт]').slice(0,500);},
  compatibility(c){
   if(c?.version!==1||!['playlist_identity','inspect','duplicates'].every(f=>c.features?.includes(f)))return 'Сначала обновите сервер SocialNet: нужен протокол импорта с проверкой, ID плейлистов и поиском дублей.';

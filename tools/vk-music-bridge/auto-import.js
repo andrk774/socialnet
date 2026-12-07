@@ -57,13 +57,13 @@ function bridge(op, key, signal, onProgress) {
 
 (function(root){
   // A separate, audio-free operation. Never guess a match by title or artist.
-  async function repair({items,mapping,user,get,download,upload,check,report}){
+  async function repair({items,mapping,user,get,download,upload,check,report,missingReasons={}}){
     const totals={updated:0,skipped:0,failed:0};
     for(const item of items){
       check();
       const id=mapping[item.key];
       const skip=reason=>{totals.skipped++;report(item,reason);};
-      if(!/^-?\d+_\d+$/.test(item.key)||typeof id!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){skip('Пропущено: нет сохранённой связи с треком SocialNet');continue;}
+      if(!/^-?\d+_\d+$/.test(item.key)||typeof id!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){skip(missingReasons[item.key]||'Пропущено: нет сохранённой связи с треком SocialNet');continue;}
       if(!item.has_cover){skip('Пропущено: в VK не найдена обложка');continue;}
       try {
         const current=await get(`/tracks/${id}`);check();
@@ -87,6 +87,53 @@ function bridge(op, key, signal, onProgress) {
   else root.SocialnetCoverRepair=api;
 })(typeof globalThis==='object'?globalThis:this);
 
+(function(root){
+  const normalize=value=>String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  const label=t=>JSON.stringify([normalize(t.artist),normalize(t.title)]);
+  // Labels only reduce downloads. The server confirms identity by source SHA-256.
+  async function restore({items,mapping,user,get,post,download,check,report,save,features}){
+    const reasons=Object.create(null);let restored=0;
+    const missing=items.filter(t=>!mapping[t.key]&&t.has_cover);
+    if(!missing.length)return {restored,reasons};
+    if(!features.includes('source_hash_restore'))return {restored,reasons};
+    const labels=new Set(),seen=new Set();let cursor='';
+    for(let page=0;page<100;page++){
+      check();const result=await get(`/users/${user}/music?limit=50${cursor?'&before='+encodeURIComponent(cursor):''}`);check();
+      if(!Array.isArray(result.items))throw Error('Не удалось прочитать библиотеку SocialNet.');
+      for(const t of result.items)if(t.uploader_id===user)labels.add(label(t));
+      if(!result.next_cursor)break;
+      cursor=result.next_cursor;
+      if(!Number.isInteger(cursor)||cursor<=0||seen.has(cursor)||page===99)throw Error('Не удалось полностью прочитать библиотеку SocialNet.');
+      seen.add(cursor);
+    }
+    for(const t of missing){
+      check();
+      if(!labels.has(label(t))){reasons[t.key]='Пропущено: подходящей записи нет в вашей библиотеке';continue;}
+      if(!t.available){reasons[t.key]='Нужна свежая ссылка VK для сверки исходного аудиофайла';continue;}
+      try{
+        report(t,'Проверка связи: скачивание исходника для сравнения хеша…');
+        const file=await download(t.key);check();
+        const bytes=await file.arrayBuffer();check();
+        const digest=await crypto.subtle.digest('SHA-256',bytes);check();
+        const sha=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+        const result=await post('/music/imports/restore',{key:'vk:'+t.key,source_sha256:sha,title:t.title,artist:t.artist});check();
+        if(result.key!=='vk:'+t.key||!['imported','missing','ambiguous'].includes(result.state))throw Error('Неверный ответ восстановления связи.');
+        if(result.state==='imported'){
+          if(result.track?.uploader_id!==user||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(result.track?.id||''))throw Error('Не подтверждён владелец записи.');
+          mapping[t.key]=result.track.id;save(t.key,result.track.id);restored++;
+          report(t,'Связь восстановлена по хешу исходного аудиофайла');
+        }else reasons[t.key]=result.state==='ambiguous'?'Пропущено: несколько ваших записей с одинаковым хешем; сначала разберите дубли':'Пропущено: исходный файл не совпал; другая кодировка требует ручной проверки';
+      }catch(e){
+        check();if(e.status===401||e.status===429)throw e;
+        reasons[t.key]='Связь не восстановлена: '+String(e.message||'ошибка проверки');
+      }
+    }
+    return {restored,reasons};
+  }
+  const api={restore};
+  if(typeof module==='object'&&module.exports)module.exports=api;else root.SocialnetLegacyCoverLinks=api;
+})(typeof globalThis==='object'?globalThis:this);
+
 // Durable phase policy. Source revisions are hashes; URLs never enter receipts.
 globalThis.SocialnetImportQueue = {
  ready(state, revision, now=Date.now()) {
@@ -105,7 +152,7 @@ globalThis.SocialnetImportQueue = {
 };
 
 globalThis.SocialnetImportTools = {
- version:'0.1.44',
+ version:'0.1.46',
  safeMessage(value){return String(value||'').replace(/https?:\/\/[^\s]+/gi,'[ссылка скрыта]').replace(/(?:access_token|token|authorization|cookie)\s*[:=]\s*\S+/gi,'[секрет скрыт]').slice(0,500);},
  compatibility(c){
   if(c?.version!==1||!['playlist_identity','inspect','duplicates'].every(f=>c.features?.includes(f)))return 'Сначала обновите сервер SocialNet: нужен протокол импорта с проверкой, ID плейлистов и поиском дублей.';
@@ -139,15 +186,40 @@ globalThis.SocialnetImportTools = {
  }
 };
 
+(function(root){
+  // The site may bundle its modules. Importing session.js then creates a second,
+  // uninitialised singleton; authenticate through the existing HttpOnly session.
+  async function connect(api){
+    let current=null;
+    const signedIn=async()=>{
+      if(!await api.refresh()){current=null;throw Error('Сначала войдите в socialnet.');}
+      const user=await api.get('/users/me');
+      if(!Number.isSafeInteger(user?.id)||user.id<=0){current=null;throw Error('Не удалось подтвердить аккаунт SocialNet.');}
+      return user;
+    };
+    current=await signedIn();
+    const owner=current.id;
+    async function verify(){
+      const user=await signedIn();
+      if(user.id!==owner){current=null;throw Error('Аккаунт SocialNet изменился. Откройте перенос заново.');}
+      current=user;
+    }
+    const wrap=name=>async(...args)=>{await verify();return api[name](...args);};
+    return {me:()=>current,get:wrap('get'),post:wrap('post'),upload:wrap('upload')};
+  }
+  const exported={connect};
+  if(typeof module==='object'&&module.exports)module.exports=exported;
+  else root.SocialnetImportSession=exported;
+})(typeof globalThis==='object'?globalThis:this);
+
   const siteOrigin=location.origin;
   if(location.protocol!=='https:'&&!(location.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)))throw Error('Откройте socialnet по HTTPS.');
-  const {upload,get,post}=await import(new URL('/static/app/api.js',siteOrigin).href);
-  const {me}=await import(new URL('/static/app/session.js',siteOrigin).href);
+  const {upload,get,post,me}=await SocialnetImportSession.connect(await import(new URL('/static/app/api.js',siteOrigin).href));
   const user=me()?.id;
   if(!user)throw Error('Сначала войдите в socialnet.');
   const key=`sn-vk-import-${user}`,pendingKey=`sn-vk-auto-pending-${user}`,rows=new Map(),urls=new Set();
   let busy=false,closed=false,automatic=false,autoTimer,controller=new AbortController();
-  let supported=false,lastPreflight=0,preflightSignature='',lastReport=null;
+  let supported=false,features=[],lastPreflight=0,preflightSignature='',lastReport=null;
   const helpers=SocialnetImportTools;
   const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');
   const until=Date.now()+7200000;
@@ -207,7 +279,7 @@ globalThis.SocialnetImportTools = {
     let result;
     try{result=await get('/music/imports/capabilities');}catch(e){if(e.status===404)throw Error('Обновите сервер SocialNet: нужен безопасный импорт версии 1.');throw e;}check();
     const incompatible=helpers.compatibility(result);if(incompatible)throw Error(incompatible);
-    supported=true;
+    features=result.features||[];supported=true;
   }
   async function phase(name,revision,fn,force=false){
     let p=progress(),state=p.phases[name];
@@ -262,6 +334,7 @@ globalThis.SocialnetImportTools = {
   const groupKey=g=>g.stable?g.id:g.title;
   const groupPhase=g=>`playlist:${groupKey(g)}`;
   function renderStages(){
+    if(lastReport?.operation==='covers'){summary.textContent=`Обложки: обновлено ${lastReport.updated}, пропущено ${lastReport.skipped}, ошибок ${lastReport.failed}. Восстановлено связей: ${lastReport.restored}.`;return;}
     const p=progress(),memberships=new Map();let done=0,errors=0;
     for(const g of groups())for(const t of g.items){const entries=memberships.get(t.key)||[];entries.push(['Плейлист «'+g.title+'»',p.phases[groupPhase(g)]]);memberships.set(t.key,entries);}
     for(const r of rows.values()){
@@ -286,6 +359,7 @@ globalThis.SocialnetImportTools = {
         if(v.state==='imported'){
           if(!/^[a-f0-9-]{36}$/i.test(v.track?.id)||v.track.uploader_id!==user)throw Error('Не подтверждён владелец импортированного трека.');
           current.tracks[r.track.key]=v.track.id;
+          current.phases['audio:'+r.track.key]={status:'done',revision:'saved'};
         }else if(current.tracks[r.track.key]){delete current.tracks[r.track.key];delete current.phases['audio:'+r.track.key];delete current.phases['cover:'+r.track.key];}
         save(current);r.inspected=v;results.push({r,...v});
       }
@@ -417,9 +491,17 @@ globalThis.SocialnetImportTools = {
     await exclusive(()=>navigator.locks.request(`sn-vk-auto-${user}`,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Перенос работает в другой вкладке.');
       await refresh();check();
-      const result=await SocialnetCoverRepair.repair({items:[...rows.values()].map(r=>r.track),mapping:progress().tracks,user,get,upload,
+      // Browser storage can be cleared or belong to a different installation.
+      // Restore only server-confirmed identities before attempting artwork repair.
+      await inspect([...rows.values()]);check();
+      const items=[...rows.values()].map(r=>r.track),mapping=progress().tracks;
+      const restored=await SocialnetLegacyCoverLinks.restore({items,mapping,user,get,post,features,check,
+        download:key=>bridge('audio',key,controller.signal),report:(t,text)=>outcome(rows.get(t.key),text),
+        save:(k,id)=>{const p=progress();p.tracks[k]=id;p.phases['audio:'+k]={status:'done',revision:'saved'};save(p);}});
+      const result=await SocialnetCoverRepair.repair({items,mapping,user,get,upload,missingReasons:restored.reasons,
         download:key=>bridge('cover',key,controller.signal),check,report:(t,text)=>outcome(rows.get(t.key),text)});
-      status.textContent=`Обложки: обновлено ${result.updated}, пропущено ${result.skipped}, ошибок ${result.failed}. Музыка повторно не загружалась. Причины — у каждой записи.`;
+      lastReport={operation:'covers',date:new Date().toISOString(),...result,restored:restored.restored,items:[...rows.values()].map(r=>({key:r.track.key,status:helpers.safeMessage(r.state)}))};
+      status.textContent=`Обложки: обновлено ${result.updated}, пропущено ${result.skipped}, ошибок ${result.failed}. Музыка повторно на сервер не загружалась. Причины — у каждой записи.`;
     }));
   });
   button('Предварительная проверка',toolbar,()=>exclusive(()=>preflight()));

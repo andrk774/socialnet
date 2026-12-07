@@ -1,12 +1,12 @@
 (function(root){
   // A separate, audio-free operation. Never guess a match by title or artist.
-  async function repair({items,mapping,user,get,download,upload,check,report}){
+  async function repair({items,mapping,user,get,download,upload,check,report,missingReasons={}}){
     const totals={updated:0,skipped:0,failed:0};
     for(const item of items){
       check();
       const id=mapping[item.key];
       const skip=reason=>{totals.skipped++;report(item,reason);};
-      if(!/^-?\d+_\d+$/.test(item.key)||typeof id!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){skip('Пропущено: нет сохранённой связи с треком SocialNet');continue;}
+      if(!/^-?\d+_\d+$/.test(item.key)||typeof id!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){skip(missingReasons[item.key]||'Пропущено: нет сохранённой связи с треком SocialNet');continue;}
       if(!item.has_cover){skip('Пропущено: в VK не найдена обложка');continue;}
       try {
         const current=await get(`/tracks/${id}`);check();

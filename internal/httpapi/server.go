@@ -565,6 +565,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/music/imports/tracks/{key}", s.handleImportedTrack)
 				r.Post("/music/imports/playlists", s.handleSyncImportedPlaylist)
 				r.Post("/music/imports/inspect", s.handleInspectMusicImport)
+				r.Post("/music/imports/restore", s.handleRestoreMusicImport)
 				r.Get("/music/imports/duplicates", s.handleDuplicateMusic)
 				r.Post("/music/imports/duplicates/merge", s.handleMergeDuplicateMusic)
 				r.Get("/users/{id}/playlists", s.handleUserPlaylists)
