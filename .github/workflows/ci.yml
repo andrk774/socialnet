@@ -54,7 +54,8 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/socialnet_test?sslmode=disable
           TEST_REDIS_URL: redis://localhost:6379/0
-        run: go test -race -count=1 ./...
+        # The full database/media suite includes migrations and ffmpeg work.
+        run: go test -race -count=1 -timeout 20m ./...
 
   web:
     runs-on: ubuntu-latest
