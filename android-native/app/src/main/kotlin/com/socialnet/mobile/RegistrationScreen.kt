@@ -1,4 +1,4 @@
-﻿package com.socialnet.mobile
+package com.socialnet.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -263,4 +263,3 @@ private fun RegistrationAgreement(checked: Boolean, onChange: (Boolean) -> Unit,
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-
