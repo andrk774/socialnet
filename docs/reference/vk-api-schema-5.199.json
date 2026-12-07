@@ -2075,7 +2075,7 @@
         },
         {
           "name": "platform",
-          "description": "platform. Possible values: *'ios' - iOS,, *'android' - Android,, *'winphone' - Windows Phone,, *'web' - РїСЂРёР»РѕР¶РµРЅРёСЏ РЅР° vk.com. By default: 'web'.",
+          "description": "platform. Possible values: *'ios' - iOS,, *'android' - Android,, *'winphone' - Windows Phone,, *'web' - приложения на vk.com. By default: 'web'.",
           "type": "string",
           "default": "web",
           "enum": [
@@ -6577,7 +6577,7 @@
         },
         {
           "name": "is_call_operator",
-          "description": "'1' вЂ” allow the manager to accept community calls.",
+          "description": "'1' — allow the manager to accept community calls.",
           "type": "boolean"
         },
         {
