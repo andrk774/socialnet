@@ -135,10 +135,21 @@ internal suspend fun verifyOutboxFailures(base: Context): String {
         sync = reopen(); check(pending(sync).single().getString("id") == diskId)
         sync.flush(); check(pending(sync).isEmpty()); check(attempts.count { it == diskId } == 2)
 
+        sync.saveDraft(42,10,JSONObject().put("body","Keep this draft"))
+        val replyId=UUID.randomUUID().toString()
+        sync.enqueueNotificationReply(42,10,replyId,"Notification reply")
+        sync.enqueueNotificationReply(42,10,replyId,"Notification reply")
+        check(pending(sync).size==1 && sync.cached().getJSONObject("drafts").getJSONObject("10").getString("body")=="Keep this draft")
+        sync=reopen();sync.enqueueNotificationReply(42,10,replyId,"Notification reply");check(pending(sync).size==1)
+        check(runCatching{sync.enqueueNotificationReply(43,10,UUID.randomUUID().toString(),"Wrong owner")}.isFailure)
+        check(runCatching{sync.enqueueNotificationReply(42,10,UUID.randomUUID().toString(),"x".repeat(4001))}.isFailure)
+        sync.flush();check(pending(sync).isEmpty());sync.enqueueNotificationReply(42,10,replyId,"Notification reply");check(pending(sync).isEmpty())
+        check(attempts.count{it==replyId}==1)
+
         sync.enqueue(10, "cancelled", null); mode = "cancelled"
         check(runCatching { sync.flush() }.exceptionOrNull() is CancellationException)
         check(pending(sync).single().getInt("attempt") == 0)
-        return "PASS: multi-page reconnect and repeated-cursor rejection, lost ACK/restart/idempotent retry, concurrent drains, expired session without retry-budget loss, permanent denial and ordering, 429 backoff, account mismatch and offline identity rejection, disk failure after ACK, cancellation. No server contacted."
+        return "PASS: reconnect, lost ACK/restart/idempotent retry, concurrent drains, expired session, denial/ordering, backoff, account mismatch/offline identity rejection, disk failure, cancellation; notification reply preserves draft, rejects wrong owner/oversized body, deduplicates before and after restart/ACK. No server contacted."
     } finally {
         client.connectionPool.evictAll()
         check(root.canonicalPath.startsWith(base.cacheDir.canonicalPath + File.separator))

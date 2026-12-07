@@ -48,16 +48,16 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject){
   leadingContent={if(selection)Checkbox(checked,onCheckedChange={onSelect()},enabled=enabled)else Cover(api,track,Modifier.size(48.dp))},
   trailingContent={Box{
    IconButton(onClick={menu=true},enabled=enabled){Icon(Icons.Default.MoreVert,"Действия: ${track.optString("title")}")}
-   DropdownMenu(menu,{menu=false}){
-    DropdownMenuItem(text={Text(if(checked)"Снять выделение"else "Выбрать")},onClick={menu=false;onSelect()})
-    DropdownMenuItem(text={Text("Поделиться ссылкой")},onClick={menu=false;shareMusic(context,track)})
-    DropdownMenuItem(text={Text("Добавить в плейлист")},onClick={menu=false;onPlaylist()})
-    DropdownMenuItem(text={Text("Играть следующим")},onClick={menu=false;s.enqueue(track,true)})
-    DropdownMenuItem(text={Text("Добавить в очередь")},onClick={menu=false;s.enqueue(track)})
-    DropdownMenuItem(text={Text(if(s.downloaded(track))"Удалить скачанный файл"else "Скачать")},enabled=!s.downloadsBusy,onClick={menu=false;if(s.downloaded(track))s.removeDownload(track)else s.download(track)})
-    if(moveUp!=null)DropdownMenuItem(text={Text("Выше в плейлисте")},onClick={menu=false;moveUp()})
-    if(moveDown!=null)DropdownMenuItem(text={Text("Ниже в плейлисте")},onClick={menu=false;moveDown()})
-    if(onRemove!=null)DropdownMenuItem(text={Text("Убрать из плейлиста")},onClick={menu=false;onRemove()})
+   SocialDropdownMenu(menu,{menu=false}){
+    SocialDropdownMenuItem(text={Text(if(checked)"Снять выделение"else "Выбрать")},onClick={menu=false;onSelect()})
+    SocialDropdownMenuItem(text={Text("Поделиться ссылкой")},onClick={menu=false;shareMusic(context,track)})
+    SocialDropdownMenuItem(text={Text("Добавить в плейлист")},onClick={menu=false;onPlaylist()})
+    SocialDropdownMenuItem(text={Text("Играть следующим")},onClick={menu=false;s.enqueue(track,true)})
+    SocialDropdownMenuItem(text={Text("Добавить в очередь")},onClick={menu=false;s.enqueue(track)})
+    SocialDropdownMenuItem(text={Text(if(s.downloaded(track))"Удалить скачанный файл"else "Скачать")},enabled=!s.downloadsBusy,onClick={menu=false;if(s.downloaded(track))s.removeDownload(track)else s.download(track)})
+    if(moveUp!=null)SocialDropdownMenuItem(text={Text("Выше в плейлисте")},onClick={menu=false;moveUp()})
+    if(moveDown!=null)SocialDropdownMenuItem(text={Text("Ниже в плейлисте")},onClick={menu=false;moveDown()})
+    if(onRemove!=null)SocialDropdownMenuItem(text={Text("Убрать из плейлиста")},onClick={menu=false;onRemove()})
    }
   }},
   modifier=Modifier.combinedClickable(enabled=enabled,onClick={if(selection)onSelect()else onPlay()},onLongClick=onSelect,onLongClickLabel="Выбрать трек"),

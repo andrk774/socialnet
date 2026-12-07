@@ -22,6 +22,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 fun verifyNotificationUI(i: Instrumentation): String {
     val c=i.targetContext
     check(!MobileSync.get(c).api.hasSession()) { "Use a signed-out QA emulator" }
+    val avatar=android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888).apply{eraseColor(android.graphics.Color.rgb(53,128,220))}
+    val notification=ConversationNotifications.build(c,42,91,501,"Анна · проверка","Сообщение для проверки",androidx.core.graphics.drawable.IconCompat.createWithBitmap(avatar))
+    val style=checkNotNull(androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
+    check(style.messages.single().person?.name=="Анна · проверка" && style.messages.single().person?.icon!=null)
+    check(style.messages.single().text=="Сообщение для проверки")
+    check(notification.visibility==android.app.Notification.VISIBILITY_PRIVATE)
+    check(notification.publicVersion.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)=="Новое сообщение")
+    check(notification.actions.single().remoteInputs.single().resultKey==ConversationNotifications.REPLY)
+    check(ConversationNotifications.build(c,42,91,502,"Анна","Зашифрованное сообщение",reply=false).actions.isNullOrEmpty())
     val calls=CopyOnWriteArrayList<String>();var removed=false
     val api=SocialnetApi(c)
     val fixture=OkHttpClient.Builder().addInterceptor { chain ->
@@ -71,6 +80,10 @@ fun verifyNotificationUI(i: Instrumentation): String {
         i.uiAutomation.executeShellCommand("pm grant ${c.packageName} android.permission.POST_NOTIFICATIONS").close()
         Thread.sleep(250);check(NotificationSetup.allowed(c));BackgroundNotifications.notify(c)
         val manager=c.getSystemService(NotificationManager::class.java)
+        manager.notify("socialnet-chat-qa",1,notification)
+        i.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close();waitFor("Анна · проверка");Thread.sleep(400)
+        i.uiAutomation.takeScreenshot()?.let{image->File(c.cacheDir,"conversation-notification.png").outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};image.recycle()}
+        i.uiAutomation.executeShellCommand("cmd statusbar collapse").close()
         repeat(20){if(manager.activeNotifications.any{it.tag=="socialnet-notifications"})return "PASS: native menu, own-row removal, category mute, settings navigation and Android notification renderer; all API writes intercepted locally.\n";Thread.sleep(100)}
         error("Android notification was not posted")
     } catch(e:Throwable) {
@@ -78,6 +91,7 @@ fun verifyNotificationUI(i: Instrumentation): String {
         throw IllegalStateException("Fixture calls: "+calls.joinToString()+"; "+e.message,e)
     } finally {
         c.getSystemService(NotificationManager::class.java).cancel("socialnet-notifications",1)
+        c.getSystemService(NotificationManager::class.java).cancel("socialnet-chat-qa",1)
         i.runOnMainSync{activity.finish()};api.screenCache.clear();fixture.connectionPool.evictAll()
     }
 }

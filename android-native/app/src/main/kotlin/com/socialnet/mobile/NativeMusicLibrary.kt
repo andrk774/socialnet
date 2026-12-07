@@ -75,9 +75,9 @@ import org.json.JSONObject
     item{Row(Modifier.padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
      Column(Modifier.weight(1f)){Text(if(tab==3)"Скачанное"else "Мои треки",style=MaterialTheme.typography.titleLarge);Text("${shown.size} треков · ${musicDuration(shown.sumOf{it.optLong("duration_sec")})}",style=MaterialTheme.typography.bodySmall)}
      IconButton(onClick={transfer=true}){Icon(Icons.Default.Download,"Перенос музыки")}
-     Box{IconButton(onClick={toolsMenu=true}){Icon(Icons.Default.MoreVert,"Меню медиатеки")};DropdownMenu(toolsMenu,{toolsMenu=false}){
-      MusicOrder.entries.forEach{o->DropdownMenuItem(text={Text(if(o==MusicOrder.SAVED)"По добавлению"else o.label)},onClick={order=o;toolsMenu=false})}
-      DropdownMenuItem(text={Text("Кабинет артиста")},onClick={toolsMenu=false;cabinet=true})
+     Box{IconButton(onClick={toolsMenu=true}){Icon(Icons.Default.MoreVert,"Меню медиатеки")};SocialDropdownMenu(toolsMenu,{toolsMenu=false}){
+      MusicOrder.entries.forEach{o->SocialDropdownMenuItem(text={Text(if(o==MusicOrder.SAVED)"По добавлению"else o.label)},onClick={order=o;toolsMenu=false})}
+      SocialDropdownMenuItem(text={Text("Кабинет артиста")},onClick={toolsMenu=false;cabinet=true})
      }}
     }}
     if(shown.isNotEmpty())item{Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){

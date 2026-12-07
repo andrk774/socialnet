@@ -18,9 +18,9 @@ import org.json.JSONObject
 
 @Composable fun TrackQueueActions(s:MusicSession,track:JSONObject){var open by remember{mutableStateOf(false)};Box{
  IconButton(onClick={open=true}){Icon(Icons.Default.MoreVert,"Действия с треком")}
- DropdownMenu(open,{open=false}){
- DropdownMenuItem(text={Text("Играть следующим")},leadingIcon={Icon(Icons.Default.PlaylistPlay,null)},onClick={s.enqueue(track,true);open=false})
- DropdownMenuItem(text={Text("Добавить в очередь")},leadingIcon={Icon(Icons.Default.QueueMusic,null)},onClick={s.enqueue(track);open=false})
+ SocialDropdownMenu(open,{open=false}){
+ SocialDropdownMenuItem(text={Text("Играть следующим")},leadingIcon={Icon(Icons.Default.PlaylistPlay,null)},onClick={s.enqueue(track,true);open=false})
+ SocialDropdownMenuItem(text={Text("Добавить в очередь")},leadingIcon={Icon(Icons.Default.QueueMusic,null)},onClick={s.enqueue(track);open=false})
  }
 }}
 @Composable fun MusicQueue(s:MusicSession,api:SocialnetApi){

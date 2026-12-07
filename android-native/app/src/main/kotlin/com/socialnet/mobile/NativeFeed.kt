@@ -61,9 +61,9 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
     }
     Box{
      IconButton(onClick={feedMenu=true}){Icon(Icons.Outlined.Tune,"Настройки ленты")}
-     DropdownMenu(feedMenu,{feedMenu=false}){
-      DropdownMenuItem(text={Text("Лента и интересы")},leadingIcon={Icon(Icons.Outlined.Tune,null)},onClick={feedMenu=false;dialog="interests"})
-      DropdownMenuItem(text={Text("Обновить")},leadingIcon={Icon(Icons.Outlined.Refresh,null)},enabled=!busy,onClick={feedMenu=false;revision++})
+     SocialDropdownMenu(feedMenu,{feedMenu=false}){
+      SocialDropdownMenuItem(text={Text("Лента и интересы")},leadingIcon={Icon(Icons.Outlined.Tune,null)},onClick={feedMenu=false;dialog="interests"})
+      SocialDropdownMenuItem(text={Text("Обновить")},leadingIcon={Icon(Icons.Outlined.Refresh,null)},enabled=!busy,onClick={feedMenu=false;revision++})
      }
     }
    }
@@ -85,10 +85,10 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  val name=community?.optString("name")?:"${author.optString("first_name")} ${author.optString("last_name")}"
  Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
  Row(Modifier.weight(1f).clickable{open(if(community!=null)"c/${community.optString("slug")}"else "u/${author.optString("username")}")},verticalAlignment=Alignment.CenterVertically){if((community?:author).optString("avatar_url").isNotBlank()&&!(community?:author).isNull("avatar_url"))RemoteArtwork(api,(community?:author).optString("avatar_url"),Modifier.size(42.dp).clip(CircleShape))else Icon(Icons.Outlined.AccountCircle,null,Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant);Column(Modifier.weight(1f).padding(start=10.dp)){Text(name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Text(feedDate(p.optString("created_at")),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
- Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия записи")};DropdownMenu(menu,{menu=false}){
- DropdownMenuItem(text={Text("Открыть запись")},onClick={menu=false;open("p/${p.getLong("id")}")})
- DropdownMenuItem(text={Text("Скопировать ссылку")},onClick={menu=false;(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Запись",BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"))})
- DropdownMenuItem(text={Text("Поделиться")},onClick={menu=false;context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"),"Поделиться"))})
+ Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия записи")};SocialDropdownMenu(menu,{menu=false}){
+ SocialDropdownMenuItem(text={Text("Открыть запись")},onClick={menu=false;open("p/${p.getLong("id")}")})
+ SocialDropdownMenuItem(text={Text("Скопировать ссылку")},onClick={menu=false;(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Запись",BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"))})
+ SocialDropdownMenuItem(text={Text("Поделиться")},onClick={menu=false;context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"),"Поделиться"))})
  }}}
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
  p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}};p.rows("videos").forEach{NativeVideo(api,it.optString("mp4_url").ifBlank{it.optString("hls_url")})}

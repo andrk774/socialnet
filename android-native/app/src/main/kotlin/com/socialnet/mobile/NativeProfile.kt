@@ -56,10 +56,10 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  var appearanceMenu by remember{mutableStateOf(false)}
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
   FilledTonalButton(onClick={edit=true},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.Edit,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Редактировать профиль")}
-  Box{OutlinedIconButton(onClick={appearanceMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия с профилем")};DropdownMenu(expanded=appearanceMenu,onDismissRequest={appearanceMenu=false}){
-   DropdownMenuItem(text={Text("Изменить фото")},leadingIcon={Icon(Icons.Outlined.Person,null)},onClick={appearanceMenu=false;imageEdit="avatar"})
-   DropdownMenuItem(text={Text("Изменить обложку")},leadingIcon={Icon(Icons.Outlined.Image,null)},onClick={appearanceMenu=false;imageEdit="cover"})
-   DropdownMenuItem(text={Text("Добавить историю")},leadingIcon={Icon(Icons.Outlined.AddCircleOutline,null)},onClick={appearanceMenu=false;story=true})
+  Box{OutlinedIconButton(onClick={appearanceMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия с профилем")};SocialDropdownMenu(expanded=appearanceMenu,onDismissRequest={appearanceMenu=false}){
+   SocialDropdownMenuItem(text={Text("Изменить фото")},leadingIcon={Icon(Icons.Outlined.Person,null)},onClick={appearanceMenu=false;imageEdit="avatar"})
+   SocialDropdownMenuItem(text={Text("Изменить обложку")},leadingIcon={Icon(Icons.Outlined.Image,null)},onClick={appearanceMenu=false;imageEdit="cover"})
+   SocialDropdownMenuItem(text={Text("Добавить историю")},leadingIcon={Icon(Icons.Outlined.AddCircleOutline,null)},onClick={appearanceMenu=false;story=true})
   }}
  }
  }
@@ -68,7 +68,6 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  if(rel.optBoolean("can_write"))OutlinedButton(onClick={openSection(context,"im/u/$id")}){Icon(Icons.Outlined.ChatBubbleOutline,"Написать")}
  }
  }
- if(status=="self")TextButton(onClick={openSection(context,"photos")},modifier=Modifier.padding(horizontal=16.dp)){Icon(Icons.Outlined.PhotoLibrary,null);Text("Мои фотографии")}
  val tabs=if(status=="self")listOf("Записи","Фото","Музыка","Друзья","Видео")else listOf("Записи","Музыка","Друзья","Видео")
  SocialTabs(tabs,tabs.indexOf(tab).coerceAtLeast(0)){tab=tabs[it]}
  HorizontalDivider()

@@ -71,7 +71,7 @@ import org.json.JSONObject
     IconButton(onClick={s.downloadMany(tracks);center=true},enabled=tracks.isNotEmpty()&&!s.downloadsBusy){Icon(Icons.Default.Download,"Скачать весь плейлист")}
     IconButton(onClick={dialog="add"},enabled=!busy){Icon(Icons.Default.PlaylistAdd,"Добавить треки из медиатеки")}
     IconButton(onClick={selecting=!selecting;selected=emptySet()},enabled=!busy){Icon(Icons.Default.Checklist,"Выбрать несколько треков")}
-    Box{IconButton(onClick={sorting=true},enabled=!busy){Icon(Icons.Default.Sort,"Сортировка")};DropdownMenu(sorting,{sorting=false}){MusicOrder.entries.forEach{o->DropdownMenuItem(text={Text(o.label)},onClick={order=o;sorting=false})}}}
+    Box{IconButton(onClick={sorting=true},enabled=!busy){Icon(Icons.Default.Sort,"Сортировка")};SocialDropdownMenu(sorting,{sorting=false}){MusicOrder.entries.forEach{o->SocialDropdownMenuItem(text={Text(o.label)},onClick={order=o;sorting=false})}}}
     IconButton(onClick={action{reload(p.getLong("id"));clear()}},enabled=!busy){Icon(Icons.Default.Refresh,"Обновить плейлист")}
    }
    if(order!=MusicOrder.SAVED)TextButton(onClick={saveOrder(p,musicRows(tracks,"",order).map{it.getString("id")})},enabled=!busy&&query.isBlank()){Text("Сохранить этот порядок")}

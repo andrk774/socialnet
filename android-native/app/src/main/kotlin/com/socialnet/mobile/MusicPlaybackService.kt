@@ -155,7 +155,7 @@ class MusicPlaybackService : MediaSessionService() {
                 CommandButton.Builder(if (music.saved) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
                     .setDisplayName(if (music.saved) "Убрать из моей музыки" else "Добавить в мою музыку")
                     .setSessionCommand(saveCommand).setSlots(CommandButton.SLOT_OVERFLOW).build(),
-                CommandButton.Builder(CommandButton.ICON_STOP).setDisplayName("Закрыть плеер")
+                CommandButton.Builder(CommandButton.ICON_UNDEFINED).setIconResId(R.drawable.ic_music_close).setDisplayName("Закрыть плеер")
                     .setSessionCommand(stopCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()))
         }
         sessionPlayer.refresh()

@@ -32,12 +32,12 @@ import kotlinx.coroutines.CancellationException
   Column{
    ListItem(headlineContent={Text(name,style=MaterialTheme.typography.titleLarge)},supportingContent={Text(if(username.isNotBlank())"@$username"else "Загрузка профиля…")},leadingContent={Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer){Box(Modifier.size(56.dp),contentAlignment=Alignment.Center){Text(name.take(1).uppercase(),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onPrimaryContainer)}}},trailingContent={Box{
     IconButton(onClick={accountMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Меню аккаунта")}
-    DropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}){
-     DropdownMenuItem(text={Text("Мой профиль")},leadingIcon={Icon(Icons.Outlined.Person,null)},enabled=username.isNotBlank(),onClick={accountMenu=false;onOpen("u/$username")})
-     DropdownMenuItem(text={Text("Настройки")},leadingIcon={Icon(Icons.Outlined.Settings,null)},onClick={accountMenu=false;onOpen("settings")})
-     DropdownMenuItem(text={Text("Помощь")},leadingIcon={Icon(Icons.Outlined.HelpOutline,null)},onClick={accountMenu=false;onOpen("help")})
+    SocialDropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}){
+     SocialDropdownMenuItem(text={Text("Мой профиль")},leadingIcon={Icon(Icons.Outlined.Person,null)},enabled=username.isNotBlank(),onClick={accountMenu=false;onOpen("u/$username")})
+     SocialDropdownMenuItem(text={Text("Настройки")},leadingIcon={Icon(Icons.Outlined.Settings,null)},onClick={accountMenu=false;onOpen("settings")})
+     SocialDropdownMenuItem(text={Text("Помощь")},leadingIcon={Icon(Icons.Outlined.HelpOutline,null)},onClick={accountMenu=false;onOpen("help")})
      HorizontalDivider()
-     DropdownMenuItem(text={Text("Выйти",color=MaterialTheme.colorScheme.error)},leadingIcon={Icon(Icons.Outlined.Logout,null,tint=MaterialTheme.colorScheme.error)},onClick={accountMenu=false;onLogout()})
+     SocialDropdownMenuItem(text={Text("Выйти",color=MaterialTheme.colorScheme.error)},leadingIcon={Icon(Icons.Outlined.Logout,null,tint=MaterialTheme.colorScheme.error)},onClick={accountMenu=false;onLogout()})
     }
    }},modifier=Modifier.clickable(enabled=username.isNotBlank()){onOpen("u/$username")}.padding(vertical=8.dp))
    Row(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
