@@ -9,7 +9,7 @@ import (
 func TestUXCommunicationLimits(t *testing.T) {
 	ts, s, _ := setupFull(t, 1000)
 	admin, a, b, c := register(t, ts, "limitadmin"), register(t, ts, "limita"), register(t, ts, "limitb"), register(t, ts, "limitc")
-	if err := s.store.SetRole(t.Context(), admin.ID, "admin"); err != nil {
+	if err := setTestRole(t, s, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	path := p("/admin/communication-limits")

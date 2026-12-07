@@ -8,7 +8,7 @@ import (
 func TestMessageReportsPrivacyAndModeration(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	sender, recipient, outsider, mod := register(t, ts, "sender"), register(t, ts, "recipient"), register(t, ts, "outsider"), register(t, ts, "moder")
-	if err := srv.store.SetRole(t.Context(), mod.ID, "moderator"); err != nil {
+	if err := setTestRole(t, srv, mod.ID, "moderator"); err != nil {
 		t.Fatal(err)
 	}
 	message := sender.req("POST", p("/users/%d/messages", recipient.ID), map[string]any{"body": "Reported message only"}, 201)
@@ -65,11 +65,11 @@ func TestMessageReportsPrivacyAndModeration(t *testing.T) {
 			t.Fatal("protected body exposed")
 		}
 	}
-	if err := srv.store.SetRole(t.Context(), mod.ID, "user"); err != nil {
+	if err := setTestRole(t, srv, mod.ID, "user"); err != nil {
 		t.Fatal(err)
 	}
 	mod.req("GET", chatPath, nil, 403)
-	if err := srv.store.SetRole(t.Context(), mod.ID, "moderator"); err != nil {
+	if err := setTestRole(t, srv, mod.ID, "moderator"); err != nil {
 		t.Fatal(err)
 	}
 	mod.req("POST", p("/mod/reports/%d/resolve", reportID), map[string]any{"action": "hide"}, 400)

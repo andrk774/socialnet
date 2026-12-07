@@ -23,7 +23,10 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, http.StatusOK, struct {
+		selfView
+		Permissions []string `json:"permissions"`
+	}{v, viewerFrom(r.Context()).Permissions})
 }
 
 type profileRequest struct {

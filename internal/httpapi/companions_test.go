@@ -10,7 +10,7 @@ func TestCompanionAds(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	anna, bob, eve, mod := register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "eve"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
 
 	// Анна принимает сообщения только от друзей — отклики всё равно доходят

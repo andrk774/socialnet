@@ -754,6 +754,20 @@ for method,path,tag,summary in [
     r(method,A+path,tag,summary,body={"type":"object"} if method in ("POST","PUT","PATCH") else None,resp="json")
 r("GET","/audio-covers/{file}","music","Обложка трека",resp="binary",auth=False)
 
+schemas["Self"]["properties"]["permissions"] = arr(str_)
+grant = obj(user_id=int_, permissions=arr(str_), revision=int_)
+review = obj(id=uuid, subject_id=int_, scope=enum("messages", "photos"), reason=str_, expires_at=dt)
+r("POST", A+"/links/check", "security", "Проверить адрес по локально загруженной базе фишинга; адрес не отправляется поставщику базы", obj(url=str_), obj(status=enum("blocked","no_known_threats","unavailable"),provider=str_,checked_at=dt,**{"feed_updated_at?":dt}), auth=False)
+r("GET", A+"/staff/permissions", "moderation", "Каталог локальных полномочий (access.manage)", resp="json")
+r("GET", A+"/staff/users/{id}/permissions", "moderation", "Полномочия сотрудника (access.manage)", resp=grant)
+r("PUT", A+"/staff/users/{id}/permissions", "moderation", "Изменить полномочия с проверкой ревизии и аудитом", obj(permissions=arr(str_),revision=int_,reason=str_),grant)
+r("POST", A+"/staff/private/reviews", "moderation", "Открыть служебный просмотр на 30 минут: отдельное разрешение для каждого раздела", obj(subject_id=int_,scope=enum("messages","photos"),reason=str_),review,code=201)
+r("DELETE", A+"/staff/private/reviews/{review}", "moderation", "Закрыть собственный служебный просмотр", code=204)
+r("GET", A+"/staff/private/reviews/{review}/conversations", "moderation", "Диалоги выбранного пользователя: private.messages.read, аудит до ответа", resp="json")
+r("GET", A+"/staff/private/reviews/{review}/conversations/{conversation}", "moderation", "Переписка выбранного пользователя; E2EE не расшифровывается", resp="json")
+r("GET", A+"/staff/private/reviews/{review}/photos", "moderation", "Фотографии выбранного пользователя: private.photos.read, аудит до ответа", resp="json")
+r("GET", A+"/staff/private/reviews/{review}/photos/{media}", "moderation", "Открыть фотографию в служебном просмотре с отдельной записью аудита", resp="binary")
+
 def build(routes_file=None):
     paths = {}
     for (method, path), d in sorted(R.items(), key=lambda x: (x[0][1], x[0][0])):

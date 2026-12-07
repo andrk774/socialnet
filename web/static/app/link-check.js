@@ -1,23 +1,86 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { checkLink } from "./link-safety.js";
+import { linkCheckEnabled, setLinkCheckEnabled } from "./link-preferences.js";
+import { ErrorLine } from "./ui.js";
 export function LinkCheckPage() {
     const [hash, setHash] = useState(location.hash);
-    useEffect(() => { const update = () => setHash(location.hash); window.addEventListener("hashchange", update); return () => window.removeEventListener("hashchange", update); }, []);
+    const [attempt, setAttempt] = useState(0);
+    const [paused, setPaused] = useState(false);
+    const [state, setState] = useState("checking");
+    const heading = useRef(null);
+    useEffect(() => { const update = () => { setPaused(false); setHash(location.hash); }; window.addEventListener("hashchange", update); return () => window.removeEventListener("hashchange", update); }, []);
     let raw = "";
     try {
         raw = decodeURIComponent(hash.slice(1));
     }
-    catch { /* rejected below */ }
+    catch { /* The local validator rejects an empty destination. */ }
     const result = checkLink(raw);
-    const heading = useRef(null);
-    useEffect(() => { heading.current?.focus(); }, [hash]);
+    useEffect(() => {
+        const previous = document.querySelector('meta[name="referrer"]');
+        const old = previous?.content;
+        const meta = previous || document.createElement("meta");
+        meta.name = "referrer";
+        meta.content = "no-referrer";
+        if (!previous)
+            document.head.appendChild(meta);
+        return () => { if (previous)
+            meta.content = old || "";
+        else
+            meta.remove(); };
+    }, []);
+    useEffect(() => {
+        const controller = new AbortController();
+        let canceled = false;
+        let redirect;
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        heading.current?.focus();
+        const open = () => { setState("opening"); redirect = setTimeout(() => { if (!canceled)
+            location.replace(result.url); }, 800); };
+        if (result.blocked)
+            setState("blocked");
+        else if (paused)
+            setState("paused");
+        else if (!linkCheckEnabled())
+            open();
+        else {
+            setState("checking");
+            void (async () => {
+                try {
+                    const response = await fetch("/api/v1/links/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: result.url }), credentials: "same-origin", cache: "no-store", signal: controller.signal });
+                    if (!response.ok)
+                        throw new Error("check unavailable");
+                    const data = await response.json();
+                    if (canceled)
+                        return;
+                    if (data.status === "blocked")
+                        setState("blocked");
+                    else if (data.status !== "no_known_threats")
+                        setState("unavailable");
+                    else if (result.reasons.length)
+                        setState("warning");
+                    else
+                        open();
+                }
+                catch {
+                    if (!canceled)
+                        setState("unavailable");
+                }
+                finally {
+                    clearTimeout(timeout);
+                }
+            })();
+        }
+        return () => { canceled = true; controller.abort(); clearTimeout(timeout); if (redirect)
+            clearTimeout(redirect); };
+    }, [raw, attempt, paused]);
+    const titles = { checking: "Проверяем ссылку…", opening: "Открываем сайт…", blocked: "Переход заблокирован", warning: "Проверьте адрес сайта", unavailable: "Проверка временно недоступна", paused: "Переход отменён" };
     return h("main", { class: "link-check", id: "main" },
         h("a", { class: "link-check-brand", href: "/" }, "SocialNet"),
         h("section", { class: "link-check-card", "aria-labelledby": "link-check-title" },
-            h("span", { class: "link-check-icon", "aria-hidden": "true" }, "\u2197"),
+            h("span", { class: "link-check-icon", "aria-hidden": "true" }, state === "blocked" ? "!" : "↗"),
             h("p", { class: "link-check-eyebrow" }, "\u041F\u0420\u041E\u0412\u0415\u0420\u041A\u0410 \u0421\u0421\u042B\u041B\u041A\u0418"),
-            h("h1", { ref: heading, tabIndex: -1, id: "link-check-title" }, result.blocked ? "Переход заблокирован" : "Вы переходите на другой сайт"),
+            h("h1", { ref: heading, tabIndex: -1, id: "link-check-title", "aria-live": "polite" }, titles[result.blocked ? "blocked" : state]),
             result.host && h("div", { class: "link-check-address" },
                 h("small", null, "\u0410\u0434\u0440\u0435\u0441 \u0441\u0430\u0439\u0442\u0430"),
                 h("strong", { dir: "ltr" }, result.host),
@@ -25,9 +88,34 @@ export function LinkCheckPage() {
                     h("summary", null, "\u041F\u043E\u043B\u043D\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430"),
                     h("code", { dir: "ltr" }, result.url))),
             result.reasons.length > 0 && h("ul", { class: "link-check-warnings" }, result.reasons.map(reason => h("li", { key: reason }, reason))),
-            !result.blocked && h("p", null, "\u041F\u0440\u043E\u0432\u0435\u0440\u0435\u043D \u0444\u043E\u0440\u043C\u0430\u0442 \u0430\u0434\u0440\u0435\u0441\u0430. \u0421\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 \u0441\u0430\u0439\u0442\u0430 \u0438 \u0434\u0430\u043B\u044C\u043D\u0435\u0439\u0448\u0438\u0435 \u043F\u0435\u0440\u0435\u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u043D\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u0435\u043D\u044B. \u041D\u0435 \u0432\u0432\u043E\u0434\u0438\u0442\u0435 \u043F\u0430\u0440\u043E\u043B\u044C Mango ID \u043D\u0430 \u043D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u043E\u043C \u0441\u0430\u0439\u0442\u0435."),
+            state === "checking" && h("p", null, "\u0421\u0432\u0435\u0440\u044F\u0435\u043C \u0430\u0434\u0440\u0435\u0441 \u0441 \u0431\u0430\u0437\u043E\u0439 \u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0445 \u0444\u0438\u0448\u0438\u043D\u0433\u043E\u0432\u044B\u0445 \u0441\u0441\u044B\u043B\u043E\u043A. \u041F\u043E\u0441\u043B\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u0441\u0430\u0439\u0442 \u043E\u0442\u043A\u0440\u043E\u0435\u0442\u0441\u044F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438."),
+            state === "opening" && h("p", null, linkCheckEnabled() ? "Совпадений в базе не найдено. Переходим на сайт." : "Проверка отключена в настройках этого браузера. Переходим на сайт."),
+            state === "blocked" && !result.blocked && h("p", null, "\u0410\u0434\u0440\u0435\u0441 \u043D\u0430\u0439\u0434\u0435\u043D \u0432 \u0431\u0430\u0437\u0435 \u0444\u0438\u0448\u0438\u043D\u0433\u043E\u0432\u044B\u0445 \u0441\u0441\u044B\u043B\u043E\u043A. \u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D."),
+            state === "unavailable" && h("p", null, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438. \u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D."),
             h("div", { class: "link-check-actions" },
                 h("a", { class: "link-check-back", href: "/" }, "\u041E\u0441\u0442\u0430\u0442\u044C\u0441\u044F \u0432 SocialNet"),
-                !result.blocked && h("a", { class: "primary", href: result.url, "data-link-approved": "true", target: "_blank", rel: "noopener noreferrer", referrerPolicy: "no-referrer" }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u043D\u0430 \u0441\u0430\u0439\u0442 \u2197")),
-            h("p", { class: "link-check-footnote" }, "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F \u043D\u0430 \u0432\u0430\u0448\u0435\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435. \u0414\u043E \u043D\u0430\u0436\u0430\u0442\u0438\u044F \u00AB\u041F\u0435\u0440\u0435\u0439\u0442\u0438\u00BB \u0441\u0430\u0439\u0442 \u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F.")));
+                (state === "opening" || state === "checking") && h("button", { onClick: () => setPaused(true) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u0435\u0440\u0435\u0445\u043E\u0434"),
+                state === "unavailable" && h("button", { onClick: () => { setPaused(false); setAttempt(n => n + 1); } }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443"),
+                !result.blocked && ["warning", "unavailable", "paused"].includes(state) && h("a", { class: "primary", href: result.url, "data-link-approved": "true", target: "_blank", rel: "noopener noreferrer", referrerPolicy: "no-referrer" }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u043D\u0430 \u0441\u0430\u0439\u0442 \u2197")),
+            h("p", { class: "link-check-footnote" },
+                "\u0411\u0430\u0437\u0430: Phishing.Database. \u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0445 \u0444\u0438\u0448\u0438\u043D\u0433\u043E\u0432\u044B\u0445 \u0430\u0434\u0440\u0435\u0441\u043E\u0432 \u043D\u0435 \u0441\u043A\u0430\u043D\u0438\u0440\u0443\u0435\u0442 \u0444\u0430\u0439\u043B\u044B \u0438 \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 \u0441\u0430\u0439\u0442\u0430. ",
+                h("a", { href: "/settings?tab=security" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438"))));
+}
+export function LinkSecuritySetting() {
+    const [enabled, setEnabled] = useState(linkCheckEnabled);
+    const [error, setError] = useState(null);
+    return h("section", null,
+        h("h3", null, "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0441\u0441\u044B\u043B\u043E\u043A"),
+        h("label", { class: "row" },
+            h("input", { type: "checkbox", checked: enabled, onChange: e => { const value = e.currentTarget.checked; try {
+                    setLinkCheckEnabled(value);
+                    setEnabled(value);
+                    setError(null);
+                }
+                catch (err) {
+                    setError(err);
+                } } }),
+            "\u041F\u0440\u043E\u0432\u0435\u0440\u044F\u0442\u044C \u0432\u043D\u0435\u0448\u043D\u0438\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043F\u0435\u0440\u0435\u0434 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u043E\u043C"),
+        h("p", { class: "muted" }, "\u041F\u043E\u0441\u043B\u0435 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u043F\u043E \u0431\u0430\u0437\u0435 \u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0445 \u0444\u0438\u0448\u0438\u043D\u0433\u043E\u0432\u044B\u0445 \u0441\u0441\u044B\u043B\u043E\u043A \u0441\u0430\u0439\u0442 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438. \u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0432 \u044D\u0442\u043E\u043C \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435."),
+        h(ErrorLine, { error: error }));
 }

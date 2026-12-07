@@ -13,7 +13,7 @@ func TestAreaNotices(t *testing.T) {
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	srv.publicLimiter = newIPRateLimiter(100, 100)
 	anna, mod := register(t, ts, "anna"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	day := func(n int) string { return time.Now().In(uralTime).AddDate(0, 0, n).Format(time.DateOnly) }
 
 	// маршрут возле Таганая (hikeGPX — 55.05…55.07, 60.1)

@@ -57,7 +57,7 @@ import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, navigate, query, usePath } from "./router.js";
-import { loadMe, me, setMe, useMe } from "./session.js";
+import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { GeoSearchPage } from "./geosearch.js";
@@ -195,7 +195,7 @@ function Shell() {
   if (!user) return <Loading />;
   if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection")) return <ConsentGate />;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-  const allGroups: [string, NavItem[]][] = user.role === "user" ? navGroups
+  const allGroups: [string, NavItem[]][] = !isStaff() ? navGroups
     : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
   const groups: [string,NavItem[]][] = allGroups.map(([title,items])=>[title,items.filter(([url])=>!hidden.includes(url))]);
   const link = (href: string, label: string, cls?: string, full?: string) => (

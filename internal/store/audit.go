@@ -56,38 +56,41 @@ func canonicalJSON(ctx context.Context, tx pgx.Tx, raw json.RawMessage) (json.Ra
 // AppendAudit дописывает запись в цепочку. Блокировка — чтобы два запроса
 // не взяли один и тот же «предыдущий» хеш.
 func (s *Store) AppendAudit(ctx context.Context, e AuditEntry) error {
-	return s.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7324002)`); err != nil {
-			return err
-		}
-		var prev []byte
-		err := tx.QueryRow(ctx, `SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&prev)
-		if errors.Is(err, pgx.ErrNoRows) {
-			prev = make([]byte, 32)
-		} else if err != nil {
-			return err
-		}
-		if e.Details, err = canonicalJSON(ctx, tx, e.Details); err != nil {
-			return err
-		}
-		e.CreatedAt = time.Now().UTC().Truncate(time.Microsecond)
-		hash := auditHash(prev, e)
-		var ip *string
-		if e.IP != "" {
-			ip = &e.IP
-		}
-		var details *string
-		if e.Details != nil {
-			d := string(e.Details)
-			details = &d
-		}
-		_, err = tx.Exec(ctx, `
-			INSERT INTO audit_log (actor_id, actor_role, action, target, details, status, ip, user_agent, request_id, created_at, prev_hash, hash)
-			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::inet, $8, $9, $10, $11, $12)`,
-			e.ActorID, e.ActorRole, e.Action, e.Target, details, e.Status, ip, truncate(e.UserAgent, 300),
-			e.RequestID, e.CreatedAt, prev, hash)
+	return s.inTx(ctx, func(tx pgx.Tx) error { return s.AppendAuditTx(ctx, tx, e) })
+}
+
+// AppendAuditTx ties sensitive changes and their audit record to one commit.
+func (s *Store) AppendAuditTx(ctx context.Context, tx pgx.Tx, e AuditEntry) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7324002)`); err != nil {
 		return err
-	})
+	}
+	var prev []byte
+	err := tx.QueryRow(ctx, `SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&prev)
+	if errors.Is(err, pgx.ErrNoRows) {
+		prev = make([]byte, 32)
+	} else if err != nil {
+		return err
+	}
+	if e.Details, err = canonicalJSON(ctx, tx, e.Details); err != nil {
+		return err
+	}
+	e.CreatedAt = time.Now().UTC().Truncate(time.Microsecond)
+	hash := auditHash(prev, e)
+	var ip *string
+	if e.IP != "" {
+		ip = &e.IP
+	}
+	var details *string
+	if e.Details != nil {
+		d := string(e.Details)
+		details = &d
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO audit_log (actor_id, actor_role, action, target, details, status, ip, user_agent, request_id, created_at, prev_hash, hash)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::inet, $8, $9, $10, $11, $12)`,
+		e.ActorID, e.ActorRole, e.Action, e.Target, details, e.Status, ip, truncate(e.UserAgent, 300),
+		e.RequestID, e.CreatedAt, prev, hash)
+	return err
 }
 
 const auditCols = `id, actor_id, actor_role, action, target, details::text, status, COALESCE(host(ip), ''), user_agent, request_id, created_at, prev_hash, hash`

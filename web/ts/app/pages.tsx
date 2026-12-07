@@ -1,3 +1,4 @@
+import { LinkSecuritySetting } from "./link-check.js";
 import { FeedWelcome } from "./feedwelcome.js";
 import { NotificationActions } from "./notificationactions.js";
 import { AdvertisementSlot } from "./advertising.js";
@@ -303,6 +304,7 @@ export function SettingsPage() {
   return (
     <section class="settings">
       <h1>Безопасность</h1>
+      <LinkSecuritySetting/>
       <SecurityFactor/>
       <ErrorLine error={error} />
       <h2>Где выполнен вход</h2><p class="muted">Очистка завершит сеансы на остальных устройствах. Текущий вход сохранится.</p>

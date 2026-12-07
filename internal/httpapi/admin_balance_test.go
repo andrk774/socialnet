@@ -10,7 +10,7 @@ func TestAdminBalanceAdjustment(t *testing.T) {
 	path := p(fmt.Sprintf("/admin/users/%d/balance", anna.ID))
 	req := map[string]any{"amount": 100, "direction": "add", "memo": "Correction", "idempotency_key": "adjust-1"}
 	anna.req("POST", path, req, 403)
-	_ = srv.store.SetRole(t.Context(), bob.ID, "moderator")
+	_ = setTestRole(t, srv, bob.ID, "moderator")
 	bob.req("POST", path, req, 403)
 	admin.req("POST", path, req, 201)
 	admin.req("POST", path, req, 200)

@@ -67,7 +67,7 @@ func (s *Server) community(w http.ResponseWriter, r *http.Request) (*store.Commu
 	}
 	v := viewerFrom(r.Context())
 	c, err := s.store.CommunityByID(r.Context(), v.ID, id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Hidden && v.Role == "user") {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Hidden && !v.Can("reports.read")) {
 		writeError(w, http.StatusNotFound, "not_found", "community not found")
 		return nil, false
 	}
@@ -92,7 +92,7 @@ func (s *Server) handleGetCommunityBySlug(w http.ResponseWriter, r *http.Request
 		return
 	}
 	c, err := s.store.CommunityBySlug(r.Context(), v.ID, slug)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Hidden && v.Role == "user") {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Hidden && !v.Can("reports.read")) {
 		writeError(w, http.StatusNotFound, "not_found", "community not found")
 		return
 	}

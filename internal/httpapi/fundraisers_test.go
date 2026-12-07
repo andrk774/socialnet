@@ -10,7 +10,7 @@ func TestFundraisers(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	srv.walletLimiter = newIPRateLimiter(1000, 1000)
 	admin, owner, anna, bob, eve := register(t, ts, "admin"), register(t, ts, "owner"), register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "eve")
-	_ = srv.store.SetRole(t.Context(), admin.ID, "admin")
+	_ = setTestRole(t, srv, admin.ID, "admin")
 	verifyEmail(t, srv, anna, bob, eve)
 	mint(t, admin, anna.ID, 1000, "mint-anna-f")
 	mint(t, admin, bob.ID, 1000, "mint-bob-f")

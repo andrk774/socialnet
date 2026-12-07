@@ -8,7 +8,7 @@ func TestRouteMarks(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	anna, bob, carol, mod := register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "carol"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	befriend(t, anna, bob)
 	_, route := uploadFile(t, ts, anna, "/api/v1/routes", "track.gpx", []byte(hikeGPX()), nil)
 	rid := route["id"].(string)

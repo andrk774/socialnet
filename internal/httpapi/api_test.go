@@ -85,6 +85,14 @@ type testClient struct {
 	ua   string // User-Agent, чтобы имитировать разные устройства
 }
 
+func setTestRole(t *testing.T, srv *Server, id int64, role string) error {
+	t.Helper()
+	if err := srv.store.SetRole(t.Context(), id, role); err != nil {
+		return err
+	}
+	return srv.store.BootstrapStaff(t.Context(), id, role)
+}
+
 func newClient(t *testing.T, base string) *testClient {
 	jar, _ := cookiejar.New(nil)
 	return &testClient{t: t, base: base, http: &http.Client{Jar: jar}}

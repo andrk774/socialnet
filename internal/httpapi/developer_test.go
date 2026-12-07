@@ -201,7 +201,7 @@ func TestOAuthConfidentialClient(t *testing.T) {
 		t.Fatalf("basic auth: %d %v", code, tok)
 	}
 	// у админа токен приложения не даёт прав админа
-	if _, err := srv.store.Pool().Exec(t.Context(), `UPDATE users SET role = 'admin' WHERE id = $1`, anna.ID); err != nil {
+	if err := setTestRole(t, srv, anna.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	appAnna := as(anna, tok["access_token"].(string))

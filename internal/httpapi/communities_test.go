@@ -107,10 +107,17 @@ func TestSearch(t *testing.T) {
 func TestModeration(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	admin, mod, spammer, victim := register(t, ts, "admin"), register(t, ts, "mod"), register(t, ts, "spammer"), register(t, ts, "victim")
-	if err := srv.store.SetRole(t.Context(), admin.ID, "admin"); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	admin.req("PUT", p("/admin/users/%d/role", mod.ID), map[string]any{"role": "moderator"}, 204)
+	mod.req("GET", p("/mod/reports"), nil, 403) // роль сама по себе не назначает полномочия
+	grant := func(keys []string, revision int) {
+		admin.req("PUT", p("/staff/users/%d/permissions", mod.ID), map[string]any{
+			"permissions": keys, "revision": revision, "reason": "Допуск к обработке жалоб пользователей",
+		}, 200)
+	}
+	grant([]string{"reports.read", "reports.resolve"}, 0)
 	mod.req("PUT", p("/admin/users/%d/role", victim.ID), map[string]any{"role": "admin"}, 403) // модератор не админ
 
 	post := spammer.req("POST", p("/posts"), map[string]any{"text": "купи слона"}, 201)
@@ -131,6 +138,16 @@ func TestModeration(t *testing.T) {
 
 	// скрыть пост: пропадает для всех, жалобы закрываются
 	rid := int64(rep["id"].(float64))
+	// Право закрывать жалобы не даёт права скрывать публикации или блокировать автора.
+	for _, action := range []string{"hide", "ban"} {
+		mod.req("POST", p("/mod/reports/%d/resolve", rid), map[string]any{"action": action}, 403)
+		victim.req("GET", p("/posts/%d", pid), nil, 200)
+		spammer.req("GET", p("/users/me"), nil, 200)
+	}
+	if n := len(items(mod.req("GET", p("/mod/reports"), nil, 200))); n != 2 {
+		t.Fatalf("denied action changed reports: %d", n)
+	}
+	grant([]string{"reports.read", "reports.resolve", "content.restrict", "users.ban"}, 1)
 	mod.req("POST", p("/mod/reports/%d/resolve", rid), map[string]any{"action": "hide", "note": "спам"}, 204)
 	mod.req("POST", p("/mod/reports/%d/resolve", rid), map[string]any{"action": "hide"}, 409)
 	victim.req("GET", p("/posts/%d", pid), nil, 404)
@@ -151,6 +168,12 @@ func TestModeration(t *testing.T) {
 	// иерархия: модератор не банит модераторов и админов
 	mod.req("POST", p("/mod/users/%d/ban", admin.ID), map[string]any{"reason": "бунт"}, 403)
 	mod.req("POST", p("/mod/users/%d/ban", mod.ID), map[string]any{"reason": "сам"}, 403)
+	// Сотрудник с локальными правами защищён и при обычной роли Mango ID.
+	admin.req("PUT", p("/staff/users/%d/permissions", victim.ID), map[string]any{
+		"permissions": []string{"support.read"}, "revision": 0, "reason": "Доступ сотрудника к обращениям пользователей",
+	}, 200)
+	mod.req("POST", p("/mod/users/%d/ban", victim.ID), map[string]any{"reason": "проверка защиты сотрудника"}, 403)
+	victim.req("GET", p("/users/me"), nil, 200)
 
 	mod.req("POST", p("/mod/users/%d/unban", spammer.ID), nil, 204)
 	if _, _, code := login(t, ts, "spammer@example.com", "password-spammer", ""); code != 200 {
@@ -196,7 +219,7 @@ func TestSecurityTxtAndVulnReports(t *testing.T) {
 
 	admin := register(t, ts, "admin")
 	user := register(t, ts, "user")
-	_ = srv.store.SetRole(t.Context(), admin.ID, "admin")
+	_ = setTestRole(t, srv, admin.ID, "admin")
 	user.req("GET", p("/admin/vulnerability-reports"), nil, 403)
 	list := items(admin.req("GET", p("/admin/vulnerability-reports"), nil, 200))
 	if len(list) != 1 {

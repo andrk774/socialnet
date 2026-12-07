@@ -14,7 +14,7 @@ func TestPlusSubscription(t *testing.T) {
 	srv.cfg.PlusPrice = 199
 	srv.walletLimiter = newIPRateLimiter(1000, 1000)
 	admin, anna, bob := register(t, ts, "admin"), register(t, ts, "anna"), register(t, ts, "bob")
-	_ = srv.store.SetRole(t.Context(), admin.ID, "admin")
+	_ = setTestRole(t, srv, admin.ID, "admin")
 	verifyEmail(t, srv, anna, bob)
 
 	if st := anna.req("GET", p("/plus"), nil, 200); st["active"] != false || st["price"].(float64) != 199 {

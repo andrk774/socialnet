@@ -53,7 +53,7 @@ func TestAdminNotifications(t *testing.T) {
 		if err := srv.store.AdminSetPassword(t.Context(), sender, "new-hash"); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("sender password editable: %v", err)
 		}
-		if err := srv.store.SetRole(t.Context(), sender, "admin"); !errors.Is(err, store.ErrNotFound) {
+		if err := setTestRole(t, srv, sender, "admin"); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("sender role editable: %v", err)
 		}
 		admin.req("PUT", p("/admin/users/%d/account-label", sender), map[string]any{"kind": ""}, 404)
@@ -175,7 +175,7 @@ func TestAdminNotificationPushPrivacy(t *testing.T) {
 func TestAdminNotificationBatchRevocationAndWorkers(t *testing.T) {
 	srv, admin, anna, bob, reg := setupWallet(t)
 	otherAdmin := reg("otheradmin")
-	if err := srv.store.SetRole(t.Context(), otherAdmin.ID, "admin"); err != nil {
+	if err := setTestRole(t, srv, otherAdmin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	key := "1ef912c8-d671-4997-a894-7f3c12bab031"
@@ -183,7 +183,7 @@ func TestAdminNotificationBatchRevocationAndWorkers(t *testing.T) {
 	admin.req("POST", p("/admin/notifications"), payload, 202)
 	// Even another admin cannot inspect the first admin's private batch.
 	otherAdmin.req("GET", p("/admin/notifications/%s", key), nil, 404)
-	if err := srv.store.SetRole(t.Context(), admin.ID, "user"); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "user"); err != nil {
 		t.Fatal(err)
 	}
 	if ds, err := srv.store.ProcessAdminNotificationBatch(t.Context()); err != nil || len(ds) != 0 {

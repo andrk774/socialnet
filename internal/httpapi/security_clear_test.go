@@ -6,7 +6,7 @@ func TestSecurityClear(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	admin, anna, bob := register(t, ts, "admin"), register(t, ts, "anna"), register(t, ts, "bob")
 	pool := srv.store.Pool()
-	if _, err := pool.Exec(t.Context(), `UPDATE users SET role='admin' WHERE id=$1`, admin.ID); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `INSERT INTO security_events(user_id,type) VALUES ($1,'login'),($2,'login')`, anna.ID, bob.ID); err != nil {
@@ -43,7 +43,7 @@ func TestSecurityClear(t *testing.T) {
 
 	anna.req("POST", p("/mod/alerts/clear"), nil, 403)
 	anna.req("GET", p("/mod/users/%d/security-events", bob.ID), nil, 403)
-	if _, err := pool.Exec(t.Context(), `UPDATE users SET role='moderator' WHERE id=$1`, anna.ID); err != nil {
+	if err := setTestRole(t, srv, anna.ID, "moderator"); err != nil {
 		t.Fatal(err)
 	}
 	anna.req("GET", p("/mod/alerts"), nil, 200)

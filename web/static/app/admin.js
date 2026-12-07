@@ -1,3 +1,4 @@
+import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
 import { VerificationAdmin } from "./verification.js";
 import { AdvertisingPage } from "./advertising.js";
 import { MediaAnalytics } from "./mediaanalytics.js";
@@ -14,7 +15,7 @@ import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fullName, get, post, put } from "./api.js";
 import { navigate, query } from "./router.js";
-import { me } from "./session.js";
+import { me, can } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
 import { NoticesTab } from "./notices.js";
 import { AdminNotificationProgress } from "./adminnotification.js";
@@ -22,24 +23,23 @@ import { AdminNotificationDialog } from "./adminnotification.js";
 import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
 const tabs = [
-    ["verification", "Верификация", true],
-    ["ads", "Реклама", false],
-    ["video-analytics", "Видеоаналитика", true], ["audio-analytics", "Аудиоаналитика", true],
-    ["live", "\u042d\u0444\u0438\u0440\u044b", true],
-    ["maps", "Карты", true],
-    ["monetization", "Монетизация", true],
-    ["tickets", "Обращения", true],
-    ["system", "Система", true], ["roles", "Роли", true],
-    ["stats", "Сводка", true], ["users", "Пользователи", true], ["reports", "Жалобы", false],
-    ["notices", "Предупреждения", false], ["security", "Журнал безопасности", false], ["alerts", "Тревоги", false], ["audit", "Журнал", true],
+    ["stats", "Сводка", "analytics.read"], ["users", "Пользователи", "users.read"],
+    ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
+    ["tickets", "Обращения", "support.read"], ["verification", "Верификация", "verification.manage"],
+    ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
+    ["ads", "Реклама", "ads.read"], ["video-analytics", "Видеоаналитика", "analytics.read"],
+    ["audio-analytics", "Аудиоаналитика", "analytics.read"], ["live", "Эфиры", "system.read"],
+    ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"],
+    ["system", "Система", "system.read"], ["security", "Журнал безопасности", "security.read"],
+    ["alerts", "Тревоги", "security.read"], ["audit", "Журнал", "audit.read"],
 ];
 export function AdminPage() {
-    const isAdmin = me()?.role === "admin";
-    const available = tabs.filter(([, , adminOnly]) => isAdmin || !adminOnly);
+    const isAdmin = can("system.manage");
+    const available = tabs.filter(([, , permission]) => permission.split("|").some(can));
     const requested = query("tab");
-    const tab = available.find(([key]) => key === requested)?.[0] ?? (isAdmin ? "stats" : "reports");
+    const tab = available.find(([key]) => key === requested)?.[0] ?? available[0]?.[0];
     const user = query("user");
-    if (!isAdmin && me()?.role !== "moderator")
+    if (!available.length)
         return h("section", null,
             h("h1", null, "\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430"));
     return (h("section", { class: "admin" },
@@ -51,44 +51,24 @@ export function AdminPage() {
         h("div", { class: "tabs admin-navigation", role: "tablist", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F" }, available.map(([k, label], index) => (h("button", { key: k, id: `admin-tab-${k}`, role: "tab", "aria-controls": "admin-panel", tabIndex: tab === k ? 0 : -1, "aria-selected": tab === k, class: tab === k ? "tab on" : "tab", onClick: () => navigate(`/admin?tab=${k}`), onKeyDown: e => { const offset = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!offset && e.key !== "Home" && e.key !== "End")
                 return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? available.length - 1 : (index + offset + available.length) % available.length; const key = available[next][0]; navigate(`/admin?tab=${key}`); document.getElementById(`admin-tab-${key}`)?.focus(); } }, label)))),
         h("div", { class: "admin-content", id: "admin-panel", role: "tabpanel", "aria-labelledby": `admin-tab-${tab}` },
-            tab === "verification" && isAdmin && h(VerificationAdmin, null),
+            tab === "verification" && h(VerificationAdmin, null),
             tab === "ads" && h(AdvertisingPage, { staff: true }),
-            tab === "tickets" && isAdmin && h(TicketsPage, { staff: true }),
-            tab === "live" && isAdmin && h(LiveAdmin, null),
-            tab === "maps" && isAdmin && h(MapsAdmin, null),
-            tab === "monetization" && isAdmin && h(MonetizationTab, null),
-            tab === "stats" && isAdmin && h(StatsTab, null),
-            tab === "video-analytics" && isAdmin && h(MediaAnalytics, { key: "video", kind: "video" }),
-            tab === "audio-analytics" && isAdmin && h(MediaAnalytics, { key: "audio", kind: "audio" }),
-            tab === "system" && isAdmin && h(SystemTab, null),
-            tab === "roles" && isAdmin && h(Fragment, null,
-                h("section", { class: "admin-role-panel" },
-                    h("div", { class: "admin-section-heading" },
-                        h("div", null,
-                            h("h2", null, "\u0420\u043E\u043B\u0438 \u0438 \u043F\u0440\u0430\u0432\u0430"),
-                            h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u043D\u0438\u0436\u0435, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0435\u0433\u043E \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u0438 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0434\u043E\u0441\u0442\u0443\u043F.")),
-                        h("a", { class: "link", href: "/admin?tab=audit" }, "\u0416\u0443\u0440\u043D\u0430\u043B \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439 \u2192")),
-                    h("div", { class: "admin-role-grid" },
-                        h("article", null,
-                            h("span", { class: "admin-role-badge role-user" }, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C"),
-                            h("h3", null, "\u041B\u0438\u0447\u043D\u044B\u0439 \u0430\u043A\u043A\u0430\u0443\u043D\u0442"),
-                            h("p", null, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u0438 \u043C\u0435\u0434\u0438\u0430 \u0432 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0434\u043E\u0441\u0442\u0443\u043F\u0430.")),
-                        h("article", null,
-                            h("span", { class: "admin-role-badge role-moderator" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440"),
-                            h("h3", null, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0435"),
-                            h("p", null, "\u0420\u0430\u0437\u0431\u043E\u0440 \u0436\u0430\u043B\u043E\u0431 \u0438 \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0439. \u0411\u0435\u0437 \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043A \u043C\u0435\u0442\u0440\u0438\u043A\u0430\u043C \u0441\u0438\u0441\u0442\u0435\u043C\u044B \u0438 \u043D\u0430\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044E \u0440\u043E\u043B\u0435\u0439.")),
-                        h("article", null,
-                            h("span", { class: "admin-role-badge role-admin" }, "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440"),
-                            h("h3", null, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043B\u0430\u0442\u0444\u043E\u0440\u043C\u043E\u0439"),
-                            h("p", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438, \u0440\u043E\u043B\u0438, \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u044B\u0435 \u043C\u0435\u0442\u0440\u0438\u043A\u0438, \u0442\u0440\u0435\u0432\u043E\u0433\u0438 \u0438 \u0436\u0443\u0440\u043D\u0430\u043B \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439."))),
-                    h("p", { class: "admin-role-note" }, "\u0412\u0441\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u0436\u0443\u0440\u043D\u0430\u043B. \u0421\u0432\u043E\u044E \u0440\u043E\u043B\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043D\u0435\u043B\u044C\u0437\u044F; \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F.")),
-                h(UsersTab, null)),
-            tab === "users" && isAdmin && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),
+            tab === "tickets" && h(TicketsPage, { staff: true }),
+            tab === "live" && h(LiveAdmin, null),
+            tab === "maps" && h(MapsAdmin, null),
+            tab === "monetization" && h(MonetizationTab, null),
+            tab === "stats" && h(StatsTab, null),
+            tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
+            tab === "audio-analytics" && h(MediaAnalytics, { key: "audio", kind: "audio" }),
+            tab === "system" && h(SystemTab, null),
+            tab === "roles" && h(StaffAccessPanel, null),
+            tab === "private" && h(PrivateReviewPanel, null),
+            tab === "users" && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),
             tab === "reports" && h(ReportsTab, null),
             tab === "notices" && h(NoticesTab, null),
             tab === "alerts" && h(AlertsTab, null),
             tab === "security" && h(StaffSecurityTab, { isAdmin: isAdmin }),
-            tab === "audit" && isAdmin && h(AuditTab, null))));
+            tab === "audit" && h(AuditTab, null))));
 }
 function StatsTab() {
     const s = useLoad(() => get("/admin/stats"), []);
@@ -455,7 +435,7 @@ function UserCardView({ id }) {
             run(() => post(`/mod/users/${u.id}/ban`, { reason }), "Пользователь заблокирован, его сеансы завершены.");
     };
     return (h("div", { class: "admin-card" },
-        h(AccountLabelEditor, { key: u.id, id: u.id }),
+        can("users.manage") && h(AccountLabelEditor, { key: u.id, id: u.id }),
         h("p", null,
             h("a", { href: "/admin?tab=users" }, "\u2039 \u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438")),
         h("div", { class: "profile-head" },
@@ -514,25 +494,16 @@ function UserCardView({ id }) {
                     " \u043C\u043E\u043D\u0435\u0442",
                     u.debt > 0 && `, долг ${u.debt}`))),
         h(AdminSubscription, { subscription: u.subscription }),
-        h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
-        h(AdminProfileEditor, { key: id, user: u, onSaved: () => card.reload() }),
+        can("finance.manage") && h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
+        can("users.manage") && h(AdminProfileEditor, { key: id, user: u, onSaved: () => card.reload() }),
         !self && !u.is_bot && (h("div", { class: "row" },
-            !u.banned_at && h("button", { class: "ghost", onClick: reset }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u0434\u043B\u044F \u0441\u0431\u0440\u043E\u0441\u0430 \u043F\u0430\u0440\u043E\u043B\u044F"),
-            h("button", { class: "ghost", onClick: () => confirm("Завершить все сеансы и отозвать токены приложений?") && run(() => post(`/admin/users/${u.id}/revoke-sessions`), "Все сеансы завершены.") }, "\u0412\u044B\u0439\u0442\u0438 \u043E\u0442\u043E\u0432\u0441\u044E\u0434\u0443"),
-            u.banned_at
+            can("users.manage") && !u.banned_at && h("button", { class: "ghost", onClick: reset }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u0434\u043B\u044F \u0441\u0431\u0440\u043E\u0441\u0430 \u043F\u0430\u0440\u043E\u043B\u044F"),
+            can("users.manage") && h("button", { class: "ghost", onClick: () => confirm("Завершить все сеансы и отозвать токены приложений?") && run(() => post(`/admin/users/${u.id}/revoke-sessions`), "Все сеансы завершены.") }, "\u0412\u044B\u0439\u0442\u0438 \u043E\u0442\u043E\u0432\u0441\u044E\u0434\u0443"),
+            can("users.ban") && (u.banned_at
                 ? h("button", { class: "ghost", onClick: () => run(() => post(`/mod/users/${u.id}/unban`), "Блокировка снята.") }, "\u0420\u0430\u0437\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u0442\u044C")
-                : h("button", { class: "ghost danger", onClick: ban }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u0442\u044C"),
-            h("label", { class: "sr-only", for: "role" }, "\u0420\u043E\u043B\u044C"),
-            h("select", { id: "role", value: u.role, onChange: (e) => {
-                    const role = e.target.value;
-                    if (confirm(`Назначить роль «${roleLabel[role]}»?`))
-                        run(() => put(`/admin/users/${u.id}/role`, { role }), "Роль изменена.");
-                    else
-                        e.target.value = u.role;
-                } },
-                h("option", { value: "user" }, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C"),
-                h("option", { value: "moderator" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440"),
-                h("option", { value: "admin" }, "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440")))),
+                : h("button", { class: "ghost danger", onClick: ban }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u0442\u044C")),
+            can("access.manage") && h("a", { class: "button ghost", href: `/admin?tab=roles&user=${u.id}` }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043F\u043E\u043B\u043D\u043E\u043C\u043E\u0447\u0438\u044F"),
+            (can("private.messages.read") || can("private.photos.read")) && h("a", { class: "button ghost", href: `/admin?tab=private&user=${u.id}` }, "\u0421\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0439 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440"))),
         h("p", { class: "muted" }, "\u041F\u0430\u0440\u043E\u043B\u044C \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0443 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D: \u0432 \u0431\u0430\u0437\u0435 \u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E \u043D\u0435\u043E\u0431\u0440\u0430\u0442\u0438\u043C\u044B\u0439 \u0445\u044D\u0448."),
         note && h("p", { class: "note", role: "status" }, note),
         h(ErrorLine, { error: error }),
@@ -627,12 +598,12 @@ function ReportsTab() {
                     h(Time, { iso: r.created_at }))),
             h("span", { class: "row tight" },
                 r.status === "open" && r.target_type === "message" && h(ReportChat, { reportId: r.id }),
-                r.status === "open" && h("button", { class: "ghost", onClick: () => resolve(r, "dismiss") }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C"),
-                r.status === "open" && r.target_type !== "user" && r.target_type !== "message" && r.target && !r.target.hidden && h("button", { class: "ghost", onClick: () => resolve(r, "hide") }, "\u0421\u043A\u0440\u044B\u0442\u044C"),
-                r.status !== "open" && r.target && r.target_type !== "user" && modPath[r.target_type] && (r.target.hidden
+                can("reports.resolve") && r.status === "open" && h("button", { class: "ghost", onClick: () => resolve(r, "dismiss") }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C"),
+                can("reports.resolve") && can("content.restrict") && r.status === "open" && r.target_type !== "user" && r.target_type !== "message" && r.target && !r.target.hidden && h("button", { class: "ghost", onClick: () => resolve(r, "hide") }, "\u0421\u043A\u0440\u044B\u0442\u044C"),
+                can("content.restrict") && r.status !== "open" && r.target && r.target_type !== "user" && modPath[r.target_type] && (r.target.hidden
                     ? h("button", { class: "ghost", onClick: () => setHidden(r, false) }, "\u0412\u0435\u0440\u043D\u0443\u0442\u044C")
                     : h("button", { class: "ghost", onClick: () => setHidden(r, true) }, "\u0421\u043A\u0440\u044B\u0442\u044C")),
-                r.status === "open" && r.target && h("button", { class: "ghost danger", onClick: () => resolve(r, "ban") }, "\u0411\u0430\u043D \u0430\u0432\u0442\u043E\u0440\u0430")))))))));
+                can("reports.resolve") && can("users.ban") && r.status === "open" && r.target && h("button", { class: "ghost danger", onClick: () => resolve(r, "ban") }, "\u0411\u0430\u043D \u0430\u0432\u0442\u043E\u0440\u0430")))))))));
 }
 const ruleLabel = {
     login_bruteforce: "Перебор пароля", password_spray: "Перебор по многим аккаунтам", token_reuse: "Повтор refresh-токена",

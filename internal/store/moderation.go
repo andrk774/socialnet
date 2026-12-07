@@ -334,6 +334,13 @@ func (s *Store) SetRole(ctx context.Context, userID int64, role string) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(83019244)`); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(83019245)`); err != nil {
+			return err
+		}
+		// Match the grant/review lock order: staff_access before users.
+		if _, err := tx.Exec(ctx, `SELECT user_id FROM staff_access WHERE user_id=$1 FOR UPDATE`, userID); err != nil {
+			return err
+		}
 		var current string
 		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id=$1 AND system_identity IS NULL FOR UPDATE`, userID).Scan(&current); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -350,6 +357,23 @@ func (s *Store) SetRole(ctx context.Context, userID int64, role string) error {
 			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE users SET role=$2 WHERE id=$1`, userID, role)
+		if err == nil && role == "user" {
+			var managers int
+			if err = tx.QueryRow(ctx, `SELECT count(*) FROM staff_access a JOIN users u ON u.id=a.user_id WHERE a.user_id<>$1 AND 'access.manage'=ANY(a.permissions) AND u.banned_at IS NULL`, userID).Scan(&managers); err != nil {
+				return err
+			}
+			var manages bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM staff_access WHERE user_id=$1 AND 'access.manage'=ANY(permissions))`, userID).Scan(&manages); err != nil {
+				return err
+			}
+			if manages && managers == 0 {
+				return ErrLastAdmin
+			}
+			if _, err = tx.Exec(ctx, `UPDATE staff_access_reviews SET revoked_at=now() WHERE actor_id=$1 AND revoked_at IS NULL`, userID); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `DELETE FROM staff_access WHERE user_id=$1`, userID)
+		}
 		return err
 	})
 }
