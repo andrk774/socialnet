@@ -44,6 +44,7 @@ jobs:
         run: |
           node tools/vk-music-bridge/build-automation.cjs
           python3 api/gen_openapi.py
+          python3 scripts/audit_api_contracts.py --check
           git diff --exit-code -- tools/vk-music-bridge/auto-import.js api/openapi.json
       - name: Queue, permissions, retries, catalogue, playlist identity
         run: node --test tools/vk-music-bridge/*.test.cjs

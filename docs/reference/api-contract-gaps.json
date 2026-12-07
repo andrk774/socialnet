@@ -1,0 +1,1208 @@
+{
+  "criterion": "object without properties or typed additionalProperties; requires manual review, not automatically a defect",
+  "operations": [
+    {
+      "operation": "GET /api/v1/admin/ai",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/admin/ai",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/admin/ai/test",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/alerts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/audit",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/communication-limits",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/admin/communication-limits",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/live/health",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/admin/maps/check",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/media-analytics",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/monetization",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/admin/monetization/plan",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/security-events",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/site",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/admin/site",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/system",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/verifications",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/admin/verifications/{id}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/ai/generate",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/ai/status",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/app-directory",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/app-directory/categories",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/app-directory/nocode",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/app-directory/{id}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/app-directory/{id}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/app-directory/{id}/android/{session}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/app-directory/{id}/content",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/app-directory/{id}/editors",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/app-directory/{id}/editors",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/app-directory/{id}/invitation",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/app-directory/{id}/previews",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/app-directory/{id}/previews",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/arcade/ranking",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/arcade/runs/{id}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/arcade/saves/{game}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/arcade/saves/{game}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/artist/me",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/artist/me",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/auth/providers",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/author-studio",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/call-rooms",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/call-rooms/{rid}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/call-rooms/{rid}/action",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/call-rooms/{rid}/recordings",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/collections",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/collections",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/collections/{cid}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PATCH /api/v1/collections/{cid}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/collections/{cid}/items",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{cid}/apps",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/communities/{cid}/apps",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{cid}/sections/{section}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/communities/{cid}/sections/{section}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/communities/{cid}/sections/{section}/permissions",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/communities/{cid}/sections/{section}/{page}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{cid}/sections/{section}/{page}/history",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/communities/{id}/appearance",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{id}/audit",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{id}/bans",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{id}/callback",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{id}/invitations",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{id}/longpoll",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/communities/{id}/management",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/communities/{id}/management",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/community-invitations",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "DELETE /api/v1/conversations/{id}/messages/{mid}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/conversations/{id}/messages/{mid}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/conversations/{id}/pin",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/conversations/{id}/scheduled-messages",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/conversations/{id}/scheduled-messages",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/conversations/{id}/topics",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/conversations/{id}/topics",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PATCH /api/v1/conversations/{id}/topics/{topic}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/conversations/{id}/topics/{topic}/messages",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/dating",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/dating/boost",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/dating/me",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/dating/me",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/dating/{id}/like",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/discover/communities",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/feed/preferences",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/feed/preferences",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/forms",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/friends/suggestions",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/games/rankings",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/games/{id}/achievements",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/games/{id}/ranking",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/games/{id}/scores",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/live",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/live",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/live/{lid}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/live/{lid}/action",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/live/{lid}/preview",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/live/{lid}/recordings",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/loyalty",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/loyalty/redeem",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/market",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/market/cart",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/market/cart",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/market/orders",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/market/orders",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/market/orders/{id}/status",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/market/products",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/market/products/{id}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/messages/search",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/mod/alerts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/mod/reports/{id}/conversation",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/artist/subscription",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/music/artist/subscription",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/catalog",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/preferences",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/music/preferences/{id}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "DELETE /api/v1/nearby",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/nearby",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/nearby",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/openapi.json",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/payments/yookassa",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/plus",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PATCH /api/v1/plus",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/plus/buy",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/post-drafts/{scope}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/post-drafts/{scope}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/product-events",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/programs/{kind}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/programs/{kind}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/programs/{kind}/{project}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PATCH /api/v1/programs/{kind}/{project}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/programs/{kind}/{project}/submissions",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/programs/{kind}/{project}/submissions",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PATCH /api/v1/programs/{kind}/{project}/submissions/{submission}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/resumable-videos",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/resumable-videos/{upload}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/resumable-videos/{upload}/chunks/{part}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/resumable-videos/{upload}/complete",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/spoken",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/spoken",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/spoken/episodes/{id}/progress",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/spoken/uploads",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/spoken/{id}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/spoken/{id}",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/spoken/{id}/episodes",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/spoken/{id}/subscribe",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/staff/permissions",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/staff/private/reviews/{review}/conversations",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/staff/private/reviews/{review}/conversations/{conversation}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/staff/private/reviews/{review}/photos",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/stickers",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tracks/{tid}/cover",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/users/me/cover",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/me/profile-sections",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/users/me/profile-sections/{section}",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/me/verification",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/users/me/verification",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/{id}/cover",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/{id}/profile-sections",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/video-feed",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/video-history",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/video-messages",
+      "sections": [
+        "requestBody",
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/video-messages/{vid}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/videos/{vid}/audience",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/videos/{vid}/captions",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/videos/{vid}/edit-media",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/videos/{vid}/experience",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/videos/{vid}/progress",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/videos/{vid}/retry",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/videos/{vid}/saved",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/videos/{vid}/saved",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/videos/{vid}/view",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /manifest.webmanifest",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    }
+  ],
+  "scoped_operations": 0
+}
