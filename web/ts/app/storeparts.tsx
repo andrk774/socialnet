@@ -13,6 +13,7 @@ export function appColor(id:number){return palette[Math.abs(id)%palette.length]}
 export function StoreGlyph({name}:{name:string}) {
  const paths:Record<string,string>={
   apps:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+ phone:"M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM10 5h4M11 19h2",
   game:"M7 7h10c3 0 5 11 3 12-2 1-4-4-5-4H9c-1 0-3 5-5 4C2 18 4 7 7 7zM6 11h5M8.5 8.5v5M16 10h.1M18 12h.1",
   search:"M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5",
   bookmark:"M6 3h12v18l-6-4-6 4z",

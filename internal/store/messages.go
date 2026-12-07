@@ -372,6 +372,23 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 			if tag.RowsAffected() != 1 {
 				return ErrBadMedia
 			}
+			// Compatibility with clients predating the upload purpose field.
+			// Do not reclassify explicitly saved gallery photos or album/public assets.
+			if a.Kind == "photo" {
+				if _, err := tx.Exec(ctx, `UPDATE media m SET upload_purpose='message'
+				 WHERE m.id=$1::uuid AND m.owner_id=$2 AND m.upload_purpose='legacy'
+				 AND m.album_id IS NULL AND NOT m.is_sticker
+				 AND NOT EXISTS(SELECT 1 FROM post_media p WHERE p.media_id=m.id)
+				 AND NOT EXISTS(SELECT 1 FROM users u WHERE u.avatar_media_id=m.id)
+				 AND NOT EXISTS(SELECT 1 FROM profile_covers p WHERE p.media_id=m.id)
+				 AND NOT EXISTS(SELECT 1 FROM stories s WHERE s.media_id=m.id)
+				 AND NOT EXISTS(SELECT 1 FROM articles a WHERE a.cover_media_id=m.id OR strpos(a.body,m.id::text)>0)
+				 AND NOT EXISTS(SELECT 1 FROM comments c WHERE m.id=ANY(c.media_ids))
+				 AND NOT EXISTS(SELECT 1 FROM communities c WHERE c.avatar_media_id=m.id OR c.cover_media_id=m.id)
+				 AND NOT EXISTS(SELECT 1 FROM route_points p WHERE p.photo_id=m.id)`, a.ID, m.SenderID); err != nil {
+					return err
+				}
+			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE conversations SET last_message_id = $2 WHERE id = $1`, m.ConversationID, id); err != nil {
 			return err

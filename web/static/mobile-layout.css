@@ -1,5 +1,5 @@
 /* Native dialog sizing must not depend on the flex sizing of its page. */
-dialog[open]:not(.call-overlay):not(.quick-chat-window) {
+dialog[open]:not(.call-overlay):not(.quick-chat-window):not(.chat-photo-viewer):not(.detailed-viewer):not(.photo-viewer) {
   box-sizing: border-box;
   height: max-content;
   min-height: min(180px, 70vh);
@@ -20,7 +20,7 @@ dialog[open] :is(h2,p,label) { overflow-wrap: anywhere; }
 .chat > .create[open] summary { margin-bottom: 16px; }
 .chat-log { min-height: 180px; }
 @media(max-width:760px) {
-  dialog[open]:not(.call-overlay):not(.quick-chat-window) {
+  dialog[open]:not(.call-overlay):not(.quick-chat-window):not(.chat-photo-viewer):not(.detailed-viewer):not(.photo-viewer) {
     width: calc(100vw - 24px);
     max-width: calc(100vw - 24px);
     margin: auto;

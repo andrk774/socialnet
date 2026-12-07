@@ -4,18 +4,20 @@ import { me } from "./session.js";
 import { get } from "./api.js";
 import { navigate, usePath } from "./router.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
-import { services } from "./servicecatalog.js";
+import { services as builtinServices } from "./servicecatalog.js";
+import { AndroidLabPanel, androidLabService, useAndroidLab } from "./androidlab.js";
 import { appColor, StoreBrand, StoreCard, StoreFacts, StoreGlyph, StoreIcon, storeKinds } from "./storeparts.js";
 const tabs = [["home", "Для вас"], ["miniapp", "Приложения"], ["game", "Игры"], ["plugin", "Плагины"], ["saved", "Избранное"]];
 const serviceUrl = (url) => `/services/${url.slice(1)}`;
 function read(key) { try {
     const a = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(a) ? a.filter((v) => typeof v === "string" && (services.some(s => s.url === v) || /^\/mini-apps\/\d+$/.test(v))) : [];
+    return Array.isArray(a) ? a.filter((v) => typeof v === "string" && (builtinServices.some(s => s.url === v) || v === androidLabService.url || /^\/mini-apps\/\d+$/.test(v))) : [];
 }
 catch {
     return [];
 } }
 export function ServicesPage({ slug }) {
+    const lab = useAndroidLab(), services = lab.ready ? [androidLabService, ...builtinServices] : builtinServices;
     const path = usePath(), params = new URLSearchParams(path.split("?")[1] ?? "");
     const tab = tabs.some(([id]) => id === params.get("tab")) ? params.get("tab") : "home";
     const category = params.get("category") ?? "", q = params.get("q") ?? "";
@@ -60,14 +62,21 @@ export function ServicesPage({ slug }) {
     const builtins = services.filter(s => (tab === "home" || tab === "miniapp" || tab === "saved" && favorites.includes(s.url)) && (!category || category === s.category) && matches(s.name, s.text, s.category));
     const apps = (current?.items ?? []).filter(a => tab !== "saved" || favorites.includes(`/mini-apps/${a.id}`));
     const offlineGame = (tab === "home" || tab === "game") && (!category || category === "Головоломки") && matches("Офлайн-игры: Тетрис, Змейка, 2048, Сапёр, Судоку", "Игры без интернета, скачивание и сохранение партий", "Головоломки");
-    const serviceCard = (s) => h(StoreCard, { key: s.url, name: s.name, description: s.text, category: s.category, url: serviceUrl(s.url), icon: s.icon, color: s.color, saved: favorites.includes(s.url), onSave: () => favorite(s.url), tag: "\u041E\u0442 socialnet" });
+    const serviceCard = (s) => h(StoreCard, { key: s.url, name: s.name, description: s.text, category: s.category, url: serviceUrl(s.url), icon: s.icon, color: s.color, saved: favorites.includes(s.url), onSave: () => favorite(s.url), onVisit: () => visit(s.url), tag: s.url === androidLabService.url ? "Mango · устройство подключено" : "От socialnet" });
     const appCard = (a) => h(StoreCard, { key: a.id, name: a.name, description: a.description, category: a.category, url: `/mini-apps/${a.id}`, icon: a.kind === "game" ? "game" : a.kind === "plugin" ? "plugin" : "apps", color: appColor(a.id), saved: favorites.includes(`/mini-apps/${a.id}`), onSave: () => favorite(`/mini-apps/${a.id}`), tag: storeKinds[a.kind] ?? "Приложение" });
     const selected = slug ? services.find(s => s.url === `/${slug}`) : undefined;
     const header = h("header", { class: "store-header" },
         h(StoreBrand, null),
         h("a", { class: "store-developer-link", href: "/developers?tab=apps" }, "\u0420\u0430\u0437\u0440\u0430\u0431\u043E\u0442\u0447\u0438\u043A\u0430\u043C"));
+    if (slug === "android-lab")
+        return h("section", { class: "app-store" },
+            lab.monitor,
+            header,
+            h("a", { class: "store-back", href: "/services" }, "\u0412\u0441\u0435 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F"),
+            h(AndroidLabPanel, { lab: lab }));
     if (slug)
         return h("section", { class: "app-store" },
+            lab.monitor,
             header,
             h("a", { class: "store-back", href: "/services" }, "\u0412\u0441\u0435 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F"),
             selected ? h(Fragment, null,
@@ -107,6 +116,7 @@ export function ServicesPage({ slug }) {
             notice && h("p", { role: "status" }, notice));
     const browsing = tab === "home" && !q && !category;
     return h("section", { class: "app-store" },
+        lab.monitor,
         header,
         h("form", { class: "store-search", role: "search", onSubmit: e => { e.preventDefault(); filter({ q: draft }, true); } },
             h(StoreGlyph, { name: "search" }),

@@ -64,27 +64,28 @@ export function MusicArtist({ name, play, rows }) {
                 h("span", { class: "artist-eyebrow" }, "\u0418\u0421\u041F\u041E\u041B\u041D\u0418\u0422\u0415\u041B\u042C"),
                 h("h1", { id: "artist-name", ref: heading, tabIndex: -1 }, name || "Исполнитель не указан"),
                 h("p", null, "\u041C\u0443\u0437\u044B\u043A\u0430, \u043A \u043A\u043E\u0442\u043E\u0440\u043E\u0439 \u0445\u043E\u0447\u0435\u0442\u0441\u044F \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0442\u044C\u0441\u044F"),
-                h("button", { type: "button", class: "artist-listen", disabled: !tracks.length, onClick: () => play(tracks) },
-                    h("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" },
-                        h("path", { d: "M8 5v14l11-7z" })),
-                    "\u0421\u043B\u0443\u0448\u0430\u0442\u044C",
-                    h("span", null,
-                        tracks.length,
-                        next !== null ? "+" : "")),
-                h("button", { class: "artist-follow", disabled: subscribed === null || subscribing || !tracks.length, onClick: async () => { setSubscribing(true); setError(null); try {
-                        const path = `/music/artist/subscription?name=${encodeURIComponent(name)}`;
-                        if (subscribed)
-                            await del(path);
-                        else
-                            await put(path, {});
-                        setSubscribed(!subscribed);
-                    }
-                    catch (e) {
-                        setError(e);
-                    }
-                    finally {
-                        setSubscribing(false);
-                    } } }, subscribed ? "Вы подписаны" : "Подписаться"),
+                h("div", { class: "artist-actions" },
+                    h("button", { type: "button", class: "artist-listen", disabled: !tracks.length, onClick: () => play(tracks) },
+                        h("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" },
+                            h("path", { d: "M8 5v14l11-7z" })),
+                        "\u0421\u043B\u0443\u0448\u0430\u0442\u044C",
+                        h("span", null,
+                            tracks.length,
+                            next !== null ? "+" : "")),
+                    h("button", { type: "button", class: "artist-follow", disabled: subscribed === null || subscribing || !tracks.length, onClick: async () => { setSubscribing(true); setError(null); try {
+                            const path = `/music/artist/subscription?name=${encodeURIComponent(name)}`;
+                            if (subscribed)
+                                await del(path);
+                            else
+                                await put(path, {});
+                            setSubscribed(!subscribed);
+                        }
+                        catch (e) {
+                            setError(e);
+                        }
+                        finally {
+                            setSubscribing(false);
+                        } } }, subscribed ? "Вы подписаны" : "Подписаться")),
                 h("small", { class: "artist-follow-note" }, "\u041D\u043E\u0432\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043E\u043A \u2014 \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \u00AB\u041E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F\u00BB.")),
             h("div", { class: `artist-artwork ${covers.length > 1 ? "artist-artwork-grid" : ""}`, "aria-label": "\u041E\u0431\u043B\u043E\u0436\u043A\u0438 \u0442\u0440\u0435\u043A\u043E\u0432" }, covers.length ? covers.map(url => h("img", { key: url, src: url, alt: "", loading: "lazy", onError: e => { e.currentTarget.style.visibility = "hidden"; } })) : h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.2", "aria-hidden": "true" },
                 h("path", { d: "M9 17V5l11-2v12M9 8l11-2" }),

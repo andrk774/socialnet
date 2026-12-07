@@ -62,7 +62,8 @@ func (s *Server) handleIdentityOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, mangoEnabled := s.cfg.Identity.Provider("mango")
-	writeJSON(w, 200, map[string]any{"local": s.cfg.Identity.LocalAllowed(), "providers": providers, "services": connectedServices(mangoEnabled)})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"local": s.cfg.Identity.LocalAllowed(), "providers": providers, "services": connectedServices(mangoEnabled), "android_lab_url": androidLabURL(mangoEnabled)})
 }
 
 // Discovery is lazy: a failed IdP does not prevent standalone/local server startup.

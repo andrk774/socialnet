@@ -1824,3 +1824,11 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
 .admin-notify-dialog footer{justify-content:flex-end;gap:10px}
 
 .admin-bulk-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}.admin-batch-progress{padding:16px;background:var(--tint);border:1px solid var(--line);border-radius:12px;margin:16px 0}.admin-batch-progress progress{width:100%;accent-color:var(--malachite)}
+.android-lab-probe[hidden]{display:none!important}
+.android-lab-heading{display:flex;align-items:center;gap:16px;margin:24px 0}
+.android-lab-heading h1{margin:0;font-size:26px}
+.android-lab-heading p{margin:6px 0 0;color:var(--ink-2)}
+.android-lab-heading>span:last-child{margin-left:auto;white-space:nowrap;font-size:14px}
+.android-lab-online{color:#247b61;background:#e7f5ec;border-radius:30px;padding:8px 14px}
+.android-lab-frame{display:block;width:100%;height:calc(100dvh - 180px);min-height:620px;border:1px solid var(--line);border-radius:20px;background:#f3f6f3}
+@media(max-width:650px){.android-lab-heading{flex-wrap:wrap}.android-lab-heading h1{font-size:22px}.android-lab-heading>span:last-child{margin-left:0}.android-lab-frame{height:78dvh;min-height:480px}}

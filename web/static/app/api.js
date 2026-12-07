@@ -201,6 +201,8 @@ export async function logout() {
 }
 export async function upload(path, file, fields = {}) {
     const fd = new FormData();
+    if (path === "/media" && !fields.purpose)
+        fd.append("purpose", "photo");
     for (const [k, v] of Object.entries(fields))
         fd.append(k, v);
     fd.append("file", file);

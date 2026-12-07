@@ -206,6 +206,7 @@ export async function logout() {
 
 export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
   const fd = new FormData();
+  if (path === "/media" && !fields.purpose) fd.append("purpose", "photo");
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   fd.append("file", file);
   return api<T>("POST", path, fd);
