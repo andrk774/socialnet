@@ -60,11 +60,12 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	create := s.store.CreateMedia
-	if purpose == "sticker" {
+	switch purpose {
+	case "sticker":
 		create = s.store.CreateStickerMedia
-	} else if purpose == "message" {
+	case "message":
 		create = s.store.CreateMessageMedia
-	} else if purpose == "photo" {
+	case "photo":
 		create = s.store.CreatePhotoMedia
 	}
 	id, err := create(r.Context(), me, res.Mime, res.Width, res.Height, int64(len(res.Full)))
