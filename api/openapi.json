@@ -20202,6 +20202,47 @@
     }
    }
   },
+  "/api/v1/live/{lid}/preview": {
+   "get": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Карточка эфира: доступные метаданные, напоминание пользователя и время сервера",
+    "operationId": "get_api_v1_live_lid_preview",
+    "parameters": [
+     {
+      "name": "lid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/live/{lid}/recordings": {
    "get": {
     "tags": [

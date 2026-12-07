@@ -93,6 +93,8 @@ jobs:
         run: node web/tools/test-api-retry.cjs
       - name: Отмена запросов при смене страницы
         run: node web/e2e/navigation-aborts.test.mjs
+      - name: Карточка эфира в записи сообщества
+        run: node web/e2e/livepost.test.mjs
       - name: Служебный доступ и автоматическая проверка ссылок
         run: node web/e2e/staff-link-safety.cjs
       - name: Геопоиск, даты, карта и мобильная вёрстка

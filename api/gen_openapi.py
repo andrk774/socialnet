@@ -736,6 +736,7 @@ r("POST",A+"/resumable-videos/{upload}/complete","video","Собрать фай�
 r("GET",A+"/live","video","Доступные эфиры",resp="json")
 r("POST",A+"/live","video","Запланировать эфир",obj(title=str_,**{"starts_at?":dt}),"json",201)
 r("GET",A+"/live/{lid}","video","Эфир, чат и сигналы собственного соединения",resp="json")
+r("GET",A+"/live/{lid}/preview","video","Карточка эфира: доступные метаданные, напоминание пользователя и время сервера",resp="json")
 r("POST",A+"/live/{lid}/action","video","Управление эфиром, сигналами и модерацией",obj(action=enum("start","end","join","offer","answer","beat","leave","chat","moderator","delete","pin","react","remind","recording"),**{"user_id?":int_,"generation?":int_,"sdp?":str_,"body?":str_,"message_id?":int_,"video_id?":uuid}),"json")
 r("GET",A+"/author-studio","posts","Статистика автора или community_id; format=csv для экспорта записей",resp="json")
 r("POST",A+"/posts/{id}/view","posts","Зафиксировать уникальный просмотр",code=204)

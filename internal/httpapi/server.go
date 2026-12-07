@@ -382,6 +382,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/live", s.handleLive)
 				r.Post("/live", s.handleLive)
 				r.Get("/live/{lid}", s.handleLive)
+				r.Get("/live/{lid}/preview", s.handleLive)
 				r.Post("/live/{lid}/action", s.handleLive)
 				r.Post("/live/{lid}/media", s.handleLiveMedia)
 				r.Delete("/live/{lid}/media", s.handleLiveMedia)
