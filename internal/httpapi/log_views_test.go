@@ -12,6 +12,11 @@ func TestAdminLogViewsKeepEvidence(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE users SET role='admin' WHERE id IN ($1,$2)`, admin.ID, other.ID); err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range []int64{admin.ID, other.ID} {
+		if err := srv.store.BootstrapStaff(t.Context(), id, "admin"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	user.req("POST", p("/admin/audit/clear"), nil, 403)
 	user.req("GET", p("/admin/security-events"), nil, 403)
 	user.req("POST", p("/admin/security-events/clear"), nil, 403)

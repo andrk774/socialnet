@@ -6,11 +6,32 @@ import kotlinx.coroutines.ensureActive
 
 internal fun JSONObject.pageCursor():String?=if(isNull("next_cursor"))null else optString("next_cursor").takeIf{it.isNotBlank()&&it!="null"}
 internal fun mergeChatLines(old:List<Line>,fresh:List<Line>):List<Line> = (old+fresh).associateBy{it.id}.values.sortedBy{it.id}
+// A refreshed latest page is authoritative for its window, including deletions.
+internal fun reconcileChatLines(old:List<Line>,fresh:List<Line>,complete:Boolean):List<Line> {
+ val boundary=fresh.minOfOrNull{it.id}
+ val older=if(complete||boundary==null)emptyList()else old.filter{it.id<boundary}
+ return mergeChatLines(older,fresh)
+}
 internal fun parseChatLine(m:JSONObject,owner:Long):Line{
  val attachments=m.objectItems("attachments")
  return Line(m.getLong("id"),m.optString("body"),m.optString("created_at"),
   attachments.filter{it.optString("kind") !in setOf("photo","voice","video","track")}.map{Pair(it.optString("title").ifBlank{"Файл"},it.optString("url"))},
   m.optLong("sender_id")==owner,attachments.filter{it.optString("kind")=="photo"}.map{it.optString("url")},attachments.filter{it.optString("kind") in setOf("voice","video","track")})
+}
+// Reconnect may have missed more than a page. Fetch back to the last known
+// message before committing the refreshed window; never leave a silent gap.
+internal suspend fun refreshChatWindow(api:SocialnetApi,id:Long,knownNewest:Long?):JSONObject {
+ var page=api.request("/conversations/$id/messages?limit=50",allowOffline=false)
+ val rows=page.objectItems().toMutableList();var cursor=page.pageCursor();val seen=mutableSetOf<String>()
+ require(rows.isNotEmpty()||cursor==null){"Сервер вернул пустую страницу истории с продолжением."}
+ while(knownNewest!=null&&cursor!=null&&rows.minOfOrNull{it.getLong("id")}?.let{it>knownNewest}==true){
+  currentCoroutineContext().ensureActive()
+  require(seen.add(cursor)){"Сервер повторил страницу истории. Повторите синхронизацию."}
+  page=api.request("/conversations/$id/messages?limit=50&before=$cursor",allowOffline=false)
+  val older=page.objectItems();rows.addAll(older);cursor=page.pageCursor()
+  require(older.isNotEmpty()||cursor==null){"Сервер вернул пустую страницу истории с продолжением."}
+ }
+ return JSONObject().put("items",org.json.JSONArray(rows.distinctBy{it.getLong("id")})).put("next_cursor",cursor?:JSONObject.NULL)
 }
 // Scan every page rather than presenting the latest fifty messages as a complete search.
 internal suspend fun scanChat(api:SocialnetApi,id:Long,onPage:(List<JSONObject>,Boolean)->Unit){

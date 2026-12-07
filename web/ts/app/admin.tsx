@@ -1,3 +1,4 @@
+import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
 import { VerificationAdmin } from "./verification.js";
 import { AdvertisingPage } from "./advertising.js";
 import { MediaAnalytics } from "./mediaanalytics.js";
@@ -14,7 +15,7 @@ import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Page, UserCard, fullName, get, post, put } from "./api.js";
 import { navigate, query } from "./router.js";
-import { me } from "./session.js";
+import { me, can } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
 import { NoticesTab } from "./notices.js";
 import { AdminNotificationProgress } from "./adminnotification.js";
@@ -44,27 +45,26 @@ interface Report { id: number; reporter: UserCard; target_type: string; target_i
 interface Alert { id: number; rule: string; subject: string; severity: "low" | "medium" | "high"; details: Record<string, unknown>; created_at: string; acknowledged_by: number | null }
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
-type Tab = "verification" | "ads" | "video-analytics" | "audio-analytics" | "live" | "maps" | "monetization" | "tickets" | "stats" | "system" | "roles" | "users" | "reports" | "notices" | "alerts" | "audit" | "security";
-const tabs: [Tab, string, boolean][] = [
- ["verification","Верификация",true],
- ["ads", "Реклама", false],
- ["video-analytics", "Видеоаналитика", true], ["audio-analytics", "Аудиоаналитика", true],
- ["live", "\u042d\u0444\u0438\u0440\u044b", true],
- ["maps", "Карты", true],
- ["monetization", "Монетизация", true],
- ["tickets", "Обращения", true],
-  ["system", "Система", true], ["roles", "Роли", true],
-  ["stats", "Сводка", true], ["users", "Пользователи", true], ["reports", "Жалобы", false],
-  ["notices", "Предупреждения", false], ["security", "Журнал безопасности", false], ["alerts", "Тревоги", false], ["audit", "Журнал", true],
-];
+const tabs = [
+ ["stats","Сводка","analytics.read"], ["users","Пользователи","users.read"],
+ ["reports","Жалобы","reports.read"], ["notices","Предупреждения","notices.manage"],
+ ["tickets","Обращения","support.read"], ["verification","Верификация","verification.manage"],
+ ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
+ ["ads","Реклама","ads.read"], ["video-analytics","Видеоаналитика","analytics.read"],
+ ["audio-analytics","Аудиоаналитика","analytics.read"], ["live","Эфиры","system.read"],
+ ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"],
+ ["system","Система","system.read"], ["security","Журнал безопасности","security.read"],
+ ["alerts","Тревоги","security.read"], ["audit","Журнал","audit.read"],
+] as const;
+type Tab = typeof tabs[number][0];
 
 export function AdminPage() {
-  const isAdmin = me()?.role === "admin";
-  const available=tabs.filter(([, , adminOnly]) => isAdmin || !adminOnly);
+  const isAdmin = can("system.manage");
+  const available=tabs.filter(([, , permission]) => permission.split("|").some(can));
   const requested=query("tab");
-  const tab:Tab=available.find(([key])=>key===requested)?.[0] ?? (isAdmin ? "stats" : "reports");
+  const tab:Tab=available.find(([key])=>key===requested)?.[0] ?? available[0]?.[0];
   const user = query("user");
-  if (!isAdmin&&me()?.role!=="moderator") return <section><h1>Нет доступа</h1></section>;
+  if (!available.length) return <section><h1>Нет доступа</h1></section>;
   return (
     <section class="admin">
       <header class="admin-heading"><div><span class="admin-eyebrow">Управление socialnet</span><h1>{isAdmin ? "Администрирование" : "Модерация"}</h1></div><span class={`admin-role-badge role-${isAdmin?"admin":"moderator"}`}>{isAdmin?"Администратор":"Модератор"}</span></header>
@@ -74,27 +74,24 @@ export function AdminPage() {
         ))}
       </div>
       <div class="admin-content" id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-      {tab === "verification" && isAdmin && <VerificationAdmin/>}
+      {tab === "verification" && <VerificationAdmin/>}
       {tab === "ads" && <AdvertisingPage staff/>}
-      {tab === "tickets" && isAdmin && <TicketsPage staff/>}
-      {tab === "live" && isAdmin && <LiveAdmin/>}
-      {tab === "maps" && isAdmin && <MapsAdmin/>}
-      {tab === "monetization" && isAdmin && <MonetizationTab/>}
-      {tab === "stats" && isAdmin && <StatsTab />}
-      {tab === "video-analytics" && isAdmin && <MediaAnalytics key="video" kind="video"/>}
-      {tab === "audio-analytics" && isAdmin && <MediaAnalytics key="audio" kind="audio"/>}
-      {tab === "system" && isAdmin && <SystemTab />}
-      {tab === "roles" && isAdmin && <><section class="admin-role-panel"><div class="admin-section-heading"><div><h2>Роли и права</h2><p class="muted">Выберите пользователя ниже, чтобы открыть его карточку и изменить доступ.</p></div><a class="link" href="/admin?tab=audit">Журнал изменений →</a></div><div class="admin-role-grid">
-        <article><span class="admin-role-badge role-user">Пользователь</span><h3>Личный аккаунт</h3><p>Профиль, публикации, сообщения и медиа в пределах настроек доступа.</p></article>
-        <article><span class="admin-role-badge role-moderator">Модератор</span><h3>Порядок в сообществе</h3><p>Разбор жалоб и предупреждений. Без доступа к метрикам системы и назначению ролей.</p></article>
-        <article><span class="admin-role-badge role-admin">Администратор</span><h3>Управление платформой</h3><p>Пользователи, роли, системные метрики, тревоги и журнал действий.</p></article>
-      </div><p class="admin-role-note">Все изменения записываются в журнал. Свою роль изменить нельзя; последний администратор сохраняет доступ.</p></section><UsersTab /></>}
-      {tab === "users" && isAdmin && (user ? <UserCardView id={+user} /> : <UsersTab />)}
+      {tab === "tickets" && <TicketsPage staff/>}
+      {tab === "live" && <LiveAdmin/>}
+      {tab === "maps" && <MapsAdmin/>}
+      {tab === "monetization" && <MonetizationTab/>}
+      {tab === "stats" && <StatsTab />}
+      {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
+      {tab === "audio-analytics" && <MediaAnalytics key="audio" kind="audio"/>}
+      {tab === "system" && <SystemTab />}
+      {tab === "roles" && <StaffAccessPanel/>}
+      {tab === "private" && <PrivateReviewPanel/>}
+      {tab === "users" && (user ? <UserCardView id={+user} /> : <UsersTab />)}
       {tab === "reports" && <ReportsTab />}
       {tab === "notices" && <NoticesTab />}
       {tab === "alerts" && <AlertsTab />}
       {tab === "security" && <StaffSecurityTab isAdmin={isAdmin} />}
-      {tab === "audit" && isAdmin && <AuditTab />}
+      {tab === "audit" && <AuditTab />}
       </div>
     </section>
   );
@@ -283,7 +280,7 @@ function UserCardView({ id }: { id: number }) {
 
   return (
     <div class="admin-card">
-      <AccountLabelEditor key={u.id} id={u.id}/>
+      {can("users.manage") && <AccountLabelEditor key={u.id} id={u.id}/>}
       <p><a href="/admin?tab=users">‹ Все пользователи</a></p>
       <div class="profile-head">
         <Avatar user={u} size={64} />
@@ -305,23 +302,17 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
       <AdminSubscription subscription={u.subscription}/>
-      <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>
-      <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>
+      {can("finance.manage") && <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>}
+      {can("users.manage") && <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>}
       {!self && !u.is_bot && (
         <div class="row">
-          {!u.banned_at && <button class="ghost" onClick={reset}>Отправить ссылку для сброса пароля</button>}
-          <button class="ghost" onClick={() => confirm("Завершить все сеансы и отозвать токены приложений?") && run(() => post(`/admin/users/${u.id}/revoke-sessions`), "Все сеансы завершены.")}>Выйти отовсюду</button>
-          {u.banned_at
+          {can("users.manage") && !u.banned_at && <button class="ghost" onClick={reset}>Отправить ссылку для сброса пароля</button>}
+          {can("users.manage") && <button class="ghost" onClick={() => confirm("Завершить все сеансы и отозвать токены приложений?") && run(() => post(`/admin/users/${u.id}/revoke-sessions`), "Все сеансы завершены.")}>Выйти отовсюду</button>}
+          {can("users.ban") && (u.banned_at
             ? <button class="ghost" onClick={() => run(() => post(`/mod/users/${u.id}/unban`), "Блокировка снята.")}>Разблокировать</button>
-            : <button class="ghost danger" onClick={ban}>Заблокировать</button>}
-          <label class="sr-only" for="role">Роль</label>
-          <select id="role" value={u.role} onChange={(e) => {
-            const role = (e.target as HTMLSelectElement).value;
-            if (confirm(`Назначить роль «${roleLabel[role as AdminUser["role"]]}»?`)) run(() => put(`/admin/users/${u.id}/role`, { role }), "Роль изменена.");
-            else (e.target as HTMLSelectElement).value = u.role;
-          }}>
-            <option value="user">Пользователь</option><option value="moderator">Модератор</option><option value="admin">Администратор</option>
-          </select>
+            : <button class="ghost danger" onClick={ban}>Заблокировать</button>)}
+          {can("access.manage") && <a class="button ghost" href={`/admin?tab=roles&user=${u.id}`}>Настроить полномочия</a>}
+          {(can("private.messages.read") || can("private.photos.read")) && <a class="button ghost" href={`/admin?tab=private&user=${u.id}`}>Служебный просмотр</a>}
         </div>
       )}
       <p class="muted">Пароль администратору недоступен: в базе хранится только его необратимый хэш.</p>
@@ -416,14 +407,14 @@ function ReportsTab() {
               </span>
               <span class="row tight">
                 {r.status === "open" && r.target_type === "message" && <ReportChat reportId={r.id} />}
-                {r.status === "open" && <button class="ghost" onClick={() => resolve(r, "dismiss")}>Отклонить</button>}
-                {r.status === "open" && r.target_type !== "user" && r.target_type !== "message" && r.target && !r.target.hidden && <button class="ghost" onClick={() => resolve(r, "hide")}>Скрыть</button>}
-                {r.status !== "open" && r.target && r.target_type !== "user" && modPath[r.target_type] && (
+                {can("reports.resolve") && r.status === "open" && <button class="ghost" onClick={() => resolve(r, "dismiss")}>Отклонить</button>}
+                {can("reports.resolve") && can("content.restrict") && r.status === "open" && r.target_type !== "user" && r.target_type !== "message" && r.target && !r.target.hidden && <button class="ghost" onClick={() => resolve(r, "hide")}>Скрыть</button>}
+                {can("content.restrict") && r.status !== "open" && r.target && r.target_type !== "user" && modPath[r.target_type] && (
                   r.target.hidden
                     ? <button class="ghost" onClick={() => setHidden(r, false)}>Вернуть</button>
                     : <button class="ghost" onClick={() => setHidden(r, true)}>Скрыть</button>
                 )}
-                {r.status === "open" && r.target && <button class="ghost danger" onClick={() => resolve(r, "ban")}>Бан автора</button>}
+                {can("reports.resolve") && can("users.ban") && r.status === "open" && r.target && <button class="ghost danger" onClick={() => resolve(r, "ban")}>Бан автора</button>}
               </span>
             </li>
           ))}

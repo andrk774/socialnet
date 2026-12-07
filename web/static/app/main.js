@@ -56,7 +56,7 @@ import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, navigate, query, usePath } from "./router.js";
-import { loadMe, me, setMe, useMe } from "./session.js";
+import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { GeoSearchPage } from "./geosearch.js";
@@ -270,7 +270,7 @@ function Shell() {
     if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection"))
         return h(ConsentGate, null);
     const active = (href) => (href === "/" ? path === "/" : path.startsWith(href));
-    const allGroups = user.role === "user" ? navGroups
+    const allGroups = !isStaff() ? navGroups
         : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
     const groups = allGroups.map(([title, items]) => [title, items.filter(([url]) => !hidden.includes(url))]);
     const link = (href, label, cls, full) => (h("a", { key: href, href: href, class: cls, "aria-label": full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined, "aria-current": active(href) ? "page" : undefined },

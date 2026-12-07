@@ -10,7 +10,7 @@ import (
 func TestAdminTabsRead(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	admin := register(t, ts, "paneladmin")
-	if err := srv.store.SetRole(t.Context(), admin.ID, "admin"); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	paths := []string{

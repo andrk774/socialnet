@@ -12,7 +12,7 @@ func TestPublicTrails(t *testing.T) {
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	srv.cfg.AppURL = "https://hike.example"
 	anna, bob, mod := register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	get := func(path string) (int, http.Header, string) {
 		resp, err := http.Get(ts.URL + path)
 		if err != nil {

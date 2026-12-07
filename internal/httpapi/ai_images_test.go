@@ -17,7 +17,7 @@ import (
 func TestAIImageSourceOwnership(t *testing.T) {
 	ts, s, _ := setupFull(t, 1000)
 	a, b := register(t, ts, "edit_owner"), register(t, ts, "edit_other")
-	if err := s.store.SetRole(t.Context(), a.ID, "admin"); err != nil {
+	if err := setTestRole(t, s, a.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	a.req("PUT", p("/admin/ai"), map[string]any{"enabled": true, "allow_users": true, "base_url": "https://api.openai.com/v1", "image_model": "gpt-image-2", "api_key": "fake-image-key"}, 204)

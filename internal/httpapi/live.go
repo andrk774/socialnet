@@ -137,6 +137,17 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "not_found", "stream not found")
 		return
 	}
+	// Post cards need metadata only, never room chat or WebRTC signalling.
+	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/preview") {
+		w.Header().Set("Cache-Control", "private, no-store")
+		var reminded bool
+		if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM live_reminders WHERE stream_id=$1 AND user_id=$2)`, id, me).Scan(&reminded); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"stream": v, "reminded": reminded, "server_time": time.Now().UTC()})
+		return
+	}
 	limits, err := readCommunicationLimits(ctx, pool)
 	if err != nil {
 		s.internalError(w, r, err)

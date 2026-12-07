@@ -100,15 +100,19 @@ func run(log *slog.Logger) error {
 	// Назначить первого администратора:
 	//   docker compose exec api /api make-admin user@example.com
 	if len(os.Args) == 3 && os.Args[1] == "make-admin" {
-		tag, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE email = $1`, strings.ToLower(os.Args[2]))
-		if err != nil {
+		if err := store.New(pool).GrantStaffByOperator(ctx, os.Args[2], store.StaffTemplate("admin"), "Operator make-admin bootstrap", true); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return errors.New("user not found: " + os.Args[2])
 		}
 		log.Info("user is now admin", "email", os.Args[2])
 		return nil
+	}
+	// Explicit private permissions are never part of make-admin.
+	// api grant-staff user@example.com private.messages.read,private.photos.read "Reason for this grant"
+	if len(os.Args) > 1 && os.Args[1] == "grant-staff" {
+		if len(os.Args) != 5 {
+			return errors.New("usage: api grant-staff email permission1,permission2 reason")
+		}
+		return store.New(pool).GrantStaffByOperator(ctx, os.Args[2], strings.Split(os.Args[3], ","), os.Args[4], false)
 	}
 
 	// Резервные копии: `api backup` — один раз, `api backup-loop` — каждый день

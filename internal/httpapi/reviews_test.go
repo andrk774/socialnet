@@ -12,7 +12,7 @@ func TestReviews(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	org, bob, carol, mod := register(t, ts, "org"), register(t, ts, "bob"), register(t, ts, "carol"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	start := time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)
 	h := org.req("POST", p("/events"), map[string]any{"kind": "hike", "title": "Иремель", "starts_at": start}, 201)
 	hid := int64(h["id"].(float64))

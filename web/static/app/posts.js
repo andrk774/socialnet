@@ -9,6 +9,7 @@ import { Avatar, Empty, ErrorLine, Loading, RichText, Time, UserLink, duration, 
 import { ReportButton } from "./report.js";
 import { Icon } from "./shellparts.js";
 import { CommentExtras, CommentMedia, emptyDraft } from "./commenttools.js";
+import { LivePostCard, LivePostPicker, livePostId } from "./livepost.js";
 const reactions = [
     ["like", "❤️", "Нравится"], ["love", "😍", "Люблю"], ["haha", "😂", "Смешно"],
     ["wow", "😮", "Ого"], ["sad", "😢", "Грустно"], ["angry", "😠", "Возмутительно"],
@@ -42,6 +43,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
     const [advanced, setAdvanced] = useState(!compact);
     const [videos, setVideos] = useState([]);
     const [videoPicker, setVideoPicker] = useState(false);
+    const [livePicker, setLivePicker] = useState(false);
     const [text, setText] = useState("");
     const [photos, setPhotos] = useState([]);
     const [docs, setDocs] = useState([]);
@@ -212,6 +214,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
     }
     const setOpt = (i, v) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
     const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
+    const liveId = livePostId(text, location.origin);
     return (h("form", { class: `composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`, onSubmit: submit },
         h("div", { class: "composer-input-row" },
             compact && me() && h(Avatar, { user: me(), size: 40 }),
@@ -274,6 +277,8 @@ export function Composer({ communityId, onPosted, compact = false }) {
             h("button", { type: "button", class: "link", onClick: () => setWhen(null) }, "\u0421\u0435\u0439\u0447\u0430\u0441"))),
         h(ErrorLine, { error: error }),
         note && h("p", { class: "note", role: "status" }, note),
+        livePicker && h(LivePostPicker, { close: () => setLivePicker(false), choose: id => { setText(value => `${value.trim()}${value.trim() ? "\n" : ""}${location.origin}/live/${id}`); setLivePicker(false); } }),
+        liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: photos[0]?.url }),
         h("div", { class: "row composer-advanced", hidden: !advanced },
             h("button", { type: "button", class: "ghost", disabled: busy || draftRevision === null, onClick: saveDraft }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
             h("button", { type: "button", class: "ghost", disabled: busy, onClick: loadDraft }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
@@ -283,6 +288,9 @@ export function Composer({ communityId, onPosted, compact = false }) {
         placePicker && h(LocationPicker, { initial: place, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { setPlace(value); setPlacePicker(false); } }),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
+                h("button", { type: "button", class: "ghost composer-attachment", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
+                    h(Icon, { name: "video" }),
+                    h("span", null, "\u042D\u0444\u0438\u0440")),
                 h("button", { type: "button", class: "ghost composer-attachment", title: "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E", "aria-label": "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E", onClick: () => setPlacePicker(true) },
                     h(Icon, { name: "map" })),
                 h("input", { ref: file, type: "file", accept: "image/jpeg,image/png,image/gif", multiple: true, hidden: true, onChange: (e) => addPhotos(e.target.files) }),
@@ -464,6 +472,7 @@ export function PostView({ initial, onDelete }) {
     const top = Object.entries(p.reactions).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const mineR = reactions.find(([r]) => r === p.my_reaction);
     const mineCustom = custom.find((e) => e.reaction === p.my_reaction);
+    const liveId = livePostId(p.text, location.origin);
     return (h("article", { ref: exposure, class: "post", "aria-labelledby": `post-${p.id}-author` },
         h("header", { class: "post-head" },
             h(Avatar, { user: p.author }),
@@ -482,6 +491,7 @@ export function PostView({ initial, onDelete }) {
         placePicker && h(LocationPicker, { initial: p.location, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/posts/${p.id}/location`, { location: value }); setP({ ...p, location: value }); setPlacePicker(false); } }),
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
+        liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: p.photos[0]?.url }),
         p.photos.length > 0 && (h("div", { class: `post-photos n${Math.min(p.photos.length, 4)}` }, p.photos.map((ph, index) => h("a", { key: ph.id, href: ph.url, "aria-label": `Открыть фотографию ${index + 1}`, onClick: (e) => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
                 return; e.preventDefault(); setPhotoIndex(index); } },
             h("img", { src: ph.url, alt: "", loading: "lazy", decoding: "async" }))))),

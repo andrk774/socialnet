@@ -295,6 +295,12 @@
      "created_at": {
       "type": "string",
       "format": "date-time"
+     },
+     "permissions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
      }
     },
     "required": [
@@ -19786,6 +19792,82 @@
     }
    }
   },
+  "/api/v1/links/check": {
+   "post": {
+    "tags": [
+     "security"
+    ],
+    "summary": "Проверить адрес по локально загруженной базе фишинга; адрес не отправляется поставщику базы",
+    "operationId": "post_api_v1_links_check",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "url"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "enum": [
+            "blocked",
+            "no_known_threats",
+            "unavailable"
+           ]
+          },
+          "provider": {
+           "type": "string"
+          },
+          "checked_at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "feed_updated_at": {
+           "type": "string",
+           "format": "date-time"
+          }
+         },
+         "required": [
+          "status",
+          "provider",
+          "checked_at"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/live": {
    "get": {
     "tags": [
@@ -20103,6 +20185,47 @@
          "required": [
           "sdp"
          ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/live/{lid}/preview": {
+   "get": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Карточка эфира: доступные метаданные, напоминание пользователя и время сервера",
+    "operationId": "get_api_v1_live_lid_preview",
+    "parameters": [
+     {
+      "name": "lid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -28626,6 +28749,499 @@
     "responses": {
      "204": {
       "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/permissions": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Каталог локальных полномочий (access.manage)",
+    "operationId": "get_api_v1_staff_permissions",
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/private/reviews": {
+   "post": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Открыть служебный просмотр на 30 минут: отдельное разрешение для каждого раздела",
+    "operationId": "post_api_v1_staff_private_reviews",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "subject_id": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "scope": {
+          "type": "string",
+          "enum": [
+           "messages",
+           "photos"
+          ]
+         },
+         "reason": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "subject_id",
+         "scope",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "subject_id": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "scope": {
+           "type": "string",
+           "enum": [
+            "messages",
+            "photos"
+           ]
+          },
+          "reason": {
+           "type": "string"
+          },
+          "expires_at": {
+           "type": "string",
+           "format": "date-time"
+          }
+         },
+         "required": [
+          "id",
+          "subject_id",
+          "scope",
+          "reason",
+          "expires_at"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/private/reviews/{review}": {
+   "delete": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Закрыть собственный служебный просмотр",
+    "operationId": "delete_api_v1_staff_private_reviews_review",
+    "parameters": [
+     {
+      "name": "review",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/private/reviews/{review}/conversations": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Диалоги выбранного пользователя: private.messages.read, аудит до ответа",
+    "operationId": "get_api_v1_staff_private_reviews_review_conversations",
+    "parameters": [
+     {
+      "name": "review",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/private/reviews/{review}/conversations/{conversation}": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Переписка выбранного пользователя; E2EE не расшифровывается",
+    "operationId": "get_api_v1_staff_private_reviews_review_conversations_conversation",
+    "parameters": [
+     {
+      "name": "review",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "conversation",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/private/reviews/{review}/photos": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Фотографии выбранного пользователя: private.photos.read, аудит до ответа",
+    "operationId": "get_api_v1_staff_private_reviews_review_photos",
+    "parameters": [
+     {
+      "name": "review",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/private/reviews/{review}/photos/{media}": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Открыть фотографию в служебном просмотре с отдельной записью аудита",
+    "operationId": "get_api_v1_staff_private_reviews_review_photos_media",
+    "parameters": [
+     {
+      "name": "review",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "media",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Файл",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/staff/users/{id}/permissions": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Полномочия сотрудника (access.manage)",
+    "operationId": "get_api_v1_staff_users_id_permissions",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "user_id": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "permissions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "user_id",
+          "permissions",
+          "revision"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Изменить полномочия с проверкой ревизии и аудитом",
+    "operationId": "put_api_v1_staff_users_id_permissions",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "permissions": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "reason": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "permissions",
+         "revision",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "user_id": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "permissions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "user_id",
+          "permissions",
+          "revision"
+         ]
+        }
+       }
+      }
      },
      "default": {
       "description": "Ошибка",

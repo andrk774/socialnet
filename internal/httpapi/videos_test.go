@@ -55,7 +55,7 @@ func TestVideo(t *testing.T) {
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	wk := &worker.Worker{Store: srv.store, AV: srv.avStore, Log: slog.New(&failOnError{t: t})}
 	anna, bob, mod := register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 
 	clip := genMedia(t, "clip.mp4", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=24:duration=3",
 		"-f", "lavfi", "-i", "sine=duration=3", "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",

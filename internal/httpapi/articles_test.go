@@ -9,7 +9,7 @@ func TestArticles(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	anna, bob, eve, mod := register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "eve"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	_, photo := upload(t, ts, anna, pngBytes(80, 60))
 	_, bobPhoto := upload(t, ts, bob, pngBytes(80, 60))
 	pid, bpid := photo["id"].(string), bobPhoto["id"].(string)

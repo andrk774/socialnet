@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,7 +31,24 @@ type viewer struct {
 	Scopes []string // права токена API
 	Bot    int64    // сообщество, если это бот
 
-	NeedsConsent bool // не приняты действующие юридические документы
+	NeedsConsent bool     // не приняты действующие юридические документы
+	Permissions  []string // local SocialNet grants, never identity-provider roles
+}
+
+func (v viewer) Can(permission string) bool {
+	return !v.API && slices.Contains(v.Permissions, permission)
+}
+
+func requirePermission(permission string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !viewerFrom(r.Context()).Can(permission) {
+				writeError(w, 403, "forbidden", "Недостаточно полномочий: "+permission)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func viewerFrom(ctx context.Context) viewer {
@@ -94,26 +112,15 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		if err := s.store.TouchLastSeen(r.Context(), id); err != nil {
 			s.log.Warn("touch last seen", "err", err)
 		}
-		ctx := context.WithValue(r.Context(), viewerKey, viewer{ID: id, Role: role, SID: sid,
+		permissions, err := s.store.StaffPermissions(r.Context(), id)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		ctx := context.WithValue(r.Context(), viewerKey, viewer{ID: id, Role: role, SID: sid, Permissions: permissions,
 			NeedsConsent: legalRev < legal.Revision})
 		consentGate(next).ServeHTTP(w, r.WithContext(ctx))
 	})
-}
-
-// requireRole пускает только модераторов/админов.
-func requireRole(roles ...string) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			v := viewerFrom(r.Context())
-			for _, role := range roles {
-				if v.Role == role {
-					next.ServeHTTP(w, r)
-					return
-				}
-			}
-			writeError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-		})
-	}
 }
 
 // securityHeaders: API отдаёт только JSON, поэтому политика максимально строгая.

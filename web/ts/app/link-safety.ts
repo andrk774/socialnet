@@ -1,3 +1,4 @@
+import { linkCheckEnabled } from "./link-preferences.js";
 // Local URL checks only. No requests, DNS, reputation claims or URL telemetry.
 export interface LinkCheck { url: string; host: string; blocked: boolean; reasons: string[] }
 const shorteners = new Set(["bit.ly", "t.co", "tinyurl.com", "goo.gl", "clck.ru", "vk.cc", "is.gd"]);
@@ -26,6 +27,8 @@ export function checkLink(raw: string): LinkCheck {
 // A fragment keeps the destination (and possible private query token) out of server logs.
 export function guardedHref(raw: string, origin = location.origin): string {
   try { const u = new URL(raw, origin); if (u.origin === origin && /^https?:$/.test(u.protocol)) return u.href; } catch { /* show the invalid-address screen */ }
+  const result=checkLink(raw);
+  if (!linkCheckEnabled() && !result.blocked) return result.url;
   return "/away#" + encodeURIComponent(raw);
 }
 

@@ -351,7 +351,7 @@ func TestDocuments(t *testing.T) {
 	ts, srv, _ := setupFull(t, 1000)
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	anna, bob, carol, mod := register(t, ts, "anna"), register(t, ts, "bob"), register(t, ts, "carol"), register(t, ts, "moder")
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 	befriend(t, anna, bob)
 
 	pdf := []byte("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
@@ -499,10 +499,10 @@ func TestDetectDocument(t *testing.T) {
 func TestAdminPanel(t *testing.T) {
 	ts, srv, box := setupFull(t, 1000)
 	admin, anna, mod := register(t, ts, "admin"), register(t, ts, "anna"), register(t, ts, "moder")
-	if _, err := srv.store.Pool().Exec(t.Context(), `UPDATE users SET role = 'admin' WHERE id = $1`, admin.ID); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
-	_ = srv.store.SetRole(t.Context(), mod.ID, "moderator")
+	_ = setTestRole(t, srv, mod.ID, "moderator")
 
 	for _, path := range []string{"/admin/stats", "/admin/users", fmt.Sprintf("/admin/users/%d", anna.ID)} {
 		anna.req("GET", p("%s", path), nil, 403)

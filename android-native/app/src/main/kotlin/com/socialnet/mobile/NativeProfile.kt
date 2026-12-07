@@ -30,7 +30,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
 
  if(story)FeedEditor(api,"story",onClose={story=false},onSaved={story=false})
  var user by remember(username){mutableStateOf<JSONObject?>(null)};var cover by remember(username){mutableStateOf("")}
- var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var revision by remember{mutableIntStateOf(0)};var tab by remember{mutableIntStateOf(0)};var details by remember{mutableStateOf(false)};var full by remember{mutableStateOf(false)}
+ var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var revision by remember{mutableIntStateOf(0)};var tab by androidx.compose.runtime.saveable.rememberSaveable(username){mutableStateOf("Записи")};var details by remember{mutableStateOf(false)};var full by remember{mutableStateOf(false)}
  if(imageEdit.isNotBlank())ProfileImageEditor(api,imageEdit,onClose={imageEdit=""},onSaved={imageEdit="";revision++})
  LaunchedEffect(username,revision){busy=true;error="";try{user=api.request("/users/by-username/"+java.net.URLEncoder.encode(username,"UTF-8"));cover="";try{cover=api.request("/users/${user!!.getLong("id")}/cover").profileText("url")}catch(e:CancellationException){throw e}catch(_:Exception){}}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}
  if(full)MusicFull(api,music){full=false}
@@ -40,21 +40,22 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  val u=user
  if(u!=null){val id=u.getLong("id");val rel=u.optJSONObject("relationship")?:JSONObject();val status=rel.optString("status");val name="${u.profileText("first_name")} ${u.profileText("last_name")}".trim().ifBlank{username}
  val header:@Composable ()->Unit={Column(Modifier.fillMaxWidth()){
- Box(Modifier.fillMaxWidth().height(180.dp).background(MaterialTheme.colorScheme.primaryContainer)){
- if(cover.isNotBlank())RemoteArtwork(api,cover,Modifier.fillMaxSize())
- Box(Modifier.align(Alignment.BottomCenter).padding(bottom=12.dp).size(96.dp).background(MaterialTheme.colorScheme.surface,CircleShape).padding(4.dp).clip(CircleShape),contentAlignment=Alignment.Center){if(u.profileText("avatar_url").isNotBlank())RemoteArtwork(api,u.profileText("avatar_url"),Modifier.fillMaxSize())else Icon(Icons.Outlined.Person,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)}
+ Box(Modifier.fillMaxWidth().height(224.dp)){
+ Box(Modifier.fillMaxWidth().height(180.dp).background(MaterialTheme.colorScheme.primaryContainer)){if(cover.isNotBlank())RemoteArtwork(api,cover,Modifier.fillMaxSize())}
+ Box(Modifier.align(Alignment.BottomCenter).size(112.dp).background(MaterialTheme.colorScheme.surface,CircleShape).padding(4.dp).clip(CircleShape),contentAlignment=Alignment.Center){if(u.profileText("avatar_url").isNotBlank())RemoteArtwork(api,u.profileText("avatar_url"),Modifier.fillMaxSize())else Icon(Icons.Outlined.Person,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)}
  }
- Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+ Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
  Text(name,style=MaterialTheme.typography.headlineSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
  AccountBadges(api,id)
  Text("@$username"+if(u.optJSONObject("presence")?.optBoolean("online")==true)" · в сети"else "",color=MaterialTheme.colorScheme.onSurfaceVariant)
- if(u.profileText("status_text").isNotBlank())Text(u.profileText("status_text"))
+ if(u.profileText("status_text").isNotBlank())Text(u.profileText("status_text"),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+ if(u.profileText("about").isNotBlank())Text(u.profileText("about"),style=MaterialTheme.typography.bodyMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
  if(u.profileText("city").isNotBlank())Text(u.profileText("city"),color=MaterialTheme.colorScheme.onSurfaceVariant)
  TextButton(onClick={details=true}){Icon(Icons.Outlined.Info,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Информация о профиле")}
  if(status=="self"){
  var appearanceMenu by remember{mutableStateOf(false)}
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-  FilledTonalButton(onClick={edit=true},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.Edit,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Редактировать")}
+  FilledTonalButton(onClick={edit=true},modifier=Modifier.weight(1f)){Icon(Icons.Outlined.Edit,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Редактировать профиль")}
   Box{OutlinedIconButton(onClick={appearanceMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия с профилем")};DropdownMenu(expanded=appearanceMenu,onDismissRequest={appearanceMenu=false}){
    DropdownMenuItem(text={Text("Изменить фото")},leadingIcon={Icon(Icons.Outlined.Person,null)},onClick={appearanceMenu=false;imageEdit="avatar"})
    DropdownMenuItem(text={Text("Изменить обложку")},leadingIcon={Icon(Icons.Outlined.Image,null)},onClick={appearanceMenu=false;imageEdit="cover"})
@@ -68,7 +69,8 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  }
  }
  if(status=="self")TextButton(onClick={openSection(context,"photos")},modifier=Modifier.padding(horizontal=16.dp)){Icon(Icons.Outlined.PhotoLibrary,null);Text("Мои фотографии")}
- SocialTabs(listOf("Записи","Музыка","Друзья","Видео"),tab){tab=it}
+ val tabs=if(status=="self")listOf("Записи","Фото","Музыка","Друзья","Видео")else listOf("Записи","Музыка","Друзья","Видео")
+ SocialTabs(tabs,tabs.indexOf(tab).coerceAtLeast(0)){tab=tabs[it]}
  HorizontalDivider()
  }}
  if(edit)ProfileEditDialog(api,u,onClose={edit=false},onSaved={edit=false;revision++})
@@ -77,7 +79,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
   if(u.profileText("city").isNotBlank())Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.LocationOn,null);Column{Text("Город",style=MaterialTheme.typography.labelSmall);Text(u.profileText("city"),style=MaterialTheme.typography.bodyLarge)}}}
   Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("О себе",style=MaterialTheme.typography.labelLarge);Text(u.profileText("about").ifBlank{"Пока не заполнено"},style=MaterialTheme.typography.bodyMedium)}
  }},confirmButton={TextButton(onClick={details=false}){Text("Готово")}})
- if(tab==0){key(id){NativeFeed(api,authorId=id,header=header)}}else{key(id,tab){ProfileCollection(api,id,tab,header,music)}}
+ if(tab=="Записи"){key(id){NativeFeed(api,authorId=id,header=header)}}else if(tab=="Фото"&&status=="self"){key(id){ProfilePhotoCollection(api,header)}}else{key(id,tab){ProfileCollection(api,id,when(tab){"Музыка"->1;"Друзья"->2;else->3},header,music)}}
  }else if(!busy&&error.isBlank())Text("Профиль недоступен",Modifier.padding(16.dp))
  }}
 }

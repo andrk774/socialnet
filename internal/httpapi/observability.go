@@ -136,6 +136,11 @@ func (s *Server) audit(next http.Handler) http.Handler {
 		if json.Valid(body) {
 			details = body
 		}
+		// Ticket text and investigation grounds are not general audit payloads.
+		// Sensitive operations write a bounded, explicit record transactionally.
+		if strings.Contains(r.URL.Path, "/tickets") || strings.Contains(r.URL.Path, "/staff/private/") {
+			details = nil
+		}
 		// Never persist password values, including rejected requests.
 		if strings.HasSuffix(r.URL.Path, "/password") || strings.HasSuffix(r.URL.Path, "/turn") || strings.HasSuffix(r.URL.Path, "/smtp") || strings.HasSuffix(r.URL.Path, "/ai") {
 			details = json.RawMessage(`{"password":"[REDACTED]"}`)

@@ -84,7 +84,7 @@ func (s *Server) handleVideoSummary(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	if !c.Enabled || (!c.AllowUsers && viewerFrom(ctx).Role != "admin") || c.TextModel == "" || c.APIKey == "" {
+	if !c.Enabled || (!c.AllowUsers && !viewerFrom(ctx).Can("system.manage")) || c.TextModel == "" || c.APIKey == "" {
 		writeError(w, 403, "ai_disabled", "Администратор ещё не включил текстовый AI для вашего аккаунта.")
 		return
 	}

@@ -4,17 +4,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Reference: VK 8.205 resources, im_light_theme_blue and editor_gray40.
-// Original Compose theme for socialnet; no VK code or branded assets included.
+// SocialNet Android: white surfaces, navy text and a blue accent.
 val SocialLightColors = lightColorScheme(
- primary=Color(0xFF2688EB), onPrimary=Color.White,
- primaryContainer=Color(0xFFE8F2FC), onPrimaryContainer=Color(0xFF1764AB),
- secondary=Color(0xFF2688EB), onSecondary=Color.White,
- secondaryContainer=Color(0xFFE8F2FC), onSecondaryContainer=Color(0xFF1764AB),
+ primary=Color(0xFF1769D2), onPrimary=Color.White,
+ primaryContainer=Color(0xFFEAF2FF), onPrimaryContainer=Color(0xFF17477F),
+ secondary=Color(0xFF1769D2), onSecondary=Color.White,
+ secondaryContainer=Color(0xFFEAF2FF), onSecondaryContainer=Color(0xFF17477F),
  tertiary=Color(0xFF3F826D), onTertiary=Color.White,
- background=Color.White,onBackground=Color(0xFF19191A),
- surface=Color.White,onSurface=Color(0xFF19191A),
- surfaceVariant=Color(0xFFF2F3F5),onSurfaceVariant=Color(0xFF6D7885),
+ background=Color.White,onBackground=Color(0xFF152033),
+ surface=Color.White,onSurface=Color(0xFF152033),
+ surfaceVariant=Color(0xFFF1F4F8),onSurfaceVariant=Color(0xFF59677B),
  surfaceTint=Color.Transparent,
  surfaceContainerLowest=Color.White,surfaceContainerLow=Color(0xFFF7F8FA),
  surfaceContainer=Color(0xFFF2F3F5),surfaceContainerHigh=Color(0xFFEBEDF0),surfaceContainerHighest=Color(0xFFE1E3E6),

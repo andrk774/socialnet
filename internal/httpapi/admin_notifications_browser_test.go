@@ -18,7 +18,7 @@ func TestAdminNotificationsBrowser(t *testing.T) {
 	admin := register(t, ts, "admin")
 	register(t, ts, "anna")
 	register(t, ts, "bob")
-	if err := srv.store.SetRole(t.Context(), admin.ID, "admin"); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

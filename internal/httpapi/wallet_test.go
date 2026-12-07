@@ -36,7 +36,7 @@ func setupWallet(t *testing.T) (*Server, *tuser, *tuser, *tuser, func(string) *t
 	ts, srv, _ := setupFull(t, 1000)
 	srv.walletLimiter = newIPRateLimiter(1000, 1000)
 	admin, anna, bob := register(t, ts, "admin"), register(t, ts, "anna"), register(t, ts, "bob")
-	_ = srv.store.SetRole(t.Context(), admin.ID, "admin")
+	_ = setTestRole(t, srv, admin.ID, "admin")
 	verifyEmail(t, srv, anna, bob)
 	return srv, admin, anna, bob, func(name string) *tuser { return register(t, ts, name) }
 }

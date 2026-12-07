@@ -134,6 +134,14 @@ func TestFrontendE2E(t *testing.T) {
 		for adminCtx.Err() == nil {
 			tag, err := srv.store.Pool().Exec(adminCtx, `UPDATE users SET role = 'admin' WHERE username = 'anna' AND role = 'user'`)
 			if err == nil && tag.RowsAffected() > 0 {
+				var id int64
+				if err := srv.store.Pool().QueryRow(adminCtx, `SELECT id FROM users WHERE username='anna'`).Scan(&id); err != nil {
+					t.Error(err)
+					return
+				}
+				if err := srv.store.BootstrapStaff(adminCtx, id, "admin"); err != nil {
+					t.Error(err)
+				}
 				return
 			}
 			time.Sleep(50 * time.Millisecond)

@@ -232,6 +232,10 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 	case "dismiss":
 		status = "dismissed"
 	case "hide":
+		if !mod.Can("content.restrict") {
+			writeError(w, http.StatusForbidden, "forbidden", "Недостаточно полномочий: content.restrict")
+			return
+		}
 		if rep.TargetType == "message" {
 			writeError(w, http.StatusBadRequest, "bad_request", "message reports support dismiss or author ban")
 			return
@@ -252,6 +256,10 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "ban":
+		if !mod.Can("users.ban") {
+			writeError(w, http.StatusForbidden, "forbidden", "Недостаточно полномочий: users.ban")
+			return
+		}
 		var author int64
 		var err error
 		if rep.TargetUUID != nil {
@@ -295,7 +303,16 @@ func (s *Server) ban(w http.ResponseWriter, r *http.Request, mod viewer, userID 
 		s.internalError(w, r, err)
 		return false
 	}
-	if target.ID == mod.ID || !canBan(mod.Role, target.Role) {
+	permissions, err := s.store.StaffPermissions(r.Context(), userID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return false
+	}
+	protected := viewer{Permissions: permissions}
+	// Local staff grants must not look like an ordinary account just because
+	// its identity-provider role is still "user". Remove access-manager grants
+	// explicitly before blocking their holder.
+	if target.ID == mod.ID || !canBan(mod.Role, target.Role) || protected.Can("access.manage") || (len(permissions) > 0 && !mod.Can("access.manage")) {
 		writeError(w, http.StatusForbidden, "forbidden", "you cannot ban this user")
 		return false
 	}

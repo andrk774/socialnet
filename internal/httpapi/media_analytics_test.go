@@ -23,7 +23,7 @@ func TestMediaAnalyticsAndSummaryPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.req("POST", p("/videos/%s/summary", video), map[string]any{}, 403)
-	if _, err := pool.Exec(t.Context(), `UPDATE users SET role='admin' WHERE id=$1`, a.ID); err != nil {
+	if err := setTestRole(t, s, a.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	result := items(a.req("GET", p("/admin/media-analytics?kind=audio"), nil, 200))

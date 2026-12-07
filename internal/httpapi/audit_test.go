@@ -16,7 +16,7 @@ func TestAuditLogAndAnomalyDetector(t *testing.T) {
 	ts, srv, mbox := setupFull(t, 1000)
 	admin, anna, eve := register(t, ts, "admin"), register(t, ts, "anna"), register(t, ts, "eve")
 	pool := srv.store.Pool()
-	if _, err := pool.Exec(t.Context(), `UPDATE users SET role = 'admin' WHERE id = $1`, admin.ID); err != nil {
+	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	srv.cfg.SecurityContact = "security@example.com"

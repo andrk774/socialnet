@@ -154,7 +154,7 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	allowed := c.Enabled && c.KeySet && (c.AllowUsers || viewerFrom(r.Context()).Role == "admin")
+	allowed := c.Enabled && c.KeySet && (c.AllowUsers || viewerFrom(r.Context()).Can("system.manage"))
 	images := allowed && c.ImageModel != "" && c.Mode != "gateway"
 	writeJSON(w, 200, map[string]any{"text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image")})
 }
@@ -239,7 +239,7 @@ func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, e)
 		return
 	}
-	if !c.Enabled || !c.KeySet || (!c.AllowUsers && viewerFrom(r.Context()).Role != "admin") {
+	if !c.Enabled || !c.KeySet || (!c.AllowUsers && !viewerFrom(r.Context()).Can("system.manage")) {
 		writeError(w, 403, "disabled", "AI is disabled or restricted to administrators")
 		return
 	}

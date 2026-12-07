@@ -10,6 +10,7 @@ import { Avatar, Empty, ErrorLine, Loading, RichText, Time, UserLink, duration, 
 import { ReportButton } from "./report.js";
 import { Icon } from "./shellparts.js";
 import { CommentExtras, CommentMedia, emptyDraft } from "./commenttools.js";
+import { LivePostCard, LivePostPicker, livePostId } from "./livepost.js";
 
 const reactions: [Reaction, string, string][] = [
   ["like", "❤️", "Нравится"], ["love", "😍", "Люблю"], ["haha", "😂", "Смешно"],
@@ -51,6 +52,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
   const [advanced, setAdvanced] = useState(!compact);
   const [videos, setVideos] = useState<PostVideo[]>([]);
   const [videoPicker, setVideoPicker] = useState(false);
+  const [livePicker, setLivePicker] = useState(false);
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
@@ -154,6 +156,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
 
   const setOpt = (i: number, v: string) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
   const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
+  const liveId = livePostId(text, location.origin);
   return (
     <form class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
       <div class="composer-input-row">{compact && me() && <Avatar user={me()!} size={40} />}
@@ -234,6 +237,8 @@ export function Composer({ communityId, onPosted, compact = false }: { community
       )}
       <ErrorLine error={error} />
       {note && <p class="note" role="status">{note}</p>}
+      {livePicker && <LivePostPicker close={()=>setLivePicker(false)} choose={id=>{setText(value=>`${value.trim()}${value.trim()?"\n":""}${location.origin}/live/${id}`);setLivePicker(false);}}/>}
+      {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={photos[0]?.url}/>}
       <div class="row composer-advanced" hidden={!advanced}>
         <button type="button" class="ghost" disabled={busy || draftRevision === null} onClick={saveDraft}>Сохранить черновик</button>
         <button type="button" class="ghost" disabled={busy} onClick={loadDraft}>Загрузить черновик</button>
@@ -242,6 +247,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
       {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
       <div class="composer-bar">
         <div class="composer-tools">
+          <button type="button" class="ghost composer-attachment" title="Прикрепить трансляцию" aria-label="Прикрепить трансляцию" aria-expanded={livePicker} disabled={liveId!==null} onClick={()=>setLivePicker(!livePicker)}><Icon name="video"/><span>Эфир</span></button>
           <button type="button" class="ghost composer-attachment" title="Указать место" aria-label="Указать место" onClick={()=>setPlacePicker(true)}><Icon name="map"/></button>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/gif" multiple hidden onChange={(e) => addPhotos((e.target as HTMLInputElement).files)} />
           <input ref={docFile} type="file" multiple hidden onChange={(e) => addDocs((e.target as HTMLInputElement).files)} />
@@ -405,6 +411,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
   const top = (Object.entries(p.reactions) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const mineR = reactions.find(([r]) => r === p.my_reaction);
   const mineCustom = custom.find((e) => e.reaction === p.my_reaction);
+  const liveId = livePostId(p.text, location.origin);
   return (
     <article ref={exposure} class="post" aria-labelledby={`post-${p.id}-author`}>
       <header class="post-head">
@@ -421,6 +428,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
       {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
+      {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (
         <div class={`post-photos n${Math.min(p.photos.length, 4)}`}>
           {p.photos.map((ph, index) => <a key={ph.id} href={ph.url} aria-label={`Открыть фотографию ${index + 1}`} onClick={(e) => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); setPhotoIndex(index); }}><img src={ph.url} alt="" loading="lazy" decoding="async" /></a>)}

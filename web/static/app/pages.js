@@ -1,3 +1,4 @@
+import { LinkSecuritySetting } from "./link-check.js";
 import { FeedWelcome } from "./feedwelcome.js";
 import { NotificationActions } from "./notificationactions.js";
 import { AdvertisementSlot } from "./advertising.js";
@@ -342,6 +343,7 @@ export function SettingsPage() {
     const act = (fn, then) => fn().then(then, setError);
     return (h("section", { class: "settings" },
         h("h1", null, "\u0411\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u044C"),
+        h(LinkSecuritySetting, null),
         h(SecurityFactor, null),
         h(ErrorLine, { error: error }),
         h("h2", null, "\u0413\u0434\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D \u0432\u0445\u043E\u0434"),

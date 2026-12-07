@@ -1,3 +1,4 @@
+import { linkCheckEnabled } from "./link-preferences.js";
 const shorteners = new Set(["bit.ly", "t.co", "tinyurl.com", "goo.gl", "clck.ru", "vk.cc", "is.gd"]);
 export function checkLink(raw) {
     const bad = (reason) => ({ url: "", host: "", blocked: true, reasons: [reason] });
@@ -42,6 +43,9 @@ export function guardedHref(raw, origin = location.origin) {
             return u.href;
     }
     catch { /* show the invalid-address screen */ }
+    const result = checkLink(raw);
+    if (!linkCheckEnabled() && !result.blocked)
+        return result.url;
     return "/away#" + encodeURIComponent(raw);
 }
 export function installLinkGuard() {
