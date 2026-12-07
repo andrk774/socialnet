@@ -1,3 +1,4 @@
+import { tr, translate, useLocale } from "./i18n.js";
 import { h, Fragment, ComponentChildren } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, UserCard, fullName } from "./api.js";
@@ -17,18 +18,18 @@ export function UserLink({ user }: { user: UserCard }) {
   return <a class="user-link" href={`/u/${user.username}`}>{fullName(user)}<AccountBadge id={user.id} compact/></a>;
 }
 
-const rtf = new Intl.RelativeTimeFormat("ru", { numeric: "auto" });
-const dtf = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 export function Time({ iso }: { iso: string }) {
+  const locale=useLocale();
+  const rtf=new Intl.RelativeTimeFormat(locale,{numeric:"auto"}), dtf=new Intl.DateTimeFormat(locale,{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
   const d = new Date(iso);
   const sec = (d.getTime() - Date.now()) / 1000;
   let text: string;
-  if (Math.abs(sec) < 60) text = "только что";
+  if (Math.abs(sec) < 60) text = tr("только что");
   else if (Math.abs(sec) < 3600) text = rtf.format(Math.round(sec / 60), "minute");
   else if (Math.abs(sec) < 86400) text = rtf.format(Math.round(sec / 3600), "hour");
   else text = dtf.format(d);
-  return <time dateTime={iso} title={d.toLocaleString("ru")}>{text}</time>;
+  return <time dateTime={iso} title={d.toLocaleString(locale)}>{text}</time>;
 }
 
 // Текст поста: #хэштеги, @упоминания и http(s)-ссылки. Только текстовые узлы
@@ -63,6 +64,8 @@ export function errorText(e: unknown): string {
     if (e.name === "OverconstrainedError") return "Выбранное устройство недоступно. Выберите другой микрофон или камеру.";
   }
   if (e instanceof ApiError) {
+    const key=`errors.${e.code}`, translated=translate(key);
+    if(translated!==key)return translated;
     const f = Object.values(e.fields);
     return f.length ? f.join("; ") : messages[e.code] ?? e.message;
   }
@@ -106,7 +109,7 @@ export function Empty({ children }: { children: ComponentChildren }) {
 }
 
 export function Loading() {
-  return <p class="loading" aria-live="polite">Загрузка…</p>;
+  return <p class="loading" aria-live="polite">{tr("Загрузка…")}</p>;
 }
 
 export const duration = (s: number) => {

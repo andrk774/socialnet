@@ -259,6 +259,7 @@ func (s *Server) Router() http.Handler {
 		r.Route("/api/v1", func(r chi.Router) {
 			r.With(limitMiddleware(s.limiter("linkcheck", 0.5, 10))).Post("/links/check", s.handleLinkCheck)
 			r.Get("/app-directory/hosting-limits", s.handleHostingLimits)
+			r.With(limitMiddleware(s.publicLimiter)).Get("/localization/{locale}", s.localization(false))
 			r.Route("/auth", func(r chi.Router) {
 				r.Use(authLimiter)
 				r.Get("/providers", s.handleIdentityOptions)
@@ -788,10 +789,15 @@ func (s *Server) Router() http.Handler {
 				})
 				r.Route("/admin", func(r chi.Router) {
 					r.Use(s.audit)
+					r.With(requireAnyPermission("localization.edit", "localization.publish")).Get("/localization/{locale}", s.localization(true))
+					r.With(requirePermission("localization.edit")).Put("/localization/{locale}/{key}", s.changeTranslation("edit"))
+					r.With(requirePermission("localization.publish")).Post("/localization/{locale}/{key}/review", s.changeTranslation("review"))
+					r.With(requirePermission("localization.publish")).Post("/localization/{locale}/{key}/publish", s.changeTranslation("publish"))
 					r.With(requirePermission("support.read")).Get("/tickets", s.tickets(true))
+					r.With(requirePermission("support.assign")).Get("/tickets/assignees", s.ticketAssignees)
 					r.With(requirePermission("support.read")).Get("/tickets/{ticket}", s.tickets(true))
 					r.With(requirePermission("support.reply")).Post("/tickets/{ticket}", s.tickets(true))
-					r.With(requirePermission("support.reply")).Patch("/tickets/{ticket}", s.tickets(true))
+					r.With(requirePermission("support.read")).Patch("/tickets/{ticket}", s.tickets(true))
 					r.With(requirePermission("analytics.read")).Get("/stats", s.handleAdminStats)
 					r.With(requirePermission("analytics.read")).Get("/media-analytics", s.handleMediaAnalytics)
 					r.With(requirePermission("system.read")).Get("/live/health", s.handleLiveHealth)

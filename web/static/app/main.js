@@ -1,3 +1,4 @@
+import { tr, useLocale, loadLocale } from "./i18n.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
 import { VideoHub } from "./videohub.js";
@@ -275,7 +276,7 @@ function Shell() {
     const groups = allGroups.map(([title, items]) => [title, items.filter(([url]) => !hidden.includes(url))]);
     const link = (href, label, cls, full) => (h("a", { key: href, href: href, class: cls, "aria-label": full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined, "aria-current": active(href) ? "page" : undefined },
         h(Icon, { name: navIcon(href) }),
-        h("span", null, label),
+        h("span", null, tr(label)),
         href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread)));
     return (h("div", { class: "shell" },
         h(CallManager, null),
@@ -298,7 +299,7 @@ function Shell() {
             h("nav", { class: "sidenav", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B" },
                 h("a", { href: `/u/${user.username}`, "aria-label": "\u041C\u043E\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C", "aria-current": active(`/u/${user.username}`) ? "page" : undefined },
                     h(Icon, { name: "profile" }),
-                    h("span", null, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C")),
+                    h("span", null, tr("Профиль"))),
                 groups.map(([title, items], index) => index === 0 ? (h("section", { key: title, class: "nav-group" },
                     h("h2", { class: "nav-title" }, title),
                     h("ul", null, items.map(([href, label]) => h("li", { key: href }, link(href, label)))))) : h("details", { class: "nav-group nav-secondary", key: title, open: items.some(([href]) => active(href)) },
@@ -308,17 +309,17 @@ function Shell() {
                     h("ul", null, items.map(([href, label]) => h("li", { key: href }, link(href, label)))))),
                 h("ul", null,
                     h("li", null,
-                        h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"))),
+                        h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, tr("Выйти")))),
                 h(SidebarFooter, null)),
             h("nav", { class: "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
                 tabs.map(([href, label, full]) => link(href, label, "tab", full)),
-                h("button", { class: more ? "tab active" : "tab", "aria-expanded": more, onClick: () => setMore(!more) }, "\u0415\u0449\u0451")),
+                h("button", { class: more ? "tab active" : "tab", "aria-expanded": more, onClick: () => setMore(!more) }, tr("Ещё"))),
             more && (h("div", { class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
                     setMore(false); } },
                 groups.map(([title, items]) => (h("section", { key: title },
                     h("h2", { class: "nav-title" }, title),
                     h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
-                h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"),
+                h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
                 h(SidebarFooter, null))),
             h("main", { class: "content", id: "main", tabIndex: -1 },
                 !user.email_verified && h(VerifyBanner, { email: user.email }),
@@ -341,6 +342,8 @@ function VerifyBanner({ email }) {
         h(ErrorLine, { error: error })));
 }
 function App() {
+    useLocale();
+    useEffect(() => { void loadLocale(); }, []);
     const [state, setState] = useState("loading");
     const [attempt, setAttempt] = useState(0);
     const lp = usePath().split("?")[0];

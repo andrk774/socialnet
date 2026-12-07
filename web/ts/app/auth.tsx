@@ -1,3 +1,5 @@
+import { tr } from "./i18n.js";
+import { LanguagePicker } from "./localization.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { login, register, verify2FA } from "./api.js";
@@ -29,7 +31,7 @@ export function AuthPage() {
 
   return (
     <main class="auth auth-landing" id="main" tabIndex={-1}><section class="auth-entry">
-      <div class="auth-brand">socialnet<span>На связи с важным</span></div>
+      <LanguagePicker/><div class="auth-brand">socialnet<span>На связи с важным</span></div>
       <h1 class="auth-headline">Ваши люди.<br />Ваши истории.</h1>
       <p class="auth-lead">Общайтесь, делитесь моментами и находите то, что вам близко.</p>
       {!identity && <div class="auth-pending" role="status" aria-live="polite"><span class="auth-loading-mark" aria-hidden="true"/><p>{error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…"}</p><ErrorLine error={error}/>{error && <button class="ghost" onClick={()=>location.reload()}>Повторить</button>}</div>}
@@ -43,30 +45,30 @@ export function AuthPage() {
             <legend class="sr-only">{mode === "login" ? "Вход" : "Регистрация"}</legend>
             {mode === "register" && (
               <div class="row">
-                <label>Имя<input {...field("first_name")} autoComplete="given-name" required maxLength={64} /></label>
-                <label>Фамилия<input {...field("last_name")} autoComplete="family-name" maxLength={64} /></label>
+                <label>{tr("Имя")}<input {...field("first_name")} autoComplete="given-name" required maxLength={64} /></label>
+                <label>{tr("Фамилия")}<input {...field("last_name")} autoComplete="family-name" maxLength={64} /></label>
               </div>
             )}
-            {mode === "register" && <label>Имя пользователя<input {...field("username")} autoComplete="username" pattern="[A-Za-z0-9_]{3,32}" required title="3–32 символа: латиница, цифры, _" /></label>}
-            <label>Почта<input {...field("email")} type="email" autoComplete="email" required /></label>
-            <label>Пароль<input {...field("password")} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={8} maxLength={128} required /></label>
+            {mode === "register" && <label>{tr("Имя пользователя")}<input {...field("username")} autoComplete="username" pattern="[A-Za-z0-9_]{3,32}" required title="3–32 символа: латиница, цифры, _" /></label>}
+            <label>{tr("Почта")}<input {...field("email")} type="email" autoComplete="email" required /></label>
+            <label>{tr("Пароль")}<input {...field("password")} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={8} maxLength={128} required /></label>
             {mode === "register" && <ConsentChecks value={consents} onChange={setConsents} />}
           </fieldset>
         )}
         <ErrorLine error={error} />
-        <button class="primary wide" disabled={busy}>{mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт"}</button>
+        <button class="primary wide" disabled={busy}>{tr(mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт")}</button>
       </form>)}
       {identity?.providers.map(p=><a class="primary wide" data-external style={p.id==="mango"?"display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none":""} href={p.url}>{p.label}</a>)}
       {identity?.local && !mfa && !qr && (
         <p class="auth-switch">
           {mode === "login" ? "Ещё нет аккаунта? " : "Уже есть аккаунт? "}
           <button class="link" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
-            {mode === "login" ? "Зарегистрироваться" : "Войти"}
+            {tr(mode === "login" ? "Зарегистрироваться" : "Войти")}
           </button>
         </p>
       )}
       {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><button class="link" onClick={() => setQr(true)}>Вход по QR-коду с телефона</button></p>}
-      {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><a href="/forgot-password">Забыли пароль?</a></p>}
+      {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><a href="/forgot-password">{tr("Забыли пароль?")}</a></p>}
       <p class="legal-links muted"><a href="/legal/terms">Соглашение</a> · <a href="/legal/privacy">Персональные данные</a></p>
     </section><aside class="auth-art" aria-hidden="true"><img class="auth-people" src="/static/login-people.png" alt="" width="1254" height="1254" fetchPriority="high" /><p>Всё начинается<br />с общения.</p></aside></main>
   );

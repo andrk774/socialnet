@@ -68,7 +68,7 @@ export function TagPage({ tag }) {
 // ---------- уведомления ----------
 import { on } from "./realtime.js";
 export const notifText = {
-    admin_service: "Служебное уведомление", admin_team: "Личное сообщение от команды SocialNet",
+    ticket_update: "Обновление обращения", admin_service: "Служебное уведомление", admin_team: "Личное сообщение от команды SocialNet",
     live_reminder: "скоро начнёт эфир — откройте раздел «Эфиры»",
     like: "оценил(а) вашу запись", comment: "прокомментировал(а) запись", reply: "ответил(а) на комментарий",
     mention: "упомянул(а) вас", friend_request: "хочет добавить вас в друзья", friend_accept: "принял(а) заявку в друзья", friend_accepted: "принял(а) заявку в друзья", message: "отправил(а) вам сообщение",
@@ -135,6 +135,7 @@ export function NotificationsPage({ onRead }) {
                     : n.ride_id ? h("a", { href: `/rides#ride-${n.ride_id}` }, notifText[n.type] ?? n.type) : notifText[n.type] ?? n.type,
                 n.body && h("p", { class: "admin-notification-body" }, n.body),
                 n.conversation_id && h("a", { class: "notification-cta", href: `/im/${n.conversation_id}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u2192"),
+                n.ticket_id && h("a", { class: "notification-cta", href: n.ticket_staff ? `/admin?tab=tickets&ticket=${n.ticket_id}` : `/support?ticket=${n.ticket_id}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0431\u0440\u0430\u0449\u0435\u043D\u0438\u0435 \u2192"),
                 h("br", null),
                 h(Time, { iso: n.created_at })),
             h(NotificationActions, { id: n.id, onChanged: () => { list.reload(); onRead(); } }),

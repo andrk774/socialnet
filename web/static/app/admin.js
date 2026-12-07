@@ -1,3 +1,4 @@
+import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
 import { VerificationAdmin } from "./verification.js";
 import { AdvertisingPage } from "./advertising.js";
@@ -25,7 +26,7 @@ import { SystemTab } from "./system.js";
 const tabs = [
     ["stats", "Сводка", "analytics.read"], ["users", "Пользователи", "users.read"],
     ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
-    ["tickets", "Обращения", "support.read"], ["verification", "Верификация", "verification.manage"],
+    ["tickets", "Поддержка и ошибки", "support.read"], ["localization", "Переводы", "localization.edit|localization.publish"], ["verification", "Верификация", "verification.manage"],
     ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
     ["ads", "Реклама", "ads.read"], ["video-analytics", "Видеоаналитика", "analytics.read"],
     ["audio-analytics", "Аудиоаналитика", "analytics.read"], ["live", "Эфиры", "system.read"],
@@ -54,6 +55,7 @@ export function AdminPage() {
             tab === "verification" && h(VerificationAdmin, null),
             tab === "ads" && h(AdvertisingPage, { staff: true }),
             tab === "tickets" && h(TicketsPage, { staff: true }),
+            tab === "localization" && h(LocalizationPanel, null),
             tab === "live" && h(LiveAdmin, null),
             tab === "maps" && h(MapsAdmin, null),
             tab === "monetization" && h(MonetizationTab, null),

@@ -104,7 +104,7 @@ schemas = {
     "Ride": obj(id=int_, driver=S("UserCard"), event_id=nullable(int_), **{"from": str_}, to=str_, departs_at=dt, seats=int_,
                 taken=int_, pending=int_, note=str_, my_status=nullable(enum("pending", "accepted")), created_at=dt),
     "Application": obj(user=S("UserCard"), note=str_, created_at=dt),
-    "Notification": obj(id=int_, type=str_, **{"actor?": S("UserCard"), "post_id?": int_, "comment_id?": int_, "event_id?": int_, "ride_id?": int_, "body?": str_, "conversation_id?": int_},
+    "Notification": obj(id=int_, type=str_, **{"actor?": S("UserCard"), "post_id?": int_, "comment_id?": int_, "event_id?": int_, "ride_id?": int_, "body?": str_, "conversation_id?": int_, "ticket_id?": int_, "ticket_staff?": bool_},
                         created_at=dt, read=bool_),
     "AdminNotificationReceipt": obj(notification_id=int_, message_id=int_, conversation_id=int_, replayed=bool_),
     "AdminNotificationBatch": obj(request_id=uuid, total=int_, processed=int_, skipped=int_, status=enum("queued", "completed", "cancelled"), replayed=bool_),
@@ -822,6 +822,16 @@ def build(routes_file=None):
             op["responses"]["302"] = {"description":"Переход к входному файлу приложения", "headers":{"Location":{"schema":str_}}}
         if path == A+"/app-directory/{id}/content":
             op["responses"]["302"] = {"description":"Переход к размещённому приложению", "headers":{"Location":{"schema":str_}}}
+        if d.get("description"):
+            op["description"] = d["description"]
+        for status, description in d.get("errors", {}).items():
+            op["responses"][str(status)] = {"description": description, "content": {"application/json": {"schema": S("Error")}}}
+        if d.get("request_example") is not None:
+            op["requestBody"]["content"]["application/json"]["example"] = d["request_example"]
+        if d.get("response_example") is not None:
+            ok["content"]["application/json"]["example"] = d["response_example"]
+        if path.endswith("/localization/{locale}") and not d["auth"]:
+            op["responses"]["304"] = {"description": "Версия из If-None-Match актуальна; тело отсутствует"}
         paths.setdefault(path, {})[method.lower()] = op
     return {
         "openapi": "3.0.3",
@@ -1011,6 +1021,53 @@ r("DELETE", A+"/music/artist/subscription", "discovery", "Отписаться �
 r("GET", A+"/friends/suggestions", "users", "Общие знакомства только по публичным спискам друзей", resp="json")
 r("GET", A+"/admin/communication-limits", "moderation", "Лимиты звонков и эфиров", resp="json")
 r("PUT", A+"/admin/communication-limits", "moderation", "Сохранить лимиты: call_speakers 2–32, call_viewers и peer_live_viewers 1–128, server_live_viewers 0–100000", body={"type":"object"}, resp="json")
+
+
+# Support/Bug Tracker and reviewed interface translations: exact contracts.
+ticket_status=enum("open","triaged","in_progress","waiting","resolved","closed")
+ticket_kind=enum("support","bug","appeal")
+ticket_priority=enum("low","normal","high","critical")
+short_text={"type":"string","minLength":1,"maxLength":200}
+long_text={"type":"string","minLength":1,"maxLength":5000}
+schemas["SupportTicket"]=obj(id=int_,owner_id=int_,subject=short_text,status=ticket_status,kind=ticket_kind,priority=ticket_priority,assignee_id=nullable(int_),revision=int_,created_at=dt,updated_at=dt)
+schemas["SupportReply"]=obj(id=int_,author_id=int_,staff=bool_,internal=bool_,body=long_text,created_at=dt)
+schemas["SupportThread"]=obj(ticket=S("SupportTicket"),items=arr(S("SupportReply")),next_cursor=int_,permissions=obj(reply=bool_,assign=bool_,internal=bool_))
+def contract(method,path,description,errors=None,request=None,response=None):
+    d=R[(method,A+path)];d.update(description=description,errors=errors or {400:"Неверный JSON или параметры",401:"Нет активного сеанса",403:"Недостаточно полномочий",404:"Объект не существует или недоступен",422:"Ошибка проверки полей",428:"Нужно принять текущие условия",429:"Превышен лимит запросов"})
+    if request is not None:d["request_example"]=request
+    if response is not None:d["response_example"]=response
+
+def qparam(name,schema,description):return {"name":name,"in":"query","schema":schema,"description":description}
+for prefix,staff in [("/tickets",False),("/admin/tickets",True)]:
+    access="Сеанс пользователя; API-токены приложений не допускаются. " + ("Нужно локальное полномочие support.read. " if staff else "Доступны только собственные обращения; чужие возвращают 404. ")
+    r("GET",A+prefix,"service","Очередь обращений" if staff else "Мои обращения",resp=obj(items=arr(S("SupportTicket")),next_cursor=int_),parameters=[qparam("before",int_,"id последней записи; 0 — начало"),qparam("status",ticket_status,"Фильтр статуса"),qparam("kind",ticket_kind,"Тип обращения"),qparam("priority",ticket_priority,"Приоритет"),qparam("assignee_id",int_,"ID ответственного; 0 — не назначен"),qparam("q",{"type":"string","maxLength":200},"Номер, тема или доступный текст")])
+    contract("GET",prefix,access+"До 50 записей, по убыванию id. next_cursor=0 означает конец. Закрытые комментарии участвуют в поиске только с support.internal.")
+    path=prefix+"/{ticket}"
+    r("GET",A+path,"service","Переписка обращения",resp=S("SupportThread"),parameters=[qparam("after",int_,"id последнего ответа; 0 — начало")])
+    contract("GET",path,access+"До 100 ответов по возрастанию id; next_cursor=0 — конец. Закрытые комментарии доступны только сотрудникам с support.internal.")
+    r("POST",A+path,"service","Ответить в обращении",body=obj(message=long_text,**{"internal?":bool_}),code=204)
+    contract("POST",path,access+("Нужно support.reply; internal=true дополнительно требует support.internal. " if staff else "internal=true запрещено. ")+"В resolved/closed ответ запрещён: 409 closed. Уведомление и ответ сохраняются атомарно.",request={"message":"Исправление проверено, спасибо.","internal":False})
+    R[("POST",A+path)]["errors"][409]="closed: сначала откройте обращение снова"
+    r("PATCH",A+path,"service","Изменить обращение",body=obj(**{"status?":ticket_status,"priority?":ticket_priority,"assignee_id?":int_,"revision?":int_}),code=204)
+    contract("PATCH",path,access+("Для статуса нужно support.reply; для приоритета и назначения — support.assign. Ответственный должен иметь support.read и support.reply; assignee_id=0 снимает назначение. " if staff else "Автор может только закрыть (closed) или открыть (open) своё обращение. ")+"Нужно хотя бы одно изменение. Передавайте revision из GET для защиты от перезаписи; без неё сохраняется совместимость со старыми клиентами.",request={"status":"closed","revision":3})
+    R[("PATCH",A+path)]["errors"][409]="version_conflict: обновите карточку и повторите изменение"
+r("POST",A+"/tickets","service","Создать обращение или сообщение об ошибке",body=obj(subject=short_text,message=long_text,**{"kind?":ticket_kind}),resp=obj(id=int_),code=201)
+contract("POST","/tickets","Только пользовательский сеанс. kind по умолчанию support; bug включает обращение в Bug Tracker. Пробельные тема/сообщение запрещены.",request={"kind":"bug","subject":"Не открывается фото","message":"Открываю профиль и нажимаю на фотографию. Ожидаю просмотрщик, вижу ошибку."},response={"id":42})
+r("GET",A+"/admin/tickets/assignees","service","Сотрудники, которым можно назначить обращение",resp=obj(items=arr(obj(id=int_,username=str_,first_name=str_,last_name=str_)),more=bool_))
+contract("GET","/admin/tickets/assignees","Только сеанс с support.assign. До 200 неблокированных несистемных аккаунтов с support.read и support.reply; more=true означает, что список усечён.")
+schemas["Translation"]=obj(key=str_,source=str_,value=str_,revision=int_,reviewed_revision=int_,published_revision=int_,published_value=str_,updated_at=nullable(dt))
+r("GET",A+"/localization/{locale}","service","Опубликованные строки интерфейса",resp=obj(locale=enum("ru","en"),version=str_,strings={"type":"object","additionalProperties":str_}),auth=False,parameters=[{"name":"If-None-Match","in":"header","schema":str_,"description":"ETag предыдущего ответа"}])
+contract("GET","/localization/{locale}","Без входа. Поддержаны ru и en. Только подключённые к словарю ключи; неопубликованные изменения не возвращаются. version — SHA-256 содержимого; ETag и Cache-Control: public,max-age=60.",errors={404:"Неподдерживаемый язык",429:"Превышен лимит запросов"})
+r("GET",A+"/admin/localization/{locale}","moderation","Черновики, проверка и опубликованные переводы",resp=obj(locale=enum("ru","en"),items=arr(S("Translation")),permissions=obj(edit=bool_,publish=bool_)))
+contract("GET","/admin/localization/{locale}","Сеанс с localization.edit ИЛИ localization.publish. items отсортированы по key. revision=0 — встроенный текст без черновика. Ответ не кэшируется.")
+r("PUT",A+"/admin/localization/{locale}/{key}","moderation","Сохранить черновик перевода",body=obj(value={"type":"string","minLength":1,"maxLength":4000},revision=int_),resp=obj(revision=int_))
+contract("PUT","/admin/localization/{locale}/{key}","Нужно localization.edit. Ключ должен быть в каталоге. Значение не может быть пустым, содержать HTML или менять набор {placeholders}. revision обязателен, 0 при первом сохранении. Изменение сбрасывает проверку, прежняя публикация сохраняется.",request={"value":"News feed","revision":0},response={"revision":1})
+R[("PUT",A+"/admin/localization/{locale}/{key}")]["errors"][409]="version_conflict: черновик изменён другим сотрудником"
+for action in ["review","publish"]:
+    path="/admin/localization/{locale}/{key}/"+action
+    r("POST",A+path,"moderation","Подтвердить проверку перевода" if action=="review" else "Опубликовать проверенный перевод",body=obj(revision=int_),resp=obj(revision=int_))
+    contract("POST",path,"Нужно localization.publish. Действие относится только к указанной текущей revision. Публикация разрешена после проверки этой же версии. Запись аудита и изменение сохраняются одной транзакцией.",request={"revision":1},response={"revision":1})
+    R[("POST",A+path)]["errors"][409]="version_conflict, no_draft или review_required: перечитайте текущую версию"
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openapi.json")

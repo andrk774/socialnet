@@ -1,3 +1,4 @@
+import { tr, translate, useLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fullName } from "./api.js";
@@ -16,21 +17,21 @@ export function UserLink({ user }) {
         fullName(user),
         h(AccountBadge, { id: user.id, compact: true }));
 }
-const rtf = new Intl.RelativeTimeFormat("ru", { numeric: "auto" });
-const dtf = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 export function Time({ iso }) {
+    const locale = useLocale();
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }), dtf = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
     const d = new Date(iso);
     const sec = (d.getTime() - Date.now()) / 1000;
     let text;
     if (Math.abs(sec) < 60)
-        text = "только что";
+        text = tr("только что");
     else if (Math.abs(sec) < 3600)
         text = rtf.format(Math.round(sec / 60), "minute");
     else if (Math.abs(sec) < 86400)
         text = rtf.format(Math.round(sec / 3600), "hour");
     else
         text = dtf.format(d);
-    return h("time", { dateTime: iso, title: d.toLocaleString("ru") }, text);
+    return h("time", { dateTime: iso, title: d.toLocaleString(locale) }, text);
 }
 // Текст поста: #хэштеги, @упоминания и http(s)-ссылки. Только текстовые узлы
 // и <a> с проверенной схемой — никакого HTML из чужого текста.
@@ -74,6 +75,9 @@ export function errorText(e) {
             return "Выбранное устройство недоступно. Выберите другой микрофон или камеру.";
     }
     if (e instanceof ApiError) {
+        const key = `errors.${e.code}`, translated = translate(key);
+        if (translated !== key)
+            return translated;
         const f = Object.values(e.fields);
         return f.length ? f.join("; ") : messages[e.code] ?? e.message;
     }
@@ -112,7 +116,7 @@ export function Empty({ children }) {
     return h("p", { class: "empty" }, children);
 }
 export function Loading() {
-    return h("p", { class: "loading", "aria-live": "polite" }, "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026");
+    return h("p", { class: "loading", "aria-live": "polite" }, tr("Загрузка…"));
 }
 export const duration = (s) => {
     const seconds = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0;

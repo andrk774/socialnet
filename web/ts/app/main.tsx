@@ -1,3 +1,4 @@
+import { tr, useLocale, loadLocale } from "./i18n.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
 import { VideoHub } from "./videohub.js";
@@ -200,7 +201,7 @@ function Shell() {
   const groups: [string,NavItem[]][] = allGroups.map(([title,items])=>[title,items.filter(([url])=>!hidden.includes(url))]);
   const link = (href: string, label: string, cls?: string, full?: string) => (
     <a key={href} href={href} class={cls} aria-label={full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined} aria-current={active(href) ? "page" : undefined}>
-      <Icon name={navIcon(href)} /><span>{label}</span>{href === "/notifications" && unread > 0 && <span class="badge" aria-label={`новых: ${unread}`}>{unread}</span>}
+      <Icon name={navIcon(href)} /><span>{tr(label)}</span>{href === "/notifications" && unread > 0 && <span class="badge" aria-label={`новых: ${unread}`}>{unread}</span>}
     </a>
   );
   return (
@@ -218,23 +219,23 @@ function Shell() {
       </div></header>
       <div class={path === "/" || path.startsWith("/?") ? "layout layout-feed" : "layout"}>
       <nav class="sidenav" aria-label="Разделы">
-        <a href={`/u/${user.username}`} aria-label="Мой профиль" aria-current={active(`/u/${user.username}`) ? "page" : undefined}><Icon name="profile" /><span>Профиль</span></a>
+        <a href={`/u/${user.username}`} aria-label="Мой профиль" aria-current={active(`/u/${user.username}`) ? "page" : undefined}><Icon name="profile" /><span>{tr("Профиль")}</span></a>
         {groups.map(([title, items], index) => index === 0 ? (
           <section key={title} class="nav-group"><h2 class="nav-title">{title}</h2><ul>{items.map(([href,label])=><li key={href}>{link(href,label)}</li>)}</ul></section>
         ) : <details class="nav-group nav-secondary" key={title} open={items.some(([href])=>active(href))}><summary>{title}<Icon name="chevron"/></summary><ul>{items.map(([href,label])=><li key={href}>{link(href,label)}</li>)}</ul></details>)}
-        <ul><li><button class="link" onClick={() => void logout().catch(() => {})}>Выйти</button></li></ul>
+        <ul><li><button class="link" onClick={() => void logout().catch(() => {})}>{tr("Выйти")}</button></li></ul>
         <SidebarFooter/>
       </nav>
       <nav class="tabbar" aria-label="Главные разделы">
         {tabs.map(([href, label, full]) => link(href, label, "tab", full))}
-        <button class={more ? "tab active" : "tab"} aria-expanded={more} onClick={() => setMore(!more)}>Ещё</button>
+        <button class={more ? "tab active" : "tab"} aria-expanded={more} onClick={() => setMore(!more)}>{tr("Ещё")}</button>
       </nav>
       {more && (
         <div class="more-sheet" role="dialog" aria-label="Все разделы" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMore(false); }}>
           {groups.map(([title, items]) => (
             <section key={title}><h2 class="nav-title">{title}</h2><div class="more-grid">{items.map(([href, label]) => link(href, label, "more-item"))}</div></section>
           ))}
-          <button class="ghost" onClick={() => void logout().catch(() => {})}>Выйти</button>
+          <button class="ghost" onClick={() => void logout().catch(() => {})}>{tr("Выйти")}</button>
           <SidebarFooter/>
         </div>
       )}
@@ -264,6 +265,8 @@ function VerifyBanner({ email }: { email: string }) {
 }
 
 function App() {
+  useLocale();
+  useEffect(()=>{void loadLocale();},[]);
   const [state, setState] = useState<"loading" | "in" | "out" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const lp = usePath().split("?")[0];

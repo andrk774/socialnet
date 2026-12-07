@@ -1911,6 +1911,13 @@
       "type": "integer",
       "format": "int64"
      },
+     "ticket_id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "ticket_staff": {
+      "type": "boolean"
+     },
      "created_at": {
       "type": "string",
       "format": "date-time"
@@ -3025,6 +3032,204 @@
      "qualities",
      "created_at"
     ]
+   },
+   "SupportTicket": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "owner_id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "subject": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "triaged",
+       "in_progress",
+       "waiting",
+       "resolved",
+       "closed"
+      ]
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "support",
+       "bug",
+       "appeal"
+      ]
+     },
+     "priority": {
+      "type": "string",
+      "enum": [
+       "low",
+       "normal",
+       "high",
+       "critical"
+      ]
+     },
+     "assignee_id": {
+      "type": "integer",
+      "format": "int64",
+      "nullable": true
+     },
+     "revision": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "owner_id",
+     "subject",
+     "status",
+     "kind",
+     "priority",
+     "assignee_id",
+     "revision",
+     "created_at",
+     "updated_at"
+    ]
+   },
+   "SupportReply": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "author_id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "staff": {
+      "type": "boolean"
+     },
+     "internal": {
+      "type": "boolean"
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 5000
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "author_id",
+     "staff",
+     "internal",
+     "body",
+     "created_at"
+    ]
+   },
+   "SupportThread": {
+    "type": "object",
+    "properties": {
+     "ticket": {
+      "$ref": "#/components/schemas/SupportTicket"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SupportReply"
+      }
+     },
+     "next_cursor": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "permissions": {
+      "type": "object",
+      "properties": {
+       "reply": {
+        "type": "boolean"
+       },
+       "assign": {
+        "type": "boolean"
+       },
+       "internal": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "reply",
+       "assign",
+       "internal"
+      ]
+     }
+    },
+    "required": [
+     "ticket",
+     "items",
+     "next_cursor",
+     "permissions"
+    ]
+   },
+   "Translation": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "reviewed_revision": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "published_revision": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "published_value": {
+      "type": "string"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+     }
+    },
+    "required": [
+     "key",
+     "source",
+     "value",
+     "revision",
+     "reviewed_revision",
+     "published_revision",
+     "published_value",
+     "updated_at"
+    ]
    }
   }
  },
@@ -4030,6 +4235,652 @@
     }
    }
   },
+  "/api/v1/admin/localization/{locale}": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Черновики, проверка и опубликованные переводы",
+    "operationId": "get_api_v1_admin_localization_locale",
+    "parameters": [
+     {
+      "name": "locale",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "locale": {
+           "type": "string",
+           "enum": [
+            "ru",
+            "en"
+           ]
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Translation"
+           }
+          },
+          "permissions": {
+           "type": "object",
+           "properties": {
+            "edit": {
+             "type": "boolean"
+            },
+            "publish": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "edit",
+            "publish"
+           ]
+          }
+         },
+         "required": [
+          "locale",
+          "items",
+          "permissions"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Сеанс с localization.edit ИЛИ localization.publish. items отсортированы по key. revision=0 — встроенный текст без черновика. Ответ не кэшируется."
+   }
+  },
+  "/api/v1/admin/localization/{locale}/{key}": {
+   "put": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Сохранить черновик перевода",
+    "operationId": "put_api_v1_admin_localization_locale_key",
+    "parameters": [
+     {
+      "name": "locale",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "value",
+         "revision"
+        ]
+       },
+       "example": {
+        "value": "News feed",
+        "revision": 0
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "revision"
+         ]
+        },
+        "example": {
+         "revision": 1
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "version_conflict: черновик изменён другим сотрудником",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Нужно localization.edit. Ключ должен быть в каталоге. Значение не может быть пустым, содержать HTML или менять набор {placeholders}. revision обязателен, 0 при первом сохранении. Изменение сбрасывает проверку, прежняя публикация сохраняется."
+   }
+  },
+  "/api/v1/admin/localization/{locale}/{key}/publish": {
+   "post": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Опубликовать проверенный перевод",
+    "operationId": "post_api_v1_admin_localization_locale_key_publish",
+    "parameters": [
+     {
+      "name": "locale",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "revision"
+        ]
+       },
+       "example": {
+        "revision": 1
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "revision"
+         ]
+        },
+        "example": {
+         "revision": 1
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "version_conflict, no_draft или review_required: перечитайте текущую версию",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Нужно localization.publish. Действие относится только к указанной текущей revision. Публикация разрешена после проверки этой же версии. Запись аудита и изменение сохраняются одной транзакцией."
+   }
+  },
+  "/api/v1/admin/localization/{locale}/{key}/review": {
+   "post": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Подтвердить проверку перевода",
+    "operationId": "post_api_v1_admin_localization_locale_key_review",
+    "parameters": [
+     {
+      "name": "locale",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "revision"
+        ]
+       },
+       "example": {
+        "revision": 1
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "revision"
+         ]
+        },
+        "example": {
+         "revision": 1
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "version_conflict, no_draft или review_required: перечитайте текущую версию",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Нужно localization.publish. Действие относится только к указанной текущей revision. Публикация разрешена после проверки этой же версии. Запись аудита и изменение сохраняются одной транзакцией."
+   }
+  },
   "/api/v1/admin/maps": {
    "get": {
     "tags": [
@@ -4881,17 +5732,105 @@
   "/api/v1/admin/tickets": {
    "get": {
     "tags": [
-     "moderation"
+     "service"
     ],
     "summary": "Очередь обращений",
     "operationId": "get_api_v1_admin_tickets",
+    "parameters": [
+     {
+      "name": "before",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "id последней записи; 0 — начало"
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "open",
+        "triaged",
+        "in_progress",
+        "waiting",
+        "resolved",
+        "closed"
+       ]
+      },
+      "description": "Фильтр статуса"
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "support",
+        "bug",
+        "appeal"
+       ]
+      },
+      "description": "Тип обращения"
+     },
+     {
+      "name": "priority",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "low",
+        "normal",
+        "high",
+        "critical"
+       ]
+      },
+      "description": "Приоритет"
+     },
+     {
+      "name": "assignee_id",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "ID ответственного; 0 — не назначен"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "description": "Номер, тема или доступный текст"
+     }
+    ],
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/SupportTicket"
+           }
+          },
+          "next_cursor": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "items",
+          "next_cursor"
+         ]
         }
        }
       }
@@ -4905,16 +5844,225 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Нужно локальное полномочие support.read. До 50 записей, по убыванию id. next_cursor=0 означает конец. Закрытые комментарии участвуют в поиске только с support.internal."
+   }
+  },
+  "/api/v1/admin/tickets/assignees": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Сотрудники, которым можно назначить обращение",
+    "operationId": "get_api_v1_admin_tickets_assignees",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "username": {
+              "type": "string"
+             },
+             "first_name": {
+              "type": "string"
+             },
+             "last_name": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "username",
+             "first_name",
+             "last_name"
+            ]
+           }
+          },
+          "more": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "items",
+          "more"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Только сеанс с support.assign. До 200 неблокированных несистемных аккаунтов с support.read и support.reply; more=true означает, что список усечён."
    }
   },
   "/api/v1/admin/tickets/{ticket}": {
    "get": {
     "tags": [
-     "moderation"
+     "service"
     ],
-    "summary": "Обращение для поддержки",
+    "summary": "Переписка обращения",
     "operationId": "get_api_v1_admin_tickets_ticket",
     "parameters": [
      {
@@ -4924,15 +6072,24 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "id последнего ответа; 0 — начало"
      }
     ],
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "$ref": "#/components/schemas/SupportThread"
         }
        }
       }
@@ -4946,14 +6103,85 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Нужно локальное полномочие support.read. До 100 ответов по возрастанию id; next_cursor=0 — конец. Закрытые комментарии доступны только сотрудникам с support.internal."
    },
    "patch": {
     "tags": [
-     "moderation"
+     "service"
     ],
-    "summary": "Изменить статус обращения",
+    "summary": "Изменить обращение",
     "operationId": "patch_api_v1_admin_tickets_ticket",
     "parameters": [
      {
@@ -4970,21 +6198,48 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "open",
+           "triaged",
+           "in_progress",
+           "waiting",
+           "resolved",
+           "closed"
+          ]
+         },
+         "priority": {
+          "type": "string",
+          "enum": [
+           "low",
+           "normal",
+           "high",
+           "critical"
+          ]
+         },
+         "assignee_id": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        }
+       },
+       "example": {
+        "status": "closed",
+        "revision": 3
        }
       }
      }
     },
     "responses": {
-     "200": {
-      "description": "JSON",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
+     "204": {
+      "description": "Успешно"
      },
      "default": {
       "description": "Ошибка",
@@ -4995,14 +6250,95 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "version_conflict: обновите карточку и повторите изменение",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Нужно локальное полномочие support.read. Для статуса нужно support.reply; для приоритета и назначения — support.assign. Ответственный должен иметь support.read и support.reply; assignee_id=0 снимает назначение. Нужно хотя бы одно изменение. Передавайте revision из GET для защиты от перезаписи; без неё сохраняется совместимость со старыми клиентами."
    },
    "post": {
     "tags": [
-     "moderation"
+     "service"
     ],
-    "summary": "Ответ поддержки",
+    "summary": "Ответить в обращении",
     "operationId": "post_api_v1_admin_tickets_ticket",
     "parameters": [
      {
@@ -5019,21 +6355,31 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+         },
+         "internal": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "message"
+        ]
+       },
+       "example": {
+        "message": "Исправление проверено, спасибо.",
+        "internal": false
        }
       }
      }
     },
     "responses": {
-     "200": {
-      "description": "JSON",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
+     "204": {
+      "description": "Успешно"
      },
      "default": {
       "description": "Ошибка",
@@ -5044,8 +6390,89 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "closed: сначала откройте обращение снова",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Нужно локальное полномочие support.read. Нужно support.reply; internal=true дополнительно требует support.internal. В resolved/closed ответ запрещён: 409 closed. Уведомление и ответ сохраняются атомарно."
    }
   },
   "/api/v1/admin/turn": {
@@ -20284,6 +21711,103 @@
     }
    }
   },
+  "/api/v1/localization/{locale}": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Опубликованные строки интерфейса",
+    "operationId": "get_api_v1_localization_locale",
+    "parameters": [
+     {
+      "name": "locale",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "If-None-Match",
+      "in": "header",
+      "schema": {
+       "type": "string"
+      },
+      "description": "ETag предыдущего ответа"
+     }
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "locale": {
+           "type": "string",
+           "enum": [
+            "ru",
+            "en"
+           ]
+          },
+          "version": {
+           "type": "string"
+          },
+          "strings": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "locale",
+          "version",
+          "strings"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Неподдерживаемый язык",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Версия из If-None-Match актуальна; тело отсутствует"
+     }
+    },
+    "description": "Без входа. Поддержаны ru и en. Только подключённые к словарю ключи; неопубликованные изменения не возвращаются. version — SHA-256 содержимого; ETag и Cache-Control: public,max-age=60."
+   }
+  },
   "/api/v1/loyalty": {
    "get": {
     "tags": [
@@ -29893,15 +31417,103 @@
     "tags": [
      "service"
     ],
-    "summary": "Обращения",
+    "summary": "Мои обращения",
     "operationId": "get_api_v1_tickets",
+    "parameters": [
+     {
+      "name": "before",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "id последней записи; 0 — начало"
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "open",
+        "triaged",
+        "in_progress",
+        "waiting",
+        "resolved",
+        "closed"
+       ]
+      },
+      "description": "Фильтр статуса"
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "support",
+        "bug",
+        "appeal"
+       ]
+      },
+      "description": "Тип обращения"
+     },
+     {
+      "name": "priority",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "low",
+        "normal",
+        "high",
+        "critical"
+       ]
+      },
+      "description": "Приоритет"
+     },
+     {
+      "name": "assignee_id",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "ID ответственного; 0 — не назначен"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "description": "Номер, тема или доступный текст"
+     }
+    ],
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/SupportTicket"
+           }
+          },
+          "next_cursor": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "items",
+          "next_cursor"
+         ]
         }
        }
       }
@@ -29915,32 +31527,144 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Доступны только собственные обращения; чужие возвращают 404. До 50 записей, по убыванию id. next_cursor=0 означает конец. Закрытые комментарии участвуют в поиске только с support.internal."
    },
    "post": {
     "tags": [
      "service"
     ],
-    "summary": "Создать обращение",
+    "summary": "Создать обращение или сообщение об ошибке",
     "operationId": "post_api_v1_tickets",
     "requestBody": {
      "required": true,
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "support",
+           "bug",
+           "appeal"
+          ]
+         }
+        },
+        "required": [
+         "subject",
+         "message"
+        ]
+       },
+       "example": {
+        "kind": "bug",
+        "subject": "Не открывается фото",
+        "message": "Открываю профиль и нажимаю на фотографию. Ожидаю просмотрщик, вижу ошибку."
        }
       }
      }
     },
     "responses": {
-     "200": {
-      "description": "JSON",
+     "201": {
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        },
+        "example": {
+         "id": 42
         }
        }
       }
@@ -29954,8 +31678,79 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Только пользовательский сеанс. kind по умолчанию support; bug включает обращение в Bug Tracker. Пробельные тема/сообщение запрещены."
    }
   },
   "/api/v1/tickets/{ticket}": {
@@ -29963,7 +31758,7 @@
     "tags": [
      "service"
     ],
-    "summary": "Обращение",
+    "summary": "Переписка обращения",
     "operationId": "get_api_v1_tickets_ticket",
     "parameters": [
      {
@@ -29973,15 +31768,24 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "id последнего ответа; 0 — начало"
      }
     ],
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "$ref": "#/components/schemas/SupportThread"
         }
        }
       }
@@ -29995,8 +31799,79 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Доступны только собственные обращения; чужие возвращают 404. До 100 ответов по возрастанию id; next_cursor=0 — конец. Закрытые комментарии доступны только сотрудникам с support.internal."
    },
    "patch": {
     "tags": [
@@ -30019,21 +31894,48 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "open",
+           "triaged",
+           "in_progress",
+           "waiting",
+           "resolved",
+           "closed"
+          ]
+         },
+         "priority": {
+          "type": "string",
+          "enum": [
+           "low",
+           "normal",
+           "high",
+           "critical"
+          ]
+         },
+         "assignee_id": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        }
+       },
+       "example": {
+        "status": "closed",
+        "revision": 3
        }
       }
      }
     },
     "responses": {
-     "200": {
-      "description": "JSON",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
+     "204": {
+      "description": "Успешно"
      },
      "default": {
       "description": "Ошибка",
@@ -30044,8 +31946,89 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "version_conflict: обновите карточку и повторите изменение",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Доступны только собственные обращения; чужие возвращают 404. Автор может только закрыть (closed) или открыть (open) своё обращение. Нужно хотя бы одно изменение. Передавайте revision из GET для защиты от перезаписи; без неё сохраняется совместимость со старыми клиентами."
    },
    "post": {
     "tags": [
@@ -30068,21 +32051,31 @@
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+         },
+         "internal": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "message"
+        ]
+       },
+       "example": {
+        "message": "Исправление проверено, спасибо.",
+        "internal": false
        }
       }
      }
     },
     "responses": {
-     "200": {
-      "description": "JSON",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
+     "204": {
+      "description": "Успешно"
      },
      "default": {
       "description": "Ошибка",
@@ -30093,8 +32086,89 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "closed: сначала откройте обращение снова",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
      }
-    }
+    },
+    "description": "Сеанс пользователя; API-токены приложений не допускаются. Доступны только собственные обращения; чужие возвращают 404. internal=true запрещено. В resolved/closed ответ запрещён: 409 closed. Уведомление и ответ сохраняются атомарно."
    }
   },
   "/api/v1/tracks": {

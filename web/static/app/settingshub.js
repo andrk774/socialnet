@@ -1,3 +1,4 @@
+import { LanguagePicker } from "./localization.js";
 import { VerificationSettings } from "./verification.js";
 import { IdentityLinkSettings } from "./identitysettings.js";
 import { h } from "../vendor/preact/index.js";
@@ -38,6 +39,7 @@ function AppearanceSettings() {
         document.documentElement.dataset.theme = value; window.dispatchEvent(new Event("sn-theme-change")); }
     return h("section", null,
         h("h1", null, "\u0410\u043A\u043A\u0430\u0443\u043D\u0442 \u0438 \u0432\u043D\u0435\u0448\u043D\u0438\u0439 \u0432\u0438\u0434"),
+        h(LanguagePicker, null),
         h("p", null,
             h("a", { href: "/edit" }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0438 \u043F\u043E\u0434\u0440\u043E\u0431\u043D\u0443\u044E \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044E")),
         h("div", { class: "settings-row" },
@@ -115,7 +117,7 @@ function PrivacySettings() {
             saved && h("p", { role: "status" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B.")));
 }
 const notificationSettingLabels = {
-    admin_service: "Служебные уведомления", admin_team: "Сообщения команды SocialNet",
+    ticket_update: "Ответы и изменения обращений", admin_service: "Служебные уведомления", admin_team: "Сообщения команды SocialNet",
     friend_request: "Заявки в друзья", friend_accepted: "Принятие заявки в друзья",
     like: "Отметки «Нравится»", comment: "Комментарии", reply: "Ответы на комментарии",
     mention: "Упоминания", message: "Новые сообщения", gift: "Подарки", transfer: "Переводы монет",

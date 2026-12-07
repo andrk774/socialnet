@@ -51,6 +51,20 @@ func requirePermission(permission string) func(http.Handler) http.Handler {
 	}
 }
 
+func requireAnyPermission(permissions ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, permission := range permissions {
+				if viewerFrom(r.Context()).Can(permission) {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+			writeError(w, 403, "forbidden", "missing localization permission")
+		})
+	}
+}
+
 func viewerFrom(ctx context.Context) viewer {
 	v, _ := ctx.Value(viewerKey).(viewer)
 	return v
