@@ -1,5 +1,5 @@
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { useLayoutEffect, useState } from "../vendor/preact/hooks.js";
 import { get, put, post } from "./api.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
 import { useLocale, setLocale, loadLocale } from "./i18n.js";
@@ -36,7 +36,9 @@ export function LocalizationPanel() {
 }
 function TranslationEditor({ locale, row, permissions, reload }) {
     const [value, setValue] = useState(row.value), [busy, setBusy] = useState(false), [error, setError] = useState(null), [notice, setNotice] = useState("");
-    useEffect(() => { setValue(row.value); setError(null); }, [row.revision]);
+    // Synchronize before the form becomes interactive: a deferred effect could
+    // overwrite the first keystrokes with the previous server value.
+    useLayoutEffect(() => { setValue(row.value); setError(null); }, [row.revision]);
     async function action(kind) {
         if (busy)
             return;
