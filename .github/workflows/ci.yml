@@ -45,6 +45,8 @@ jobs:
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: OpenAPI в актуальном состоянии
         run: python3 api/gen_openapi.py && git diff --exit-code api/openapi.json
+      - name: Полнота и актуальность сравнения с VK API
+        run: python3 tools/compare_vk_api.py --check
       - run: go vet ./...
       - name: Тесты с детектором гонок
         env:
@@ -91,6 +93,8 @@ jobs:
         run: node web/tools/test-api-retry.cjs
       - name: Отмена запросов при смене страницы
         run: node web/e2e/navigation-aborts.test.mjs
+      - name: Геопоиск, даты, карта и мобильная вёрстка
+        run: node web/tools/test-geo-search.cjs
       - name: Рисунок и отдельный пример для ИИ
         run: node web/e2e/graffiti.mjs
       - name: Просмотр фото, доступность и восстановление загрузки

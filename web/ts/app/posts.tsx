@@ -1,4 +1,6 @@
 import { h, Fragment } from "../vendor/preact/index.js";
+import { LocationPicker, LocationLink } from "./geopicker.js";
+import { ContentLocation } from "./api.js";
 import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Audience, Comment, Doc, Page, Photo, Poll, Post, PostDocument, PostVideo, Reaction, Route, Scheduled, UserCard, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
@@ -44,6 +46,8 @@ interface PollDraft { question: string; options: string[]; multiple: boolean; an
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 export function Composer({ communityId, onPosted, compact = false }: { communityId?: number; onPosted: (p: Post) => void; compact?: boolean }) {
+  const [place,setPlace] = useState<ContentLocation|null>(null);
+  const [placePicker,setPlacePicker] = useState(false);
   const [advanced, setAdvanced] = useState(!compact);
   const [videos, setVideos] = useState<PostVideo[]>([]);
   const [videoPicker, setVideoPicker] = useState(false);
@@ -74,7 +78,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
     if (!draftReady.current || draftRevision === null) return;
     setBusy(true); setError(null);
     try {
-      const d = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when } });
+      const d = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when, place } });
       setDraftRevision(d.revision); setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
     } catch (e) { setError(e); } finally { setBusy(false); }
   }
@@ -82,8 +86,8 @@ export function Composer({ communityId, onPosted, compact = false }: { community
     if ((text || photos.length || docs.length || videos.length || routes.length || poll) && !confirm("Заменить содержимое редактора сохранённым черновиком?")) return;
     setBusy(true); setError(null);
     try {
-      const d = await get<{ revision: number; data: { text?: string; photos?: Photo[]; docs?: Doc[]; videos?: PostVideo[]; routes?: Route[]; poll?: PollDraft | null; audience?: Audience; picked?: number[]; when?: string | null } }>(draftPath);
-      setText(d.data.text ?? ""); setPhotos(d.data.photos ?? []); setDocs(d.data.docs ?? []); setRoutes(d.data.routes ?? []);
+      const d = await get<{ revision: number; data: { place?: ContentLocation|null; text?: string; photos?: Photo[]; docs?: Doc[]; videos?: PostVideo[]; routes?: Route[]; poll?: PollDraft | null; audience?: Audience; picked?: number[]; when?: string | null } }>(draftPath);
+      setPlace(d.data.place ?? null); setText(d.data.text ?? ""); setPhotos(d.data.photos ?? []); setDocs(d.data.docs ?? []); setRoutes(d.data.routes ?? []);
       setVideos(d.data.videos ?? []);
       setPoll(d.data.poll ?? null); setAudience(d.data.audience ?? "everyone"); setPicked(d.data.picked ?? []); setWhen(d.data.when ?? null);
       setDraftRevision(d.revision); draftReady.current = true; setNote("Черновик загружен.");
@@ -127,14 +131,14 @@ export function Composer({ communityId, onPosted, compact = false }: { community
   async function submit(e: Event) {
     e.preventDefault();
     setBusy(true); setError(null); setNote("");
-    const body: Record<string, unknown> = { text, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
+    const body: Record<string, unknown> = { text, location:place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
     if (communityId) body.community_id = communityId;
     else { body.audience = audience; if (audience === "list") body.audience_ids = picked; }
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
     if (when) body.publish_at = new Date(when).toISOString();
     try {
       const r = await post<Post | Scheduled>("/posts", body);
-      setText(""); setPhotos([]); setDocs([]); setVideos([]); setRoutes([]); setPoll(null); setWhen(null);
+      setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setRoutes([]); setPoll(null); setWhen(null);
       if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
       else onPosted(r as Post);
       if (draftRevision !== null && draftRevision > 0) {
@@ -234,8 +238,11 @@ export function Composer({ communityId, onPosted, compact = false }: { community
         <button type="button" class="ghost" disabled={busy || draftRevision === null} onClick={saveDraft}>Сохранить черновик</button>
         <button type="button" class="ghost" disabled={busy} onClick={loadDraft}>Загрузить черновик</button>
       </div>
+      {place && <div class="geo-attached"><LocationLink place={place}/><button type="button" class="link" onClick={()=>setPlace(null)}>Убрать место</button></div>}
+      {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
       <div class="composer-bar">
         <div class="composer-tools">
+          <button type="button" class="ghost composer-attachment" title="Указать место" aria-label="Указать место" onClick={()=>setPlacePicker(true)}><Icon name="map"/></button>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/gif" multiple hidden onChange={(e) => addPhotos((e.target as HTMLInputElement).files)} />
           <input ref={docFile} type="file" multiple hidden onChange={(e) => addDocs((e.target as HTMLInputElement).files)} />
           <input ref={gpxFile} type="file" accept=".gpx,application/gpx+xml" hidden data-kind="gpx" onChange={(e) => addRoute((e.target as HTMLInputElement).files)} />
@@ -352,6 +359,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
   const exposure=useRef<HTMLElement>(null);
   useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
+  const [placePicker,setPlacePicker] = useState(false);
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
@@ -410,6 +418,8 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
         </div>
         {mine && <button class="icon-btn post-menu" aria-label="Удалить запись" onClick={remove}>×</button>}
       </header>
+      {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
+      {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {p.photos.length > 0 && (
         <div class={`post-photos n${Math.min(p.photos.length, 4)}`}>

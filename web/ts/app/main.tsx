@@ -60,6 +60,7 @@ import { match, navigate, query, usePath } from "./router.js";
 import { loadMe, me, setMe, useMe } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
+import { GeoSearchPage } from "./geosearch.js";
 import { SearchPage } from "./search.js";
 import { Showcase } from "./landing.js";
 import { setupNative } from "./native.js";
@@ -132,6 +133,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/help/comments", path)) return <CommentArchivePage />;
   if (match("/edit", path)) return <ProfileEditor/>;
   if (match("/settings", path)) return <SettingsHub />;
+  if (match("/search/geo", path)) return <GeoSearchPage />;
   if (match("/search", path)) return <SearchPage />;
   if (match("/bookmarks", path)) return <BookmarksPage />;
   if (match("/documents", path)) return <FileManager />;

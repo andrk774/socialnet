@@ -72,25 +72,26 @@ type Poll struct {
 }
 
 type Post struct {
-	ID            int64          `json:"id"`
-	Author        UserCard       `json:"author"`
-	Community     *CommunityRef  `json:"community,omitempty"`
-	Text          string         `json:"text"`
-	Photos        []Photo        `json:"photos"`
-	Tracks        []PostTrack    `json:"tracks"`
-	Videos        []PostVideo    `json:"videos"`
-	Documents     []PostDocument `json:"documents"`
-	Routes        []Route        `json:"routes"`
-	Poll          *Poll          `json:"poll"`
-	Audience      string         `json:"audience"` // everyone | friends | only_me | list
-	Bookmarked    bool           `json:"bookmarked"`
-	LikesCount    int            `json:"likes_count"`
-	CommentsCount int            `json:"comments_count"`
-	LikedByMe     bool           `json:"liked_by_me"`
-	MyReaction    *string        `json:"my_reaction"`
-	Reactions     map[string]int `json:"reactions"`
-	CreatedAt     time.Time      `json:"created_at"`
-	EditedAt      *time.Time     `json:"edited_at,omitempty"`
+	Location      *ContentLocation `json:"location,omitempty"`
+	ID            int64            `json:"id"`
+	Author        UserCard         `json:"author"`
+	Community     *CommunityRef    `json:"community,omitempty"`
+	Text          string           `json:"text"`
+	Photos        []Photo          `json:"photos"`
+	Tracks        []PostTrack      `json:"tracks"`
+	Videos        []PostVideo      `json:"videos"`
+	Documents     []PostDocument   `json:"documents"`
+	Routes        []Route          `json:"routes"`
+	Poll          *Poll            `json:"poll"`
+	Audience      string           `json:"audience"` // everyone | friends | only_me | list
+	Bookmarked    bool             `json:"bookmarked"`
+	LikesCount    int              `json:"likes_count"`
+	CommentsCount int              `json:"comments_count"`
+	LikedByMe     bool             `json:"liked_by_me"`
+	MyReaction    *string          `json:"my_reaction"`
+	Reactions     map[string]int   `json:"reactions"`
+	CreatedAt     time.Time        `json:"created_at"`
+	EditedAt      *time.Time       `json:"edited_at,omitempty"`
 }
 
 // postVisible — единое правило видимости поста для зрителя $1.
@@ -166,7 +167,7 @@ const postSelect = `
 	                 'options', (SELECT json_agg(json_build_object('id', o.id, 'text', o.text, 'votes', o.votes_count)
 	                                     ORDER BY o.position) FROM poll_options o WHERE o.poll_id = pl.id))
 	        FROM polls pl WHERE pl.post_id = p.id),
-	       p.audience,
+	       p.audience, p.location,
 	       EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.user_id = $1 AND bm.kind = 'post' AND bm.target = p.id::text)
 	FROM posts p
 	JOIN users a ON a.id = p.author_id
@@ -198,7 +199,7 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 		if err := rows.Scan(&p.ID, &p.Author.ID, &p.Author.Username, &p.Author.FirstName, &p.Author.LastName, &avatar,
 			&cID, &cSlug, &cName,
 			&p.Text, &p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.EditedAt, &p.MyReaction, &reactions, &mediaIDs,
-			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Bookmarked); err != nil {
+			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Location, &p.Bookmarked); err != nil {
 			return nil, err
 		}
 		p.LikedByMe = p.MyReaction != nil
@@ -250,6 +251,7 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 }
 
 type NewPost struct {
+	Location    *ContentLocation
 	AuthorID    int64
 	CommunityID *int64
 	Text        string
@@ -285,8 +287,8 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (int64, error) {
 	}
 	var id int64
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO posts (author_id, community_id, text, audience) VALUES ($1, $2, $3, $4) RETURNING id`,
-		np.AuthorID, np.CommunityID, np.Text, np.Audience).Scan(&id); err != nil {
+		INSERT INTO posts (author_id, community_id, text, audience, location) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		np.AuthorID, np.CommunityID, np.Text, np.Audience, np.Location).Scan(&id); err != nil {
 		return 0, err
 	}
 	if np.Audience == "list" {

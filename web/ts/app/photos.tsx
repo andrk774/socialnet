@@ -1,12 +1,12 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Photo, get, patch, post, upload } from "./api.js";
+import { ContentLocation, Photo, get, patch, post, upload } from "./api.js";
 import { Empty, ErrorLine, Loading, useLoad } from "./ui.js";
 import { Icon } from "./shellparts.js";
 import { useMe } from "./session.js";
 import { LibraryViewer } from "./libraryviewer.js";
 
-interface LibraryPhoto extends Photo { created_at: string; album_id: number | null; archived: boolean; description: string }
+interface LibraryPhoto extends Photo { location?:ContentLocation|null; created_at: string; album_id: number | null; archived: boolean; description: string }
 interface Album { id: number; title: string; count: number; cover_url: string | null }
 export function PhotosPage() {
   const me = useMe();
@@ -31,7 +31,7 @@ export function PhotosPage() {
   const [album,setAlbum] = useState<number | null>(null);
   const [selecting,setSelecting] = useState(false);
   const [selected,setSelected] = useState<string[]>([]);
-  const [current,setCurrent] = useState<string | null>(null);
+  const [current,setCurrent] = useState<string | null>(new URLSearchParams(location.search).get("photo"));
   const [error,setError] = useState<unknown>(null);
   const [busy,setBusy] = useState(false);
   const [progress,setProgress] = useState("");
@@ -68,7 +68,7 @@ export function PhotosPage() {
   }
   const years=[...new Set(visible.map(p=>new Date(p.created_at).getFullYear()))];
   return <section class="photo-library">
-    <header class="library-panel"><h1>Мои фотографии</h1><div class="library-toolbar">
+    <header class="library-panel"><h1>Мои фотографии</h1><a class="geo-entry" href="/search/geo"><Icon name="map"/> Поиск на карте</a><div class="library-toolbar">
       <nav class="library-tabs" aria-label="Фотографии"><button aria-pressed={tab==="photos"} onClick={()=>switchTab("photos")}>Фото</button><button aria-pressed={tab==="albums"} onClick={()=>switchTab("albums")}>Альбомы</button>{tab==="archive"&&<button aria-pressed="true">Архив</button>}</nav>
       <div class="library-actions photo-actions"><button class="primary" disabled={busy} onClick={()=>input.current?.click()}><Icon name="photo"/>Загрузить фото</button>
         <details class="photo-menu" ref={menu}><summary aria-label="Действия с фотографиями">•••</summary><div class="photo-menu-items"><button onClick={()=>{switchTab("archive");if(menu.current)menu.current.open=false;}}>Архив</button><button onClick={()=>{creator.current?.showModal();if(menu.current)menu.current.open=false;}}>Создать альбом</button><button disabled={tab==="albums"} aria-pressed={selecting} onClick={()=>{setSelecting(!selecting);setSelected([]);if(menu.current)menu.current.open=false;}}>{selecting?"Отменить выбор":"Выбрать несколько"}</button></div></details>

@@ -50,6 +50,8 @@ schemas = {
     "Auth": obj(access_token=str_, token_type=str_, expires_at=dt, **{"user?": S("Self")}),
     "MFARequired": obj(mfa_required=bool_, mfa_token=str_),
     "Photo": obj(id=uuid, url=str_, thumb_url=str_),
+    "ContentLocation": obj(lat={"type": "number", "minimum": -90, "maximum": 90}, lon={"type": "number", "minimum": -180, "maximum": 180}, **{"name?": {"type": "string", "maxLength": 160}}),
+    "GeoHit": obj(kind=enum("photo", "post"), id=str_, author=S("UserCard"), text=str_, location=S("ContentLocation"), created_at=dt, distance_m=num, **{"post_id?": int_, "photo?": S("Photo")}),
     "PostTrack": obj(id=uuid, title=str_, artist=str_, duration_sec=int_, url=str_),
     "PostVideo": obj(id=uuid, title=str_, duration_sec=int_, poster_url=str_, hls_url=str_, **{"mp4_url?": str_}),
     "PostDocument": obj(id=uuid, title=str_, ext=str_, size=int_, url=str_),
@@ -73,7 +75,7 @@ schemas = {
                 likes_count=int_, comments_count=int_, liked_by_me=bool_,
                 my_reaction=nullable(enum("like", "love", "haha", "wow", "sad", "angry")),
                 reactions={"type": "object", "additionalProperties": int_},
-                created_at=dt, **{"edited_at?": dt}),
+                created_at=dt, **{"edited_at?": dt, "location?": S("ContentLocation")}),
     "Comment": obj(id=int_, post_id=int_, **{"parent_id?": int_, "reply_to?": S("UserCard")}, replies_count=int_,
                    author=S("UserCard"), text=str_, created_at=dt, photos=arr(S("Photo")), tracks=arr(S("PostTrack")), videos=arr(S("PostVideo")), documents=arr(S("PostDocument")), sticker=str_, likes_count=int_, my_reaction=str_),
     "Attachment": obj(kind=enum("photo", "track", "voice", "document"), id=uuid, url=str_,
@@ -225,7 +227,7 @@ audience = enum("everyone", "friends", "only_me", "list")
 new_poll = obj(question=str_, options=arr(str_), **{"multiple?": bool_, "anonymous?": bool_, "closes_at?": dt})
 post_body = obj(**{"text?": str_, "photo_ids?": arr(uuid), "track_ids?": arr(uuid), "video_ids?": arr(uuid),
                    "document_ids?": arr(uuid), "route_ids?": arr(uuid), "community_id?": int_, "audience?": audience, "audience_ids?": arr(int_),
-                   "poll?": new_poll, "publish_at?": dt})
+                   "poll?": new_poll, "publish_at?": dt, "location?": nullable(S("ContentLocation"))})
 scheduled = obj(id=int_, author_id=int_, **{"community_id?": int_, "post_id?": int_, "error?": str_}, publish_at=dt,
                 payload={"type": "object"}, status=enum("pending", "published", "failed", "canceled"), created_at=dt)
 r("POST", A + "/posts", "posts", "Опубликовать пост (с publish_at — отложить: ответ 202 и отложенный пост)", post_body, S("Post"), 201)
@@ -310,7 +312,19 @@ r("GET", A + "/ws", "messages", "WebSocket: ?ticket=… События: message,
 # --- фото ---
 r("POST", A + "/media", "media", "Загрузить фото (JPEG/PNG/GIF до 10 МБ)", resp=obj(id=uuid, url=str_, thumb_url=str_, width=int_, height=int_, mime=str_), code=201, content=upload_form())
 r("DELETE", A + "/media/{id}", "media", "Удалить фото", code=204)
-r("GET", A + "/photos", "media", "My photo library (UUID after cursor, 200 per page)", resp=obj(items=arr(obj(id=uuid,url=str_,thumb_url=str_,album_id=nullable(int_),archived=bool_,created_at=dt,description=str_)),next_cursor=nullable(uuid)))
+r("GET", A + "/photos", "media", "My photo library (UUID after cursor, 200 per page)", resp=obj(items=arr(obj(id=uuid,url=str_,thumb_url=str_,album_id=nullable(int_),archived=bool_,created_at=dt,description=str_, **{"location?": S("ContentLocation")})),next_cursor=nullable(uuid)))
+r("PUT", A + "/photos/{id}/location", "media", "Set or remove an owned library photo location; null removes it", obj(location=nullable(S("ContentLocation"))), code=204)
+r("PUT", A + "/posts/{id}/location", "posts", "Set or remove an owned post location visible to its audience; null removes it", obj(location=nullable(S("ContentLocation"))), code=204)
+r("GET", A + "/search/geo", "search", "Search accessible geotagged posts and photos; inclusive from, exclusive until; private message photos excluded", resp=obj(items=arr(S("GeoHit")), next_offset=nullable(int_)), parameters=[
+    {"name": "lat", "in": "query", "required": True, "schema": {"type": "number", "minimum": -90, "maximum": 90}},
+    {"name": "lon", "in": "query", "required": True, "schema": {"type": "number", "minimum": -180, "maximum": 180}},
+    {"name": "radius", "in": "query", "required": True, "schema": {"type": "number", "minimum": 100, "maximum": 100000}},
+    {"name": "kind", "in": "query", "schema": enum("all", "photos", "posts")},
+    {"name": "sort", "in": "query", "schema": enum("newest", "distance")},
+    {"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 100}},
+    {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 9990}},
+    {"name": "from", "in": "query", "schema": dt}, {"name": "until", "in": "query", "schema": dt},
+])
 r("PATCH", A + "/photos", "media", "Organize 1-200 owned photos; album_id 0 clears album", obj(ids=arr(uuid), **{"album_id?":int_, "archived?":bool_}), code=204)
 r("PATCH", A + "/photos/{id}", "media", "Edit owned photo description (up to 2000 characters)", obj(description=str_), code=204)
 r("GET", A + "/photos/{id}/comments", "media", "List photo comments; owner or visible containing post required")

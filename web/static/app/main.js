@@ -59,6 +59,7 @@ import { match, navigate, query, usePath } from "./router.js";
 import { loadMe, me, setMe, useMe } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
+import { GeoSearchPage } from "./geosearch.js";
 import { SearchPage } from "./search.js";
 import { Showcase } from "./landing.js";
 import { setupNative } from "./native.js";
@@ -195,6 +196,8 @@ function routes(path, onRead, myId) {
         return h(ProfileEditor, null);
     if (match("/settings", path))
         return h(SettingsHub, null);
+    if (match("/search/geo", path))
+        return h(GeoSearchPage, null);
     if (match("/search", path))
         return h(SearchPage, null);
     if (match("/bookmarks", path))

@@ -1,4 +1,5 @@
 import { h, Fragment } from "../vendor/preact/index.js";
+import { LocationPicker, LocationLink } from "./geopicker.js";
 import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
@@ -36,6 +37,8 @@ const audienceLabel = { everyone: "Все", friends: "Друзья", only_me: "�
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 export function Composer({ communityId, onPosted, compact = false }) {
+    const [place, setPlace] = useState(null);
+    const [placePicker, setPlacePicker] = useState(false);
     const [advanced, setAdvanced] = useState(!compact);
     const [videos, setVideos] = useState([]);
     const [videoPicker, setVideoPicker] = useState(false);
@@ -74,7 +77,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
         setBusy(true);
         setError(null);
         try {
-            const d = await put(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when } });
+            const d = await put(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when, place } });
             setDraftRevision(d.revision);
             setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
         }
@@ -92,6 +95,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
         setError(null);
         try {
             const d = await get(draftPath);
+            setPlace(d.data.place ?? null);
             setText(d.data.text ?? "");
             setPhotos(d.data.photos ?? []);
             setDocs(d.data.docs ?? []);
@@ -163,7 +167,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
         setBusy(true);
         setError(null);
         setNote("");
-        const body = { text, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
+        const body = { text, location: place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
         if (communityId)
             body.community_id = communityId;
         else {
@@ -177,6 +181,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
             body.publish_at = new Date(when).toISOString();
         try {
             const r = await post("/posts", body);
+            setPlace(null);
             setText("");
             setPhotos([]);
             setDocs([]);
@@ -272,8 +277,14 @@ export function Composer({ communityId, onPosted, compact = false }) {
         h("div", { class: "row composer-advanced", hidden: !advanced },
             h("button", { type: "button", class: "ghost", disabled: busy || draftRevision === null, onClick: saveDraft }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
             h("button", { type: "button", class: "ghost", disabled: busy, onClick: loadDraft }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
+        place && h("div", { class: "geo-attached" },
+            h(LocationLink, { place: place }),
+            h("button", { type: "button", class: "link", onClick: () => setPlace(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E")),
+        placePicker && h(LocationPicker, { initial: place, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { setPlace(value); setPlacePicker(false); } }),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
+                h("button", { type: "button", class: "ghost composer-attachment", title: "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E", "aria-label": "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E", onClick: () => setPlacePicker(true) },
+                    h(Icon, { name: "map" })),
                 h("input", { ref: file, type: "file", accept: "image/jpeg,image/png,image/gif", multiple: true, hidden: true, onChange: (e) => addPhotos(e.target.files) }),
                 h("input", { ref: docFile, type: "file", multiple: true, hidden: true, onChange: (e) => addDocs(e.target.files) }),
                 h("input", { ref: gpxFile, type: "file", accept: ".gpx,application/gpx+xml", hidden: true, "data-kind": "gpx", onChange: (e) => addRoute(e.target.files) }),
@@ -402,6 +413,7 @@ export function PostView({ initial, onDelete }) {
         void post(`/posts/${initial.id}/view`).catch(() => { });
     } }, { threshold: 0.25 }); observer.observe(el); return () => observer.disconnect(); }, [initial.id]);
     const [p, setP] = useState(initial);
+    const [placePicker, setPlacePicker] = useState(false);
     const [open, setOpen] = useState(false);
     const [picking, setPicking] = useState(false);
     const [photoIndex, setPhotoIndex] = useState(null);
@@ -463,6 +475,11 @@ export function PostView({ initial, onDelete }) {
                     " \u00B7 \u0432\u0438\u0434\u044F\u0442: ",
                     audienceLabel[p.audience].toLowerCase())),
             mine && h("button", { class: "icon-btn post-menu", "aria-label": "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C", onClick: remove }, "\u00D7")),
+        (p.location || mine) && h("div", { class: "geo-attached" },
+            p.location && h(LocationLink, { place: p.location }),
+            " ",
+            mine && h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, p.location ? "Изменить место" : "Указать место")),
+        placePicker && h(LocationPicker, { initial: p.location, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/posts/${p.id}/location`, { location: value }); setP({ ...p, location: value }); setPlacePicker(false); } }),
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
         p.photos.length > 0 && (h("div", { class: `post-photos n${Math.min(p.photos.length, 4)}` }, p.photos.map((ph, index) => h("a", { key: ph.id, href: ph.url, "aria-label": `Открыть фотографию ${index + 1}`, onClick: (e) => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)

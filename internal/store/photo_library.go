@@ -14,13 +14,14 @@ func (s *Store) PopularCommunities(ctx context.Context, viewer int64) ([]Communi
 }
 
 type LibraryPhoto struct {
-	ID          string    `json:"id"`
-	URL         string    `json:"url"`
-	ThumbURL    string    `json:"thumb_url"`
-	AlbumID     *int64    `json:"album_id"`
-	Archived    bool      `json:"archived"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
+	Location    *ContentLocation `json:"location,omitempty"`
+	ID          string           `json:"id"`
+	URL         string           `json:"url"`
+	ThumbURL    string           `json:"thumb_url"`
+	AlbumID     *int64           `json:"album_id"`
+	Archived    bool             `json:"archived"`
+	Description string           `json:"description"`
+	CreatedAt   time.Time        `json:"created_at"`
 }
 type PhotoAlbum struct {
 	ID       int64   `json:"id"`
@@ -30,7 +31,7 @@ type PhotoAlbum struct {
 }
 
 func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, limit int) ([]LibraryPhoto, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text, album_id, archived, created_at,description FROM media WHERE owner_id=$1 AND NOT is_sticker AND upload_purpose<>'message' AND ($2='' OR id::text>$2) ORDER BY id::text LIMIT $3`, owner, after, limit)
+	rows, err := s.pool.Query(ctx, `SELECT id::text, album_id, archived, created_at,description,location FROM media WHERE owner_id=$1 AND NOT is_sticker AND upload_purpose<>'message' AND ($2='' OR id::text>$2) ORDER BY id::text LIMIT $3`, owner, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +39,7 @@ func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, li
 	out := []LibraryPhoto{}
 	for rows.Next() {
 		var p LibraryPhoto
-		if err := rows.Scan(&p.ID, &p.AlbumID, &p.Archived, &p.CreatedAt, &p.Description); err != nil {
+		if err := rows.Scan(&p.ID, &p.AlbumID, &p.Archived, &p.CreatedAt, &p.Description, &p.Location); err != nil {
 			return nil, err
 		}
 		p.URL = *MediaURL(&p.ID, "full")

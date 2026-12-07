@@ -34,5 +34,6 @@ export function map(el: HTMLElement, options?: MapOptions): LeafletMap;
 export function tileLayer(url: string, options?: TileLayerOptions): Layer;
 export function polyline(points: LatLngTuple[], options?: PathOptions): Path;
 export function circleMarker(at: LatLngTuple, options?: PathOptions): Path;
+export function circle(at: LatLngTuple, options?: PathOptions): Path;
 export function layerGroup(): LayerGroup;
 export const version: string;

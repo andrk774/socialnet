@@ -483,6 +483,76 @@
      "thumb_url"
     ]
    },
+   "ContentLocation": {
+    "type": "object",
+    "properties": {
+     "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+     },
+     "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 160
+     }
+    },
+    "required": [
+     "lat",
+     "lon"
+    ]
+   },
+   "GeoHit": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "photo",
+       "post"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "author": {
+      "$ref": "#/components/schemas/UserCard"
+     },
+     "text": {
+      "type": "string"
+     },
+     "location": {
+      "$ref": "#/components/schemas/ContentLocation"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "distance_m": {
+      "type": "number"
+     },
+     "post_id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "photo": {
+      "$ref": "#/components/schemas/Photo"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "author",
+     "text",
+     "location",
+     "created_at",
+     "distance_m"
+    ]
+   },
    "PostTrack": {
     "type": "object",
     "properties": {
@@ -1058,6 +1128,9 @@
      "edited_at": {
       "type": "string",
       "format": "date-time"
+     },
+     "location": {
+      "$ref": "#/components/schemas/ContentLocation"
      }
     },
     "required": [
@@ -23126,6 +23199,9 @@
              },
              "description": {
               "type": "string"
+             },
+             "location": {
+              "$ref": "#/components/schemas/ContentLocation"
              }
             },
             "required": [
@@ -23341,6 +23417,60 @@
     },
     "responses": {
      "201": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/photos/{id}/location": {
+   "put": {
+    "tags": [
+     "media"
+    ],
+    "summary": "Set or remove an owned library photo location; null removes it",
+    "operationId": "put_api_v1_photos_id_location",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "location": {
+          "$ref": "#/components/schemas/ContentLocation",
+          "nullable": true
+         }
+        },
+        "required": [
+         "location"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
       "description": "Успешно"
      },
      "default": {
@@ -24141,6 +24271,10 @@
          "publish_at": {
           "type": "string",
           "format": "date-time"
+         },
+         "location": {
+          "$ref": "#/components/schemas/ContentLocation",
+          "nullable": true
          }
         }
        }
@@ -24650,6 +24784,60 @@
         }
        }
       }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/posts/{id}/location": {
+   "put": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Set or remove an owned post location visible to its audience; null removes it",
+    "operationId": "put_api_v1_posts_id_location",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "location": {
+          "$ref": "#/components/schemas/ContentLocation",
+          "nullable": true
+         }
+        },
+        "required": [
+         "location"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
      },
      "default": {
       "description": "Ошибка",
@@ -27647,6 +27835,142 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/search/geo": {
+   "get": {
+    "tags": [
+     "search"
+    ],
+    "summary": "Search accessible geotagged posts and photos; inclusive from, exclusive until; private message photos excluded",
+    "operationId": "get_api_v1_search_geo",
+    "parameters": [
+     {
+      "name": "lat",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number",
+       "minimum": -90,
+       "maximum": 90
+      }
+     },
+     {
+      "name": "lon",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number",
+       "minimum": -180,
+       "maximum": 180
+      }
+     },
+     {
+      "name": "radius",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number",
+       "minimum": 100,
+       "maximum": 100000
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "all",
+        "photos",
+        "posts"
+       ]
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "newest",
+        "distance"
+       ]
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9990
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/GeoHit"
+           }
+          },
+          "next_offset": {
+           "type": "integer",
+           "format": "int64",
+           "nullable": true
+          }
+         },
+         "required": [
+          "items",
+          "next_offset"
+         ]
         }
        }
       }

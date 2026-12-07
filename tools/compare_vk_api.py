@@ -1,88 +1,180 @@
-"""Compare user-supplied method names with locally documented REST routes.
-This reports related capabilities, not wire/API compatibility or VK contracts.
-"""
-from pathlib import Path
-import json, re, csv
-from collections import Counter
+"""Reproduce the VK/SocialNet source audit. --check validates generated files.
 
-root=Path(__file__).resolve().parents[1]
-source=root/'docs/reference/vk-api-methods.txt'
-methods=[s.strip() for s in source.read_text(encoding='utf-8-sig').splitlines() if re.fullmatch(r'\w+\.\w+',s.strip())]
-notes={
-'Account':'OAuth и отзыв доступа есть; аналог account.getAppPermissions отдельно не реализован.',
-'Ads':'Рекламного кабинета, кампаний, аукциона и таргетингов нет.',
-'AppWidgets':'Плагины представлены карточками и ссылками; динамических виджетов VK нет.',
-'Apps':'Каталог, типы/категории, редакторы, страницы без кода и OAuth; игровых достижений/рейтингов API нет.',
-'Board':'Раздел обсуждений использует wiki-материалы; ветки ответов и полноценный форум не реализованы.',
-'Bugtracker':'Есть обращения поддержки; отдельный публичный багтрекер не реализован.',
-'Calls':'Есть браузерные звонки и P2P-эфиры; это не совместимый Calls API.',
-'CrowdCustomer':'Отдельная платформа распределённых заданий не реализована.',
-'Database':'Справочники стран/городов/учебных заведений по контрактам VK отсутствуют.',
-'Docs':'Загрузка и управление документами есть; загрузочный протокол отличается.',
-'Donut':'Есть пожертвования/кошелёк; совместимость с подписками VK Donut не реализована.',
-'Friends':'Друзья и заявки есть; модели и ответы отличаются от VK.',
-'Gifts':'Есть подарки; контракты отличаются.',
-'Groups':'Сообщества, роли, заявки, wiki, события, боты и Callback есть; не все методы VK.',
-'LeadForms':'Рекламные лид-формы и CRM-доставка не реализованы.',
-'Likes':'Лайки и реакции записей/комментариев есть; REST вместо likes.*.',
-'LoyaltyTeen':'Отдельная программа лояльности не реализована.',
-'Market':'Товарный каталог, корзина и товарные заказы не реализованы.',
-'Messages':'Беседы, вложения, темы и расписание есть; сообщения REST/WebSocket, не VK Long Poll.',
-'Newsfeed':'Лента, фильтры и интересы есть; ML-рекомендации не реализованы.',
-'Notifications':'Центр уведомлений и настройки есть; без совместимости с VK.',
-'Orders':'Кошелёк и покупки монет не заменяют товарный Orders API.',
-'Pages':'Wiki с версиями и правами раздела есть; разметка/контракты отличаются.',
-'PartnerStats':'Отчёты рекламных партнёров не реализованы.',
-'Photos':'Загрузка, альбомы, комментарии и приватность есть; не все методы VK.',
-'Podcasts':'Аудиозагрузка есть; отдельный каталог подкастов и эпизодов не реализован.',
-'Polls':'Опросы встроены в записи; не самостоятельный совместимый объект polls.*.',
-'PrettyCards':'Рекламные карусели PrettyCards не реализованы.',
-'Search':'Поиск пользователей, сообществ и контента есть; контракт другой.',
-'Secure':'Есть OAuth/PKCE, но группа Secure для внешних приложений не реализована.',
-'Stats':'Есть статистика пользователя и кабинет автора; полного набора метрик VK нет.',
-'Status':'Статус профиля есть; отдельные status.* отсутствуют.',
-'Storage':'Произвольное key-value хранилище для мини-приложений не реализовано.',
-'Store':'Есть отдельные подарки/эмодзи; общего Store API нет.',
-'Stories':'Истории, просмотры и удаление есть; не все методы VK.',
-'Translations':'API переводов приложений не реализован.',
-'UserLinking':'Связывание идентификаторов по контрактам VK не реализовано.',
-'Users':'Профили и настройки есть; пакетные/специальные методы требуют отдельной сверки.',
-'Utils':'Полного набора служебных методов VK нет.',
-'Video':'Загрузка, обработка, субтитры, прогресс, аудитория, P2P-эфиры; нет массовой серверной раздачи.',
-'Wall':'Записи, комментарии, реакции, аудитория и расписание; рекламные stealth-публикации отсутствуют.',
-'Widgets':'Встраиваемые внешние социальные виджеты не реализованы.',
+Pinned upstream schema and manual findings are separate inputs. No credentials
+or network calls. A matching route is not proof of API contract compatibility.
+"""
+import argparse
+import csv
+import io
+import json
+import re
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LABELS = {
+    'related': 'Есть близкая функция', 'partial': 'Частично',
+    'gap': 'Аналог операции не найден', 'review': 'Нужна дополнительная сверка',
 }
-# Explicit reviewed functional analogues. No assumption that unlisted methods are absent.
-mapping={
-'docs.get':('GET','/documents'),'docs.delete':('DELETE','/documents/{did}'),
-'friends.add':('POST','/users/{id}/friend'),'friends.delete':('DELETE','/users/{id}/friend'),'friends.get':('GET','/users/{id}/friends'),'friends.getRequests':('GET','/friends/requests'),
-'gifts.get':('GET','/users/{id}/gifts'),
-'groups.create':('POST','/communities'),'groups.edit':('PATCH','/communities/{id}'),'groups.get':('GET','/communities'),'groups.getById':('GET','/communities/{id}'),'groups.getMembers':('GET','/communities/{id}/members'),'groups.join':('POST','/communities/{id}/join'),'groups.leave':('POST','/communities/{id}/leave'),'groups.editManager':('PUT','/communities/{id}/members/{userID}/role'),
-'messages.send':('POST','/conversations/{id}/messages'),'messages.getHistory':('GET','/conversations/{id}/messages'),'messages.edit':('PUT','/conversations/{id}/messages/{mid}'),'messages.delete':('DELETE','/conversations/{id}/messages/{mid}'),'messages.getConversations':('GET','/conversations'),
-'newsfeed.get':('GET','/feed'),'notifications.get':('GET','/notifications'),'notifications.markAsViewed':('POST','/notifications/read'),
-'photos.get':('GET','/photos'),'photos.getAlbums':('GET','/photo-albums'),'photos.createAlbum':('POST','/photo-albums'),'photos.createComment':('POST','/photos/{id}/comments'),'photos.getComments':('GET','/photos/{id}/comments'),
-'stories.get':('GET','/stories/feed'),'stories.delete':('DELETE','/stories/{id}'),'stories.getViewers':('GET','/stories/{id}/viewers'),
-'users.get':('GET','/users/{id}'),'users.search':('GET','/search'),
-'video.get':('GET','/users/{id}/videos'),'video.edit':('PATCH','/videos/{vid}'),'video.delete':('DELETE','/videos/{vid}'),
-'wall.get':('GET','/users/{id}/posts'),'wall.getById':('GET','/posts/{id}'),'wall.post':('POST','/posts'),'wall.edit':('PATCH','/posts/{id}'),'wall.delete':('DELETE','/posts/{id}'),'wall.getComments':('GET','/posts/{id}/comments'),'wall.createComment':('POST','/posts/{id}/comments'),
-}
-spec=json.loads((root/'api/openapi.json').read_text(encoding='utf-8'))
-rows=[]
-for method in methods:
-    match=mapping.get(method)
-    if match:
-        verb,path=match;path='/api/v1'+path
-        if verb.lower() not in spec['paths'].get(path,{}):
-            raise ValueError(f'Route for {method} missing: {verb} {path}')
-    rows.append({'vk_method':method,'status':'Похожая функция' if match else 'Не сопоставлен по контракту','local_route':f'{verb} {path}' if match else ''})
-counts=Counter(m.split('.')[0].lower() for m in methods)
-groups=[{'name':name,'methods':counts[name.lower()],'note':note} for name,note in notes.items()]
-out={'source':'Предоставленный пользователем api.txt, 26.11.2026','method_count':len(methods),'group_count':len(groups),'warning':'Это функциональное сопоставление. REST API socialnet не совместим с VK API. Названия без документации параметров не подтверждают эквивалентность. «Не сопоставлен» не означает автоматически «не реализован».','groups':groups,'methods':rows}
-(root/'web/static/api-comparison.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-with (root/'docs/VK_API_COMPARISON.csv').open('w',encoding='utf-8-sig',newline='') as f:
-    writer=csv.DictWriter(f,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
-md=f"# Сопоставление с VK API\n\n{out['source']}. {len(methods)} методов, {len(groups)} групп.\n\n{out['warning']}\n\n| Группа | Методов | Состояние socialnet |\n| --- | ---: | --- |\n"
-md+='\n'.join(f"| {g['name']} | {g['methods']} | {g['note']} |" for g in groups)
-md+='\n\nПострочное сопоставление: [CSV](VK_API_COMPARISON.csv). Исходный список: [vk-api-methods.txt](reference/vk-api-methods.txt). Проверка маршрутов выполняется tools/compare_vk_api.py по api/openapi.json. Категории приложений взяты из предоставленных скриншотов; они не являются готовыми бизнес-модулями.\n'
-(root/'docs/VK_API_COMPARISON.md').write_text(md,encoding='utf-8')
-print(f'{len(methods)} methods, {len(groups)} groups, {sum(bool(r["local_route"]) for r in rows)} reviewed related routes')
+VERBS = {'get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'}
+
+
+def read_json(path):
+    return json.loads((ROOT / path).read_text(encoding='utf-8-sig'))
+
+
+def cell(value):
+    return str(value).replace('|', '\\|').replace('\n', ' ')
+
+
+def build():
+    schema = read_json('docs/reference/vk-api-schema-5.199.json')
+    review = read_json('docs/reference/vk-api-review.json')
+    spec = read_json('api/openapi.json')
+    names = [m['name'] for m in schema['methods']]
+    if len(names) != len(set(names)) or set(names) != set(review['methods']):
+        raise ValueError('Schema/review method coverage mismatch or duplicate method')
+    counts = Counter(name.split('.')[0] for name in names)
+    if set(counts) != set(review['groups']):
+        raise ValueError('Schema/review group coverage mismatch')
+    upstream = f"{schema['repository']}/blob/{schema['commit']}"
+    scopes = (ROOT / 'internal/httpapi/scopes.go').read_text(encoding='utf-8')
+    block = scopes.split('var scopeRoutes = map[string][]string{', 1)[1].split('\n}\n', 1)[0]
+    allowed = set(re.findall(r'"((?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /[^"\n]+)"', block))
+    operations = sum(verb in VERBS for item in spec['paths'].values() for verb in item)
+    groups = []
+    for name in sorted(counts, key=str.lower):
+        finding = review['groups'][name]
+        for evidence in finding['evidence']:
+            if not (ROOT / evidence).is_file():
+                raise ValueError(f'Missing evidence: {evidence}')
+        groups.append({
+            'name': name, 'methods': counts[name], **finding,
+            'note': f"Уже есть: {finding['available']} Что добавить: {finding['missing']}",
+            'source_url': f'{upstream}/{name}/methods.json',
+        })
+    rows = []
+    for method in sorted(schema['methods'], key=lambda m: m['name'].lower()):
+        name = method['name']
+        group = name.split('.')[0]
+        finding = review['methods'][name]
+        status = finding['status']
+        if status not in LABELS or not finding['note'].strip():
+            raise ValueError(f'Invalid review for {name}')
+        route = finding.get('route', '')
+        if route:
+            verb, path = route.split(' ', 1)
+            if verb.lower() not in spec['paths'].get(path, {}):
+                raise ValueError(f'Undocumented route for {name}: {route}')
+        access = ('В allowlist; нужны scope и проверки объекта' if route in allowed
+                  else 'Маршрут не разрешён стороннему API-токену' if route
+                  else 'Отдельный маршрут не сопоставлен')
+        rows.append({
+            'vk_method': name, 'group': group, 'status_code': status,
+            'status': LABELS[status], 'local_route': route, 'note': finding['note'],
+            'third_party_access': access,
+            'evidence': '; '.join(review['groups'][group]['evidence']),
+            'source_url': f'{upstream}/{group}/methods.json',
+            'parameters': ', '.join(p['name'] for p in method.get('parameters', [])),
+            'token_types': ', '.join(method.get('access_token_type', [])) or 'Не указан в схеме',
+        })
+    source = (f"Официальная схема VK API {schema['api_version']}, commit {schema['commit'][:7]}; "
+              f"аудит исходников SocialNet {review['socialnet_base_commit']} от {review['reviewed_on']}")
+    warning = (
+        'Это аудит исходников и функциональных аналогов, а не проверка всех методов в работающем сервисе. '
+        'Портал dev.vk.ru не удалось прочитать напрямую; опубликованная схема может отставать от портала. '
+        'REST API SocialNet не совместим с VK API. Отсутствие одноимённого метода или маршрута в таблице '
+        'не доказывает отсутствия пользовательского сценария. Один маршрут может заменять несколько методов VK. '
+        + review['working_tree_note']
+    )
+    output = {
+        'source': source, 'source_url': f'{upstream}/README.md',
+        'reviewed_on': review['reviewed_on'], 'warning': warning,
+        'method_count': len(rows), 'group_count': len(groups),
+        'local_openapi_operations': operations, 'scope_allowlist_operations': len(allowed),
+        'status_counts': dict(Counter(row['status_code'] for row in rows)),
+        'groups': groups, 'methods': rows,
+    }
+    buffer = io.StringIO(newline='')
+    writer = csv.DictWriter(buffer, fieldnames=list(rows[0]), lineterminator='\n')
+    writer.writeheader()
+    writer.writerows(rows)
+    md = [
+        '# VK API и SocialNet: чего не хватает', '',
+        f"Проверено {review['reviewed_on']}. Основа SocialNet: `{review['socialnet_base_commit']}`. " + review['working_tree_note'], '',
+        f"Каталог: **{len(rows)} методов, {len(groups)} группы** из [официальной схемы VK API {schema['api_version']}]({upstream}/README.md), пакет `{schema['package_version']}`, commit `{schema['commit']}`.", '',
+        warning, '',
+        '## Как читать результат', '',
+        '- Проверены группы методов, параметры снимка VK, обработчики, модели и маршруты SocialNet. Приведённые файлы — основания выводов; они не являются доказательством успешного промышленного испытания.',
+        '- «Есть близкая функция» означает похожий сценарий, а не равенство полей, лимитов, ошибок или прав. «Частично» указывает на конкретное отличие. «Аналог операции не найден» относится к проверенным исходникам и описанной операции, а не автоматически ко всему разделу.',
+        '- Пустой маршрут означает, что точный REST-маршрут в этой строке не сопоставлен. Вывод о функции находится в колонке note и в обзоре группы.',
+        '- Административные полномочия VK, инструменты сотрудников из видео 2017 года и внутренние API не раскрываются публичной схемой. Их нельзя восстановить по этому каталогу.',
+        '- В этом снимке нет группы audio. Музыка SocialNet не считается отсутствующей и не оценивается по отсутствующей группе VK.', '',
+        '## Что сделать в первую очередь', '',
+        '| Приоритет | Направление | Конкретное дополнение |', '| --- | --- | --- |',
+        '| P1 | Сообщения | Реакции, важные сообщения, отзываемые ссылки-приглашения, аватар беседы, отдельная выдача вложений и восстановление удалённого. |',
+        '| P1 | Записи | Репост с исходным автором, закрепление, восстановление, редактирование комментария и открытие/закрытие комментариев. |',
+        '| P1 | Фото | Отметки людей и подтверждение отметок, полноценное управление альбомами, управление комментариями и отдельная жалоба на фото. |',
+        '| P1 | Видео | Видеоальбомы, отдельные комментарии к видео, выбранная автором миниатюра и oEmbed. |',
+        '| P1 | Друзья и сообщества | Произвольные списки друзей, темы обсуждений, адреса/ссылки сообщества, несколько Callback-серверов. |',
+        '| P1 | Bug Tracker | Исполнитель, приоритет, продукт/сборка, внутренние заметки с отдельной видимостью и уведомления. |',
+        '| P2 | Реклама и монетизация | Действующий биллинг вместо тестового, ретаргетинг, пиксели, аудитории, лид-формы и подписки на авторов. |',
+        '| P2 | Маркет | Варианты/SKU, свойства, альбомы, фото товара, отзывы и жалобы на товары. |',
+        '| P2 | Платформа приложений | Изолированное KV-хранилище, виджеты сообщества, группы тестирования и согласия на уведомления приложения. |',
+        '| P2 | API для разработчиков | Выбрать необходимые уже реализованные операции и безопасно открыть их через scopes, с тестами запрета и разграничения доступа. |', '',
+        'P1 — основные пользовательские сценарии и инструменты сопровождения; P2 — расширения платформы; P3 — специальные возможности по потребности. Это предлагаемая очерёдность, не список автоматически разрешённых изменений.', '',
+        '## Покрытие API для сторонних приложений', '',
+        f"В локальном OpenAPI описано **{operations} HTTP-операций**, включая внутренние и административные. В `scopeRoutes` перечислено **{len(allowed)} разрешённых шаблонов операций** для API-токенов. Эти числа не сопоставимы напрямую с числом методов VK и не дают процент готовности.", '',
+        'Например, получение фотоальбомов, изменение/удаление сообщения и управление рекламой присутствуют в приложении, но соответствующие маршруты не включены в allowlist сторонних API-токенов. Это может быть намеренным ограничением, а не дефектом. Разрешение scope не отменяет проверки владельца, аудитории, роли и дополнительных ограничений бота. Основание: [scopes.go](../internal/httpapi/scopes.go) и [OpenAPI](../api/openapi.json).', '',
+        '## Все группы', '',
+        '| Группа | Методов | Уже реализовано в SocialNet | Что отсутствует или неполно |',
+        '| --- | ---: | --- | --- |',
+    ]
+    for group in groups:
+        md.append(f"| [{group['name']}]({group['source_url']}) | {group['methods']} | {cell(group['available'])} | {cell(group['missing'])} |")
+    md += ['', '## Основания по исходникам', '']
+    for group in groups:
+        links = ', '.join(f'[{path}](../{path})' for path in group['evidence'])
+        md.append(f"- **{group['name']}**: {links}.")
+    md += ['', '## Неопределённости', '']
+    pending = [row for row in rows if row['status_code'] == 'review']
+    if pending:
+        md += ['Следующие операции пока не отнесены к отсутствующим: требуется уточнить отдельное согласие и права сообщества. Остальные строки также не означают контрактной совместимости.', '']
+        md.extend(f"- `{r['vk_method']}` — {r['note']}" for r in pending)
+    else:
+        md.append('Построчная классификация завершена; точное совпадение параметров, лимитов и поведения не заявляется.')
+    md += ['', '## Полный построчный список и воспроизведение', '',
+        '- [CSV: все методы, параметры, типы токенов, выводы, маршруты и основания](VK_API_COMPARISON.csv).',
+        '- [Снимок официальной схемы](reference/vk-api-schema-5.199.json) и [лицензия MIT](reference/VK_API_SCHEMA_LICENSE.txt).',
+        '- [Результаты ручной сверки](reference/vk-api-review.json). Генератор проверяет полноту, существование файлов и явно сопоставленных маршрутов; он не выполняет анализ поведения автоматически.',
+        '- Старый [список названий](reference/vk-api-methods.txt) сохранён как исторический материал и не используется для текущего подсчёта. Его группы нельзя смешивать с данным снимком.', '',
+        '```sh', 'python tools/compare_vk_api.py', 'python tools/compare_vk_api.py --check', '```', '',
+        'Для обновления сначала обновите снимок и вручную пересмотрите выводы по исходникам. Генератор не должен превращать несопоставленный метод в отсутствующую функцию.', '',
+    ]
+    return {
+        'docs/VK_API_COMPARISON.md': '\n'.join(md).encode('utf-8'),
+        'docs/VK_API_COMPARISON.csv': buffer.getvalue().encode('utf-8-sig'),
+        'web/static/api-comparison.json': (json.dumps(output, ensure_ascii=False, indent=2) + '\n').encode('utf-8'),
+    }, output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args()
+    files, output = build()
+    for name, content in files.items():
+        path = ROOT / name
+        if args.check:
+            if not path.is_file() or path.read_bytes() != content:
+                raise SystemExit(f'Out of date: {name}')
+        else:
+            path.write_bytes(content)
+    print(f"{output['method_count']} methods, {output['group_count']} groups; "
+          f"{output['local_openapi_operations']} OpenAPI operations, "
+          f"{output['scope_allowlist_operations']} scoped routes; "
+          f"{output['status_counts'].get('review', 0)} explicitly unresolved comparisons")
+
+
+if __name__ == '__main__':
+    main()

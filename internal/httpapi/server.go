@@ -733,6 +733,9 @@ func (s *Server) Router() http.Handler {
 
 				// поиск и жалобы
 				r.Get("/search", s.handleSearch)
+				r.Get("/search/geo", s.handleGeoSearch)
+				r.Put("/photos/{id}/location", s.handleContentLocation)
+				r.Put("/posts/{id}/location", s.handleContentLocation)
 				r.Get("/video-feed", s.handleVideoFeed)
 				r.Get("/videos/{vid}/saved", s.handleSavedVideo)
 				r.Put("/videos/{vid}/saved", s.handleSavedVideo)
