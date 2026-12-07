@@ -4,7 +4,7 @@
 
 ## Создать пакет
 
-Нужен Node.js 24+, FFprobe и для встроенных обложек FFmpeg. На текущем ПК Export.cmd использует компоненты из C:\dev\local-media\bin, если они есть. Иначе укажите FFMPEG_PATH / FFPROBE_PATH либо добавьте программы в PATH.
+Нужен Node.js 24+, FFprobe и для встроенных обложек FFmpeg. Для Export.cmd укажите FFMPEG_PATH / FFPROBE_PATH либо добавьте программы в PATH.
 
 В cmd выполните (замените пути своими):
 

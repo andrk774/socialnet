@@ -56,7 +56,7 @@ node --test tools/vk-music-bridge/*.test.cjs
 # Нужны Playwright, Chromium и FFMPEG/FFPROBE в PATH или одноимённых переменных.
 node tools/vk-music-bridge/lookup.browser.cjs
 node tools/vk-music-bridge/streams.browser.cjs
-# Локальный Windows-стенд: WSL Ubuntu + Docker, Go, C:/dev/local-media/bin.
+# Локальный Windows-стенд: WSL Ubuntu + Docker, Go, FFmpeg/FFprobe в PATH.
 python tools/test-vk-import.py
 # Генерация документации и сборка.
 python api/gen_openapi.py

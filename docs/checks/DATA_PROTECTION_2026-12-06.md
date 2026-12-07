@@ -41,7 +41,7 @@ API и worker запущены, API healthy. Проверены хеши шес�
 Предыдущий образ сохранён как `mango-socialnet:protection-baseline-20261206`.
 
 Локальные доказательства, скриншоты, манифест и сценарии:
-`C:/dev/mango-release-closure-20261206/socialnet-protection/`.
+`mango-release-closure-20261206/socialnet-protection` (локальный архив проверки).
 Серверный журнал публикации:
 `/opt/mango/releases/closure-20261206/socialnet-protection/deployment.json`.
 

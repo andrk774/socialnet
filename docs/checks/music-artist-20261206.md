@@ -32,7 +32,7 @@ SHA-256 API: `27f6d1cfb279989424f6ff7c6243ae31738bce1f7605f0c59b80a7845fbb817d`.
 и тома сверены с предыдущими контейнерами и сохранены. Прежние образы оставлены
 для отката. Рабочее дерево не коммитилось целиком: в нём есть другие изменения.
 
-Артефакты: `C:\dev\socialnet-ui-20261206\artist-browser`,
+Артефакты: `socialnet-ui-20261206/artist-browser` (локальный архив проверки),
 `music-regression`, `artist-public-checks.json`; серверный отчёт:
 `/opt/mango/releases/socialnet-ui-20261206/artist-final-deployment-report.json`.
 

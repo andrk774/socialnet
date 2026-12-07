@@ -29,7 +29,7 @@
 
 ## Артефакты
 
-Каталог: `C:\dev\mango-release-closure-20261206`.
+Каталог: `mango-release-closure-20261206` (локальный архив проверки).
 
 - `socialnet-sso-before.json` — воспроизведение до исправления.
 - `socialnet-sso-candidate.json`, `socialnet-sso-published.json` — результаты браузерных проверок.

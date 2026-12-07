@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require(process.env.WORKFLOW_PLAYWRIGHT||'C:/dev/vk-docs-backup/node_modules/playwright');
+const {chromium}=require(process.env.WORKFLOW_PLAYWRIGHT||'playwright');
 const root=path.resolve(__dirname,'../static'),out=path.resolve(__dirname,'../../artifacts/trust-20261205');fs.mkdirSync(out,{recursive:true});
 const labels=new Map([[1,{id:1,kind:'team',is_bot:false}],[2,{id:2,kind:'service',is_bot:true}],[3,{id:3,kind:'',is_bot:false}]]);let batches=0;
 const server=http.createServer((req,res)=>{
