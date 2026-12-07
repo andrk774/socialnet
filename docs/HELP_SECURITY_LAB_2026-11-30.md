@@ -19,9 +19,9 @@
 - На отдельном временном PostgreSQL проверены `TestAdminLogViewsKeepEvidence`, `TestFederatedPasswordReturnsGuidanceNot500`, `TestSecurityClear`, `TestAuditLogAndAnomalyDetector`. Проверены запрет обычному пользователю, сохранность цепочки и событий, независимость курсора администратора, видимость новых событий. Производственная БД для тестов не использовалась.
 - Полная настройка второго фактора в личном Mango ID пользователя не выполнялась: её завершает сам владелец аккаунта.
 
-Браузерная проверка и изображения: `C:\dev\socialnet-help-check.mjs`, `C:\dev\socialnet-help-evidence`.
+Браузерная проверка и изображения: `socialnet-help-check.mjs` (локальный артефакт проверки), `socialnet-help-evidence` (локальный архив проверки).
 
 ## Android-лаборатория Mango
 
-Отдельная панель `https://mangoecosystem.ru/lab`, код портала в `C:\dev\mango-portal`, агент в `C:\dev\mango-android-lab`.
+Отдельная панель `https://mangoecosystem.ru/lab`, код портала в `mango-portal`, агент в `mango-android-lab`.
 Проверены реальный Galaxy SM-S948B, получение сведений и экрана через публичный HTTPS, административный доступ, мобильная вёрстка. Подробности и ограничения — в README агента. Это интеграция на ADB, не установленный VK DeviceHub.

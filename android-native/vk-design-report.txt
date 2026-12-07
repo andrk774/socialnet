@@ -1,7 +1,7 @@
 ﻿Дизайн socialnet по материалам статического разбора VK 8.205
 27.11.2026
 
-Референс: C:/dev/vk-apk-analysis/61590/decoded/resources/res/values/colors.xml
+Референс: <workspace>/vk-apk-analysis/61590/decoded/resources/res/values/colors.xml
 Подтверждённые ориентиры: im_light_theme_blue=#2688eb, editor_gray40=#f2f3f5.
 Размеры: values/dimens.xml содержит скругления 8/10/12/16/20dp; для собственных поисковых полей и вкладок выбраны 12dp, зоны нажатия не менее 48dp.
 Использованы наблюдения о визуальной системе и ранее предоставленные скриншоты. Код VK, логотипы и сторонние SDK не перенесены.

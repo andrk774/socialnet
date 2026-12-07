@@ -25,7 +25,7 @@ try:
             break
         time.sleep(.5)
     env = {**os.environ, 'TEST_DATABASE_URL': f'postgres://vk_audit:{password}@127.0.0.1:{port}/vk_audit?sslmode=disable',
-           'PATH': 'C:/dev/local-media/bin;' + os.environ.get('PATH', '')}
+           'PATH': os.environ.get('PATH', '')}
     with (out / 'backend-tests.log').open('wb') as log:
         result = subprocess.run(['C:/Program Files/Go/bin/go.exe', 'test',
                                  './internal/httpapi', '-run', '^TestMusicImport|^TestMusic$', '-count=1', '-v'],

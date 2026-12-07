@@ -54,7 +54,8 @@ SocialNet показывает, что приём недоступен. При �
 ## Проверка
 
 ```powershell
-python C:/dev/mango-infrastructure/ops/test_form_workflow.py
+$infrastructureRoot = Read-Host 'Путь к репозиторию mango-infrastructure'
+python (Join-Path $infrastructureRoot 'ops/test_form_workflow.py')
 ```
 
 Команда запускает отдельные базы, реальный JVM Messenger, реальный CloudBox и
@@ -67,6 +68,6 @@ SocialNet API через Go httptest. Все данные синтетическ
 Браузер: настоящий вход и отправка; при HTTP 503 остаются текст, вложение и
 согласие; отправка с клавиатуры, сохранение после перезагрузки, десктоп и мобильный
 экран. Отдельно проверена отправка без вложений. Скриншоты и отчёты:
-`C:/dev/mango-infrastructure/artifacts/forms-20261205T092048Z/`.
+`artifacts/forms-20261205T092048Z` репозитория `mango-infrastructure`.
 
 Статус: локально реализовано и проверено. На рабочем сайте ещё не включено.

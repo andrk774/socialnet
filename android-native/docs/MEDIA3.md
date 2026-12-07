@@ -94,7 +94,7 @@ adb -s $serial shell am instrument -w -e media3 network com.socialnet.mobile.tes
 
 У каждого сценария должен быть результат `PASS Media3 ...`. Нулевой exit code
 самой команды ADB не доказывает прохождение инструментального сценария.
-В этой сессии логи сохранены в `C:\dev\socialnet-media3-20261205`:
+В этой сессии логи сохранены в `socialnet-media3-20261205` (локальный архив проверки):
 `lockscreen-build.log`, `lockscreen-test-build.log`, `lockscreen-playback.log`,
 `lockscreen-restore.log`, `lockscreen-network.log`. Все три инструментальных
 сценария завершились `PASS` после изменения тестовой AAC-записи.
