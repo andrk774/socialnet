@@ -16,6 +16,9 @@ import { AuthorStudio } from "./authorstudio.js";
 import { QuickChats } from "./quickchats.js";
 import { ServicesPage } from "./services.js";
 import { FormsPage } from "./forms.js";
+import { BookingPage } from "./booking.js";
+import { WorkflowsPage } from "./workflows.js";
+import { ErrorTrackerPage, installErrorCapture } from "./errortracker.js";
 import { FileManager } from "./filemanager.js";
 import { UsersPage } from "./users.js";
 import { TicketsPage } from "./tickets.js";
@@ -67,6 +70,8 @@ import { setupNative } from "./native.js";
 import { QRApprovePage } from "./qrlogin.js";
 import { AccountMenu, FeedAside, Icon, navIcon } from "./shellparts.js";
 function routes(path, onRead, myId) {
+    if (match("/admin/errors", path))
+        return h(ErrorTrackerPage, null);
     if (match("/data_protection", path))
         return h(DataProtectionPage, null);
     if (match("/friends", path))
@@ -93,6 +98,10 @@ function routes(path, onRead, myId) {
         return h(ServicesPage, null);
     if (match("/forms", path))
         return h(FormsPage, { key: myId });
+    if (match("/booking", path))
+        return h(BookingPage, { key: myId, myId: myId });
+    if (match("/workflows", path))
+        return h(WorkflowsPage, { key: myId, myId: myId });
     let p;
     if ((p = match("/services/:slug", path)))
         return h(ServicesPage, { key: p.slug, slug: p.slug });
@@ -444,6 +453,7 @@ function App() {
 }
 setupNative(); // в приложении для Android — фоновая запись трека
 installLinkGuard();
+installErrorCapture();
 // A standalone public screen: no account lookup, previews or destination network requests.
 const appRoot = document.getElementById("app");
 appRoot.replaceChildren();

@@ -1,4 +1,6 @@
 export const services = [
+    { url: "/workflows", name: "Сценарии и согласования", category: "Инструменты", icon: "file", color: "#6658b4", text: "Визуальный конструктор этапов и решения участников сообщества" },
+    { url: "/booking", name: "Запись и расписание", category: "Инструменты", icon: "file", color: "#247b61", text: "Свободные интервалы, онлайн-запись и управление встречами" },
     { url: "/forms", name: "Заявки", category: "Инструменты", icon: "file", color: "#247b61", text: "Заявка в SocialNet, задача в Messenger и материалы в CloudBox" },
     { url: "/assistant", name: "ИИ-ассистент", category: "Инструменты", icon: "studio", color: "#247b61", text: "Идеи публикаций, вопросы для анкет и помощь с текстом" },
     { url: "/dating", name: "Знакомства", category: "Общение", icon: "heart", color: "#b14976", text: "Анкеты, общие интересы и взаимные симпатии" },

@@ -1,0 +1,43 @@
+# Optional private search service. Merge with docker-compose.yml.
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.0@sha256:baad19324a589607f2d3782923ebbfecc20c1fd57e09a2491234256d35f269c3
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set a unique private Meilisearch master key}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: 'true'
+      MEILI_MAX_INDEXING_MEMORY: 512Mb
+      MEILI_MAX_INDEXING_THREADS: '2'
+    volumes: [meilidata:/meili_data]
+    networks: [backend]
+    mem_limit: 1g
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+  api:
+    environment:
+      MEILI_URL: http://meilisearch:7700
+      MEILI_API_KEY: ${MEILI_SEARCH_KEY:?create a search-only key scoped to socialnet}
+  search-indexer:
+    build: .
+    command: [search-indexer]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://socialnet:${POSTGRES_PASSWORD}@db:5432/socialnet?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      MEILI_URL: http://meilisearch:7700
+      MEILI_API_KEY: ${MEILI_INDEX_KEY:?create an indexing key scoped to socialnet}
+      DB_AUTO_MIGRATE: 'false'
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    healthcheck: {disable: true}
+    depends_on:
+      db: {condition: service_healthy}
+      api: {condition: service_healthy}
+      meilisearch: {condition: service_started}
+volumes:
+  meilidata:

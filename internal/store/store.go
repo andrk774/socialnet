@@ -27,7 +27,8 @@ var (
 )
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	search SearchEngine
 }
 
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }

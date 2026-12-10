@@ -16,6 +16,9 @@ import { AuthorStudio } from "./authorstudio.js";
 import { QuickChats } from "./quickchats.js";
 import { ServicesPage } from "./services.js";
 import { FormsPage } from "./forms.js";
+import { BookingPage } from "./booking.js";
+import { WorkflowsPage } from "./workflows.js";
+import { ErrorTrackerPage, installErrorCapture } from "./errortracker.js";
 import { FileManager } from "./filemanager.js";
 import { UsersPage } from "./users.js";
 import { TicketsPage } from "./tickets.js";
@@ -69,6 +72,7 @@ import { QRApprovePage } from "./qrlogin.js";
 import { AccountMenu, FeedAside, Icon, navIcon } from "./shellparts.js";
 
 function routes(path: string, onRead: () => void, myId: number): ComponentChildren {
+  if (match("/admin/errors",path)) return <ErrorTrackerPage/>;
   if (match("/data_protection", path)) return <DataProtectionPage/>;
   if (match("/friends", path)) return <FriendsPage userId={myId}/>;
   if (match("/ads", path)) return <AdvertisingPage key={myId}/>;
@@ -82,6 +86,8 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/admin/users",path)) return <UsersPage/>;
   if (match("/services",path)) return <ServicesPage/>;
   if (match("/forms",path)) return <FormsPage key={myId}/>;
+  if (match("/booking",path)) return <BookingPage key={myId} myId={myId}/>;
+  if (match("/workflows",path)) return <WorkflowsPage key={myId} myId={myId}/>;
   let p;
   if ((p=match("/services/:slug",path))) return <ServicesPage key={p.slug} slug={p.slug}/>;
   if (match("/studio",path)) return <AuthorStudio/>;
@@ -320,6 +326,7 @@ function App() {
 
 setupNative(); // в приложении для Android — фоновая запись трека
 installLinkGuard();
+installErrorCapture();
 // A standalone public screen: no account lookup, previews or destination network requests.
 const appRoot = document.getElementById("app")!;
 appRoot.replaceChildren();

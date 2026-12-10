@@ -22,6 +22,7 @@ import (
 	"socialnet/internal/realtime"
 	"socialnet/internal/redisx"
 	"socialnet/internal/s3"
+	"socialnet/internal/searchindex"
 	"socialnet/internal/store"
 	"socialnet/internal/webpush"
 	"socialnet/internal/worker"
@@ -94,6 +95,46 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	if migrationCommand {
+		return nil
+	}
+	if len(os.Args) == 2 && os.Args[1] == "search-reindex" {
+		return store.New(pool).QueueSearchReindex(ctx)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "search-indexer" {
+		client, err := searchindex.New(cfg.MeiliURL, cfg.MeiliAPIKey)
+		if err != nil {
+			return err
+		}
+		st := store.New(pool)
+		ready := false
+		for ctx.Err() == nil {
+			if !ready {
+				initCtx, cancel := context.WithTimeout(ctx, time.Minute)
+				_, err = client.Ensure(initCtx)
+				if err == nil {
+					err = st.QueueSearchReindex(initCtx)
+				}
+				cancel()
+				ready = err == nil
+			}
+			n := 0
+			if ready {
+				n, err = st.IndexSearchBatch(ctx, client)
+			}
+			if err != nil {
+				log.Warn("search indexing deferred", "err", err)
+				ready = false
+			}
+			if n > 0 {
+				log.Info("search documents synchronized", "count", n)
+				continue
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(2 * time.Second):
+			}
+		}
 		return nil
 	}
 
