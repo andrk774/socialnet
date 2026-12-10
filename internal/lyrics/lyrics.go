@@ -106,7 +106,7 @@ func (c *Client) fetch(ctx context.Context, title, artist string, duration int) 
 	if err != nil {
 		return unavailable, 0
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode == 404 {
 		return Result{Status: "not_found"}, 0
 	}
