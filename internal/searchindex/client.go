@@ -72,7 +72,7 @@ func (c *Client) request(ctx context.Context, method, path string, body, out any
 	if e != nil {
 		return errors.New("search service unavailable")
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return &HTTPError{res.StatusCode}
 	}
