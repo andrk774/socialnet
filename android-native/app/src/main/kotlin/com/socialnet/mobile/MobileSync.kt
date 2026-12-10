@@ -54,24 +54,33 @@ class MobileSync private constructor(private val context:Context){
  // outbox commits both changes together, so a crash cannot send it twice.
  private fun drafts(s:JSONObject)=s.optJSONObject("drafts")?:JSONObject().also{s.put("drafts",it)}
  private fun removeDraftFile(s:JSONObject,draft:JSONObject){
-  draft.optJSONObject("upload")?.let{upload->
+  draftUploads(draft).forEach{upload->
    val q=queue(s)
-   if((0 until q.length()).none{q.getJSONObject(it).optString("id")==upload.optString("id")})attachmentFile(upload).delete()
+   val id=upload.getString("id")
+   val queued=(0 until q.length()).any{val op=q.getJSONObject(it);op.optString("id")==id||draftUploads(op).any{it.optString("id")==id}}
+   val all=drafts(s)
+   val retained=all.keys().asSequence().any{key->draftUploads(all.getJSONObject(key)).any{it.optString("id")==id}}
+   if(!queued&&!retained)attachmentFile(upload).delete()
   }
  }
  suspend fun saveDraft(owner:Long,conversation:Long,metadata:JSONObject)=withContext(Dispatchers.IO){mutex.withLock{
   if(owner<=0||owner!=active)return@withLock
   val s=state();val all=drafts(s);val old=all.optJSONObject(conversation.toString())?:JSONObject()
   check(all.has(conversation.toString())||all.length()<100){"Сохранено 100 черновиков. Отправьте или удалите ненужные."}
-  val value=JSONObject(metadata.toString());old.optJSONObject("upload")?.let{value.put("upload",it)}
-  if(value.optString("body").isBlank()&&!value.has("upload")&&!value.has("sticker")&&!value.has("reply")&&!value.has("editing"))all.remove(conversation.toString())else all.put(conversation.toString(),value)
+  val value=JSONObject(metadata.toString());setDraftUploads(value,draftUploads(old))
+  if(value.optString("body").isBlank()&&draftUploads(value).isEmpty()&&!value.has("sticker")&&!value.has("reply")&&!value.has("editing"))all.remove(conversation.toString())else all.put(conversation.toString(),value)
   write(key(),s)
  }}
- suspend fun attachDraft(owner:Long,conversation:Long,uri:Uri?)=withContext(Dispatchers.IO){mutex.withLock{
+ suspend fun attachDraft(owner:Long,conversation:Long,uri:Uri?)=changeDraftFiles(owner,conversation,listOfNotNull(uri),replace=true)
+ suspend fun attachDraftFiles(owner:Long,conversation:Long,uris:List<Uri>)=changeDraftFiles(owner,conversation,uris,replace=false)
+ private suspend fun changeDraftFiles(owner:Long,conversation:Long,uris:List<Uri>,replace:Boolean)=withContext(Dispatchers.IO){mutex.withLock{
   check(owner>0&&owner==active){"Аккаунт изменился"}
   val s=state();val all=drafts(s);val draft=all.optJSONObject(conversation.toString())?:JSONObject()
   val old=JSONObject(draft.toString())
-  if(uri==null)draft.remove("upload")else{
+  val uploads=if(replace)mutableListOf<JSONObject>()else draftUploads(draft).toMutableList()
+  require(uploads.size+uris.size<=MAX_CHAT_ATTACHMENTS){"Можно прикрепить до $MAX_CHAT_ATTACHMENTS файлов"}
+  val created=mutableListOf<File>()
+  try{for(uri in uris){
    check(all.has(conversation.toString())||all.length()<100){"Сохранено 100 черновиков"}
    val resolver=context.contentResolver
    val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?:"attachment"
@@ -80,14 +89,20 @@ class MobileSync private constructor(private val context:Context){
    check(used+kind.maxBytes<=200L*1024*1024){"Хранилище вложений заполнено. Удалите ненужные черновики."}
    val op=JSONObject().put("id",UUID.randomUUID().toString()).put("name",name).put("mime",mime)
    val target=attachmentFile(op)
-   try{
+   created.add(target)
     val size=resolver.openInputStream(uri)?.use{input->java.io.FileOutputStream(target).use{out->val count=AttachmentChunks.store(input,out,kind.maxBytes){bytes,index->cipher.encrypt(bytes,attachmentBinding(op,index))};out.fd.sync();count}}?:throw java.io.FileNotFoundException()
-    op.put("file_size",size);draft.put("upload",op).remove("sticker")
-    all.put(conversation.toString(),draft);write(key(),s)
-   }catch(e:Exception){target.delete();throw e}
+    op.put("file_size",size);uploads.add(op)
   }
-  if(uri==null){all.put(conversation.toString(),draft);write(key(),s)}
+  setDraftUploads(draft,uploads);if(uploads.isNotEmpty())draft.remove("sticker")
+  all.put(conversation.toString(),draft);write(key(),s)
+  }catch(e:Exception){created.forEach{it.delete()};throw e}
   removeDraftFile(s,old)
+ }}
+ suspend fun removeDraftAttachment(owner:Long,conversation:Long,id:String)=withContext(Dispatchers.IO){mutex.withLock{
+  check(owner>0&&owner==active){"Аккаунт изменился"}
+  val s=state();val draft=drafts(s).optJSONObject(conversation.toString())?:return@withLock
+  val old=JSONObject(draft.toString());setDraftUploads(draft,draftUploads(draft).filter{it.getString("id")!=id})
+  write(key(),s);removeDraftFile(s,old)
  }}
  suspend fun discardDraft(owner:Long,conversation:Long)=withContext(Dispatchers.IO){mutex.withLock{
   if(owner<=0||owner!=active)return@withLock
@@ -98,10 +113,12 @@ class MobileSync private constructor(private val context:Context){
   check(owner>0&&owner==active){"Аккаунт изменился"}
   val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
   val draft=drafts(s).optJSONObject(conversation.toString())?:JSONObject()
-  val op=draft.optJSONObject("upload")?.let{JSONObject(it.toString())}?:JSONObject().put("id",UUID.randomUUID().toString())
+  val uploads=draftUploads(draft)
+  val op=uploads.singleOrNull()?.let{JSONObject(it.toString())}?:JSONObject().put("id",UUID.randomUUID().toString()).also{if(uploads.isNotEmpty())setDraftUploads(it,uploads)}
+  if(uploads.size>1)op.put("name","Файлы: ${uploads.size}")
   op.put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
-  if(photoId!=null){require(!op.has("file_size"));require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
-  require(text.isNotBlank()||op.has("file_size")||photoId!=null){"Сообщение пустое"}
+  if(photoId!=null){require(uploads.isEmpty());require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
+  require(text.isNotBlank()||uploads.isNotEmpty()||photoId!=null){"Сообщение пустое"}
   q.put(op);drafts(s).remove(conversation.toString());write(key(),s);outboxChanged();schedule()
  }}
  suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null,expectedOwner:Long?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
@@ -151,23 +168,27 @@ class MobileSync private constructor(private val context:Context){
    val conversation=op.getLong("conversation")
    if(conversation in blocked||op.optString("status")=="failed"||op.optLong("next")>System.currentTimeMillis()){blocked.add(conversation);i++;continue}
    try{
-    if((op.has("bytes")||op.has("file_size"))&&!op.has("attachment")){
-     val mime=op.getString("mime");val kind=attachmentKind(mime,op.getString("name"))
-     val result=if(op.has("file_size"))api.uploadAttachment(kind.route,op.getString("name"),mime,op.getLong("file_size"),purpose="message"){out->
-      attachmentFile(op).inputStream().use{input->AttachmentChunks.restore(input,out,op.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(op,index))}}
-     }else api.upload(kind.route,op.getString("name"),mime,android.util.Base64.decode(op.getString("bytes"),android.util.Base64.NO_WRAP),purpose="message")
-     op.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));op.remove("bytes");write(key(),s)
+    val uploads=if(op.has("uploads"))draftUploads(op)else listOf(op)
+    for(upload in uploads){
+     if((upload.has("bytes")||upload.has("file_size"))&&!upload.has("attachment")){
+      val mime=upload.getString("mime");val kind=attachmentKind(mime,upload.getString("name"))
+      val result=if(upload.has("file_size"))api.uploadAttachment(kind.route,upload.getString("name"),mime,upload.getLong("file_size"),purpose="message"){out->
+       attachmentFile(upload).inputStream().use{input->AttachmentChunks.restore(input,out,upload.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(upload,index))}}
+      }else api.upload(kind.route,upload.getString("name"),mime,android.util.Base64.decode(upload.getString("bytes"),android.util.Base64.NO_WRAP),purpose="message")
+      upload.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));upload.remove("bytes");write(key(),s)
+     }
     }
     val request=JSONObject().put("body",op.getString("body")).put("client_id",op.getString("id"))
     if(op.has("forward_message_id")){request.remove("body");request.put("forward_message_id",op.getLong("forward_message_id"))}
-    if(op.has("attachment"))request.put("attachments",JSONArray().put(op.getJSONObject("attachment")))
+    val attachments=uploads.mapNotNull{it.optJSONObject("attachment")}
+    if(attachments.isNotEmpty())request.put("attachments",JSONArray(attachments))
     api.request("/conversations/"+op.getLong("conversation")+"/messages",request)
     // Commit a copy: a failed disk write must not remove the original operation
     // from the in-memory queue subsequently persisted by the error handler.
     val acknowledged=JSONObject(s.toString());queue(acknowledged).remove(i)
     write(key(),acknowledged);s=acknowledged;q=queue(s)
     outboxChanged()
-    if(op.has("file_size"))attachmentFile(op).delete()
+    uploads.filter{it.has("file_size")}.forEach{attachmentFile(it).delete()}
    }catch(e:Exception){
     if(e is kotlinx.coroutines.CancellationException)throw e
     if(e is ApiFailure && e.status==401){

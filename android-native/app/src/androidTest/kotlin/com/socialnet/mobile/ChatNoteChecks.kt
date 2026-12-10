@@ -58,7 +58,14 @@ internal fun verifyChatNotes(i: Instrumentation): String {
     }
     fun down() { val b = button(); x = b.exactCenterX(); y = b.exactCenterY(); downAt = SystemClock.uptimeMillis(); event(MotionEvent.ACTION_DOWN) }
     fun tap() { down(); Thread.sleep(70); event(MotionEvent.ACTION_UP); Thread.sleep(250) }
-    fun hold() { down(); waitFor("Hold did not start recording") { recorder.recording }; Thread.sleep(1000) }
+    fun hold() {
+        down()
+        waitFor("Hold did not start recording") { recorder.recording }
+        // CameraX Start precedes the first encoded keyframe on a cold emulator.
+        // Wait for actual recorded duration, not a fixed wall-clock delay.
+        if (video) waitFor("Camera did not encode video") { recorder.seconds >= 2 }
+        else Thread.sleep(2500)
+    }
     fun click(text: String) {
         var node = nodes().first { it.text?.toString() == text }
         while (!node.isClickable && node.parent != null) node = node.parent

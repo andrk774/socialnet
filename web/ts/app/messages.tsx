@@ -1,3 +1,4 @@
+import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
 import { ChatTools } from "./chattools.js";
 import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
@@ -9,7 +10,7 @@ import { messageLinks } from "./message-links.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Conversation, Doc, Message, Page, UserCard, fetchBlob, fullName, get, post, put, del, upload } from "./api.js";
+import { ApiError, Conversation, Message, Page, UserCard, fetchBlob, fullName, get, post, put, del, upload } from "./api.js";
 import { Icon, navIcon } from "./shellparts.js";
 import { DocList } from "./posts.js";
 import { startCall } from "./calls.js";
@@ -116,7 +117,8 @@ export function ChatPage({ id }: { id: number }) {
   const [showSearch,setShowSearch]=useState(false);
   const draft=useRef("");
   const [attachMenu,setAttachMenu]=useState(false);
-  const [photo,setPhoto]=useState<{id:string;url:string}|null>(null);
+  const files=useChatFiles(id);
+  const delivery=useRef<{payload:string;id:string}|null>(null);
   const [track,setTrack]=useState<{id:string;title:string}|null>(null);
   const [video,setVideo]=useState<VideoMessage|null>(null);
   const [videoPicker,setVideoPicker]=useState(false);
@@ -130,15 +132,39 @@ export function ChatPage({ id }: { id: number }) {
   const recorder=useRef<MediaRecorder|null>(null);
   const recordingTimer=useRef<ReturnType<typeof setTimeout>>();
   const [recording,setRecording]=useState(false);
-  useEffect(()=>{void get<{items:{id:string;url:string;title:string}[]}>("/stickers").then(r=>setSuggestions(r.items),()=>{});return()=>{clearTimeout(recordingTimer.current);const rec=recorder.current;if(rec){rec.onstop=null;if(rec.state!=="inactive")rec.stop();rec.stream.getTracks().forEach(t=>t.stop());}};},[]);
-  async function recordVoice(){try{if(recording){recorder.current?.stop();return;}const stream=await navigator.mediaDevices.getUserMedia({audio:true});let rec:MediaRecorder;try{rec=new MediaRecorder(stream);}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}recorder.current=rec;const chunks:BlobPart[]=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const timer=setTimeout(()=>{if(rec.state!=="inactive")rec.stop()},290000);recordingTimer.current=timer;rec.onstop=async()=>{clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());setRecording(false);try{setVoice(await upload("/voice",new File(chunks,"voice.webm",{type:rec.mimeType})));}catch(e){setError(e);}};rec.start();setRecording(true);}catch(e){setError(e);}}
+  const [preparingVoice,setPreparingVoice]=useState(false);
+  const voiceBusy=useRef(false),alive=useRef(true);
+  useEffect(()=>{void get<{items:{id:string;url:string;title:string}[]}>("/stickers").then(r=>setSuggestions(r.items),()=>{});return()=>{alive.current=false;clearTimeout(recordingTimer.current);const rec=recorder.current;if(rec){rec.onstop=null;if(rec.state!=="inactive")rec.stop();rec.stream.getTracks().forEach(t=>t.stop());}};},[]);
+  async function recordVoice(){
+    if(sending.current||voiceBusy.current)return;
+    if(recording){recorder.current?.stop();return;}
+    voiceBusy.current=true;setPreparingVoice(true);
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!alive.current){stream.getTracks().forEach(t=>t.stop());return;}
+      let rec:MediaRecorder;
+      try{rec=new MediaRecorder(stream);}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}
+      recorder.current=rec;const chunks:BlobPart[]=[];
+      rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+      const timer=setTimeout(()=>{if(rec.state!=="inactive")rec.stop()},290000);recordingTimer.current=timer;
+      rec.onstop=async()=>{
+        clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());setRecording(false);
+        voiceBusy.current=true;setPreparingVoice(true);
+        try{const result=await upload<{id:string;duration_sec:number;url:string}>("/voice",new File(chunks,"voice.webm",{type:rec.mimeType}));if(alive.current)setVoice(result);}
+        catch(e){if(alive.current)setError(e);}
+        finally{voiceBusy.current=false;if(alive.current)setPreparingVoice(false);}
+      };
+      rec.start();setRecording(true);
+    }catch(e){if(alive.current)setError(e);}
+    finally{voiceBusy.current=false;if(alive.current)setPreparingVoice(false);}
+  }
   async function chooseMusic(){setAttachMenu(false);try{setMusicChoices((await get<{items:{id:string;title:string}[]}>(`/users/${me()?.id}/music?limit=50`)).items);}catch(e){setError(e);}}
-  function attachLocation(){setAttachMenu(false);navigator.geolocation.getCurrentPosition(p=>setText(old=>`${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`),e=>setError(new Error(e.message)),{timeout:15000});}
+  function attachLocation(){setAttachMenu(false);navigator.geolocation.getCurrentPosition(p=>{if(!alive.current||sending.current)return;setText(old=>`${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`)},e=>setError(new Error(e.message)),{timeout:15000});}
   useEffect(()=>{setEditing(null);setReply(null);setMenu(null);setSelected([]);setVideo(null);setVideoPicker(false);setGiftPicker(false);setServicePicker(false);setShowStickers(false);setShowSearch(false);setSearch("");try{const stored=JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`)||"[]");setStars(Array.isArray(stored)?stored.filter(x=>Number.isSafeInteger(x)):[]);}catch{setStars([]);}},[id]);
   useEffect(()=>{const close=(e:Event)=>{if(!(e.target as Element)?.closest?.(".message-actions"))setMenu(null);};const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"){setMenu(null);setForward(null);}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",esc);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",esc);};},[]);
   function updateMessage(m:Message){setMsgs(xs=>xs?.map(x=>x.id===m.id?m:x)??null);setPinned(x=>x?.id===m.id?m:x);}
   useEffect(()=>on("message_updated",(m:Message)=>{if(m.conversation_id===id)updateMessage(m);}),[id]);
-  function edit(m:Message){draft.current=text;setText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
+  function edit(m:Message){if(sending.current)return;draft.current=text;setText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
   function cancelEdit(){setEditing(null);setText(draft.current);}
   async function remove(m:Message){setMenu(null);if(!confirm("Удалить сообщение у всех участников?"))return;try{updateMessage(await del<Message>(`/conversations/${id}/messages/${m.id}`));if(editing?.id===m.id)cancelEdit();}catch(e){setError(e);}}
   function star(mid:number){const next=stars.includes(mid)?stars.filter(x=>x!==mid):[...stars,mid];try{localStorage.setItem(`sn-message-stars-${me()?.id}`,JSON.stringify(next));setStars(next);setMenu(null);setNotice("Отметка сохранена на этом устройстве");}catch(e){setError(e);}}
@@ -158,7 +184,7 @@ export function ChatPage({ id }: { id: number }) {
   const end = useRef<HTMLDivElement>(null);
   const lastTyping = useRef(0);
   const docInput = useRef<HTMLInputElement>(null);
-  const [doc, setDoc] = useState<Doc | null>(null);
+
   const [sticker,setSticker]=useState<{id:string;url:string;title:string}|null>(null);
   const [showStickers,setShowStickers]=useState(false);
   const [pinned,setPinned]=useState<Message|null>(null);
@@ -191,18 +217,22 @@ export function ChatPage({ id }: { id: number }) {
 
   async function send(e: Event) {
     e.preventDefault();
-    if (sending.current || recording || (!text.trim() && !doc && !sticker && !photo && !track && !voice && !video)) return;
+    if (sending.current || submitting || recording || voiceBusy.current || videoPicker || files.pending || (!text.trim() && !files.items.length && !sticker && !track && !voice && !video)) return;
     sending.current = true;
     setSubmitting(true);
     setError(null);
     try {
       if(editing){const m=await put<Message>(`/conversations/${id}/messages/${editing.id}`,{body:text});updateMessage(m);cancelEdit();return;}
       const body=reply?`> ${(reply.body||"Вложение").slice(0,500)}\n\n${text}`:text;
-      if(body.length>4000)throw new Error("Сообщение вместе с цитатой превышает 4000 символов.");
-      const m = await post<Message>(`/conversations/${id}/messages`, { body, attachments: [...(doc?[{kind:"document",id:doc.id}]:[]),...(sticker?[{kind:"photo",id:sticker.id}]:[]),...(photo?[{kind:"photo",id:photo.id}]:[]),...(track?[{kind:"track",id:track.id}]:[]),...(voice?[{kind:"voice",id:voice.id}]:[]),...(video?[{kind:"video",id:video.id}]:[])] });
-      setPhoto(null);setTrack(null);setVoice(null);setVideo(null);
+      if(body.length>4000)throw new ApiError(400,"message_too_long","Сообщение вместе с цитатой превышает 4000 символов.");
+      const attachments=[...files.references(),...(sticker?[{kind:"photo",id:sticker.id}]:[]),...(track?[{kind:"track",id:track.id}]:[]),...(voice?[{kind:"voice",id:voice.id}]:[]),...(video?[{kind:"video",id:video.id}]:[])];
+      if(attachments.length>MAX_CHAT_FILES)throw new ApiError(400,"attachment_limit",`Можно отправить до ${MAX_CHAT_FILES} вложений в одном сообщении.`);
+      const payload=JSON.stringify({id,body,attachments});
+      if(delivery.current?.payload!==payload)delivery.current={payload,id:crypto.randomUUID()};
+      const m = await post<Message>(`/conversations/${id}/messages`, { body, attachments, client_id:delivery.current.id });
+      files.clear();delivery.current=null;setTrack(null);setVoice(null);setVideo(null);
       setReply(null);
-      setText(""); setDoc(null); setSticker(null);
+      setText(""); setSticker(null);
       setMsgs((xs) => (xs && !xs.some((x) => x.id === m.id) ? [...xs, m] : xs));
     } catch (err) { setError(err); } finally { sending.current = false; setSubmitting(false); }
   }
@@ -237,7 +267,7 @@ export function ChatPage({ id }: { id: number }) {
               {selected.includes(m.id)&&<span class="badge">Выбрано</span>}
               {m.encrypted ? <em>Зашифрованное сообщение</em> : m.body && <ServiceCard body={m.body}/>}
               {m.attachments.map((a) => (
-                a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} message={m} sender={m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null} onReply={()=>{setReply(m);if(editing)cancelEdit();}} /> :
+                a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} message={m} sender={m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null} onReply={()=>{if(sending.current)return;setReply(m);if(editing)cancelEdit();}} /> :
                 a.kind === "video" ? <PrivateVideo key={a.id} url={a.url}/> :
                 a.kind === "track" ? <span key={a.id} class="track">{a.artist} — {a.title} <audio controls preload="none" src={a.url} /></span> :
                 a.kind === "document" ? <DocList key={a.id} docs={[{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }]} /> :
@@ -245,7 +275,7 @@ export function ChatPage({ id }: { id: number }) {
               ))}
               <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport id={m.id}/>}</div>
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
-                <button onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ Ответить</button>
+                <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ Ответить</button>
                 {m.body&&<button onClick={()=>chooseForward(m)}>↗ Переслать текст</button>}
                 <button onClick={()=>star(m.id)}>☆ {stars.includes(m.id)?"Убрать из важного":"Отметить как важное"}</button>
                 {m.body&&<button onClick={()=>copy(m.body!)}>Копировать текст</button>}
@@ -261,11 +291,12 @@ export function ChatPage({ id }: { id: number }) {
         {typing && <p class="muted typing">печатает…</p>}
         <div ref={end} />
       </div>
+      <fieldset class="chat-composer" disabled={submitting}>
       {videoPicker&&<ChatDialog title="Видеосообщение" close={()=>setVideoPicker(false)}><VideoRecorder key={id} close={()=>setVideoPicker(false)} done={v=>{setVideo(v);setVideoPicker(false);}}/></ChatDialog>}
       {giftPicker&&conv?.peer&&<ChatDialog title="Подарок собеседнику" close={()=>setGiftPicker(false)}><ChatGifts key={id} recipient={conv.peer.id} close={()=>setGiftPicker(false)}/></ChatDialog>}
-      <div class="chat-ai-helper"><AIText text={text} apply={setText}/></div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
+      <div class="chat-ai-helper"><AIText text={text} apply={value=>{if(alive.current&&!sending.current)setText(value)}}/></div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
       {!editing&&text.trim().length>1&&suggestions.some(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()))&&<div class="chat-sticker-suggestions">{suggestions.filter(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0,5).map(x=><button title={x.title} onClick={()=>{setSticker(x);setText("");}}><img src={x.url} alt={x.title}/></button>)}</div>}
-      {photo&&<DraftAttachment title="Фотография" image={photo.url} remove={()=>setPhoto(null)}/>}
+      <ChatFileDraft files={files} disabled={submitting}/>
       {track&&<DraftAttachment title={track.title} icon="music" remove={()=>setTrack(null)}/>}
       {video&&<div><PrivateVideo key={video.id} url={video.url}/><button onClick={()=>setVideo(null)}>Убрать видео</button></div>}
       {attachMenu&&<ChatDialog title="Добавить в сообщение" close={()=>setAttachMenu(false)}><div class="chat-attachment-grid">
@@ -281,21 +312,18 @@ export function ChatPage({ id }: { id: number }) {
       {musicChoices.length>0&&<ChatDialog title="Прикрепить музыку" close={()=>setMusicChoices([])}><div class="chat-choice-list">{musicChoices.map(t=><button onClick={()=>{setTrack(t);setMusicChoices([]);}}><Icon name="music"/>{t.title}</button>)}</div></ChatDialog>}
       {emoji&&<div class="chat-emoji" aria-label="Эмодзи">{["😀","😂","😊","😍","😮","😢","😡","👍","❤️","🔥","🎉","🙏"].map(x=><button onClick={()=>{setText(t=>t+x);setEmoji(false);}}>{x}</button>)}</div>}
       {sticker&&<DraftAttachment title={sticker.title} image={sticker.url} remove={()=>setSticker(null)}/>}
-      {doc&&<DraftAttachment title={doc.title+"."+doc.ext} icon="file" remove={()=>setDoc(null)}/>}
       <form class="chat-form" onSubmit={send}>
         {(editing||reply)&&<div class="message-context"><strong>{editing?"Редактируемое сообщение":"Ответ с цитатой"}</strong><p>{(editing||reply)?.body||"Вложение"}</p><button type="button" aria-label="Отменить" onClick={()=>editing?cancelEdit():setReply(null)}><Icon name="close"/></button></div>}
-        <input ref={docInput} type="file" hidden onChange={async (e) => {
-          const f = (e.target as HTMLInputElement).files?.[0];
-          if (f) { setError(null); try { setDoc(await upload<Doc>("/documents", f)); } catch (err) { setError(err); } }
-        }} />
-        <input ref={photoInput} type="file" accept="image/*" hidden onChange={async e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)try{setPhoto(await upload("/media",f,{purpose:"message"}));}catch(e){setError(e);}}}/>
+        <input ref={docInput} type="file" multiple hidden disabled={submitting} aria-label="Выбрать файлы" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>
+        <input ref={photoInput} type="file" multiple accept="image/png,image/jpeg,image/gif" hidden disabled={submitting} aria-label="Выбрать фотографии" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"photo",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>
         {!editing&&<button type="button" class="icon-btn" aria-label="Прикрепить" aria-haspopup="dialog" aria-expanded={attachMenu} onClick={()=>setAttachMenu(true)}><Icon name="plus"/></button>}
         <button type="button" class="icon-btn" aria-label="Стикеры" title="Стикеры" onClick={()=>setShowStickers(true)}><Icon name="sticker"/></button><MessageField value={text} onInput={input} />
         <button type="button" class="icon-btn" aria-label="Эмодзи" title="Эмодзи" aria-pressed={emoji} onClick={()=>setEmoji(!emoji)}><Icon name="smile"/></button>
         {!editing&&<button type="button" class="icon-btn" disabled={recording} aria-label="Записать видеосообщение" title="Видеосообщение" onClick={()=>setVideoPicker(true)}><Icon name="camera"/></button>}
-        {!editing&&<button type="button" class={`icon-btn ${recording?"is-recording":""}`} title={recording?"Закончить запись":"Голосовое сообщение"} aria-pressed={recording} disabled={videoPicker} aria-label={recording?"Закончить запись":"Записать голосовое сообщение"} onClick={recordVoice}><Icon name={recording?"stop":"microphone"}/></button>}
-        <button class="primary chat-send" aria-label={editing?"Сохранить":"Отправить"} title={editing?"Сохранить":"Отправить"} disabled={submitting||recording||(editing?!text.trim():!text.trim() && !doc && !sticker && !photo && !track && !voice && !video)}>{editing?"✓":"➤"}</button>
+        {!editing&&<button type="button" class={`icon-btn ${recording?"is-recording":""}`} title={recording?"Закончить запись":"Голосовое сообщение"} aria-pressed={recording} disabled={videoPicker||preparingVoice} aria-label={recording?"Закончить запись":"Записать голосовое сообщение"} onClick={recordVoice}><Icon name={recording?"stop":"microphone"}/></button>}
+        <button class="primary chat-send" aria-label={editing?"Сохранить":"Отправить"} title={editing?"Сохранить":"Отправить"} disabled={submitting||recording||preparingVoice||videoPicker||files.pending||(editing?!text.trim():!text.trim() && !files.items.length && !sticker && !track && !voice && !video)}>{editing?"✓":"➤"}</button>
       </form>
+      </fieldset>
     </section>
   );
 }

@@ -20317,7 +20317,8 @@
             "kind",
             "id"
            ]
-          }
+          },
+          "maxItems": 20
          }
         }
        }
@@ -43575,6 +43576,33 @@
           "type": "string",
           "format": "byte",
           "description": "base64"
+         },
+         "attachments": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "photo",
+              "track",
+              "voice",
+              "document",
+              "video"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ]
+          },
+          "maxItems": 20
          }
         }
        }

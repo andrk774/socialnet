@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '../vkui-pilot/node_modules/playwright/index.mjs';
+import { chromium } from '../ui-pilot/node_modules/playwright/index.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const appDir = resolve(process.argv[2] || resolve(root, 'web/static/app'));

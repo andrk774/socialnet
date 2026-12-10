@@ -88,7 +88,25 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
     }
     if(vm.viewingHistory)TextButton(onClick={vm.latestMessages()},enabled=!vm.busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text("К новым сообщениям")}
     if(vm.pending.isNotEmpty())LazyColumn(Modifier.heightIn(max=100.dp).padding(horizontal=12.dp)){items(vm.pending,key={it.id}){op->Row(verticalAlignment=Alignment.CenterVertically){Text(op.text+if(op.error.isNotBlank())" · "+op.error else if(op.status=="failed")" · Ошибка отправки"else " · Ожидает отправки",Modifier.weight(1f),maxLines=2,fontSize=12.sp);if(op.status=="failed")IconButton(onClick={vm.retry(op.id)}){Icon(Icons.Default.Refresh,"Повторить")}}}}
-    if(vm.attachment!=null)ChatDraftStrip(vm.attachmentName.ifBlank{"Файл прикреплён"},onRemove={vm.attach(null)})
+    androidx.compose.animation.AnimatedVisibility(vm.attachments.isNotEmpty()){
+     Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)){
+      Text("Вложения · ${vm.attachments.size} / $MAX_CHAT_ATTACHMENTS",fontSize=12.sp,color=colors.muted)
+      LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=6.dp)){
+       items(vm.attachments,key={it.id}){file->
+        Surface(color=colors.glass,shape=RoundedCornerShape(16.dp)){
+         Row(Modifier.width(240.dp).padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){
+          Icon(Icons.Default.InsertDriveFile,null,tint=colors.accent,modifier=Modifier.size(24.dp))
+          Column(Modifier.weight(1f).padding(8.dp)){
+           Text(file.name,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,fontSize=13.sp,color=colors.ink)
+           Text(android.text.format.Formatter.formatShortFileSize(LocalContext.current,file.size),fontSize=11.sp,color=colors.muted)
+          }
+          IconButton(onClick={vm.removeAttachment(file.id)},enabled=!vm.busy){Icon(Icons.Default.Close,"Убрать вложение: ${file.name}",tint=colors.muted)}
+         }
+        }
+       }
+      }
+     }
+    }
     if(vm.draftError.isNotBlank())Text(vm.draftError,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(horizontal=12.dp),fontSize=12.sp)
     else if(vm.savingDraft)Text("Сохранение черновика…",color=colors.muted,modifier=Modifier.padding(horizontal=12.dp),fontSize=11.sp)
     if(vm.reply!=null||vm.editing!=null)ChatDraftStrip((if(vm.editing!=null)"Редактирование: "else "Ответ: ")+(vm.editing?:vm.reply)!!.body.take(80),onRemove={if(vm.editing!=null)vm.draft="";vm.editing=null;vm.reply=null})
@@ -100,7 +118,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
        Box{
         IconButton(onClick={attachments=true},enabled=!vm.busy&&vm.editing==null&&!composerLocked){Icon(Icons.Default.AttachFile,"Прикрепить")}
         SocialDropdownMenu(expanded=attachments,onDismissRequest={attachments=false}){
-         SocialDropdownMenuItem(text={Text("Фото или файл")},leadingIcon={Icon(Icons.Default.AttachFile,null)},onClick={attachments=false;onAttach()})
+         SocialDropdownMenuItem(text={Text("Фото и файлы")},leadingIcon={Icon(Icons.Default.AttachFile,null)},onClick={attachments=false;onAttach()})
          SocialDropdownMenuItem(text={Text("Видеосообщение")},leadingIcon={Icon(Icons.Default.Videocam,null)},onClick={attachments=false;videoMode=true;note.notice("Удерживайте кнопку камеры для записи видеосообщения.")})
         }
        }
@@ -108,7 +126,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
        IconButton(onClick={stickers=true},enabled=!vm.busy&&vm.editing==null&&!composerLocked){Icon(Icons.Default.EmojiEmotions,"Стикеры")}
       }
      }
-     val canSend=vm.draft.isNotBlank()||vm.attachment!=null||vm.sticker!=null
+     val canSend=vm.draft.isNotBlank()||vm.attachments.isNotEmpty()||vm.sticker!=null
      if(canSend&&!note.active)FilledIconButton(onClick={vm.send()},enabled=!vm.busy&&!note.sending,modifier=Modifier.size(48.dp),shape=RoundedCornerShape(20.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=colors.accent,contentColor=colors.background)){
       Icon(Icons.AutoMirrored.Filled.Send,"Отправить")
      }else ChatRecordButton(note,videoMode,!vm.busy&&vm.editing==null&&!note.sending&&!note.retry,onMode={if(!note.active)videoMode=!videoMode},onStart={startNote()})

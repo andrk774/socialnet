@@ -108,6 +108,10 @@ jobs:
         run: node web/e2e/graffiti.mjs
       - name: Просмотр фото, доступность и восстановление загрузки
         run: node web/tools/test-chat-photo-and-startup.cjs
+      - name: Двадцать вложений и повтор отправки без дубликатов
+        run: node web/tools/test-chat-files.cjs
+      - name: Меню уведомлений внутри ограниченной карточки
+        run: node web/tools/test-notification-actions.cjs
       - name: Ссылки в сообщениях и ограниченное ожидание сеанса
         run: |
           node web/tools/test-message-links.cjs

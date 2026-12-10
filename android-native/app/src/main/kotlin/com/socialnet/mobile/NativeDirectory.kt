@@ -4,7 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NativeDirectory(api:SocialnetApi,section:String,onOpen:(String)->Unit){
  var query by remember(section){mutableStateOf("")}
  var kind by remember(section){mutableStateOf("users")}
@@ -40,15 +45,28 @@ import org.json.JSONObject
   }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Ошибка загрузки"}finally{busy=false}
  }
  fun title(x:JSONObject)=x.optString("name").ifBlank{"${x.optString("first_name")} ${x.optString("last_name")}".trim()}
- if(filters)AlertDialog(onDismissRequest={filters=false},title={Text("Фильтры")},text={Column{Row(verticalAlignment=Alignment.CenterVertically){Checkbox(alphabetical,{alphabetical=it});Text("По алфавиту")};Row(verticalAlignment=Alignment.CenterVertically){Checkbox(withPhoto,{withPhoto=it});Text("Только с фотографией")};OutlinedTextField(username,{username=it},label={Text("Имя пользователя")});Text("Фильтры применяются к загруженным результатам")}},confirmButton={TextButton(onClick={filters=false}){Text("Показать результаты")}})
+ if(filters)ModalBottomSheet(onDismissRequest={filters=false},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface){
+  Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Фильтры",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium);IconButton(onClick={filters=false}){Icon(Icons.Outlined.Close,"Закрыть фильтры")}}
+   ListItem(headlineContent={Text("По алфавиту")},trailingContent={Switch(alphabetical,{alphabetical=it})})
+   ListItem(headlineContent={Text("Только с фотографией")},trailingContent={Switch(withPhoto,{withPhoto=it})})
+   Text("Имя пользователя",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   SocialSearch(username,{username=it.take(64)},"Например, alex",Modifier.fillMaxWidth())
+   Text("Для загруженных результатов",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Button(onClick={filters=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(16.dp)){Text("Показать результаты")}
+   TextButton(onClick={alphabetical=false;withPhoto=false;username=""},modifier=Modifier.fillMaxWidth()){Text("Сбросить фильтры")}
+  }
+ }
  Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
   if(section!="search")Text(if(section=="friends")"Мои друзья" else "Мои подписки",style=MaterialTheme.typography.headlineSmall)
-  OutlinedTextField(query,{query=it.take(64)},singleLine=true,placeholder={Text(if(section=="communities")"Поиск подписок" else "Введите имя или название")},modifier=Modifier.fillMaxWidth())
-  Row{
+  SocialSearch(query,{query=it.take(64)},if(section=="communities")"Поиск подписок" else "Имя или название",Modifier.fillMaxWidth())
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
    if(section=="search"){FilterChip(kind=="users",{kind="users"},label={Text("Люди")});Spacer(Modifier.width(8.dp));FilterChip(kind=="communities",{kind="communities"},label={Text("Сообщества")})}
    else if(section=="communities"){FilterChip(!managed,{managed=false},label={Text("Все")});Spacer(Modifier.width(8.dp));FilterChip(managed,{managed=true},label={Text("Управляемые")})}
-   TextButton(onClick={filters=true}){Text("Фильтры")}
-   TextButton(onClick={revision++}){Text("Обновить")}
+   }
+   IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
+   IconButton(onClick={revision++}){Icon(Icons.Outlined.Refresh,"Обновить")}
   }
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -58,8 +76,8 @@ import org.json.JSONObject
    val community=section=="communities"||(section=="search"&&kind=="communities")
    Surface(onClick={onOpen(if(community)"c/"+x.optString("slug") else "u/"+x.optString("username"))}){
     Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-     Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.primaryContainer,CircleShape),contentAlignment=Alignment.Center){Text(title(x).take(1),style=MaterialTheme.typography.titleLarge)}
-     Column{Text(title(x),style=MaterialTheme.typography.titleMedium);Text(if(community)"${x.optInt("members_count")} участников" else "@${x.optString("username")}",color=MaterialTheme.colorScheme.onSurfaceVariant)}
+     SocialAvatar(api,x.optString("avatar_url"),title(x),52.dp)
+     Column(Modifier.weight(1f)){Text(title(x),style=MaterialTheme.typography.titleMedium);Text(if(community)"${x.optInt("members_count")} участников" else "@${x.optString("username")}",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }
    }
   }}

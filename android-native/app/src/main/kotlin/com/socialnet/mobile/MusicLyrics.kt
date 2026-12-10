@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -23,6 +24,7 @@ import org.json.JSONObject
     var saving by remember(id) { mutableStateOf(false) }
     var saved by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     val path = "/tracks/${android.net.Uri.encode(id)}/lyrics"
     fun checked(value: JSONObject): JSONObject {
         check(value.opt("text") is String && value.opt("can_edit") is Boolean) { "Сервер вернул некорректный ответ с текстом песни" }
@@ -68,8 +70,16 @@ import org.json.JSONObject
                 }
             } else {
                 val text = lyrics.getString("text")
-                if (text.isBlank()) Text("Текст этой песни пока не добавлен.")
+                if (text.isBlank()) Text(when(lyrics.optString("lookup_status")) {
+                    "instrumental" -> "Инструментальная композиция — без текста."
+                    "not_found" -> "Текст песни не найден."
+                    "missing_metadata" -> "Для поиска нужны название песни и исполнитель."
+                    "unavailable" -> "Поиск текста временно недоступен. Попробуйте позже."
+                    else -> "Текст этой песни пока не добавлен."
+                })
                 else SelectionContainer { Text(text, fontSize = 20.sp, lineHeight = 30.sp) }
+                if (lyrics.optString("source") == "LRCLIB") TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) { Text("Источник: LRCLIB") }
+                if (lyrics.optString("lookup_status") == "unavailable") TextButton(onClick = { revision++ }) { Text("Повторить поиск") }
                 if (lyrics.getBoolean("can_edit")) TextButton(onClick = {
                     draft = text; editing = true; saved = false; error = ""
                 }) { Text(if (text.isBlank()) "Добавить текст" else "Редактировать текст") }

@@ -100,7 +100,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/im", path)) return <ConversationsPage />;
   if (match("/assistant", path)) return <AIChatPage key={myId}/>;
   if ((p = match("/im/u/:id", path))) return <DirectPage userId={+p.id} />;
-  if ((p = match("/im/:id", path))) return <ChatPage id={+p.id} />;
+  if ((p = match("/im/:id", path))) return <ChatPage key={`${myId}:${p.id}`} id={+p.id} />;
   if (match("/notifications", path)) return <NotificationsPage onRead={onRead} />;
   if (match("/communities", path)) return <CommunitiesPage />;
   if (match("/photos", path)) return <PhotosPage />;

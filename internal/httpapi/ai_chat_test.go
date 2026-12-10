@@ -1,9 +1,37 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestAITextProviderResponseBoundary(t *testing.T) {
+	for _, tt := range []struct {
+		name, response string
+		valid          bool
+	}{
+		{"text", `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Ответ"}}]}`, true},
+		{"text gateway", `{"choices":[{"message":{"content":"Ответ"}}]}`, true},
+		{"empty", `{"choices":[{"message":{"content":" "}}]}`, false},
+		{"non assistant", `{"choices":[{"message":{"role":"system","content":"Ответ"}}]}`, false},
+		{"non text finish", `{"choices":[{"finish_reason":"tool_calls","message":{"content":"Ответ"}}]}`, false},
+		{"tool result", `{"choices":[{"message":{"content":"Ответ","tool_calls":[{}]}}]}`, false},
+		{"function result", `{"choices":[{"message":{"content":"Ответ","function_call":{}}}]}`, false},
+		{"no choice", `{"choices":[]}`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var response aiTextResponse
+			if err := json.Unmarshal([]byte(tt.response), &response); err != nil {
+				t.Fatal(err)
+			}
+			_, valid := response.text()
+			if valid != tt.valid {
+				t.Fatalf("accepted=%v, want %v", valid, tt.valid)
+			}
+		})
+	}
+}
 
 func TestAIChatHistoryBoundsAndRoles(t *testing.T) {
 	good := []aiChatMessage{{"user", "Привет"}, {"assistant", "Здравствуйте"}}

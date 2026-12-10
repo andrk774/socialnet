@@ -44,14 +44,14 @@ func (req *sendMessageRequest) validate(group bool) map[string]string {
 		}
 		return errs
 	}
-	if len(req.Attachments) > 10 {
-		errs["attachments"] = "up to 10 attachments"
+	if len(req.Attachments) > 20 {
+		errs["attachments"] = "up to 20 attachments"
 	}
 	for i := range req.Attachments {
 		a := &req.Attachments[i]
 		a.ID = strings.ToLower(a.ID)
 		if (a.Kind != "photo" && a.Kind != "track" && a.Kind != "voice" && a.Kind != "video" && a.Kind != "document") || !validUUID(a.ID) {
-			errs["attachments"] = "each attachment needs kind photo|track|voice|document and a valid id"
+			errs["attachments"] = "each attachment needs kind photo|track|voice|document|video and a valid id"
 		}
 	}
 	switch {

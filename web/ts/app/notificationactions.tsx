@@ -5,8 +5,21 @@ import {ErrorLine} from "./ui.js";
 import {Icon} from "./shellparts.js";
 
 export function NotificationActions({id,onChanged}:{id:number;onChanged:()=>void}){
- const [busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[note,setNote]=useState("");const menu=useRef<HTMLDetailsElement>(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[note,setNote]=useState("");const menu=useRef<HTMLDetailsElement>(null),panel=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  const details=menu.current,box=panel.current;if(!details||!box||!box.showPopover)return;
+  box.setAttribute("popover","manual");
+  function place(){
+   if(!details?.open||!box)return;
+   const anchor=details.querySelector("summary")!.getBoundingClientRect(),height=box.getBoundingClientRect().height,width=box.getBoundingClientRect().width;
+   box.style.left=Math.max(8,Math.min(innerWidth-width-8,anchor.right-width))+"px";
+   box.style.top=Math.max(8,Math.min(innerHeight-height-8,anchor.bottom+height+8>innerHeight?anchor.top-height-6:anchor.bottom+6))+"px";
+  }
+  function toggle(){if(!box)return;if(details?.open){box.showPopover();place()}else if(box.matches(":popover-open"))box.hidePopover()}
+  details.addEventListener("toggle",toggle);window.addEventListener("resize",place);window.addEventListener("scroll",place,true);
+  return()=>{details.removeEventListener("toggle",toggle);window.removeEventListener("resize",place);window.removeEventListener("scroll",place,true);if(box.matches(":popover-open"))box.hidePopover()};
+ },[]);
  useEffect(()=>{const close=(e:Event)=>{if(!menu.current?.open)return;if(e instanceof KeyboardEvent){if(e.key!=="Escape")return;menu.current.open=false;menu.current.querySelector("summary")?.focus()}else if(e.target instanceof Node&&!menu.current.contains(e.target))menu.current.open=false};document.addEventListener("pointerdown",close);document.addEventListener("keydown",close);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",close)}},[]);
  async function act(remove:boolean){if(busy)return;setBusy(true);setError(null);try{if(remove)await del(`/notifications/${id}`);else await post(`/notifications/${id}/mute`);setNote(remove?"Уведомление убрано":"Уведомления этого типа отключены");if(menu.current)menu.current.open=false;onChanged()}catch(e){setError(e)}finally{setBusy(false)}}
- return <div class="notification-actions"><details ref={menu}><summary aria-label="Действия с уведомлением">•••</summary><div class="notification-action-list"><a href="/settings?tab=notifications"><Icon name="settings"/>Настроить уведомления</a><button disabled={busy} onClick={()=>void act(false)}><Icon name="bell"/>Не уведомлять об этом типе</button><button disabled={busy} onClick={()=>void act(true)}><Icon name="trash"/>Убрать из списка</button></div></details><ErrorLine error={error}/>{note&&<small role="status">{note}</small>}</div>;
+ return <div class="notification-actions"><details ref={menu}><summary aria-label="Действия с уведомлением">•••</summary><div ref={panel} class="notification-action-list"><a href="/settings?tab=notifications"><Icon name="settings"/>Настроить уведомления</a><button disabled={busy} onClick={()=>void act(false)}><Icon name="bell"/>Не уведомлять об этом типе</button><button disabled={busy} onClick={()=>void act(true)}><Icon name="trash"/>Убрать из списка</button></div></details><ErrorLine error={error}/>{note&&<small role="status">{note}</small>}</div>;
 }

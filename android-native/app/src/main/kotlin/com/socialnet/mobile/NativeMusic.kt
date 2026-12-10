@@ -66,7 +66,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Text(t.optString("artist").trim('\uFEFF'),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
  }
  IconButton(onClick={s.toggleSaved()},enabled=!s.saving){Icon(if(s.saved)Icons.Default.Check else Icons.Default.Add,if(s.saved)"Убрать из моей музыки"else "Добавить в мою музыку")}
- IconButton(onClick={s.close()}){Icon(Icons.Default.Close,"Закрыть плеер",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+ IconButton(onClick={s.next()},enabled=!s.loading){Icon(Icons.Default.SkipNext,"Следующий трек",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
  }
  }}
 }}
@@ -127,11 +127,13 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
  PlayerAction("Текст песни",Icons.Default.Article){sheet="lyrics"}
  PlayerAction("Выбрать устройство",Icons.Default.SpeakerGroup){sheet="";showMusicOutputPicker(context)}
+ PlayerAction("Эквалайзер",Icons.Default.Tune){sheet="equalizer"}
  PlayerAction("Анимация",Icons.Default.GraphicEq){sheet="animation"}
  PlayerAction("Настройки воспроизведения",Icons.Default.Settings){sheet="settings"}
+ PlayerAction("Остановить и закрыть плеер",Icons.Default.Close){s.close();sheet="";onClose()}
  PlayerAction(if(s.saved)"Удалить из моей музыки"else "Добавить в мою музыку",if(s.saved)Icons.Default.RemoveCircleOutline else Icons.Default.Add,enabled=!s.saving){s.toggleSaved();sheet=""}
  }
- }else if(sheet=="animation"){MusicAnalysisControls(s)}else if(sheet=="queue"){OutlinedButton(onClick={playlist=s.queue.toList()},enabled=s.queue.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlaylistAdd,null);Text("Сохранить как плейлист")};MusicQueue(s,api)}else if(sheet=="lyrics"){s.current?.let{key(it.optString("id")){MusicLyrics(api,it)}}}else{
+ }else if(sheet=="equalizer"){MusicEqualizerControls(s)}else if(sheet=="animation"){MusicAnalysisControls(s)}else if(sheet=="queue"){OutlinedButton(onClick={playlist=s.queue.toList()},enabled=s.queue.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlaylistAdd,null);Text("Сохранить как плейлист")};MusicQueue(s,api)}else if(sheet=="lyrics"){s.current?.let{key(it.optString("id")){MusicLyrics(api,it)}}}else{
  Row(verticalAlignment=Alignment.CenterVertically){Text("Сохранять кэш музыки",Modifier.weight(1f));Switch(s.cacheEnabled,{s.changeCacheEnabled(it)})}
  Text("Треки сохраняются после начала прослушивания, в том числе через мобильный интернет. Полностью сохранённые треки доступны без сети.",style=MaterialTheme.typography.bodySmall)
  Text("Кэш: ${"%.1f".format(s.cacheBytes/1048576.0)} МБ · ${s.cachedTracks.size} треков")
@@ -144,10 +146,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Text("Громкость");Slider(s.volume,{s.setLoudness(it)})
  MusicAnalysisControls(s)
  Text(if(s.sleepAt>0)"Таймер сна включён" else "Таймер сна");Row{listOf(0,15,30,60).forEach{m->TextButton(onClick={s.sleep(m)}){Text(if(m==0)"Выкл." else "$m мин")}}}
- Row(verticalAlignment=Alignment.CenterVertically){Text("Эквалайзер",Modifier.weight(1f));Switch(s.eqEnabled,{s.equalize(it)},enabled=s.bands.isNotEmpty())}
- if(s.bands.isEmpty())Text("Доступен после загрузки трека")
- s.bands.forEachIndexed{i,b->Text("${b.first} Гц · ${b.second/100f} дБ");Slider(b.second.toFloat(),{s.band(i,it.toInt())},valueRange=-1200f..1200f,enabled=s.eqEnabled)}
- TextButton(onClick={s.bands.indices.forEach{s.band(it,0)}}){Text("Сбросить эквалайзер")}
+ PlayerAction("Эквалайзер · "+(MusicEqualizer.preset(s.eqMode)?.title?:"Свой режим"),Icons.Default.Tune){sheet="equalizer"}
  };Spacer(Modifier.height(24.dp))}}
  playlist?.let{PlayerPlaylistDialog(api,it){playlist=null}}
  artistPage?.let{ArtistScreen(api,s,it){artistPage=null}}

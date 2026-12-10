@@ -61,8 +61,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
  val realtime=RealtimeClient(api)
  suspend fun watchOutbox(){sync.watchOutbox{while(busy||syncing)delay(100);if(ready)syncOnce()}}
  suspend fun watchRealtime(){realtime.run{while(busy||syncing)delay(100);syncOnce()}}
- var attachment by mutableStateOf<Uri?>(null);private set
- var attachmentName by mutableStateOf("");private set
+ internal var attachments by mutableStateOf<List<DraftAttachment>>(emptyList());private set
  var savingDraft by mutableStateOf(false);private set
  var draftError by mutableStateOf("");private set
  private var draftOwner=0L
@@ -119,15 +118,20 @@ class MobileModel(app:Application):AndroidViewModel(app){
  private fun restoreComposer(data:JSONObject=JSONObject()){
   restoringDraft=true
   try{draft=data.optString("body");reply=restoreLine(data.optJSONObject("reply"));editing=restoreLine(data.optJSONObject("editing"));sticker=data.optJSONObject("sticker")?.let{NativeSticker.from(it)}
-   val upload=data.optJSONObject("upload");attachment=upload?.let{Uri.parse("socialnet-draft://"+it.getString("id"))};attachmentName=upload?.optString("name").orEmpty()
+   attachments=draftUploads(data).map{DraftAttachment(it.getString("id"),it.optString("name"),it.optLong("file_size"))}
   }finally{restoringDraft=false}
  }
- fun attach(uri:Uri?)=run{
-  val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,uri)
-  val data=sync.cached().optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject();restoreComposer(data)
+ fun attachFiles(owner:Long,id:Long,uris:List<Uri>)=run{
+  if(owner<=0||id<=0||draftOwner!=owner)return@run
+  draftJob?.join();sync.attachDraftFiles(owner,id,uris)
+  val data=sync.cached().optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject();if(selected?.id==id&&draftOwner==owner)restoreComposer(data)
  }
- fun chooseSticker(value:NativeSticker)=run{val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,null);attachment=null;attachmentName="";sticker=value;draftJob?.join()}
- fun beginEdit(line:Line)=run{val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,null);attachment=null;attachmentName="";editing=line;reply=null;draft=line.body;sticker=null;draftJob?.join()}
+ fun removeAttachment(fileId:String)=run{
+  val id=selected?.id?:return@run;val owner=draftOwner;draftJob?.join();sync.removeDraftAttachment(owner,id,fileId)
+  val data=sync.cached().optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject();if(selected?.id==id&&draftOwner==owner)restoreComposer(data)
+ }
+ fun chooseSticker(value:NativeSticker)=run{val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,null);attachments=emptyList();sticker=value;draftJob?.join()}
+ fun beginEdit(line:Line)=run{val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,null);attachments=emptyList();editing=line;reply=null;draft=line.body;sticker=null;draftJob?.join()}
  var messageCursor by mutableStateOf<String?>(null); private set
  var chatCursor by mutableStateOf<String?>(null); private set
  private var historyExtended=false
@@ -201,7 +205,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
   kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable){sync.enqueue(conversation,"",uri,expectedOwner=owner)}
   try{loadPending()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* The durable queue already accepted the note. */}
  }
- fun send()=run{val id=selected?.id?:return@run;draftJob?.join();check(draftError.isBlank()){draftError};val text=draft.trim();if(text.isBlank()&&attachment==null&&sticker==null)return@run
+ fun send()=run{val id=selected?.id?:return@run;draftJob?.join();check(draftError.isBlank()){draftError};val text=draft.trim();if(text.isBlank()&&attachments.isEmpty()&&sticker==null)return@run
   val edit=editing
   if(edit!=null){api.update("/conversations/$id/messages/${edit.id}",JSONObject().put("body",text),"PUT");sync.discardDraft(draftOwner,id);restoreComposer();loadMessages()}
   else{val body=reply?.let{"> "+it.body.take(500)+"\n\n"+text}?:text;sync.enqueueDraft(draftOwner,id,body,sticker?.id);restoreComposer();loadPending()}
@@ -241,7 +245,12 @@ class MainActivity:ComponentActivity(){
  NotificationOnboarding()
  val lifecycle=LocalLifecycleOwner.current
  LaunchedEffect(lifecycle,vm.ready){if(vm.ready)lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){launch{vm.watchRealtime()};launch{vm.watchOutbox()};while(true){vm.syncOnce();delay(30000)}}}
- val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){if(it!=null)vm.attach(it)}
+ var pickerOwner by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(0L)}
+ var pickerChat by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(0L)}
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+  val owner=pickerOwner;val chat=pickerChat;pickerOwner=0;pickerChat=0
+  if(uris.isNotEmpty())vm.attachFiles(owner,chat,uris)
+ }
  var confirmExit by remember{mutableStateOf(false)}
  if(confirmExit)AlertDialog(onDismissRequest={confirmExit=false},title={Text("Выйти?")},text={Text("Локальная история и неотправленные сообщения этого аккаунта будут удалены с устройства.")},confirmButton={TextButton(onClick={confirmExit=false;vm.logout()}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmExit=false}){Text("Отмена")}})
  var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Главная")}
@@ -303,7 +312,7 @@ class MainActivity:ComponentActivity(){
  }else if(directory=="assistant"){NativeAssistant(vm.api)}else if(directory=="settings"){NativeSettings(vm.api,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api)else NativeFeed(vm.api)}}else if(settings && vm.selected==null){
  SocialMenu(vm.name,vm.api,onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
  }else{
- ChatContent(vm,onAttach={picker.launch(arrayOf("*/*"))})
+ ChatContent(vm,onAttach={pickerOwner=vm.recordingOwner;pickerChat=vm.selected?.id?:0;picker.launch(arrayOf("*/*"))})
  }
  }}
 }

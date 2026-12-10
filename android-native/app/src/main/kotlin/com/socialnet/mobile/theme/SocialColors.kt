@@ -20,13 +20,13 @@ val SocialLightColors = lightColorScheme(
  outline=Color(0xFF818C99),outlineVariant=Color(0xFFE1E3E6),
  error=Color(0xFFC93040),onError=Color.White
 )
-// Graphite, warm yellow and faceted diamond silver.
+// Neutral graphite surfaces and the same blue accent as the light theme.
 val SocialDarkColors = darkColorScheme(
-    primary=Color(0xFFFFD85A), onPrimary=Color(0xFF272109),
-    primaryContainer=Color(0xFF484024), onPrimaryContainer=Color(0xFFFFEDAA),
-    inversePrimary=Color(0xFF705D00),
-    secondary=Color(0xFFDCE7F3), onSecondary=Color(0xFF202831),
-    secondaryContainer=Color(0xFF343D48), onSecondaryContainer=Color(0xFFEAF2FC),
+    primary=Color(0xFF80B6F4), onPrimary=Color(0xFF082D59),
+    primaryContainer=Color(0xFF233E60), onPrimaryContainer=Color(0xFFD5E8FF),
+    inversePrimary=Color(0xFF1769D2),
+    secondary=Color(0xFF80B6F4), onSecondary=Color(0xFF082D59),
+    secondaryContainer=Color(0xFF233E60), onSecondaryContainer=Color(0xFFD5E8FF),
     tertiary=Color(0xFFBBC3CD), onTertiary=Color(0xFF242A32),
     tertiaryContainer=Color(0xFF343941), onTertiaryContainer=Color(0xFFE3E8EF),
     background=Color(0xFF101114), onBackground=Color(0xFFF3F4F7),

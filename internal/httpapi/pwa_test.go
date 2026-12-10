@@ -13,7 +13,6 @@ func TestServiceWorkerShellExcludesOptionalDownloads(t *testing.T) {
 		"/static/downloads/app.apk":       {etag: "apk"},
 		"/static/call-effects/model.wasm": {etag: "model"},
 		"/static/ui-pilot/index.html":     {etag: "pilot"},
-		"/static/vkui-pilot/index.html":   {etag: "vkpilot"},
 		"/static/games/tetris/engine.mjs": {etag: "optional-game"},
 	}
 	before := string(buildServiceWorker(files))

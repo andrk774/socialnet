@@ -147,6 +147,15 @@ class SocialnetApi(context: Context) {
   if(token.isEmpty())refresh()
   try{raw(path,body,method=method)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,body,method=method)}
  }}
+ internal suspend fun markReadFromNotification(owner:Long,conversation:Long,message:Long):Boolean=withContext(Dispatchers.IO){lock.withLock{
+  require(owner>0&&conversation>0&&message>0)
+  if(token.isEmpty())refresh()
+  val current=try{raw("/users/me")}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw("/users/me")}
+  if(current.getLong("id")!=owner)return@withLock false
+  // Revalidate the account on the next attempt instead of replaying a write after session refresh.
+  raw("/conversations/$conversation/read",JSONObject().put("up_to",message))
+  true
+ }}
  // Keep identity validation, duplicate lookup and submission under the same session lock.
  // Never use offline cache for this delivery acknowledgement.
  suspend fun deliverDiagnostic(owner:String,id:String,subject:String,body:String,enabled:()->Boolean):Boolean=withContext(Dispatchers.IO){lock.withLock{
