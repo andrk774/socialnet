@@ -102,6 +102,8 @@ jobs:
       - name: Собранный фронтенд соответствует исходникам
         run: cd web && tsc -p . && node tools/bundle.cjs && git diff --exit-code static/app
       - run: npx playwright install --with-deps chromium
+      - name: Рекомендации — скрытие, ошибка и отмена
+        run: node web/tools/test-feed-recommendations.cjs
       - name: Повтор запроса после восстановления сеанса
         run: node web/tools/test-api-retry.cjs
       - name: Отмена запросов при смене страницы

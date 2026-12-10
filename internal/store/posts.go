@@ -72,26 +72,27 @@ type Poll struct {
 }
 
 type Post struct {
-	Location      *ContentLocation `json:"location,omitempty"`
-	ID            int64            `json:"id"`
-	Author        UserCard         `json:"author"`
-	Community     *CommunityRef    `json:"community,omitempty"`
-	Text          string           `json:"text"`
-	Photos        []Photo          `json:"photos"`
-	Tracks        []PostTrack      `json:"tracks"`
-	Videos        []PostVideo      `json:"videos"`
-	Documents     []PostDocument   `json:"documents"`
-	Routes        []Route          `json:"routes"`
-	Poll          *Poll            `json:"poll"`
-	Audience      string           `json:"audience"` // everyone | friends | only_me | list
-	Bookmarked    bool             `json:"bookmarked"`
-	LikesCount    int              `json:"likes_count"`
-	CommentsCount int              `json:"comments_count"`
-	LikedByMe     bool             `json:"liked_by_me"`
-	MyReaction    *string          `json:"my_reaction"`
-	Reactions     map[string]int   `json:"reactions"`
-	CreatedAt     time.Time        `json:"created_at"`
-	EditedAt      *time.Time       `json:"edited_at,omitempty"`
+	RecommendationReason string           `json:"recommendation_reason,omitempty"`
+	Location             *ContentLocation `json:"location,omitempty"`
+	ID                   int64            `json:"id"`
+	Author               UserCard         `json:"author"`
+	Community            *CommunityRef    `json:"community,omitempty"`
+	Text                 string           `json:"text"`
+	Photos               []Photo          `json:"photos"`
+	Tracks               []PostTrack      `json:"tracks"`
+	Videos               []PostVideo      `json:"videos"`
+	Documents            []PostDocument   `json:"documents"`
+	Routes               []Route          `json:"routes"`
+	Poll                 *Poll            `json:"poll"`
+	Audience             string           `json:"audience"` // everyone | friends | only_me | list
+	Bookmarked           bool             `json:"bookmarked"`
+	LikesCount           int              `json:"likes_count"`
+	CommentsCount        int              `json:"comments_count"`
+	LikedByMe            bool             `json:"liked_by_me"`
+	MyReaction           *string          `json:"my_reaction"`
+	Reactions            map[string]int   `json:"reactions"`
+	CreatedAt            time.Time        `json:"created_at"`
+	EditedAt             *time.Time       `json:"edited_at,omitempty"`
 }
 
 // postVisible — единое правило видимости поста для зрителя $1.

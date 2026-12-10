@@ -6,10 +6,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -145,12 +149,14 @@ fun NativeAssistant(api: SocialnetApi, newDialogRequest: Boolean = false, onNewD
                 }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            SocialTextField(value = draft, onValueChange = { draft = it.take(4000) }, enabled = !busy,
-                label = { Text("Сообщение ИИ") }, maxLines = if (keyboardVisible) 3 else 5, modifier = Modifier.fillMaxWidth())
-            Text("Запрос и контекст этого диалога отправляются настроенному ИИ-провайдеру.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(enabled = !busy && draft.isNotBlank(), onClick = ::send, modifier = Modifier.fillMaxWidth()) {
-                Text(if (busy) "Готовим ответ…" else "Отправить ИИ")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                SocialTextField(value = draft, onValueChange = { draft = it.take(4000) }, enabled = !busy,
+                    label = { Text("Сообщение ИИ") }, maxLines = if (keyboardVisible) 3 else 5, modifier = Modifier.weight(1f))
+                FilledIconButton(enabled = !busy && draft.isNotBlank(), onClick = ::send,
+                    modifier = Modifier.padding(bottom = 2.dp).size(52.dp)) {
+                    if (busy) CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "Готовим ответ" }, strokeWidth = 2.dp)
+                    else Icon(Icons.AutoMirrored.Outlined.Send, "Отправить ИИ", Modifier.size(24.dp))
+                }
             }
         }
     }

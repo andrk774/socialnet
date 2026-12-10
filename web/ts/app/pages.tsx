@@ -24,16 +24,16 @@ import { Icon } from "./shellparts.js";
 // ---------- лента, запись, хэштег ----------
 
 export function FeedPage() {
-  const [mode, setMode] = useState("interests");
+  const [mode, setMode] = useState("recommendations");
   const [revision, setRevision] = useState(0);
   return (
     <section class="feed-page">
       <div class="feed-top-card">
         <header class="feed-heading"><h1>Лента</h1><nav class="feed-view-tabs" aria-label="Вид ленты">
-          {[["interests", "Для вас"], ["subscriptions", "Подписки"]].map(([value, label]) =>
+          {[["recommendations", "Рекомендации"], ["subscriptions", "Подписки"]].map(([value, label]) =>
             <button class={mode === value ? "active" : ""} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
-        </nav><details class="feed-options"><summary aria-label="Параметры ленты">По времени <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">Сначала новые записи</p>
-          <label>Источник<select value={mode} onChange={e=>setMode(e.currentTarget.value)}><option value="subscriptions">Подписки</option><option value="interests">По интересам</option><option value="friends">Друзья</option><option value="communities">Сообщества</option></select></label>
+        </nav><details class="feed-options"><summary aria-label="Параметры ленты">{mode === "recommendations" ? "Умная лента" : "По времени"} <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">{mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"}</p>
+          <label>Источник<select value={mode} onChange={e=>setMode(e.currentTarget.value)}><option value="recommendations">Рекомендации</option><option value="subscriptions">Подписки</option><option value="interests">По интересам</option><option value="friends">Друзья</option><option value="communities">Сообщества</option></select></label>
           <details class="feed-preferences"><summary>Настроить интересы и скрытые записи</summary><FeedPreferences onSaved={() => setRevision(n => n + 1)} /></details>
         </div></details></header>
         <Stories />

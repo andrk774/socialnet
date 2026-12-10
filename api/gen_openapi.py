@@ -93,7 +93,7 @@ schemas = {
                 likes_count=int_, comments_count=int_, liked_by_me=bool_,
                 my_reaction=nullable(enum("like", "love", "haha", "wow", "sad", "angry")),
                 reactions={"type": "object", "additionalProperties": int_},
-                created_at=dt, **{"edited_at?": dt, "location?": S("ContentLocation")}),
+                created_at=dt, **{"edited_at?": dt, "location?": S("ContentLocation"), "recommendation_reason?": str_}),
     "Comment": obj(id=int_, post_id=int_, **{"parent_id?": int_, "reply_to?": S("UserCard")}, replies_count=int_,
                    author=S("UserCard"), text=str_, created_at=dt, photos=arr(S("Photo")), tracks=arr(S("PostTrack")), videos=arr(S("PostVideo")), documents=arr(S("PostDocument")), sticker=str_, likes_count=int_, my_reaction=str_),
     "Attachment": obj(kind=enum("photo", "track", "voice", "document"), id=uuid, url=str_,
@@ -296,7 +296,9 @@ r("GET", A + "/comments/{id}/reactions", "posts", "Comment reactions, after user
 r("POST", A + "/comments/{id}/reactions", "posts", "Set comment reaction", obj(reaction=enum("like","love","haha","wow","sad","angry")), code=204)
 r("DELETE", A + "/comments/{id}/reactions", "posts", "Remove comment reaction", code=204)
 r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=lst(S("Post")))
-r("GET", A + "/feed", "posts", "Лента", resp=lst(S("Post")))
+r("GET", A + "/feed", "posts", "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы", resp=lst(S("Post")))
+r("PUT", A + "/posts/{id}/recommendation-hide", "posts", "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен", resp=obj(hidden=bool_))
+r("DELETE", A + "/posts/{id}/recommendation-hide", "posts", "Отменить скрытие записи из своих рекомендаций", resp=obj(hidden=bool_))
 r("GET", A + "/clips", "posts", "Клипы до 3 минут, новые первыми", resp=lst(S("Post")))
 r("GET", A + "/hashtags/{tag}/posts", "posts", "Посты по хэштегу", resp=lst(S("Post")))
 # --- уведомления ---

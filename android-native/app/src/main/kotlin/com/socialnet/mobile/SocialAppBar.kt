@@ -80,7 +80,7 @@ import androidx.compose.ui.unit.dp
         onDismissRequest = { assistantHelp = false },
         icon = { Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("Что умеет ассистент") },
-        text = { Text("Помогу написать публикацию, подобрать подпись или подготовить вопросы. Выберите задачу или напишите свой запрос.") },
+        text = { Text("Помогу написать публикацию, подобрать подпись или подготовить вопросы. Выберите задачу или напишите свой запрос.\n\nЗапрос и контекст этого диалога отправляются настроенному ИИ-провайдеру.") },
         confirmButton = { TextButton(onClick = { assistantHelp = false }) { Text("Понятно") } },
     )
 }

@@ -81,13 +81,16 @@ import org.json.JSONObject
  LaunchedEffect(Unit){try{val r=api.request("/users/me/notification-settings");settings=r.getJSONObject("settings");val a=r.optJSONArray("available_types");types=a?.let{(0 until it.length()).map{i->it.getString(i)}}?:emptyList();val m=settings!!.optJSONArray("muted_types");muted=m?.let{(0 until it.length()).map{i->it.getString(i)}.toSet()}?:emptySet()}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Ошибка"}}
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
   Text("Уведомления",style=MaterialTheme.typography.headlineSmall)
+  NotificationSoundSetting()
   FirebasePushSetting()
   NotificationDeliveryStatus(showConfigure=false){}
   BackgroundNotificationSetting()
   settings?.let{s->ListItem(headlineContent={Text("Уведомления от сервера")},supportingContent={Text("Сообщения и события с учётом тихих часов")},trailingContent={Switch(s.optBoolean("push_enabled",true),{checked->settings=JSONObject(s.toString()).put("push_enabled",checked);saved=false})})}
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
   if(saved)Text("Сохранено")
-  types.forEach{type->Row{Text(mapOf("admin_service" to "Служебные уведомления","admin_team" to "Сообщения команды SocialNet","like" to "Реакции","comment" to "Комментарии","friend_request" to "Заявки в друзья","friend_accepted" to "Принятые заявки в друзья","friend_accept" to "Принятые заявки в друзья","reply" to "Ответы","mention" to "Упоминания","follow" to "Новые подписчики","message" to "Сообщения")[type]?:"Другие события",Modifier.weight(1f));Switch(type !in muted,{checked->muted=if(checked)muted-type else muted+type;saved=false})}}
+  Text("Какие события получать",style=MaterialTheme.typography.titleMedium)
+  Text("Выберите события, о которых хотите получать уведомления.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  types.distinct().forEach{type->ListItem(headlineContent={Text(notificationTypeName(type))},trailingContent={Switch(type !in muted,{checked->muted=if(checked)muted-type else muted+type;saved=false})})}
   Button(enabled=settings!=null&&!busy,onClick={busy=true;scope.launch{try{val body=JSONObject(settings.toString()).put("muted_types",org.json.JSONArray(muted.toList()));api.update("/users/me/notification-settings",body);saved=true;error=""}catch(e:Exception){error=e.message?:"Ошибка"}finally{busy=false}}}){Text("Сохранить")}
  }
 }

@@ -1137,6 +1137,9 @@
      },
      "location": {
       "$ref": "#/components/schemas/ContentLocation"
+     },
+     "recommendation_reason": {
+      "type": "string"
      }
     },
     "required": [
@@ -26104,7 +26107,7 @@
     "tags": [
      "posts"
     ],
-    "summary": "Лента",
+    "summary": "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы",
     "operationId": "get_api_v1_feed",
     "responses": {
      "200": {
@@ -35306,6 +35309,112 @@
      }
     ],
     "description": "API-токен: нужен scope wall. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
+  "/api/v1/posts/{id}/recommendation-hide": {
+   "delete": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Отменить скрытие записи из своих рекомендаций",
+    "operationId": "delete_api_v1_posts_id_recommendation_hide",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "hidden": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "hidden"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен",
+    "operationId": "put_api_v1_posts_id_recommendation_hide",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "hidden": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "hidden"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
   "/api/v1/posts/{id}/view": {

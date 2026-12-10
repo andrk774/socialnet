@@ -370,6 +370,8 @@ func (s *Server) Router() http.Handler {
 				r.Get("/users/{id}/posts", s.handleWall)
 				r.Get("/users/{id}/reviews", s.handleUserReviews)
 				r.Get("/feed", s.handleFeed)
+				r.Put("/posts/{id}/recommendation-hide", s.handleRecommendationFeedback)
+				r.Delete("/posts/{id}/recommendation-hide", s.handleRecommendationFeedback)
 				r.Get("/feed/news", s.handleNews)
 				r.Get("/feed/news/preferences", s.handleNewsPreferences)
 				r.Put("/feed/news/preferences", s.handleNewsPreferences)

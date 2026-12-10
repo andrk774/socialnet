@@ -35,6 +35,7 @@ export interface Mark {
 }
 export interface ContentLocation { lat:number; lon:number; name:string }
 export interface Post {
+ recommendation_reason?: string;
  location?: ContentLocation | null;
   id: number; author: UserCard; community?: { id: number; slug: string; name: string }; text: string;
   photos: Photo[]; tracks: PostTrack[]; videos: PostVideo[]; documents: PostDocument[]; routes: Route[]; poll: Poll | null;

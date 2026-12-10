@@ -1,7 +1,6 @@
 package com.socialnet.mobile
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -46,9 +45,9 @@ object BackgroundNotifications {
     }
     fun notify(c: Context) {
         val manager = c.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Обновления socialnet", NotificationManager.IMPORTANCE_DEFAULT))
+        val channel = NotificationSounds.channel(c)
         val intent = PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java).setAction(MainActivity.OPEN_NOTIFICATIONS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(WORK, 1, NotificationCompat.Builder(c, CHANNEL)
+        manager.notify(WORK, 1, NotificationCompat.Builder(c, channel.id)
             .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("socialnet")
             .setContentText("Есть новые уведомления. Откройте приложение.")
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(intent)

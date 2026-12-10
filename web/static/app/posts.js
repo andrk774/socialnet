@@ -413,7 +413,7 @@ function PollView({ postId, initial }) {
             voted && !poll.closed && h("button", { class: "link", onClick: retract }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0433\u043E\u043B\u043E\u0441")),
         h(ErrorLine, { error: error })));
 }
-export function PostView({ initial, onDelete }) {
+export function PostView({ initial, onDelete, onHide }) {
     const exposure = useRef(null);
     useEffect(() => { const el = exposure.current; if (!el || !window.IntersectionObserver)
         return; const observer = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) {
@@ -489,6 +489,7 @@ export function PostView({ initial, onDelete }) {
             " ",
             mine && h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, p.location ? "Изменить место" : "Указать место")),
         placePicker && h(LocationPicker, { initial: p.location, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/posts/${p.id}/location`, { location: value }); setP({ ...p, location: value }); setPlacePicker(false); } }),
+        p.recommendation_reason && h("p", { class: "muted post-text" }, p.recommendation_reason),
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: p.photos[0]?.url }),
@@ -528,6 +529,7 @@ export function PostView({ initial, onDelete }) {
                 h(Icon, { name: "bookmark" }),
                 h("span", { class: "bookmark-label" }, p.bookmarked ? "В закладках" : "В закладки")),
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": "\u041A\u0442\u043E \u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: p.audience, onChange: (e) => { const el = e.target; changeAudience(el.value, el); } }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
+            onHide && !mine && h("button", { class: "chip", onClick: () => act(() => onHide(p)) }, "\u041D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u043D\u043E"),
             !mine && h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
             h("a", { class: "post-footer-time", href: `/p/${p.id}` },
                 h(Time, { iso: p.created_at }))),
@@ -945,6 +947,39 @@ export function PostList({ path, empty, header }) {
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [key, setKey] = useState(path);
+    const [hidden, setHidden] = useState(null);
+    const feedbackBusy = useRef(false);
+    const recommendations = path.startsWith("/feed?") && new URLSearchParams(path.split("?")[1]).get("mode") === "recommendations";
+    async function hide(p) {
+        if (feedbackBusy.current)
+            return;
+        feedbackBusy.current = true;
+        try {
+            await put(`/posts/${p.id}/recommendation-hide`);
+            setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
+            setHidden(p);
+        }
+        finally {
+            feedbackBusy.current = false;
+        }
+    }
+    async function undoHide() {
+        if (!hidden || feedbackBusy.current)
+            return;
+        feedbackBusy.current = true;
+        try {
+            await del(`/posts/${hidden.id}/recommendation-hide`);
+            setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]);
+            setHidden(null);
+            setError(null);
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            feedbackBusy.current = false;
+        }
+    }
     async function load(before) {
         setBusy(true);
         try {
@@ -969,8 +1004,11 @@ export function PostList({ path, empty, header }) {
     const add = (p) => setItems((xs) => [p, ...(xs ?? [])]);
     return (h("div", { class: "post-list" },
         header?.(add),
+        hidden && h("div", { class: "feed-top-card", role: "status" },
+            "\u0417\u0430\u043F\u0438\u0441\u044C \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439. ",
+            h("button", { class: "link", onClick: undoHide }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
         h(ErrorLine, { error: error }),
         items === null ? h(Loading, null) : items.length === 0 ? h(Empty, null, empty) :
-            items.map((p) => h(PostView, { key: p.id, initial: p, onDelete: () => setItems(items.filter((x) => x.id !== p.id)) })),
+            items.map((p) => h(PostView, { key: p.id, initial: p, onHide: recommendations ? hide : undefined, onDelete: () => setItems(items.filter((x) => x.id !== p.id)) })),
         cursor && h("button", { class: "ghost more", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")));
 }

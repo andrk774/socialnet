@@ -361,7 +361,7 @@ function PollView({ postId, initial }: { postId: number; initial: Poll }) {
   );
 }
 
-export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () => void }) {
+export function PostView({ initial, onDelete, onHide }: { initial: Post; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
   const exposure=useRef<HTMLElement>(null);
   useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
@@ -427,6 +427,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
       </header>
       {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
+      {p.recommendation_reason && <p class="muted post-text">{p.recommendation_reason}</p>}
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (
@@ -473,6 +474,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
             {(Object.keys(audienceLabel) as Audience[]).filter((a) => a !== "list" || p.audience === "list").map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
           </select>
         )}
+        {onHide && !mine && <button class="chip" onClick={() => act(() => onHide(p))}>Не интересно</button>}
         {!mine && <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
         <a class="post-footer-time" href={`/p/${p.id}`}><Time iso={p.created_at}/></a>
       </footer>
@@ -706,6 +708,21 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(path);
+  const [hidden, setHidden] = useState<Post | null>(null);
+  const feedbackBusy = useRef(false);
+  const recommendations = path.startsWith("/feed?") && new URLSearchParams(path.split("?")[1]).get("mode") === "recommendations";
+  async function hide(p: Post) {
+    if (feedbackBusy.current) return;
+    feedbackBusy.current = true;
+    try { await put(`/posts/${p.id}/recommendation-hide`); setItems(xs => xs?.filter(x => x.id !== p.id) ?? []); setHidden(p); }
+    finally { feedbackBusy.current = false; }
+  }
+  async function undoHide() {
+    if (!hidden || feedbackBusy.current) return;
+    feedbackBusy.current = true;
+    try { await del(`/posts/${hidden.id}/recommendation-hide`); setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]); setHidden(null); setError(null); }
+    catch(e) { setError(e); } finally { feedbackBusy.current = false; }
+  }
 
   async function load(before?: number | null) {
     setBusy(true);
@@ -723,9 +740,10 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   return (
     <div class="post-list">
       {header?.(add)}
+      {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
       {items === null ? <Loading /> : items.length === 0 ? <Empty>{empty}</Empty> :
-        items.map((p) => <PostView key={p.id} initial={p} onDelete={() => setItems(items.filter((x) => x.id !== p.id))} />)}
+        items.map((p) => <PostView key={p.id} initial={p} onHide={recommendations ? hide : undefined} onDelete={() => setItems(items.filter((x) => x.id !== p.id))} />)}
       {cursor && <button class="ghost more" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}
     </div>
   );

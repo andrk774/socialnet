@@ -34,6 +34,7 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var cursor by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var category by remember { mutableIntStateOf(0) }
     var settings by remember { mutableStateOf(false) }
@@ -44,21 +45,22 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
         rows = ((if (reset) emptyList() else rows) + page.objectItems()).distinctBy { it.getLong("id") }
         cursor = page.pageCursor()
     }
-    fun action(block: suspend () -> Unit) {
+    fun action(refresh: Boolean = false, block: suspend () -> Unit) {
         if (busy) return
         busy = true
+        refreshing = refresh
         generation++
         scope.launch {
             try { error = ""; block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = mobileOperationError(e) }
-            finally { busy = false }
+            finally { busy = false; refreshing = false }
         }
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(lifecycle, api) {
         lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            action { load(true) }
+            action(refresh = true) { load(true) }
             while (true) {
                 delay(10000)
                 if (!busy) {
@@ -91,7 +93,7 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         NotificationDeliveryStatus { settings = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            IconButton(onClick = { action { load(true) } }, enabled = !busy) { Icon(Icons.Default.Refresh, "Обновить") }
+            RefreshAction(refreshing = refreshing, enabled = !busy) { action(refresh = true) { load(true) } }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { action {
                 api.request("/notifications/read", JSONObject())
@@ -111,12 +113,13 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
         }
         if (notice.isNotBlank()) Text(notice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy && !refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(error, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { action { load(true) } }, enabled = !busy) { Text("Повторить") }
+            TextButton(onClick = { action(refresh = true) { load(true) } }, enabled = !busy) { Text("Повторить") }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+        SocialRefreshBox(refreshing = refreshing, onRefresh = { action(refresh = true) { load(true) } }, modifier = Modifier.weight(1f)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (shown.isEmpty() && !busy && error.isBlank()) item {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -168,6 +171,7 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
             }
             if (cursor != null) item { TextButton(onClick = { action { load(false) } }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth()) { Text("Ещё") } }
+        }
         }
     }
     rows.firstOrNull { it.getLong("id") == menuID }?.let { n ->
