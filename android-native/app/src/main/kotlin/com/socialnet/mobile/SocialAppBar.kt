@@ -49,10 +49,11 @@ import androidx.compose.ui.unit.dp
                         "videos" -> "Видео"
                         "communities" -> "Сообщества"
                         "friends" -> "Люди"
-                        else -> if (home) "SocialNet" else if (chats) "Сообщения" else tab
+                        else -> if (home) "Главная" else if (chats) "Сообщения" else tab
                     },
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (directory.isBlank()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         },

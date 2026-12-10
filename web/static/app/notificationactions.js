@@ -5,7 +5,32 @@ import { ErrorLine } from "./ui.js";
 import { Icon } from "./shellparts.js";
 export function NotificationActions({ id, onChanged }) {
     const [busy, setBusy] = useState(false), [error, setError] = useState(null), [note, setNote] = useState("");
-    const menu = useRef(null);
+    const menu = useRef(null), panel = useRef(null);
+    useEffect(() => {
+        const details = menu.current, box = panel.current;
+        if (!details || !box || !box.showPopover)
+            return;
+        box.setAttribute("popover", "manual");
+        function place() {
+            if (!details?.open || !box)
+                return;
+            const anchor = details.querySelector("summary").getBoundingClientRect(), height = box.getBoundingClientRect().height, width = box.getBoundingClientRect().width;
+            box.style.left = Math.max(8, Math.min(innerWidth - width - 8, anchor.right - width)) + "px";
+            box.style.top = Math.max(8, Math.min(innerHeight - height - 8, anchor.bottom + height + 8 > innerHeight ? anchor.top - height - 6 : anchor.bottom + 6)) + "px";
+        }
+        function toggle() { if (!box)
+            return; if (details?.open) {
+            box.showPopover();
+            place();
+        }
+        else if (box.matches(":popover-open"))
+            box.hidePopover(); }
+        details.addEventListener("toggle", toggle);
+        window.addEventListener("resize", place);
+        window.addEventListener("scroll", place, true);
+        return () => { details.removeEventListener("toggle", toggle); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); if (box.matches(":popover-open"))
+            box.hidePopover(); };
+    }, []);
     useEffect(() => { const close = (e) => { if (!menu.current?.open)
         return; if (e instanceof KeyboardEvent) {
         if (e.key !== "Escape")
@@ -35,7 +60,7 @@ export function NotificationActions({ id, onChanged }) {
     return h("div", { class: "notification-actions" },
         h("details", { ref: menu },
             h("summary", { "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435\u043C" }, "\u2022\u2022\u2022"),
-            h("div", { class: "notification-action-list" },
+            h("div", { ref: panel, class: "notification-action-list" },
                 h("a", { href: "/settings?tab=notifications" },
                     h(Icon, { name: "settings" }),
                     "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F"),

@@ -43,5 +43,13 @@ func (s *Server) handleTrackLyrics(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, 200, map[string]any{"text": body, "can_edit": canEdit})
+	response := map[string]any{"text": body, "can_edit": canEdit}
+	if r.Method == http.MethodGet && strings.TrimSpace(body) == "" && s.lyrics != nil {
+		found := s.lyrics.Lookup(r.Context(), t.Title, t.Artist, t.DurationSec)
+		response["text"] = found.Text
+		response["lookup_status"] = found.Status
+		response["source"] = found.Source
+		response["source_url"] = found.SourceURL
+	}
+	writeJSON(w, 200, response)
 }

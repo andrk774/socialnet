@@ -31,7 +31,7 @@ func buildServiceWorker(static map[string]staticFile) []byte {
 		// Optional downloads, camera models and UI experiments are not the
 		// offline shell. Fetch them only when the user opens those features.
 		if strings.HasPrefix(name, "/static/downloads/") || strings.HasPrefix(name, "/static/call-effects/") ||
-			strings.HasPrefix(name, "/static/ui-pilot/") || strings.HasPrefix(name, "/static/vkui-pilot/") {
+			strings.HasPrefix(name, "/static/ui-pilot/") {
 			continue
 		}
 		if name == "/static/sw.js" || name == "/static/index.html" || strings.HasSuffix(name, "/LICENSE") ||

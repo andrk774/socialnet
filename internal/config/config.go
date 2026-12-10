@@ -97,7 +97,8 @@ type Config struct {
 	PlusPrice int64
 
 	// WEATHER_URL — прогноз (API в формате Open-Meteo). Пусто — выключен.
-	WeatherURL string
+	WeatherURL    string
+	LyricsEnabled bool
 
 	// /metrics для Prometheus — на отдельном внутреннем адресе.
 	MetricsAddr  string // по умолчанию :9090; "off" — выключить
@@ -264,6 +265,9 @@ func Load() (Config, error) {
 		c.PlusPrice = n
 	}
 	c.WeatherURL = "https://api.open-meteo.com/v1/forecast"
+	if c.LyricsEnabled, err = boolean("LYRICS_LOOKUP_ENABLED", true); err != nil {
+		return c, err
+	}
 	if v, set := os.LookupEnv("WEATHER_URL"); set {
 		c.WeatherURL = strings.TrimRight(strings.TrimSpace(v), "/")
 	}

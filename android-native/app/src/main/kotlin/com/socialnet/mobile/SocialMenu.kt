@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.CancellationException
 
 @Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit){
@@ -16,8 +17,9 @@ import kotlinx.coroutines.CancellationException
  var aiSupported by remember{mutableStateOf(false)}
  LaunchedEffect(api){try{aiSupported=api.request("/ai/status").optBoolean("text")}catch(e:CancellationException){throw e}catch(_:Exception){aiSupported=false}}
  var advertisingSupported by remember{mutableStateOf(false)}
+ var avatar by remember{mutableStateOf("")}
  var role by remember{mutableStateOf("")};var username by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var query by remember{mutableStateOf("")}
- LaunchedEffect(Unit){try{val me=api.request("/users/me");username=me.getString("username");role=me.optString("role")}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}}
+ LaunchedEffect(Unit){try{val me=api.request("/users/me");username=me.getString("username");role=me.optString("role");avatar=me.optString("avatar_url")}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}}
  LaunchedEffect(api){try{advertisingSupported=api.request("/ads/settings").optString("mode")=="test"}catch(e:CancellationException){throw e}catch(_:Exception){advertisingSupported=false}}
  val groups=listOf(
  "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Люди" to "search"),
@@ -27,10 +29,10 @@ import kotlinx.coroutines.CancellationException
  "Сервисы" to listOf("Реклама" to "ads","Сервисы" to "services","Кошелёк" to "wallet","Плюс" to "plus","Настройки" to "settings","Админка" to "admin"),
  "Информация" to listOf("Авторам" to "authors","Для сообществ" to "business","Разработчикам" to "developers","О socialnet" to "about","Правовая информация" to "legal-info","Защита данных" to "legal/privacy","Цифровой комфорт" to "safety","Помощь" to "help"))
 
- Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(rememberScrollState()).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth()){
   Column{
-   ListItem(headlineContent={Text(name,style=MaterialTheme.typography.titleLarge)},supportingContent={Text(if(username.isNotBlank())"@$username"else "Загрузка профиля…")},leadingContent={Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer){Box(Modifier.size(56.dp),contentAlignment=Alignment.Center){Text(name.take(1).uppercase(),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onPrimaryContainer)}}},trailingContent={Box{
+   ListItem(headlineContent={Text(name,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)},supportingContent={Text(if(username.isNotBlank())"@$username"else "Загрузка профиля…")},leadingContent={SocialAvatar(api,avatar,name,56.dp)},trailingContent={Box{
     IconButton(onClick={accountMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Меню аккаунта")}
     SocialDropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}){
      SocialDropdownMenuItem(text={Text("Мой профиль")},leadingIcon={Icon(Icons.Outlined.Person,null)},enabled=username.isNotBlank(),onClick={accountMenu=false;onOpen("u/$username")})
@@ -50,9 +52,14 @@ import kotlinx.coroutines.CancellationException
  SocialSearch(query,{query=it},"Найти раздел",Modifier.fillMaxWidth())
  groups.forEach{(group,entries)->val shown=entries.filter{it.first.contains(query,true)&&(it.second!="assistant"||aiSupported)&&(it.second!="ads"||advertisingSupported)&&(it.second!="admin"||role in listOf("admin","moderator"))};if(shown.isNotEmpty()){
   Text(group,Modifier.padding(start=12.dp,top=8.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-  Surface(shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface){Column{shown.forEachIndexed{index,(title,path)->
-   ListItem(headlineContent={Text(title)},leadingContent={Icon(sectionIcon(path),null,tint=MaterialTheme.colorScheme.primary)},trailingContent={Icon(Icons.Outlined.ChevronRight,"Открыть")},modifier=Modifier.clickable{onOpen(path)})
-   if(index<shown.lastIndex)HorizontalDivider(Modifier.padding(start=56.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+  Column{shown.chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+   pair.forEach{(title,path)->Surface(onClick={onOpen(path)},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.weight(1f)){
+    Row(Modifier.heightIn(min=60.dp).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+     Icon(sectionIcon(path),null,Modifier.size(26.dp),tint=MaterialTheme.colorScheme.primary)
+     Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
+    }
+   }}
+   if(pair.size==1)Spacer(Modifier.weight(1f))
   }}}
  }}
  TextButton(onClick=onLogout,modifier=Modifier.padding(8.dp)){Icon(Icons.Outlined.Logout,null);Text("Выйти из аккаунта")}

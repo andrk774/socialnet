@@ -29,7 +29,11 @@ fun verifyNotificationUI(i: Instrumentation): String {
     check(style.messages.single().text=="Сообщение для проверки")
     check(notification.visibility==android.app.Notification.VISIBILITY_PRIVATE)
     check(notification.publicVersion.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)=="Новое сообщение")
-    check(notification.actions.single().remoteInputs.single().resultKey==ConversationNotifications.REPLY)
+    check(notification.actions.size==2)
+    check(notification.actions[0].title=="Ответить" && notification.actions[0].remoteInputs.single().resultKey==ConversationNotifications.REPLY)
+    check(notification.actions[1].title=="Прочитано" && notification.actions[1].remoteInputs.isNullOrEmpty())
+    check(notification.extras.getLong(ConversationNotifications.MESSAGE_ID)==501L)
+    checkNotificationReadOwner(c)
     check(ConversationNotifications.build(c,42,91,502,"Анна","Зашифрованное сообщение",reply=false).actions.isNullOrEmpty())
     val calls=CopyOnWriteArrayList<String>();var removed=false
     val api=SocialnetApi(c)
@@ -94,4 +98,40 @@ fun verifyNotificationUI(i: Instrumentation): String {
         c.getSystemService(NotificationManager::class.java).cancel("socialnet-chat-qa",1)
         i.runOnMainSync{activity.finish()};api.screenCache.clear();fixture.connectionPool.evictAll()
     }
+}
+
+/** Identity must be checked under the same lock as the write; a rejected write is never replayed. */
+private fun checkNotificationReadOwner(c:android.content.Context)=kotlinx.coroutines.runBlocking {
+    val calls=CopyOnWriteArrayList<String>();var owner=43L;var rejectWrite=false
+    val api=SocialnetApi(c)
+    val fixture=OkHttpClient.Builder().addInterceptor { chain ->
+        val request=chain.request();val path=request.url.encodedPath.removePrefix("/api/v1")
+        calls.add(request.method+" "+path)
+        val body=when(path){
+            "/users/me"->JSONObject().put("id",owner).toString()
+            "/conversations/91/read"->{
+                check(request.method=="POST")
+                val buffer=okio.Buffer();request.body!!.writeTo(buffer)
+                check(JSONObject(buffer.readUtf8()).getLong("up_to")==501L)
+                "{}"
+            }
+            else->error("Unexpected notification action: $path")
+        }
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(if(rejectWrite&&path.endsWith("/read"))401 else 200).message("Fixture").body(body.toResponseBody("application/json".toMediaType())).build()
+    }.build()
+    fun field(name:String,value:Any){SocialnetApi::class.java.getDeclaredField(name).apply{isAccessible=true}.set(api,value)}
+    field("token","local-fixture-only");field("routedClient",fixture);field("clientKey",api.connectionKey())
+    try {
+        check(!api.markReadFromNotification(42,91,501));check(calls.toList()==listOf("GET /users/me"))
+        calls.clear();owner=42
+        check(api.markReadFromNotification(42,91,501));check(calls.toList()==listOf("GET /users/me","POST /conversations/91/read"))
+        calls.clear();rejectWrite=true
+        val failure=runCatching{api.markReadFromNotification(42,91,501)}.exceptionOrNull()
+        check(failure is ApiFailure && failure.status==401)
+        check(calls.toList()==listOf("GET /users/me","POST /conversations/91/read"))
+        val now=java.time.Instant.parse("2026-12-08T10:00:00Z")
+        check(notificationAge("2026-12-08T09:59:10Z",now)=="сейчас")
+        check(notificationAge("2026-12-08T08:00:00Z",now)=="2 ч")
+        check(notificationAge("invalid",now)=="")
+    } finally {fixture.connectionPool.evictAll()}
 }

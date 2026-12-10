@@ -110,6 +110,33 @@ func TestGroupChats(t *testing.T) {
 	}
 }
 
+func TestTwentyAttachments(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	srv.uploadLimiter = newIPRateLimiter(100, 100)
+	a, b := register(t, ts, "batcha"), register(t, ts, "batchb")
+	atts := make([]map[string]string, 0, 20)
+	for range 20 {
+		code, photo := upload(t, ts, a, pngBytes(30, 30))
+		if code != 201 {
+			t.Fatal(code)
+		}
+		atts = append(atts, map[string]string{"kind": "photo", "id": photo["id"].(string)})
+	}
+	request := map[string]any{"client_id": "ee7fa4c9-b346-40db-8c91-589422674e20", "body": "One batch", "attachments": atts}
+	first := a.req("POST", p("/users/%d/messages", b.ID), request, 201)
+	retried := a.req("POST", p("/users/%d/messages", b.ID), request, 200)
+	if first["id"] != retried["id"] || len(first["attachments"].([]any)) != 20 {
+		t.Fatal("batch lost or duplicated")
+	}
+	history := items(b.req("GET", p("/conversations/%d/messages", int64(first["conversation_id"].(float64))), nil, 200))
+	if len(history) != 1 || len(history[0].(map[string]any)["attachments"].([]any)) != 20 {
+		t.Fatal("receiver lost batch")
+	}
+	request["client_id"] = "ee7fa4c9-b346-40db-8c91-589422674e21"
+	request["attachments"] = append(atts, atts[0])
+	a.req("POST", p("/users/%d/messages", b.ID), request, 422)
+}
+
 func TestMessageAttachments(t *testing.T) {
 	needFFmpeg(t)
 	ts, srv, _ := setupFull(t, 1000)

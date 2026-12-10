@@ -25,6 +25,8 @@ import java.util.UUID
 /** Message content is fetched with the current session, never trusted from push data. */
 internal object ConversationNotifications {
     const val REPLY = "socialnet-reply"
+    const val READ = "socialnet-read"
+    internal const val MESSAGE_ID = "socialnet.message_id"
     private val refreshLock = Mutex()
     private val displayLock = Any()
     private var epoch = 0L
@@ -105,10 +107,12 @@ internal object ConversationNotifications {
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Вы").build()).setGroupConversation(group)
             .addMessage(body, time, person)
         if (group) style.setConversationTitle(title.ifBlank { name })
-        val builder = NotificationCompat.Builder(c, BackgroundNotifications.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_email)
+        val builder = NotificationCompat.Builder(c, BackgroundNotifications.CHANNEL).setSmallIcon(R.drawable.ic_notification_message)
             .setContentTitle(name).setContentText(body).setStyle(style).setContentIntent(open).setAutoCancel(true)
+            .setWhen(time).setShowWhen(true).setColor(android.graphics.Color.rgb(0, 119, 255))
+            .addExtras(android.os.Bundle().apply { putLong(MESSAGE_ID, message) })
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(NotificationCompat.Builder(c, BackgroundNotifications.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setPublicVersion(NotificationCompat.Builder(c, BackgroundNotifications.CHANNEL).setSmallIcon(R.drawable.ic_notification_message)
                 .setContentTitle("socialnet").setContentText("Новое сообщение").build())
         if (reply) {
             val nonce = UUID.nameUUIDFromBytes("${BuildConfig.SERVER_URL}:$owner:$chat:$message".toByteArray()).toString()
@@ -119,8 +123,29 @@ internal object ConversationNotifications {
             builder.addAction(NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, "Ответить", pending)
                 .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Сообщение").build())
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build())
+            if (message > 0) {
+                val readIntent = Intent(c, ConversationReadReceiver::class.java).setAction(READ)
+                    .setData(route.buildUpon().appendPath(message.toString()).build())
+                    .putExtra("owner", owner).putExtra("conversation", chat).putExtra("message", message)
+                val readPending = PendingIntent.getBroadcast(c, 0, readIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                builder.addAction(NotificationCompat.Action.Builder(android.R.drawable.ic_menu_view, "Прочитано", readPending)
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
+            }
         }
         return builder.build()
+    }
+    suspend fun markRead(c: Context, owner: Long, chat: Long, message: Long) {
+        val ticket = synchronized(displayLock) { epoch }
+        val api = MobileSync.get(c).api
+        if (!api.hasSession() || !api.markReadFromNotification(owner, chat, message)) return
+        synchronized(displayLock) {
+            if (epoch != ticket) return
+            val manager = c.getSystemService(NotificationManager::class.java)
+            // A newer message may have replaced the notification while the request was in flight.
+            manager.activeNotifications.firstOrNull { it.tag == tag(owner, chat) && it.id == 1 }
+                ?.takeIf { it.notification.extras.getLong(MESSAGE_ID) == message }
+                ?.let { manager.cancel(it.tag, it.id) }
+        }
     }
     suspend fun reply(c: Context, owner: Long, chat: Long, id: String, body: String) {
         val ticket = synchronized(displayLock) { epoch }
@@ -145,6 +170,22 @@ class ConversationReplyReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try { ConversationNotifications.reply(context.applicationContext, owner, chat, id, body) }
             catch (_: Exception) { /* Keep the original notification/action so the user can open the conversation. */ }
+            finally { pending.finish() }
+        }
+    }
+}
+
+class ConversationReadReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ConversationNotifications.READ) return
+        val owner = intent.getLongExtra("owner", 0)
+        val chat = intent.getLongExtra("conversation", 0)
+        val message = intent.getLongExtra("message", 0)
+        if (owner <= 0 || chat <= 0 || message <= 0) return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try { ConversationNotifications.markRead(context.applicationContext, owner, chat, message) }
+            catch (_: Exception) { /* Keep the notification available if the server could not acknowledge it. */ }
             finally { pending.finish() }
         }
     }

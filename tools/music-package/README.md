@@ -9,7 +9,7 @@
 В cmd выполните (замените пути своими):
 
 ```bat
-cd /d C:\Users\andrk\OneDrive\Desktop\socialnet\tools\music-package
+cd tools\music-package
 Export.cmd "C:\Music\Downloaded" "C:\Music\Socialnet-package" "Любимое"
 ```
 

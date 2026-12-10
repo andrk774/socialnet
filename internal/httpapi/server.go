@@ -15,6 +15,7 @@ import (
 	"socialnet/internal/config"
 	"socialnet/internal/fcm"
 	"socialnet/internal/linksafety"
+	"socialnet/internal/lyrics"
 	"socialnet/internal/mailer"
 	"socialnet/internal/media"
 	"socialnet/internal/realtime"
@@ -30,6 +31,7 @@ type Server struct {
 	cfg    config.Config
 	store  *store.Store
 	tokens *auth.TokenIssuer
+	lyrics *lyrics.Client
 	hub    *realtime.Hub
 	log    *slog.Logger
 
@@ -182,6 +184,9 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 	}
 	if cfg.WeatherURL != "" {
 		srv.weather = newWeatherCache()
+	}
+	if cfg.LyricsEnabled {
+		srv.lyrics = lyrics.New()
 	}
 	if cfg.TileURL != "" {
 		srv.tiles = newTileProxy(filepath.Join(cfg.MediaDir, "tile-cache"))

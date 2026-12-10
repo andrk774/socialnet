@@ -1,6 +1,6 @@
 package com.socialnet.mobile
 
-internal data class AssistantTurn(val role: String, val content: String)
+internal data class AssistantTurn(val role: String, val content: String, val sensitive: Boolean = false)
 
 /** Only this assistant's completed pairs; never the user's private chat history. */
 internal fun assistantContext(turns: List<AssistantTurn>): List<AssistantTurn> {
@@ -8,6 +8,9 @@ internal fun assistantContext(turns: List<AssistantTurn>): List<AssistantTurn> {
     var count = 0
     for (index in turns.size - 2 downTo 0 step 2) {
         val pair = turns.subList(index, index + 2)
+        // Both the health summary and the answer derived from it require fresh consent.
+        // Stop at this boundary instead of creating a misleading, discontinuous history.
+        if (pair.any { it.sensitive }) break
         if (pair[0].role != "user" || pair[1].role != "assistant") break
         val sizes = pair.map { it.content.codePointCount(0, it.content.length) }
         val size = sizes.sum()

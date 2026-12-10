@@ -59,16 +59,3 @@ private fun failure(e:Exception)=if(e is ApiFailure&&e.status==428)"Подтве
  viewing?.let{group->StoryViewer(api,group){viewing=null;onSaved()}}
  videoStory?.let{v->VideoDetail(api,v){videoStory=null}}
 }
-
-@Composable fun FeedComments(api:SocialnetApi,post:JSONObject,onClose:()->Unit,onAdded:()->Unit){
- var rows by remember{mutableStateOf(emptyList<JSONObject>())};var cursor by remember{mutableStateOf<String?>(null)};var text by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val scope=rememberCoroutineScope();val id=post.getLong("id")
- suspend fun load(reset:Boolean){val result=api.request("/posts/$id/comments?limit=30"+if(!reset&&cursor!=null)"&after=$cursor"else "");rows=((if(reset)emptyList()else rows)+result.objectItems()).distinctBy{it.getLong("id")};cursor=if(result.isNull("next_cursor"))null else result.optString("next_cursor").ifBlank{null}}
- fun action(block:suspend()->Unit){if(busy)return;busy=true;scope.launch{try{error="";block()}catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{busy=false}}}
- LaunchedEffect(id){action{load(true)}}
- AlertDialog(onDismissRequest=onClose,title={Text("Комментарии")},text={Column{
- if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
- if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
- LazyColumn(Modifier.heightIn(max=300.dp)){items(rows,key={it.getLong("id")}){c->Column(Modifier.padding(vertical=8.dp)){Text(c.optJSONObject("author")?.let{"${it.optString("first_name")} ${it.optString("last_name")}"}.orEmpty(),style=MaterialTheme.typography.labelLarge);Text(c.optString("text"));Text(feedDate(c.optString("created_at")),style=MaterialTheme.typography.bodySmall)}};if(cursor!=null)item{TextButton(onClick={action{load(false)}},enabled=!busy){Text("Ещё")}}}
- OutlinedTextField(text,{text=it.take(4000)},label={Text("Комментарий")})
- }},confirmButton={TextButton(onClick={action{api.request("/posts/$id/comments",JSONObject().put("text",text));text="";load(true);onAdded()}},enabled=!busy&&text.isNotBlank()){Text("Отправить")}},dismissButton={TextButton(onClick=onClose){Text("Закрыть")}})
-}

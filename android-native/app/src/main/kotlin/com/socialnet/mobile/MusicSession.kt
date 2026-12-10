@@ -92,14 +92,20 @@ class MusicSession private constructor(private val context:Context){
  fun cycleRepeat(){setRepeatMode(when{repeat->Player.REPEAT_MODE_OFF;repeatAll->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_ALL})}
  internal fun setRepeatMode(mode:Int){repeat=mode==Player.REPEAT_MODE_ONE;repeatAll=mode==Player.REPEAT_MODE_ALL;cancelIncoming();persistQueue(true);changed?.invoke()}
  var volume by mutableStateOf(1f);private set
+ private val prefs=context.getSharedPreferences("music-player",Context.MODE_PRIVATE)
+ var eqRequested by mutableStateOf(prefs.getBoolean("eq-enabled",false));private set
+ var eqMode by mutableStateOf(MusicEqualizer.validMode(prefs.getString("eq-mode","flat")));private set
+ private var eqCustom=MusicEqualizer.decodeCustom(prefs.getString("eq-custom",null))
  var eqEnabled by mutableStateOf(false);private set
+ var eqStatus by mutableStateOf("");private set
+ var eqMinimum by mutableStateOf(-1500);private set
+ var eqMaximum by mutableStateOf(1500);private set
  var bands by mutableStateOf(listOf<Pair<Int,Int>>());private set
  var sleepAt by mutableStateOf(0L);private set
  var saving by mutableStateOf(false);private set
  private var savedOverrides by mutableStateOf(mapOf<String,Boolean>())
  val saved get()=current?.let{savedOverrides[it.optString("id")]?:it.optBoolean("in_my_music",true)}?:false
  fun toggleSaved(){val track=current?:return;if(saving)return;val id=track.getString("id");val wasSaved=saved;saving=true;scope.launch{try{if(wasSaved)api.update("/tracks/$id/my-music",JSONObject(),"DELETE")else api.request("/tracks/$id/my-music",JSONObject());savedOverrides=savedOverrides+(id to !wasSaved)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось изменить медиатеку"}finally{saving=false}}}
- private val prefs=context.getSharedPreferences("music-player",Context.MODE_PRIVATE)
  var analysisEnabled by mutableStateOf(prefs.getBoolean("analysis-enabled",false));private set
  var animationStyle by mutableStateOf(prefs.getString("animation-style","wave")?.takeIf{it in listOf("line","wave","spectrum","glow","gradient","pulse")}?:"wave");private set
  fun changeAnimationStyle(value:String){if(value !in listOf("line","wave","spectrum","glow","gradient","pulse"))return;animationStyle=value;prefs.edit().putString("animation-style",value).apply();changeSpectrumMode(value=="spectrum")}
@@ -349,11 +355,54 @@ class MusicSession private constructor(private val context:Context){
  private fun applyVolumes(){player?.volume=volume*(1-fadeFraction);incoming?.volume=volume*fadeFraction}
  private fun attachEqualizer(p:ExoPlayer){
   if(p.audioSessionId<=0)return
-  val enabled=eqEnabled;val previous=bands;runCatching{eq?.release()};eq=null
-  runCatching{eq=Equalizer(0,p.audioSessionId);bands=(0 until eq!!.numberOfBands.toInt()).map{b->Pair(eq!!.getCenterFreq(b.toShort())/1000,previous.getOrNull(b)?.second?:0)};bands.forEachIndexed{i,b->band(i,b.second)};equalize(enabled)}
+  releaseEqualizer()
+  runCatching{
+   val effect=Equalizer(0,p.audioSessionId);eq=effect
+   val limits=effect.bandLevelRange
+   check(effect.numberOfBands>0&&limits.size>=2&&limits[0]<=limits[1])
+   eqMinimum=limits[0].toInt();eqMaximum=limits[1].toInt()
+   bands=(0 until effect.numberOfBands.toInt()).map{b->effect.getCenterFreq(b.toShort())/1000 to 0}
+   applyEqualizer()
+  }.onFailure{equalizerUnavailable()}
  }
- fun equalize(enabled:Boolean){runCatching{eq?.enabled=enabled;eqEnabled=eq?.enabled==true}.onFailure{error="Эквалайзер недоступен на устройстве"}}
- fun band(index:Int,value:Int){runCatching{val e=eq?:return;val limits=e.bandLevelRange;e.setBandLevel(index.toShort(),value.coerceIn(limits[0].toInt(),limits[1].toInt()).toShort());bands=bands.mapIndexed{i,p->if(i==index)p.copy(second=e.getBandLevel(index.toShort()).toInt())else p}}}
+ private fun applyEqualizer(){
+  val effect=eq?:return
+  val curve=MusicEqualizer.curve(eqMode,eqCustom)
+  bands=bands.mapIndexed{i,band->
+   effect.setBandLevel(i.toShort(),MusicEqualizer.gainAt(band.first,curve,eqMinimum,eqMaximum).toShort())
+   band.first to effect.getBandLevel(i.toShort()).toInt()
+  }
+  effect.enabled=eqRequested
+  eqEnabled=effect.enabled
+  check(eqEnabled==eqRequested)
+  eqStatus=""
+ }
+ private fun persistEqualizer(){
+  prefs.edit().putBoolean("eq-enabled",eqRequested).putString("eq-mode",eqMode)
+   .putString("eq-custom",MusicEqualizer.encodeCustom(eqCustom)).apply()
+ }
+ private fun releaseEqualizer(){runCatching{eq?.release()};eq=null;eqEnabled=false;bands=emptyList()}
+ private fun equalizerUnavailable(){releaseEqualizer();eqStatus="Эквалайзер недоступен на этом устройстве. Выбранный режим сохранён."}
+ private fun refreshEqualizer(){
+  if(eq==null){player?.let{attachEqualizer(it)};return}
+  runCatching{applyEqualizer()}.onFailure{equalizerUnavailable()}
+ }
+ fun equalize(enabled:Boolean){eqRequested=enabled;persistEqualizer();refreshEqualizer()}
+ fun selectEqualizer(mode:String){
+  if(mode!=MusicEqualizer.CUSTOM&&MusicEqualizer.preset(mode)==null)return
+  if(mode==MusicEqualizer.CUSTOM&&eqCustom.isEmpty())eqCustom=if(bands.isNotEmpty())bands.toList()else MusicEqualizer.curve(eqMode,emptyList())
+  eqMode=mode;eqRequested=true;persistEqualizer();refreshEqualizer()
+ }
+ fun band(index:Int,value:Int){
+  val effect=eq?:return
+  if(!eqEnabled||index !in bands.indices)return
+  runCatching{
+   effect.setBandLevel(index.toShort(),value.coerceIn(eqMinimum,eqMaximum).toShort())
+   bands=bands.mapIndexed{i,band->if(i==index)band.copy(second=effect.getBandLevel(index.toShort()).toInt())else band}
+   eqMode=MusicEqualizer.CUSTOM;eqCustom=bands.toList()
+  }.onFailure{equalizerUnavailable()}
+ }
+ fun saveEqualizerCustom(){persistEqualizer()}
  fun sleep(minutes:Int){sleepAt=if(minutes==0)0 else android.os.SystemClock.elapsedRealtime()+minutes*60000L}
  fun tick(){
   if(playing){elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -381,7 +430,7 @@ class MusicSession private constructor(private val context:Context){
   incomingReady=false;incomingIndex=-1;fadeStarted=false;fadeFraction=0f;attempted=false;player?.volume=volume
  }
  private fun releasePlayer(){
-  analysis.stop();cancelIncoming();runCatching{eq?.release()};eq=null
+  analysis.stop();cancelIncoming();releaseEqualizer();eqStatus=""
   val previous=player;player=null;previous?.release();playing=false;audio.abandonAudioFocusRequest(focus)
  }
  fun close(preserveResume:Boolean=false){

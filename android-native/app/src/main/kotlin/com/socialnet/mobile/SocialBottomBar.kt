@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -24,21 +27,21 @@ import androidx.compose.ui.unit.dp
                 NavigationBarItem(
                     selected = active,
                     onClick = { onSelect(label) },
-                    alwaysShowLabel = true,
+                    alwaysShowLabel = false,
+                    modifier = Modifier.semantics { contentDescription = label },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = Color.Transparent,
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
-                    label = { Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) },
                     icon = {
                         BadgedBox(badge = {
-                            if (label == "Чаты" && unread > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                            if (label == "Чаты" && unread > 0) Badge(containerColor = Color(0xFFFF3347), contentColor = Color.White) {
                                 Text(if (unread > 99) "99+" else unread.toString())
                             }
-                        }) { Icon(SocialNavigationIcons.get(icon, active), description, Modifier.size(26.dp)) }
+                        }) { Icon(SocialNavigationIcons.get(icon, active), null, Modifier.size(28.dp)) }
                     },
                 )
             }

@@ -130,7 +130,7 @@ function routes(path, onRead, myId) {
     if ((p = match("/im/u/:id", path)))
         return h(DirectPage, { userId: +p.id });
     if ((p = match("/im/:id", path)))
-        return h(ChatPage, { id: +p.id });
+        return h(ChatPage, { key: `${myId}:${p.id}`, id: +p.id });
     if (match("/notifications", path))
         return h(NotificationsPage, { onRead: onRead });
     if (match("/communities", path))
