@@ -24,8 +24,8 @@ suspend fun load(){val data=api.request("/artist/me");name=data.optString("name"
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(if(registered)"Кабинет артиста"else "Стать исполнителем")},text={Column(Modifier.verticalScroll(rememberScrollState())){
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  Text("Профиль артиста без отметки верификации")
- OutlinedTextField(name,{name=it.take(100)},label={Text("Имя артиста")},enabled=!busy)
- OutlinedTextField(bio,{bio=it.take(2000)},label={Text("Об исполнителе")},enabled=!busy)
+ SocialTextField(name,{name=it.take(100)},label={Text("Имя артиста")},enabled=!busy)
+ SocialTextField(bio,{bio=it.take(2000)},label={Text("Об исполнителе")},enabled=!busy)
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  if(registered){TextButton(enabled=!busy,onClick={picker.launch("audio/*")}){Text("Загрузить аудиозапись")};Text("Ваши загруженные треки · ${tracks.size}",Modifier.padding(top=16.dp));tracks.forEach{t->Text(t.optString("title"));Text(t.optString("artist"),style=MaterialTheme.typography.bodySmall);TextButton(enabled=!busy,onClick={deleting=t}){Text("Удалить трек")}}}
  }},confirmButton={TextButton(enabled=!busy&&name.isNotBlank(),onClick={scope.launch{busy=true;error="";try{api.update("/artist/me",JSONObject().put("name",name).put("bio",bio));load()}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}){Text(if(registered)"Сохранить"else "Зарегистрироваться")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Закрыть")}})

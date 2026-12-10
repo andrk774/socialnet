@@ -223,22 +223,26 @@ class MainActivity:ComponentActivity(){
  companion object { const val OPEN_NOTIFICATIONS="com.socialnet.mobile.OPEN_NOTIFICATIONS"; const val OPEN_MUSIC="com.socialnet.mobile.OPEN_MUSIC"; const val OPEN_CONVERSATION="com.socialnet.mobile.OPEN_CONVERSATION" }
  private var openNotifications by mutableStateOf(false)
  private var openMusic by mutableStateOf(false)
+ private var destinationRequest by mutableStateOf<String?>(null)
+ private fun readDestinationIntent(intent:android.content.Intent){if(intent.action==OPEN_DESTINATION)destinationRequest=intent.getStringExtra("destination")?.takeIf{it in mainDestinations}}
  private var sharedTrack by mutableStateOf<String?>(null)
  private var conversationRequest by mutableStateOf<Pair<Long,Long>?>(null)
  private fun readConversationIntent(intent:android.content.Intent){if(intent.action==OPEN_CONVERSATION){val owner=intent.getLongExtra("owner",0);val chat=intent.getLongExtra("conversation",0);conversationRequest=if(owner>0&&chat>0)owner to chat else null}}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
+  destinationRequest=savedInstanceState?.getString("destinationRequest")
+  if(savedInstanceState==null)readDestinationIntent(intent)
   if(savedInstanceState==null)readConversationIntent(intent)else{val owner=savedInstanceState.getLong("notificationOwner");val chat=savedInstanceState.getLong("notificationChat");if(owner>0&&chat>0)conversationRequest=owner to chat}
   openNotifications=intent.action==OPEN_NOTIFICATIONS
   openMusic=savedInstanceState?.getBoolean("openMusic") ?: (intent.action==OPEN_MUSIC)
   sharedTrack=if(savedInstanceState!=null)savedInstanceState.getString("sharedTrack")else MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)
-  enableEdgeToEdge();setContent{MangoTheme{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null})}}}
+  enableEdgeToEdge();setContent{MangoTheme{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null},destinationRequest=destinationRequest,onDestinationOpened={destinationRequest=null})}}}
  }
- override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);readConversationIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
- override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putString("sharedTrack",sharedTrack);super.onSaveInstanceState(outState)}
+ override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);readConversationIntent(intent);readDestinationIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
+ override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putString("sharedTrack",sharedTrack);outState.putString("destinationRequest",destinationRequest);super.onSaveInstanceState(outState)}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={},conversationRequest:Pair<Long,Long>?=null,onConversationOpened:()->Unit={}){
+@Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={},conversationRequest:Pair<Long,Long>?=null,onConversationOpened:()->Unit={},destinationRequest:String?=null,onDestinationOpened:()->Unit={}){
  var mesh by remember{mutableStateOf(false)}
  if(mesh){BackHandler{mesh=false};MeshScreen(onClose={mesh=false});return}
  if(!vm.ready){AuthScreen(vm,onMesh={mesh=true});return}
@@ -280,6 +284,10 @@ class MainActivity:ComponentActivity(){
 
  if(fullMusic)MusicFull(vm.api,music,onClose={fullMusic=false})
  LaunchedEffect(tab){directory="";communitySlug=""}
+ LaunchedEffect(destinationRequest){destinationRequest?.let{destination->
+  if(destination in mainDestinations){vm.back();directory="";communitySlug="";fullMusic=false;tab=destination;settings=destination=="Меню";searching=destination=="Поиск";query=""}
+  onDestinationOpened()
+ }}
  LaunchedEffect(openNotifications){if(openNotifications){vm.back();directory="notifications";settings=false;searching=false;onNotificationsOpened()}}
  LaunchedEffect(conversationRequest,vm.busy){conversationRequest?.let{(owner,id)->if(!vm.busy){
   if(vm.recordingOwner==owner){directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,"Беседа","",0))}
@@ -288,6 +296,7 @@ class MainActivity:ComponentActivity(){
  BackHandler(directory.isNotBlank()){directory=""}
  BackHandler(communitySlug.isNotBlank()){communitySlug=""}
  BackHandler(vm.selected!=null){vm.back()}
+ val keyboardVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
  Scaffold(modifier=Modifier.imePadding(),topBar={
  if(vm.selected!=null)ChatHeader(vm,onInfo={chatInfo=true})
  else if(directory!="settings"&&tab!="Клипы")SocialAppBar(tab,directory,
@@ -295,9 +304,9 @@ class MainActivity:ComponentActivity(){
   onSearch={directory="";communitySlug="";tab="Поиск";settings=false;searching=true},
   onNotifications={directory="notifications";settings=false;searching=false},
   onCreateChat={openSection(context,"im")})
- },bottomBar={if(vm.ready && vm.selected==null)Column{MusicMini(vm.api,music,onOpen={fullMusic=true});SocialBottomBar(if(settings)"Меню"else if(searching)"Поиск"else tab,vm.chats.sumOf{it.unread}){destination->
+ },bottomBar={if(vm.ready && vm.selected==null&&!keyboardVisible)Column{MusicMini(vm.api,music,onOpen={fullMusic=true});SocialBottomBar(if(settings)"Меню"else if(searching)"Поиск"else tab,vm.chats.sumOf{it.unread}){destination->
  directory="";communitySlug="";tab=destination;settings=destination=="Меню";searching=destination=="Поиск";query=""
- }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
+ }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos","assistant"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
  if(vm.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(vm.error.isNotBlank())Text(vm.error,Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.error)
  if(vm.syncProblem.isNotBlank())SyncNotice(vm.syncProblem,vm.syncing||vm.busy){vm.refresh()}

@@ -40,7 +40,7 @@ import org.json.JSONObject
  item{Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainer){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
  Text(when(tab){0->"Фото, видео и файлы";1->"Важное в беседе";else->"Найти сообщение"},fontSize=17.sp,fontWeight=FontWeight.SemiBold)
  Text(when(tab){0->"Соберите вложения из переписки в одном месте.";1->"Сообщения, закреплённые участниками беседы.";else->"Поиск по тексту, включая старые сообщения."},fontSize=13.sp,lineHeight=19.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
- if(tab==2)OutlinedTextField(query,{query=it},placeholder={Text("Слово или фраза")},leadingIcon={Icon(Icons.Outlined.Search,null)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),singleLine=true,enabled=!busy)
+ if(tab==2)SocialTextField(query,{query=it},placeholder={Text("Слово или фраза")},leadingIcon={Icon(Icons.Outlined.Search,null)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),singleLine=true,enabled=!busy)
  if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Просмотрено сообщений: $scanned",fontSize=12.sp);OutlinedButton(onClick={stop()},modifier=Modifier.fillMaxWidth()){Text("Остановить")}}
  else Button(enabled=tab!=2||query.isNotBlank(),onClick={load()},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp)){Icon(if(done)Icons.Outlined.Refresh else icons[tab],null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text(if(done)"Обновить"else when(tab){0->"Показать вложения";1->"Показать закреплённые";else->"Найти"})}
  if(scanned>0)Text(if(done)"Проверена вся история · $scanned сообщений"else "Проверена часть истории · $scanned сообщений",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)

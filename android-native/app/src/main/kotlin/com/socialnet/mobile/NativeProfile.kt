@@ -100,7 +100,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  val fields=listOf(Triple("first_name","Имя",64),Triple("last_name","Фамилия",64),Triple("status_text","Статус",140),Triple("city","Город",64),Triple("about","О себе",1000))
  var values by remember{mutableStateOf(fields.associate{it.first to user.profileText(it.first)})};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Редактировать профиль")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
- fields.forEach{(key,label,limit)->OutlinedTextField(values[key].orEmpty(),{if(it.length<=limit)values=values+(key to it)},label={Text(label)},enabled=!busy,singleLine=key!="about",modifier=Modifier.fillMaxWidth())}
+ fields.forEach{(key,label,limit)->SocialTextField(values[key].orEmpty(),{if(it.length<=limit)values=values+(key to it)},label={Text(label)},enabled=!busy,singleLine=key!="about",modifier=Modifier.fillMaxWidth())}
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  }},confirmButton={TextButton(enabled=!busy&&values["first_name"].orEmpty().isNotBlank(),onClick={busy=true;scope.launch{try{val body=JSONObject();values.forEach{(key,value)->body.put(key,value.trim())};api.update("/users/me",body,"PATCH");onSaved()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте."else e.message.orEmpty()}finally{busy=false}}}){Text(if(busy)"Сохранение…"else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
 }

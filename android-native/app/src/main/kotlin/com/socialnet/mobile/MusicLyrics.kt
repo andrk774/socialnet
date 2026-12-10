@@ -50,7 +50,7 @@ import org.json.JSONObject
         }
         result?.let { lyrics ->
             if (editing) {
-                OutlinedTextField(value = draft, onValueChange = { if (it.length <= 20000) draft = it },
+                SocialTextField(value = draft, onValueChange = { if (it.length <= 20000) draft = it },
                     label = { Text("Текст песни") }, enabled = !saving,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 360.dp))
                 Text("Добавьте текст, который вы вправе публиковать. Переносы строк сохраняются.", style = MaterialTheme.typography.bodySmall)

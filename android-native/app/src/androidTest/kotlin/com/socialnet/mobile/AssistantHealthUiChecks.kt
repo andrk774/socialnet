@@ -82,7 +82,8 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
         check(access.reads == 0 && sent.isEmpty()) { "Opening sheet must not read or send health data" }
         screenshot("health-source-preview.png")
         tap("Показать сводку")
-        waitFor("preview") { find("Предпросмотр · ещё не отправлено") != null }
+        waitFor("read request") { access.reads == 1 }
+        waitFor("preview") { if (find("Предпросмотр · ещё не отправлено") != null) true else { scroll(true); false } }
         check(access.reads == 1 && sent.isEmpty())
         tap("Проверить перед отправкой")
         waitFor("confirmation") { find("Передать сводку ИИ?") != null }
@@ -91,6 +92,7 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
         tap("Отмена")
         check(sent.isEmpty())
         top()
+        tap("Источник")
         tap("Google Fit")
         check(find("Предпросмотр · ещё не отправлено") == null) { "Changing source must discard preview" }
         check(access.reads == 1)
@@ -119,11 +121,33 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
         waitFor("disconnected preview removed") { find("Предпросмотр · ещё не отправлено") == null && sent.size == 1 }
         check(disconnect.permissions.isEmpty())
 
+        val history = FakeAssistantHealthAccess()
+        mount(history)
+        tap("Период")
+        tap("Всё время")
+        waitFor("history permission notice") { find("Для всей истории нужно отдельное разрешение. Без него сводка за всё время не будет загружаться.") != null }
+        check(history.reads == 0 && sent.size == 1)
+        waitFor("disabled read button visible") { if (find("Показать сводку") != null) true else { scroll(true); false } }
+        check(generateSequence(find("Показать сводку")) { it.parent }.any { !it.isEnabled }) { "All time must not silently read a limited period" }
+
+        val fullHistory = FakeAssistantHealthAccess().apply { permissions = permissions + HEALTH_HISTORY_PERMISSION }
+        mount(fullHistory)
+        tap("Период")
+        tap("Всё время")
+        tap("Показать сводку")
+        waitFor("all time preview") { if (find("Предпросмотр · ещё не отправлено") != null) true else { scroll(true); false } }
+        check(fullHistory.lastRange?.allTime == true && fullHistory.reads == 1 && sent.size == 1)
+        tap("Проверить перед отправкой")
+        fullHistory.permissions = fullHistory.permissions - HEALTH_HISTORY_PERMISSION
+        tap("Разрешить и отправить")
+        waitFor("history permission revoked") { find("Сводка устарела или доступ изменился. Получите её заново.") != null }
+        check(sent.size == 1) { "History revocation must block sending the summary" }
+
         val unsupported = FakeAssistantHealthAccess(AssistantHealthAvailability.UNAVAILABLE)
         mount(unsupported)
         check(find("Показать сводку") == null && unsupported.reads == 0 && sent.size == 1)
         screenshot("health-unavailable-preview.png")
-        return "PASS health UI: explicit read, preview, cancel, source invalidation, revoked consent rejection, explicit send, disconnect, unavailable device; fake records only."
+        return "PASS health UI: source/period dropdowns, explicit read, preview, cancel, source invalidation, revoked consent rejection, explicit send, disconnect, all-time history gate and revocation, unavailable device; fake records only."
     } catch (e: Throwable) {
         screenshot("health-ui-failure.png")
         throw e
@@ -134,10 +158,13 @@ private class FakeAssistantHealthAccess(private val state: AssistantHealthAvaila
     @Volatile var permissions = setOf(AssistantHealthMetric.STEPS.permission)
     @Volatile var reads = 0
     @Volatile var disconnects = 0
+    @Volatile var lastRange: AssistantHealthRange? = null
     override fun availability() = state
+    override fun historyAvailable() = true
     override suspend fun grantedPermissions() = permissions
     override suspend fun read(source: AssistantHealthSource, range: AssistantHealthRange, selected: Set<AssistantHealthMetric>): AssistantHealthSummary {
         reads++
+        lastRange = range
         return AssistantHealthSummary(source, range, selected, permissions, mapOf(AssistantHealthMetric.STEPS to "1234"))
     }
     override suspend fun disconnect() { disconnects++; permissions = emptySet() }

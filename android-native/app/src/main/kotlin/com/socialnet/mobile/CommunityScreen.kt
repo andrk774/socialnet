@@ -1,4 +1,4 @@
-﻿package com.socialnet.mobile
+package com.socialnet.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -40,8 +40,8 @@ import org.json.JSONObject
   if(c!=null)when(page){
    "manage"->{
     Text("Управление",style=MaterialTheme.typography.titleLarge)
-    OutlinedTextField(name,{name=it.take(100)},label={Text("Название")},modifier=Modifier.fillMaxWidth())
-    OutlinedTextField(description,{description=it.take(2000)},label={Text("Описание")},modifier=Modifier.fillMaxWidth())
+    SocialTextField(name,{name=it.take(100)},label={Text("Название")},modifier=Modifier.fillMaxWidth())
+    SocialTextField(description,{description=it.take(2000)},label={Text("Описание")},modifier=Modifier.fillMaxWidth())
     if(role=="owner")Row{Text("Закрытое сообщество",Modifier.weight(1f));Switch(closed,{closed=it})}
     Button(enabled=admin&&!busy&&name.isNotBlank(),onClick={run{val body=JSONObject().put("name",name.trim()).put("description",description);if(role=="owner")body.put("visibility",if(closed)"closed" else "open");api.update("/communities/$id",body,"PATCH");load();note="Настройки сохранены"}}){Text("Сохранить")}
    }
@@ -58,7 +58,7 @@ import org.json.JSONObject
     Text("Монетизация",style=MaterialTheme.typography.titleLarge)
     Text("Поддержка сообщества внутренними монетами socialnet")
     if(admin)Text("Баланс: ${wallet?.optLong("balance")?:0} монет")
-    OutlinedTextField(amount,{amount=it.filter(Char::isDigit).take(9)},label={Text("Сумма пожертвования")})
+    SocialTextField(amount,{amount=it.filter(Char::isDigit).take(9)},label={Text("Сумма пожертвования")})
     Button(enabled=!busy&&(amount.toLongOrNull()?:0)>0,onClick={confirm=true}){Text("Поддержать")}
     val tx=wallet?.optJSONObject("transactions")?.optJSONArray("items")
     if(tx!=null)for(i in 0 until tx.length()){val t=tx.getJSONObject(i);Text("${t.optString("created_at").take(10)} · ${t.optString("direction")} · ${t.optLong("amount")} монет")}

@@ -1,4 +1,4 @@
-﻿package com.socialnet.mobile
+package com.socialnet.mobile
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +23,7 @@ import org.json.JSONArray
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"photo"->"Загрузить фото";"clip"->"Добавить клип";else->"Загрузить видео"})},text={Column(Modifier.verticalScroll(rememberScrollState())){
  Text(if(video)"MP4, MOV, MKV или WEBM · до 1 ГБ"else "JPEG, PNG или GIF · до 10 МБ")
  if(clip)Text("Клип — видео до 3 минут. После обработки можно опубликовать его для всех.")
- if(uploaded==null){TextButton(onClick={picker.launch(if(video)arrayOf("video/*")else arrayOf("image/jpeg","image/png","image/gif"))},enabled=!busy){Text(if(uri==null)"Выбрать файл"else "Выбрать другой файл")};if(uri!=null)OutlinedTextField(title,{title=it.take(200)},label={Text("Название")},enabled=!busy)}
+ if(uploaded==null){TextButton(onClick={picker.launch(if(video)arrayOf("video/*")else arrayOf("image/jpeg","image/png","image/gif"))},enabled=!busy){Text(if(uri==null)"Выбрать файл"else "Выбрать другой файл")};if(uri!=null)SocialTextField(title,{title=it.take(200)},label={Text("Название")},enabled=!busy)}
  if(busy){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth());Text("$phase · $progress%")}
  uploaded?.let{v->Text(if(!video)"Фото добавлено в библиотеку"else when(v.optString("status")){"ready"->"Видео готово";"failed"->"Обработка не удалась. Видео сохранено в библиотеке со статусом ошибки.";else->"Видео загружено и обрабатывается. Его можно найти в разделе «Видео»."})
  if(video&&v.optString("status")!="ready")TextButton(enabled=!busy,onClick={scope.launch{busy=true;try{refreshVideo();error=""}catch(e:Exception){if(e is CancellationException)throw e;error=failure(e)}finally{busy=false}}}){Text("Проверить обработку")}

@@ -1,12 +1,10 @@
 package com.socialnet.mobile
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.widget.VideoView
-import android.widget.MediaController
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -21,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -33,9 +30,14 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var mode by remember{mutableStateOf("subscriptions")};var revision by remember{mutableIntStateOf(0)}
  var dialog by remember{mutableStateOf("")};var comments by remember{mutableStateOf<JSONObject?>(null)}
+ var likesPost by remember{mutableStateOf<JSONObject?>(null)}
  val scope=rememberCoroutineScope()
  var loadGeneration by remember{mutableIntStateOf(0)}
  var feedMenu by remember{mutableStateOf(false)}
+ val listState=rememberLazyListState()
+ val visiblePost by remember{derivedStateOf{val layout=listState.layoutInfo;layout.visibleItemsInfo.filter{it.key is Long}.maxByOrNull{(minOf(it.offset+it.size,layout.viewportEndOffset)-maxOf(it.offset,layout.viewportStartOffset)).coerceAtLeast(0)}?.key as? Long}}
+ var selectedVideo by remember{mutableStateOf<String?>(null)}
+ LaunchedEffect(visiblePost){selectedVideo=null}
  suspend fun load(reset:Boolean){
   val generation=if(reset)++loadGeneration else loadGeneration
   busy=true;error=""
@@ -46,7 +48,7 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
   }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==loadGeneration)error=mobileOperationError(e)}finally{if(generation==loadGeneration)busy=false}
  }
  LaunchedEffect(clips,authorId,mode,revision){load(true)}
- LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(8.dp)){
  if(header!=null)item{header()}
  if(!clips&&authorId==null){
   item{
@@ -91,10 +93,11 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  SocialDropdownMenuItem(text={Text("Поделиться")},onClick={menu=false;context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"),"Поделиться"))})
  }}}
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
- p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}};p.rows("videos").forEach{NativeVideo(api,it.optString("mp4_url").ifBlank{it.optString("hls_url")})}
+ p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}}
+ p.rows("videos").forEachIndexed{index,video->val key="${p.optLong("id")}:$index";FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})}
  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
- IconButton(enabled=!pending,onClick={mutate{val response=if(p.optBoolean("liked_by_me"))api.update("/posts/${p.getLong("id")}/like",JSONObject(),"DELETE")else api.request("/posts/${p.getLong("id")}/like",JSONObject());JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))}}){Icon(if(p.optBoolean("liked_by_me"))Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,"Нравится",tint=if(p.optBoolean("liked_by_me"))Color(0xFFE64646)else MaterialTheme.colorScheme.onSurface)}
- Text("${p.optInt("likes_count")}");IconButton(onClick={comments=p}){Icon(Icons.Outlined.ChatBubbleOutline,"Комментарии")};Text("${p.optInt("comments_count")}");Spacer(Modifier.weight(1f))
+ IconButton(enabled=!pending,onClick={if(p.optBoolean("liked_by_me"))likesPost=p else mutate{val response=api.request("/posts/${p.getLong("id")}/like",JSONObject());JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))}}){Icon(if(p.optBoolean("liked_by_me"))Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,if(p.optBoolean("liked_by_me"))"Кому понравилось"else "Нравится",tint=if(p.optBoolean("liked_by_me"))Color(0xFFE64646)else MaterialTheme.colorScheme.onSurface)}
+ TextButton(onClick={likesPost=p},contentPadding=PaddingValues(horizontal=4.dp)){Text("${p.optInt("likes_count")}")};IconButton(onClick={comments=p}){Icon(Icons.Outlined.ChatBubbleOutline,"Комментарии")};Text("${p.optInt("comments_count")}");Spacer(Modifier.weight(1f))
  IconButton(enabled=!pending,onClick={mutate{val saved=p.optBoolean("bookmarked");api.update("/bookmarks/post/${p.getLong("id")}",JSONObject(),if(saved)"DELETE"else "PUT");JSONObject(p.toString()).put("bookmarked",!saved)}}){Icon(if(p.optBoolean("bookmarked"))Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,"Закладка")}
  }
  HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
@@ -104,6 +107,7 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  }
  if(dialog.isNotBlank())FeedEditor(api,dialog,onClose={dialog=""},onSaved={dialog="";revision++})
  comments?.let{FeedComments(api,it,onClose={comments=null},onAdded={revision++})}
+ likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated else p}})}
 }
 @Composable private fun NativePhoto(api:SocialnetApi,photos:List<JSONObject>,index:Int){
  val url=photos[index].optString("url")
@@ -115,16 +119,4 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  bitmap?.let{Image(it.asImageBitmap(),"Фото публикации",Modifier.fillMaxWidth().aspectRatio((it.width.toFloat()/it.height).coerceIn(.75f,1.8f)).clickable{viewing=true},contentScale=ContentScale.Crop)}
  if(failed)Text("Фото недоступно",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
  if(bitmap==null&&!failed)Box(Modifier.fillMaxWidth().aspectRatio(1.4f).background(MaterialTheme.colorScheme.surfaceContainerLow),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(28.dp),strokeWidth=2.dp)}
-}
-@Composable private fun NativeVideo(api:SocialnetApi,url:String){
- var playing by remember(url){mutableStateOf(false)}
- var headers by remember(url){mutableStateOf<Map<String,String>?>(null)}
- var error by remember(url){mutableStateOf("")}
- val scope=rememberCoroutineScope()
- var player by remember{mutableStateOf<VideoView?>(null)}
- val owner=androidx.lifecycle.compose.LocalLifecycleOwner.current
- DisposableEffect(owner){val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP)player?.pause()};owner.lifecycle.addObserver(observer);onDispose{owner.lifecycle.removeObserver(observer);player?.stopPlayback()}}
- if(!playing)Button(onClick={scope.launch{try{headers=api.mediaHeaders(url);playing=true}catch(e:Exception){error="Видео недоступно"}}},enabled=url.isNotBlank()){Text("▶ Смотреть видео")}
- if(playing)AndroidView(factory={context->VideoView(context).also{v->player=v;v.setMediaController(MediaController(context));v.setVideoURI(Uri.parse(BuildConfig.SERVER_URL.trimEnd('/')+api.mediaPath(url)),headers);v.setOnPreparedListener{v.start()};v.setOnErrorListener{_,_,_->error="Не удалось воспроизвести видео";true}}},modifier=Modifier.fillMaxWidth().height(360.dp))
- if(error.isNotBlank())Text(error)
 }

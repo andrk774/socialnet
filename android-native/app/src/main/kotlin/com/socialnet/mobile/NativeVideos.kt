@@ -1,10 +1,6 @@
 package com.socialnet.mobile
 
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.widget.VideoView
-import android.media.MediaPlayer
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,9 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -66,24 +59,4 @@ private fun videoTime(seconds:Int)=if(seconds>=3600)"${seconds/3600}:${(seconds/
  }
  }
  selected?.let{v->VideoDetail(api,v){selected=null}}
-}
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun VideoDetail(api:SocialnetApi,video:JSONObject,onClose:()->Unit){
- val context=LocalContext.current;var player by remember{mutableStateOf<VideoView?>(null)};var media by remember{mutableStateOf<MediaPlayer?>(null)};var prepared by remember{mutableStateOf(false)};var playing by remember{mutableStateOf(false)};var position by remember{mutableIntStateOf(0)};var duration by remember{mutableIntStateOf(0)};var error by remember{mutableStateOf("")};var sheet by remember{mutableStateOf(false)};var expanded by remember{mutableStateOf(false)};var speed by remember{mutableFloatStateOf(1f)};var headers by remember{mutableStateOf<Map<String,String>?>(null)}
- val url=video.optString("mp4_url").ifBlank{video.optString("hls_url")};val owner=androidx.lifecycle.compose.LocalLifecycleOwner.current
- LaunchedEffect(url){try{headers=api.mediaHeaders(url)}catch(e:CancellationException){throw e}catch(_:Exception){error="Видео недоступно"}}
- LaunchedEffect(prepared){while(prepared){position=player?.currentPosition?:0;playing=player?.isPlaying==true;delay(400)}}
- DisposableEffect(owner){val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP){player?.pause();playing=false}};owner.lifecycle.addObserver(observer);onDispose{owner.lifecycle.removeObserver(observer);player?.stopPlayback()}}
- fun share(){context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,BuildConfig.SERVER_URL.trimEnd('/')+api.mediaPath(url)),"Поделиться видео"))}
- Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){Surface(Modifier.fillMaxSize(),color=Color(0xFF0B0B0B),contentColor=Color.White){Column(Modifier.fillMaxSize().systemBarsPadding()){
- Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.Default.ArrowBack,"Назад к видео")};Text(video.optString("title"),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis);IconButton(onClick={sheet=true}){Icon(Icons.Default.Settings,"Настройки видео")}}
- Box(if(expanded)Modifier.weight(1f).fillMaxWidth()else Modifier.fillMaxWidth().aspectRatio(16f/9f),contentAlignment=Alignment.Center){
- if(headers!=null&&url.isNotBlank())AndroidView(factory={c->VideoView(c).also{v->player=v;v.setVideoURI(Uri.parse(BuildConfig.SERVER_URL.trimEnd('/')+api.mediaPath(url)),headers);v.setOnPreparedListener{m->media=m;duration=v.duration;prepared=true;MusicSession.get(c).pause();v.start();playing=true};v.setOnErrorListener{_,_,_->error="Не удалось воспроизвести видео";true}}},modifier=Modifier.fillMaxSize())else if(error.isBlank())CircularProgressIndicator()
- }
- if(error.isNotBlank())Text(error,Modifier.padding(16.dp),color=Color(0xFFFFB4AB))
- Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){IconButton(onClick={if(playing)player?.pause()else player?.start();playing=!playing},enabled=prepared){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Пуск / пауза")};Text(videoTime(position/1000)+" / "+videoTime(duration/1000),Modifier.weight(1f));IconButton(onClick={expanded=!expanded}){Icon(if(expanded)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,"Размер видео")}}
- Slider(position.toFloat().coerceIn(0f,duration.coerceAtLeast(1).toFloat()),{player?.seekTo(it.toInt());position=it.toInt()},valueRange=0f..duration.coerceAtLeast(1).toFloat(),enabled=prepared,modifier=Modifier.padding(horizontal=16.dp))
- if(!expanded)Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())){Text(video.optString("title"),style=MaterialTheme.typography.titleLarge);Text(video.optString("created_at").take(10),color=Color.Gray);Spacer(Modifier.height(20.dp));Text(video.optString("author").ifBlank{"Видео socialnet"},style=MaterialTheme.typography.titleMedium);if(video.optString("description").isNotBlank())Text(video.optString("description"),Modifier.padding(vertical=16.dp));TextButton(onClick={share()}){Icon(Icons.Default.Share,null);Text("Поделиться")};HorizontalDivider(color=Color.DarkGray);Text("Настройки воспроизведения",Modifier.padding(top=24.dp),style=MaterialTheme.typography.titleMedium);TextButton(onClick={sheet=true}){Text("Скорость · ${speed}×")}}
- }}}
- if(sheet)ModalBottomSheet(onDismissRequest={sheet=false},containerColor=Color(0xFF202122),contentColor=Color.White){Column(Modifier.padding(20.dp)){Text("Скорость воспроизведения",style=MaterialTheme.typography.titleLarge);Row(Modifier.horizontalScroll(rememberScrollState())){listOf(.5f,1f,1.25f,1.5f,2f).forEach{rate->TextButton(onClick={runCatching{media?.playbackParams=media!!.playbackParams.setSpeed(rate);speed=rate}.onFailure{error="Эта скорость недоступна"}},enabled=prepared){Text("${rate}×")}}};TextButton(onClick={share()}){Icon(Icons.Default.Share,null);Text("Поделиться")};Spacer(Modifier.height(32.dp))}}
 }

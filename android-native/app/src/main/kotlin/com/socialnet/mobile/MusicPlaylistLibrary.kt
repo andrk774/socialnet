@@ -96,7 +96,7 @@ import org.json.JSONObject
   if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
   when(dialog){
-   "edit"->OutlinedTextField(title,{title=it.take(100)},enabled=!busy,singleLine=true,label={Text("Название")})
+   "edit"->SocialTextField(title,{title=it.take(100)},enabled=!busy,singleLine=true,label={Text("Название")})
    "delete"->Text("Треки останутся в вашей музыке и загрузках.")
    "remove"->Text("Треков: ${removeIds.size}. Изменится только этот плейлист.")
    else->{val existing=playlist!!.objectItems("tracks").map{it.getString("id")}.toSet();val available=library.filter{it.getString("id") !in existing}

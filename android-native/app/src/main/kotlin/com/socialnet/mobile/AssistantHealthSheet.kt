@@ -4,13 +4,19 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -24,6 +30,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HealthOptionField(label: String, value: String, icon: ImageVector, options: List<String>, enabled: Boolean, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
+        SocialTextField(value, {}, readOnly = true, singleLine = true, enabled = enabled,
+            label = { Text(label) }, leadingIcon = { Icon(icon, null) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled))
+        ExposedDropdownMenu(expanded, { expanded = false }, shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))) {
+            options.forEach { option -> DropdownMenuItem(text = { Text(option) },
+                trailingIcon = if (option == value) ({ Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                onClick = { expanded = false; onSelect(option) }) }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +66,7 @@ internal fun AssistantHealthSheet(
     var selected by remember { mutableStateOf(setOf(AssistantHealthMetric.STEPS)) }
     var availability by remember { mutableStateOf(access.availability()) }
     var granted by remember { mutableStateOf(emptySet<String>()) }
+    var historySupported by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<AssistantHealthSummary?>(null) }
     var question by remember { mutableStateOf("Кратко объясни сводку моей активности и предложи общие идеи для здоровых привычек.") }
     var confirmation by remember { mutableStateOf<String?>(null) }
@@ -51,6 +77,8 @@ internal fun AssistantHealthSheet(
     var generation by remember { mutableIntStateOf(0) }
     var readJob by remember { mutableStateOf<Job?>(null) }
     val locked = reading || sending || disconnecting
+    val historyRequired = period == AssistantHealthPeriod.ALL
+    val canReadHistory = !historyRequired || (historySupported && HEALTH_HISTORY_PERMISSION in granted)
 
     fun invalidate() {
         generation++
@@ -64,6 +92,7 @@ internal fun AssistantHealthSheet(
             availability = access.availability()
             try {
                 granted = access.grantedPermissions()
+                historySupported = access.historyAvailable()
                 if (summary?.permissionsStillGranted(granted) == false) invalidate()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { invalidate(); granted = emptySet(); error = "Не удалось проверить доступ к Health Connect. Попробуйте снова." }
@@ -72,7 +101,8 @@ internal fun AssistantHealthSheet(
     val permissions = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         invalidate()
         refreshPermissions()
-        error = if (selected.none { metric -> metric.permission in it }) "Чтение выбранных показателей не разрешено." else ""
+        error = if (historyRequired && HEALTH_HISTORY_PERMISSION !in it && HEALTH_HISTORY_PERMISSION !in granted) "Чтение всей истории не разрешено. Можно выбрать другой период."
+            else if (selected.none { metric -> metric.permission in it || metric.permission in granted }) "Чтение выбранных показателей не разрешено." else ""
     }
     DisposableEffect(lifecycle, access) {
         val observer = LifecycleEventObserver { _, event ->
@@ -96,8 +126,11 @@ internal fun AssistantHealthSheet(
         Column(Modifier.fillMaxWidth().fillMaxHeight(.93f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Здоровье и активность", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                TextButton(enabled = !sending && !disconnecting, onClick = onClose) { Text("Закрыть") }
+                Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.FavoriteBorder, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+                Text("Здоровье и активность", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
+                IconButton(enabled = !sending && !disconnecting, onClick = onClose) { Icon(Icons.Outlined.Close, "Закрыть") }
             }
             Text("Samsung Health и Google Fit подключаются через Health Connect. Включите синхронизацию в выбранном приложении. Данные с часов сначала должны попасть на телефон.",
                 style = MaterialTheme.typography.bodyMedium)
@@ -109,23 +142,25 @@ internal fun AssistantHealthSheet(
                 if (availability == AssistantHealthAvailability.UPDATE_REQUIRED) Button(onClick = { openHealthSettings(true) }) { Text("Открыть Health Connect в Google Play") }
                 OutlinedButton(onClick = ::refreshPermissions) { Text("Проверить подключение") }
             } else {
-                Text("Источник", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistantHealthSource.entries.forEach { option ->
-                        FilterChip(selected = source == option, enabled = !locked, onClick = { invalidate(); source = option; error = "" }, label = { Text(option.title) })
-                    }
+                HealthOptionField("Источник", source.title, Icons.Outlined.HealthAndSafety, AssistantHealthSource.entries.map { it.title }, !locked) { title ->
+                    invalidate(); source = AssistantHealthSource.entries.first { it.title == title }; error = ""
                 }
-                Text("Период", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistantHealthPeriod.entries.forEach { option ->
-                        FilterChip(selected = period == option, enabled = !locked, onClick = { invalidate(); period = option }, label = { Text(option.title) })
-                    }
+                HealthOptionField("Период", period.title, Icons.Outlined.DateRange, AssistantHealthPeriod.entries.map { it.title }, !locked) { title ->
+                    invalidate(); period = AssistantHealthPeriod.entries.first { it.title == title }; error = ""
+                }
+                if (historyRequired) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(when {
+                        !historySupported -> "Эта версия Health Connect не поддерживает чтение всей истории. Обновите Health Connect или выберите другой период."
+                        HEALTH_HISTORY_PERMISSION !in granted -> "Для всей истории нужно отдельное разрешение. Без него сводка за всё время не будет загружаться."
+                        else -> "Будут учтены все записи выбранного источника, которые сохранились в Health Connect."
+                    }, Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
                 }
                 Text("Что включить в сводку", style = MaterialTheme.typography.titleSmall)
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) { Column {
                 AssistantHealthMetric.entries.forEach { metric ->
                     Row(Modifier.fillMaxWidth().toggleable(metric in selected, enabled = !locked, role = Role.Checkbox, onValueChange = { checked ->
                         invalidate(); selected = if (checked) selected + metric else selected - metric
-                    }).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    }).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = metric in selected, onCheckedChange = null, enabled = !locked)
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(metric.title)
@@ -134,12 +169,13 @@ internal fun AssistantHealthSheet(
                         }
                     }
                 }
-                if (selected.any { it.permission !in granted }) OutlinedButton(enabled = !locked && selected.isNotEmpty(), onClick = {
+                } }
+                if (assistantHealthPermissions(selected, period).any { it !in granted }) OutlinedButton(enabled = !locked && selected.isNotEmpty() && (!historyRequired || historySupported), onClick = {
                     invalidate(); error = ""
-                    try { permissions.launch(selected.map { it.permission }.toSet()) }
+                    try { permissions.launch(assistantHealthPermissions(selected, period)) }
                     catch (_: Exception) { error = "Не удалось открыть запрос разрешений. Проверьте Health Connect в настройках телефона." }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Разрешить чтение выбранных данных") }
-                Button(enabled = !locked && selected.any { it.permission in granted }, onClick = {
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (historyRequired) "Разрешить чтение данных и истории" else "Разрешить чтение выбранных данных") }
+                Button(enabled = !locked && canReadHistory && selected.any { it.permission in granted }, onClick = {
                     invalidate(); error = ""; reading = true
                     val request = generation
                     val requestedSource = source
@@ -164,7 +200,7 @@ internal fun AssistantHealthSheet(
                             if (!current.hasData) Text("Записей нет. Откройте ${current.source.title}, включите обмен данными с Health Connect и дождитесь синхронизации.")
                         }
                     }
-                    OutlinedTextField(value = question, enabled = !locked, onValueChange = { question = it; confirmation = null },
+                    SocialTextField(value = question, enabled = !locked, onValueChange = { question = it; confirmation = null },
                         label = { Text("Вопрос к ИИ") }, maxLines = 5, modifier = Modifier.fillMaxWidth())
                     Button(enabled = !locked && current.hasData && question.isNotBlank(), onClick = {
                         try { confirmation = assistantHealthPrompt(question, current); error = "" }

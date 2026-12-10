@@ -66,7 +66,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Text(t.optString("artist").trim('\uFEFF'),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
  }
  IconButton(onClick={s.toggleSaved()},enabled=!s.saving){Icon(if(s.saved)Icons.Default.Check else Icons.Default.Add,if(s.saved)"Убрать из моей музыки"else "Добавить в мою музыку")}
- IconButton(onClick={s.next()},enabled=!s.loading){Icon(Icons.Default.SkipNext,"Следующий трек",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+ IconButton(onClick={if(s.playing)s.next()else s.close()},enabled=!s.loading){Icon(if(s.playing)Icons.Default.SkipNext else Icons.Default.Close,if(s.playing)"Следующий трек"else "Закрыть плеер",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
  }
  }}
 }}

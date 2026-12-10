@@ -79,11 +79,11 @@ private fun AuthContent(vm:MobileModel,onMesh:()->Unit,background:AuthBackground
   val fieldColors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainerLow,focusedContainerColor=MaterialTheme.colorScheme.surfaceContainerLow,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant,focusedBorderColor=blue)
   if(vm.challenge.isNotBlank()) {
    LaunchedEffect(vm.challenge){password="";code=""}
-   OutlinedTextField(code,{code=it},label={Text("Код или резервный код")},singleLine=true,shape=shape,colors=fieldColors,enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
+   SocialTextField(code,{code=it},label={Text("Код или резервный код")},singleLine=true,shape=shape,colors=fieldColors,enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
   } else {
-   OutlinedTextField(email,{email=it},label={Text("Электронная почта")},singleLine=true,shape=shape,colors=fieldColors,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
+   SocialTextField(email,{email=it},label={Text("Электронная почта")},singleLine=true,shape=shape,colors=fieldColors,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
    Spacer(Modifier.height(12.dp))
-   OutlinedTextField(password,{password=it},label={Text("Пароль")},singleLine=true,shape=shape,colors=fieldColors,visualTransformation=if(showPassword) VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword) "Скрыть пароль" else "Показать пароль")}},enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
+   SocialTextField(password,{password=it},label={Text("Пароль")},singleLine=true,shape=shape,colors=fieldColors,visualTransformation=if(showPassword) VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword) "Скрыть пароль" else "Показать пароль")}},enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
   }
   Spacer(Modifier.height(20.dp))
   Button(onClick={if(vm.challenge.isNotBlank())vm.verify(code.trim()) else vm.login(email.trim(),password)},enabled=!vm.busy && (if(vm.challenge.isNotBlank())code.isNotBlank() else password.isNotEmpty() && email.isNotBlank()),shape=shape,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text(if(vm.busy) "Подождите…" else "Войти",style=MaterialTheme.typography.titleMedium)}

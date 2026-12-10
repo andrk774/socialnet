@@ -2,6 +2,7 @@ package com.socialnet.mobile
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -20,6 +21,7 @@ internal fun assistantHealthAggregateRequest(
     selected: Set<AssistantHealthMetric>,
     granted: Set<String>
 ): AggregateRequest {
+    require(!range.allTime || HEALTH_HISTORY_PERMISSION in granted) { "Для периода «Всё время» разрешите чтение истории Health Connect." }
     val allowed = selected.filter { it.permission in granted }
     require(allowed.isNotEmpty()) { "Разрешите чтение хотя бы одного выбранного показателя." }
     val metrics = buildSet {
@@ -31,7 +33,7 @@ internal fun assistantHealthAggregateRequest(
             AssistantHealthMetric.HEART_RATE -> { add(HeartRateRecord.BPM_AVG); add(HeartRateRecord.BPM_MIN); add(HeartRateRecord.BPM_MAX) }
         } }
     }
-    return AggregateRequest(metrics, TimeRangeFilter.between(range.start, range.end),
+    return AggregateRequest(metrics, if (range.allTime) TimeRangeFilter.before(range.end) else TimeRangeFilter.between(range.start, range.end),
         dataOriginFilter = setOf(DataOrigin(source.packageName)))
 }
 
@@ -50,9 +52,13 @@ internal class HealthConnectAccess(context: Context) : AssistantHealthAccess {
 
     override suspend fun disconnect() { client.permissionController.revokeAllPermissions() }
 
+    override fun historyAvailable(): Boolean = availability() == AssistantHealthAvailability.AVAILABLE &&
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+
     override suspend fun read(source: AssistantHealthSource, range: AssistantHealthRange, selected: Set<AssistantHealthMetric>) = withContext(Dispatchers.IO) {
         require(selected.isNotEmpty()) { "Выберите показатели." }
         check(availability() == AssistantHealthAvailability.AVAILABLE) { "Health Connect недоступен." }
+        check(!range.allTime || historyAvailable()) { "Обновите Health Connect для чтения всей истории." }
         val granted = grantedPermissions()
         val allowed = selected.filter { it.permission in granted }
         val result = client.aggregate(assistantHealthAggregateRequest(source, range, selected, granted))

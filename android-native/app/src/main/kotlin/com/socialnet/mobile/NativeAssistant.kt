@@ -5,6 +5,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NativeAssistant(api: SocialnetApi) {
     var ready by remember(api) { mutableStateOf<Boolean?>(null) }
@@ -25,11 +28,14 @@ fun NativeAssistant(api: SocialnetApi) {
     var clear by remember(api) { mutableStateOf(false) }
     var replacement by remember(api) { mutableStateOf<String?>(null) }
     var healthOpen by remember(api) { mutableStateOf(false) }
+    var selectedTask by remember { mutableStateOf("") }
+    var privacyOpen by remember { mutableStateOf(false) }
     val androidContext = LocalContext.current
     val health = remember(androidContext) { HealthConnectAccess(androidContext) }
     val turns = remember(api) { mutableStateListOf<AssistantTurn>() }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    val keyboardVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
 
     LaunchedEffect(api, attempt) {
         ready = null
@@ -75,12 +81,12 @@ fun NativeAssistant(api: SocialnetApi) {
     if (clear) AlertDialog(onDismissRequest = { clear = false },
         title = { Text("Начать новый диалог?") },
         text = { Text("Сообщения этого диалога будут удалены с экрана.") },
-        confirmButton = { TextButton(onClick = { turns.clear(); draft = ""; error = ""; clear = false }) { Text("Начать") } },
+        confirmButton = { TextButton(onClick = { turns.clear(); draft = ""; selectedTask = ""; error = ""; clear = false }) { Text("Начать") } },
         dismissButton = { TextButton(onClick = { clear = false }) { Text("Отмена") } })
     replacement?.let { prompt ->
         AlertDialog(onDismissRequest = { replacement = null }, title = { Text("Заменить черновик?") },
             text = { Text("В поле уже есть текст. Заменить его выбранным примером запроса?") },
-            confirmButton = { TextButton(onClick = { draft = prompt; replacement = null }) { Text("Заменить") } },
+            confirmButton = { TextButton(onClick = { draft = prompt; selectedTask = assistantSuggestions.firstOrNull { it.second == prompt }?.first.orEmpty(); replacement = null }) { Text("Заменить") } },
             dismissButton = { TextButton(onClick = { replacement = null }) { Text("Оставить мой текст") } })
     }
 
@@ -88,8 +94,6 @@ fun NativeAssistant(api: SocialnetApi) {
         if (turns.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(enabled = !busy, onClick = { clear = true }) { Text("Новый диалог") }
         }
-        Text("ИИ получает ваш запрос и последние сообщения этого диалога. Сводки здоровья и ответы на них повторно не передаются. История хранится, пока открыт экран. Личная переписка не передаётся.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         if (ready != true) {
             if (ready == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -98,13 +102,25 @@ fun NativeAssistant(api: SocialnetApi) {
                 Button(onClick = { attempt++ }) { Text("Проверить снова") }
             }
         } else {
+            if (turns.isNotEmpty() && !keyboardVisible) AssistantTaskPicker(selected = selectedTask, enabled = !busy, onHealth = { healthOpen = true }) { title, prompt ->
+                if (draft.isBlank() || draft == prompt) { draft = prompt; selectedTask = title } else replacement = prompt
+            }
             LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (turns.isEmpty()) {
-                    item { Text("Выберите задачу и уточните запрос. Ассистент готовит текст; формы и публикации создаются отдельно.") }
-                    items(assistantSuggestions) { (title, prompt) ->
-                        OutlinedButton(enabled = !busy, onClick = {
-                            if (draft.isBlank() || draft == prompt) draft = prompt else replacement = prompt
-                        }, modifier = Modifier.fillMaxWidth()) { Text(title) }
+                    item { Text("Помогу написать публикацию, подобрать подпись или подготовить вопросы. Выберите задачу или напишите свой запрос.", style = MaterialTheme.typography.bodyLarge) }
+                    item {
+                        AssistantTaskPicker(selected = selectedTask, enabled = !busy, onHealth = { healthOpen = true }) { title, prompt ->
+                            if (draft.isBlank() || draft == prompt) { draft = prompt; selectedTask = title }
+                            else replacement = prompt
+                        }
+                    }
+                    item {
+                        TextButton(onClick = { privacyOpen = !privacyOpen }) {
+                            Icon(Icons.Outlined.Info, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                            Text(if (privacyOpen) "Скрыть подробности" else "Как используются сообщения")
+                        }
+                        if (privacyOpen) Text("ИИ получает ваш запрос и последние сообщения этого диалога. Сводки здоровья и ответы на них повторно не передаются. История хранится, пока открыт экран. Личная переписка не передаётся. Ассистент готовит текст; формы и публикации создаются отдельно.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else items(turns) { turn ->
                     Surface(shape = MaterialTheme.shapes.large,
@@ -117,11 +133,10 @@ fun NativeAssistant(api: SocialnetApi) {
                 }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            OutlinedButton(enabled = !busy, onClick = { healthOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Здоровье и активность")
-            }
-            OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) }, enabled = !busy,
-                label = { Text("Сообщение ИИ") }, maxLines = 5, modifier = Modifier.fillMaxWidth())
+            SocialTextField(value = draft, onValueChange = { draft = it.take(4000) }, enabled = !busy,
+                label = { Text("Сообщение ИИ") }, maxLines = if (keyboardVisible) 3 else 5, modifier = Modifier.fillMaxWidth())
+            Text("Запрос и контекст этого диалога отправляются настроенному ИИ-провайдеру.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(enabled = !busy && draft.isNotBlank(), onClick = ::send, modifier = Modifier.fillMaxWidth()) {
                 Text(if (busy) "Готовим ответ…" else "Отправить ИИ")
             }

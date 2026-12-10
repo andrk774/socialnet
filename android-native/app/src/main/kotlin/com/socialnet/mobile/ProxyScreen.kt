@@ -65,9 +65,9 @@ import kotlinx.coroutines.launch
     Text("Сервер без логина и пароля",color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    ConnectionSettingsCard("Сервер"){
-    OutlinedTextField(host,{host=it;formError=""},label={Text("Адрес сервера")},placeholder={Text("proxy.example.com")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-    OutlinedTextField(port,{port=it.filter(Char::isDigit).take(5);formError=""},label={Text("Порт")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-    OutlinedTextField(name,{name=it.take(80)},label={Text("Название, необязательно")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp))
+    SocialTextField(host,{host=it;formError=""},label={Text("Адрес сервера")},placeholder={Text("proxy.example.com")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
+    SocialTextField(port,{port=it.filter(Char::isDigit).take(5);formError=""},label={Text("Порт")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+    SocialTextField(name,{name=it.take(80)},label={Text("Название, необязательно")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp))
     if(formError.isNotEmpty())Text(formError,color=MaterialTheme.colorScheme.error)
     Button(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=host.isNotBlank()&&(port.toIntOrNull()?:0) in 1..65535,onClick={
      try{store.save(SocksServer(java.util.UUID.randomUUID().toString(),name.trim(),host.trim(),port.toInt()));servers=store.servers();editing=false;host="";name="";port="1080";note="Сервер сохранён. Проверьте его и выберите для подключения."}

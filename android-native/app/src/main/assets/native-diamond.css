@@ -1,3 +1,9 @@
+:root[data-native-theme] .shell > .topbar,
+:root[data-native-theme] .shell .tabbar,
+:root[data-native-theme] .shell .more-sheet { display: none !important; }
+/* The native bar owns the safe-area inset and leaves the WebView unobscured. */
+:root[data-native-theme] .shell .content { padding-bottom: 16px !important; }
+
 :root[data-native-theme="dark"] {
   color-scheme: dark !important;
   --paper: #101114 !important;

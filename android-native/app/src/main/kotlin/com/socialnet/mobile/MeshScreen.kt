@@ -31,9 +31,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
   if(vm.error.isNotBlank())Text(vm.error,color=MaterialTheme.colorScheme.error)
   Text(vm.status,style=MaterialTheme.typography.bodySmall)
   if(!vm.running){
-   OutlinedTextField(name,{if(it.length<=48)name=it},label={Text("Псевдоним")},singleLine=true,modifier=Modifier.fillMaxWidth())
-   OutlinedTextField(room,{if(it.length<=64)room=it},label={Text("Название комнаты")},singleLine=true,modifier=Modifier.fillMaxWidth())
-   OutlinedTextField(password,{if(it.length<=128)password=it},label={Text("Общий пароль, от 12 символов")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+   SocialTextField(name,{if(it.length<=48)name=it},label={Text("Псевдоним")},singleLine=true,modifier=Modifier.fillMaxWidth())
+   SocialTextField(room,{if(it.length<=64)room=it},label={Text("Название комнаты")},singleLine=true,modifier=Modifier.fillMaxWidth())
+   SocialTextField(password,{if(it.length<=128)password=it},label={Text("Общий пароль, от 12 символов")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
    Text("На всех телефонах укажите одинаковые комнату и пароль. Включите Bluetooth и Wi-Fi. Интернет и вход в аккаунт не нужны. Требуются Google Play Services.",style=MaterialTheme.typography.bodySmall)
    Button(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp),enabled=!vm.busy&&name.isNotBlank()&&room.isNotBlank()&&password.length>=12,onClick={
     val required=mutableListOf<String>()
@@ -48,7 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
    LazyColumn(Modifier.heightIn(max=130.dp)){items(vm.discovered.filter{d->vm.neighbors.none{it.id==d.id}},key={it.id}){peer->Row{Text(peer.name,Modifier.weight(1f));TextButton(onClick={vm.connect(peer)}){Text("Соединить")}}}}
   }
   LazyColumn(Modifier.heightIn(max=320.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){items(vm.messages,key={it.id}){message->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(message.alias,style=MaterialTheme.typography.labelLarge);Text(message.text)}}}}
-  if(vm.running){OutlinedTextField(draft,{if(it.toByteArray().size<=2000)draft=it},label={Text("Сообщение в комнату")},modifier=Modifier.fillMaxWidth(),maxLines=3);Button(enabled=draft.isNotBlank(),onClick={if(vm.send(draft))draft=""}){Text("Отправить")}}
+  if(vm.running){SocialTextField(draft,{if(it.toByteArray().size<=2000)draft=it},label={Text("Сообщение в комнату")},modifier=Modifier.fillMaxWidth(),maxLines=3);Button(enabled=draft.isNotBlank(),onClick={if(vm.send(draft))draft=""}){Text("Отправить")}}
  }
  vm.confirmations.firstOrNull()?.let{peer->AlertDialog(onDismissRequest={vm.confirm(peer,false)},title={Text("Сверьте код: ${peer.code}")},text={Text("На устройстве «${peer.name}» должен отображаться такой же код. Подтвердите на обоих телефонах.")},confirmButton={TextButton(onClick={vm.confirm(peer,true)}){Text("Код совпадает")}},dismissButton={TextButton(onClick={vm.confirm(peer,false)}){Text("Отклонить")}})}
 }

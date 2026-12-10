@@ -133,7 +133,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
      Text("Перенос из $service",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
      TextButton(onClick={help=true}){Text("Как подготовить список и скачать музыку?")}
      Text("Добавьте названия песен: по одной строке в формате «Исполнитель — Название». Прямое подключение аккаунта и импорт по ссылке пока недоступны.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-     OutlinedTextField(text,{text=it;matches=emptyList()},modifier=Modifier.fillMaxWidth(),enabled=!busy,label={Text("Список треков")},placeholder={Text("Исполнитель — Название песни")},minLines=4,maxLines=8)
+     SocialTextField(text,{text=it;matches=emptyList()},modifier=Modifier.fillMaxWidth(),enabled=!busy,label={Text("Список треков")},placeholder={Text("Исполнитель — Название песни")},minLines=4,maxLines=8)
      OutlinedButton(onClick={picker.launch(arrayOf("text/plain"))},enabled=!busy){Icon(Icons.Default.Description,null);Spacer(Modifier.width(8.dp));Text("Выбрать TXT-файл")}
      if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text(progress);TextButton(onClick={job?.cancel()}){Text("Остановить")}}
      else Button(onClick=::search,enabled=text.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Найти совпадения")}
