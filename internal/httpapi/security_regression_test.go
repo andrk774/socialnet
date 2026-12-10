@@ -21,7 +21,8 @@ func TestPrivateVideoFilesRequireOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.store.Pool().Exec(t.Context(), "UPDATE videos SET status='ready' WHERE id=$1", id); err != nil {
+	// Match a completed transcode: only recorded MP4 renditions are served.
+	if _, err = s.store.Pool().Exec(t.Context(), "UPDATE videos SET status='ready',mp4='360p',mp4_renditions=ARRAY['360p'] WHERE id=$1", id); err != nil {
 		t.Fatal(err)
 	}
 	dir, err := s.avStore.Dir("videos", id)
