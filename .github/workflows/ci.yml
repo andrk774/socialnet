@@ -134,6 +134,11 @@ jobs:
           mkdir -p "$E2E_SCREENSHOTS"
           set -o pipefail
           go test -count=1 -timeout 8m -run 'TestFrontend' ./internal/httpapi/ 2>&1 | tee e2e.log
+      - name: Переключение MP4 с сохранением позиции и воспроизведения
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/socialnet_test?sslmode=disable
+          QUALITY_BROWSER: '1'
+        run: go test -count=1 -timeout 4m -run '^TestVideoQualityBrowser$' ./internal/httpapi/
       - if: failure()
         name: Причина сбоя e2e — в аннотации
         run: |
