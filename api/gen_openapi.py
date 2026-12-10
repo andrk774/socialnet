@@ -1117,8 +1117,18 @@ contract("PATCH","/scheduled-posts/{sid}","Автор либо admin сообщ�
 search_models={"users":S("UserCard"),"communities":S("Community"),"tracks":S("Track"),"hikes":S("Event"),"articles":S("Article"),
     "routes":obj(id=uuid,title=str_,distance_m=int_,gain_m=int_,author=S("UserCard"),url=str_),"posts":S("Post"),"clips":S("Post"),"videos":S("Video")}
 search_all=obj(**{key:arr(model) for key,model in search_models.items() if key!="clips"})
-R[("GET",A+"/search")].update(summary="Поиск доступных пользователей, сообществ и материалов",resp={"anyOf":[search_all]+[obj(items=nullable(arr(model)) if key in ("tracks","communities") else arr(model)) for key,model in search_models.items()]},parameters=[qparam("q",{"type":"string","minLength":2,"maxLength":64},"Запрос после удаления пробелов по краям"),qparam("type",enum("users","communities","tracks","hikes","articles","routes","posts","clips","videos","all"),"По умолчанию users; all — до 5 результатов каждого раздела, без отдельного clips"),qparam("limit",{"type":"integer","default":20,"minimum":1,"maximum":50},"В отдельном разделе: до 50; нет курсора")])
-contract("GET","/search","Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.",errors={400:"bad_request: q не 2–64 символа или неизвестный type",401:"Нет активного токена",403:"Недостаточно полномочий",429:"Ограничение частоты"},response={"items":[]})
+R[("GET",A+"/search")].update(summary="Поиск доступных пользователей, сообществ и материалов",resp={"anyOf":[search_all]+[obj(items=nullable(arr(model)) if key in ("tracks","communities") else arr(model)) for key,model in search_models.items()]},parameters=[
+    qparam("q",{"type":"string","maxLength":64},"Обычно 2–64 символа; при активных фильтрах users разрешён пустой запрос или один символ"),
+    qparam("type",enum("users","communities","tracks","hikes","articles","routes","posts","clips","videos","all"),"По умолчанию users; all — до 5 результатов каждого раздела, без отдельного clips"),
+    qparam("limit",{"type":"integer","default":20,"minimum":1,"maximum":50},"До 50 результатов"),
+    qparam("after",int_,"Курсор id только для users с активными фильтрами; ответ содержит next_cursor"),
+    *[qparam(k,{"type":"string","maxLength":100},desc) for k,desc in {"city":"Город профиля или видимого раздела контактов","work":"Название места работы","school":"Учебное заведение","school_city":"Город учебного заведения","username":"Часть имени пользователя","family":"Семейное положение, точное значение видимого раздела профиля"}.items()],
+    qparam("gender",enum("Мужской","Женский"),"Пол из видимого раздела профиля"),
+    qparam("education",enum("Среднее и дополнительное","Высшее"),"Уровень образования; параметры образования должны совпасть в одной записи"),
+    qparam("graduation_year",str_,"Год выпуска от 1900 до текущего года + 10"),
+    *[qparam(k,{"type":"integer","minimum":1,"maximum":120},"Возраст по дате рождения в видимом разделе профиля; закрытая дата учётной записи не используется") for k in ("age_from","age_to")],
+    qparam("with_photo",bool_,"Только с аватаром"), qparam("friends_only",bool_,"Только взаимные друзья текущего пользователя; включает скрытых из общего поиска друзей")])
+contract("GET","/search","Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. Фильтры людей применяются только к type=users и учитывают видимость профиля и его разделов. Фильтрованный ответ users содержит next_cursor (id). В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.",errors={400:"bad_request или bad_filter: неверный запрос, фильтр или диапазон возраста",401:"Нет активного токена",403:"Недостаточно полномочий",429:"Ограничение частоты"},response={"items":[]})
 
 booking_slot=obj(id=int_,owner_id=int_,title=str_,starts_at=dt,ends_at=dt,username=str_,closed=bool_,booking_id=nullable(int_))
 booking=obj(id=int_,slot_id=int_,owner_id=int_,guest_id=int_,title=str_,starts_at=dt,ends_at=dt,owner_name=str_,guest_name=str_,note=str_,status=enum("booked","cancelled"))

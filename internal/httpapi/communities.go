@@ -338,6 +338,27 @@ func (s *Server) handleMyCommunities(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if typ := r.URL.Query().Get("type"); typ == "" || typ == "users" {
+		filter, err := peopleFilter(r.URL.Query())
+		if err != nil {
+			writeError(w, 400, "bad_filter", err.Error())
+			return
+		}
+		if filter.Active() {
+			if n := utf8.RuneCountInString(q); n > 64 {
+				writeError(w, 400, "bad_request", "query must not exceed 64 characters")
+				return
+			}
+			limit := pageParams(r).Limit
+			items, err := s.store.SearchPeople(r.Context(), userIDFrom(r.Context()), q, limit, filter)
+			if err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+			writeJSON(w, 200, list(items, limit, func(u store.UserCard) int64 { return u.ID }))
+			return
+		}
+	}
 	if n := utf8.RuneCountInString(q); n < 2 || n > 64 {
 		writeError(w, http.StatusBadRequest, "bad_request", "query must be 2-64 characters")
 		return

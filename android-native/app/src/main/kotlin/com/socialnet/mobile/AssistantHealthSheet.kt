@@ -56,19 +56,20 @@ internal fun AssistantHealthSheet(
     access: AssistantHealthAccess,
     onClose: () -> Unit,
     onDisconnected: () -> Unit,
-    onSend: suspend (String) -> Unit
+    onSend: suspend (String) -> Unit,
+    initialQuestion: AssistantHealthQuestion? = null
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf(AssistantHealthSource.SAMSUNG) }
-    var period by remember { mutableStateOf(AssistantHealthPeriod.TODAY) }
-    var selected by remember { mutableStateOf(setOf(AssistantHealthMetric.STEPS)) }
+    var period by remember { mutableStateOf(initialQuestion?.period ?: AssistantHealthPeriod.TODAY) }
+    var selected by remember { mutableStateOf(initialQuestion?.selected ?: setOf(AssistantHealthMetric.STEPS)) }
     var availability by remember { mutableStateOf(access.availability()) }
     var granted by remember { mutableStateOf(emptySet<String>()) }
     var historySupported by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<AssistantHealthSummary?>(null) }
-    var question by remember { mutableStateOf("Кратко объясни сводку моей активности и предложи общие идеи для здоровых привычек.") }
+    var question by remember { mutableStateOf(initialQuestion?.question ?: "Кратко объясни сводку моей активности и предложи общие идеи для здоровых привычек.") }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
     var reading by remember { mutableStateOf(false) }
@@ -136,6 +137,9 @@ internal fun AssistantHealthSheet(
                 style = MaterialTheme.typography.bodyMedium)
             Text("SocialNet читает только выбранные показатели по вашему запросу. Перед отправкой ИИ вы увидите сводку. Фоновое чтение и запись данных отключены.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (initialQuestion != null) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("Чтобы ответить на вопрос, добавьте сводку сна. Проверьте источник и период, затем нажмите «Показать сводку».", Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+            }
             if (availability != AssistantHealthAvailability.AVAILABLE) {
                 Text(if (availability == AssistantHealthAvailability.UPDATE_REQUIRED) "Установите или обновите Health Connect, затем вернитесь сюда."
                     else "На этом устройстве Health Connect недоступен. Требуется совместимое устройство с Android 9 или новее.")

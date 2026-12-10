@@ -6,10 +6,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,9 +25,12 @@ import androidx.compose.ui.unit.dp
     onSearch: () -> Unit,
     onNotifications: () -> Unit,
     onCreateChat: () -> Unit,
+    onNewAssistantDialog: () -> Unit = {},
+    assistantCanStartNewDialog: Boolean = false,
 ) {
     val home = tab == "Главная" && directory.isBlank()
     val chats = tab == "Чаты" && directory.isBlank()
+    var assistantHelp by remember(directory) { mutableStateOf(false) }
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
         navigationIcon = {
@@ -35,7 +39,7 @@ import androidx.compose.ui.unit.dp
             }
         },
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (directory == "assistant") 4.dp else 10.dp)) {
                 if (home) Box(
                     Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center,
@@ -51,18 +55,32 @@ import androidx.compose.ui.unit.dp
                         "friends" -> "Люди"
                         else -> if (home) "Главная" else if (chats) "Сообщения" else tab
                     },
+                    modifier = if (directory == "assistant") Modifier.weight(1f, fill = false) else Modifier,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = if (directory.isBlank()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
+                if (directory == "assistant") IconButton(onClick = { assistantHelp = true }) {
+                    Icon(Icons.Outlined.ErrorOutline, "О возможностях ассистента", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                }
             }
         },
         actions = {
+            if (directory == "assistant") TextButton(enabled = assistantCanStartNewDialog, onClick = onNewAssistantDialog) {
+                Text("Новый диалог", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
             if (home) {
                 IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Поиск") }
                 IconButton(onClick = onNotifications) { Icon(Icons.Outlined.NotificationsNone, "Уведомления") }
             }
             if (chats) IconButton(onClick = onCreateChat) { Icon(Icons.Outlined.Edit, "Новая беседа") }
         },
+    )
+    if (assistantHelp) AlertDialog(
+        onDismissRequest = { assistantHelp = false },
+        icon = { Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("Что умеет ассистент") },
+        text = { Text("Помогу написать публикацию, подобрать подпись или подготовить вопросы. Выберите задачу или напишите свой запрос.") },
+        confirmButton = { TextButton(onClick = { assistantHelp = false }) { Text("Понятно") } },
     )
 }

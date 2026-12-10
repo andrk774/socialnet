@@ -22,6 +22,21 @@ internal enum class AssistantHealthPeriod(val title: String, val days: Long) {
 }
 
 internal const val HEALTH_HISTORY_PERMISSION = "android.permission.health.READ_HEALTH_DATA_HISTORY"
+internal data class AssistantHealthQuestion(val question: String, val selected: Set<AssistantHealthMetric>, val period: AssistantHealthPeriod)
+
+/** Route personal sleep questions to a reviewed summary, never read records here. */
+internal fun assistantHealthQuestion(text: String): AssistantHealthQuestion? {
+    val words = text.lowercase().replace('ё', 'е').split(Regex("[^а-яa-z0-9]+"))
+    val sleep = words.any { it in setOf("сон", "сна", "сне", "спал", "спала", "сплю", "выспался", "выспалась", "sleep", "slept") }
+    val personal = words.any { it in setOf("я", "мой", "моя", "мое", "мои", "меня", "мне", "спал", "спала", "сплю", "выспался", "выспалась", "my", "i") }
+    if (!sleep || !personal) return null
+    val period = when {
+        "неделю" in words || "недели" in words || "week" in words -> AssistantHealthPeriod.WEEK
+        ("все" in words && ("время" in words || "период" in words)) || ("all" in words && "time" in words) -> AssistantHealthPeriod.ALL
+        else -> AssistantHealthPeriod.TODAY
+    }
+    return AssistantHealthQuestion(text.trim(), setOf(AssistantHealthMetric.SLEEP), period)
+}
 internal data class AssistantHealthRange(val start: Instant, val end: Instant, val zone: ZoneId, val allTime: Boolean = false)
 
 internal fun assistantHealthRange(now: Instant, zone: ZoneId, period: AssistantHealthPeriod) =
@@ -54,6 +69,7 @@ internal data class AssistantHealthSummary(
                 val value = if (it.permission !in granted) "доступ не разрешён" else values[it] ?: "нет записей"
                 appendLine("${it.title}: $value")
             }
+            if (AssistantHealthMetric.SLEEP in selected && !range.allTime) appendLine("Сон: полные сессии, завершившиеся в указанном периоде; учитывается начало предыдущей ночью.")
             append("Учитываются только записи выбранного приложения. Синхронизация может запаздывать; отсутствие записей не означает нулевую активность.")
         }
     }
@@ -63,7 +79,7 @@ internal fun assistantHealthPrompt(question: String, summary: AssistantHealthSum
     require(question.isNotBlank()) { "Введите вопрос для ассистента." }
     require(summary.hasData) { "Нет данных для отправки. Проверьте синхронизацию выбранного приложения." }
     val prompt = "${question.trim()}\n\n${summary.text()}\n\n" +
-        "Используй только эту сводку. Не делай выводов по отсутствующим данным и не ставь диагноз. Если данных недостаточно, скажи об этом."
+        "Используй только эту сводку и указанный период. Длительность сессий сна не равна точному времени сна без пробуждений. Не делай выводов по отсутствующим данным и не ставь диагноз. Если данных недостаточно, скажи об этом."
     require(prompt.codePointCount(0, prompt.length) <= 4000) { "Сократите вопрос: вместе со сводкой допустимо до 4000 символов." }
     return prompt
 }

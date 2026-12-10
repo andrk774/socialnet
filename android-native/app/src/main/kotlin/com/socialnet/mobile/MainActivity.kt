@@ -260,6 +260,8 @@ class MainActivity:ComponentActivity(){
  var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Главная")}
  var communitySlug by remember{mutableStateOf("")}
  var directory by remember{mutableStateOf("")}
+ var newAssistantDialog by remember{mutableStateOf(false)}
+ var assistantCanStartNewDialog by remember{mutableStateOf(false)}
  var settings by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
  var searching by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
  var query by remember{mutableStateOf("")}
@@ -303,7 +305,7 @@ class MainActivity:ComponentActivity(){
   onBack={directory="";communitySlug=""},
   onSearch={directory="";communitySlug="";tab="Поиск";settings=false;searching=true},
   onNotifications={directory="notifications";settings=false;searching=false},
-  onCreateChat={openSection(context,"im")})
+  onCreateChat={openSection(context,"im")},onNewAssistantDialog={newAssistantDialog=true},assistantCanStartNewDialog=assistantCanStartNewDialog)
  },bottomBar={if(vm.ready && vm.selected==null&&!keyboardVisible)Column{MusicMini(vm.api,music,onOpen={fullMusic=true});SocialBottomBar(if(settings)"Меню"else if(searching)"Поиск"else tab,vm.chats.sumOf{it.unread}){destination->
  directory="";communitySlug="";tab=destination;settings=destination=="Меню";searching=destination=="Поиск";query=""
  }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos","assistant"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
@@ -318,7 +320,7 @@ class MainActivity:ComponentActivity(){
    OutlinedButton(onClick={openSection(context,"nearby")},modifier=Modifier.fillMaxWidth()){Text("Люди поблизости · геолокация")}
    Button(onClick={mesh=true},modifier=Modifier.fillMaxWidth()){Text("Рядом · чат без интернета")}
   }
- }else if(directory=="assistant"){NativeAssistant(vm.api)}else if(directory=="settings"){NativeSettings(vm.api,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api)else NativeFeed(vm.api)}}else if(settings && vm.selected==null){
+ }else if(directory=="assistant"){NativeAssistant(vm.api,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api)else NativeFeed(vm.api)}}else if(settings && vm.selected==null){
  SocialMenu(vm.name,vm.api,onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
  }else{
  ChatContent(vm,onAttach={pickerOwner=vm.recordingOwner;pickerChat=vm.selected?.id?:0;picker.launch(arrayOf("*/*"))})

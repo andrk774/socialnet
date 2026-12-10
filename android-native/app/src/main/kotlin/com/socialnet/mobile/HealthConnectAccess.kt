@@ -10,10 +10,12 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.time.Duration
 
 internal fun assistantHealthAggregateRequest(
     source: AssistantHealthSource,
@@ -55,22 +57,42 @@ internal class HealthConnectAccess(context: Context) : AssistantHealthAccess {
     override fun historyAvailable(): Boolean = availability() == AssistantHealthAvailability.AVAILABLE &&
         client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
+    private suspend fun sleepDuration(source: AssistantHealthSource, range: AssistantHealthRange): String? {
+        val sessions = mutableListOf<AssistantSleepSession>()
+        var page: String? = null
+        // Read the previous night as well: an aggregate starting at midnight cuts it.
+        val filter = TimeRangeFilter.between(range.start.minus(Duration.ofDays(2)), range.end)
+        repeat(20) {
+            val response = client.readRecords(ReadRecordsRequest(
+                recordType = SleepSessionRecord::class, timeRangeFilter = filter,
+                dataOriginFilter = setOf(DataOrigin(source.packageName)), pageSize = 200, pageToken = page))
+            sessions.addAll(response.records.map { AssistantSleepSession(it.startTime, it.endTime) })
+            page = response.pageToken
+            if (page == null) return assistantSleepDuration(sessions, range)?.let(::assistantSleepDurationText)
+        }
+        error("Слишком много записей сна. Выберите меньший период.")
+    }
+
     override suspend fun read(source: AssistantHealthSource, range: AssistantHealthRange, selected: Set<AssistantHealthMetric>) = withContext(Dispatchers.IO) {
         require(selected.isNotEmpty()) { "Выберите показатели." }
         check(availability() == AssistantHealthAvailability.AVAILABLE) { "Health Connect недоступен." }
         check(!range.allTime || historyAvailable()) { "Обновите Health Connect для чтения всей истории." }
         val granted = grantedPermissions()
         val allowed = selected.filter { it.permission in granted }
-        val result = client.aggregate(assistantHealthAggregateRequest(source, range, selected, granted))
+        require(allowed.isNotEmpty()) { "Разрешите чтение выбранных показателей." }
+        val separateSleep = !range.allTime && AssistantHealthMetric.SLEEP in allowed
+        val aggregateSelected = if (separateSleep) allowed.toSet() - AssistantHealthMetric.SLEEP else allowed.toSet()
+        val result = if (aggregateSelected.isNotEmpty()) client.aggregate(assistantHealthAggregateRequest(source, range, aggregateSelected, granted)) else null
+        val sleep = if (separateSleep) sleepDuration(source, range) else null
         val values = allowed.associateWith { when (it) {
-            AssistantHealthMetric.STEPS -> result[StepsRecord.COUNT_TOTAL]?.toString()
-            AssistantHealthMetric.DISTANCE -> result[DistanceRecord.DISTANCE_TOTAL]?.inKilometers?.let { km -> String.format(Locale.ROOT, "%.2f км", km) }
-            AssistantHealthMetric.EXERCISE -> result[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.let { duration -> "${duration.toMinutes()} мин" }
-            AssistantHealthMetric.SLEEP -> result[SleepSessionRecord.SLEEP_DURATION_TOTAL]?.let { duration -> "${duration.toMinutes()} мин" }
+            AssistantHealthMetric.STEPS -> result?.get(StepsRecord.COUNT_TOTAL)?.toString()
+            AssistantHealthMetric.DISTANCE -> result?.get(DistanceRecord.DISTANCE_TOTAL)?.inKilometers?.let { km -> String.format(Locale.ROOT, "%.2f км", km) }
+            AssistantHealthMetric.EXERCISE -> result?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.let { duration -> "${duration.toMinutes()} мин" }
+            AssistantHealthMetric.SLEEP -> if (separateSleep) sleep else result?.get(SleepSessionRecord.SLEEP_DURATION_TOTAL)?.let(::assistantSleepDurationText)
             AssistantHealthMetric.HEART_RATE -> listOf(
-                result[HeartRateRecord.BPM_AVG]?.let { bpm -> "средний $bpm" },
-                result[HeartRateRecord.BPM_MIN]?.let { bpm -> "минимум $bpm" },
-                result[HeartRateRecord.BPM_MAX]?.let { bpm -> "максимум $bpm" }
+                result?.get(HeartRateRecord.BPM_AVG)?.let { bpm -> "средний $bpm" },
+                result?.get(HeartRateRecord.BPM_MIN)?.let { bpm -> "минимум $bpm" },
+                result?.get(HeartRateRecord.BPM_MAX)?.let { bpm -> "максимум $bpm" }
             ).filterNotNull().takeIf { parts -> parts.isNotEmpty() }?.joinToString(", ")?.plus(" уд/мин")
         } }
         val summary = AssistantHealthSummary(source, range, selected.toSet(), granted, values)

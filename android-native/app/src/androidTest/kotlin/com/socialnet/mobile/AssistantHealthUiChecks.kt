@@ -25,7 +25,10 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
         if (node == null) return emptyList()
         return listOf(node) + (0 until node.childCount).flatMap { allNodes(node.getChild(it)) }
     }
-    fun nodes() = allNodes(i.uiAutomation.rootInActiveWindow)
+    fun nodes(): List<AccessibilityNodeInfo> {
+        i.uiAutomation.clearCache()
+        return allNodes(i.uiAutomation.rootInActiveWindow)
+    }
     fun find(text: String, visible: Boolean = false) = nodes().firstOrNull {
         (!visible || it.isVisibleToUser) && (it.text?.toString() == text || it.contentDescription?.toString() == text)
     }
@@ -33,10 +36,18 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
         repeat(60) { if (condition()) return; Thread.sleep(100) }
         error("Timeout: $label; visible: " + nodes().filter { it.isVisibleToUser }.mapNotNull { it.text }.joinToString(" | "))
     }
-    fun scroll(forward: Boolean): Boolean = nodes().filter { it.isScrollable }.asReversed().any {
+    fun scroll(forward: Boolean): Boolean = nodes().filter { it.isScrollable }.sortedByDescending {
+        android.graphics.Rect().also(it::getBoundsInScreen).let { bounds -> bounds.width().toLong() * bounds.height() }
+    }.any {
         it.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
     }
-    fun top() { repeat(10) { if (!scroll(false)) return; Thread.sleep(120) } }
+    fun top() {
+        repeat(12) {
+            if (find("Источник", true) != null) return
+            scroll(false)
+            Thread.sleep(400)
+        }
+    }
     fun tap(text: String) {
         repeat(16) {
             var node = find(text, true)
@@ -64,12 +75,12 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
             }
         } finally { bitmap.recycle() }
     }
-    fun mount(access: FakeAssistantHealthAccess) {
+    fun mount(access: FakeAssistantHealthAccess, initialQuestion: AssistantHealthQuestion? = null) {
         val id = ++screen
         i.runOnMainSync {
             activity.setContent {
                 MangoTheme { Surface(Modifier.fillMaxSize()) {
-                    key(id) { AssistantHealthSheet(access, onClose = { closed++ }, onDisconnected = { disconnected++ }, onSend = { sent.add(it) }) }
+                    key(id) { AssistantHealthSheet(access, onClose = { closed++ }, onDisconnected = { disconnected++ }, onSend = { sent.add(it) }, initialQuestion = initialQuestion) }
                 } }
             }
         }
@@ -147,7 +158,19 @@ internal fun verifyAssistantHealthUI(i: Instrumentation): String {
         mount(unsupported)
         check(find("Показать сводку") == null && unsupported.reads == 0 && sent.size == 1)
         screenshot("health-unavailable-preview.png")
-        return "PASS health UI: source/period dropdowns, explicit read, preview, cancel, source invalidation, revoked consent rejection, explicit send, disconnect, all-time history gate and revocation, unavailable device; fake records only."
+
+        val sleep = FakeAssistantHealthAccess().apply { permissions = setOf(AssistantHealthMetric.SLEEP.permission) }
+        mount(sleep, requireNotNull(assistantHealthQuestion("Сколько я сегодня спал?")))
+        check(sleep.reads == 0 && sent.size == 1)
+        tap("Показать сводку")
+        waitFor("sleep read") { sleep.reads == 1 }
+        check(sleep.lastSelected == setOf(AssistantHealthMetric.SLEEP) && sleep.lastRange?.allTime == false)
+        tap("Проверить перед отправкой")
+        check(sent.size == 1)
+        tap("Разрешить и отправить")
+        waitFor("reviewed sleep request") { sent.size == 2 }
+        check(sent.last().contains("Сколько я сегодня спал?") && sent.last().contains("8 ч 0 мин") && !sent.last().contains("Шаги:"))
+        return "PASS health UI: source/period dropdowns, explicit read, preview, cancel, source invalidation, revoked consent rejection, explicit send, disconnect, all-time history gate and revocation, unavailable device, sleep question with reviewed sleep-only data; fake records only."
     } catch (e: Throwable) {
         screenshot("health-ui-failure.png")
         throw e
@@ -159,13 +182,15 @@ private class FakeAssistantHealthAccess(private val state: AssistantHealthAvaila
     @Volatile var reads = 0
     @Volatile var disconnects = 0
     @Volatile var lastRange: AssistantHealthRange? = null
+    @Volatile var lastSelected: Set<AssistantHealthMetric> = emptySet()
     override fun availability() = state
     override fun historyAvailable() = true
     override suspend fun grantedPermissions() = permissions
     override suspend fun read(source: AssistantHealthSource, range: AssistantHealthRange, selected: Set<AssistantHealthMetric>): AssistantHealthSummary {
         reads++
         lastRange = range
-        return AssistantHealthSummary(source, range, selected, permissions, mapOf(AssistantHealthMetric.STEPS to "1234"))
+        lastSelected = selected
+        return AssistantHealthSummary(source, range, selected, permissions, mapOf(AssistantHealthMetric.STEPS to "1234", AssistantHealthMetric.SLEEP to "8 ч 0 мин"))
     }
     override suspend fun disconnect() { disconnects++; permissions = emptySet() }
 }

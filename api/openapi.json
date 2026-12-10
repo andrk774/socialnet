@@ -39141,10 +39141,9 @@
       "in": "query",
       "schema": {
        "type": "string",
-       "minLength": 2,
        "maxLength": 64
       },
-      "description": "Запрос после удаления пробелов по краям"
+      "description": "Обычно 2–64 символа; при активных фильтрах users разрешён пустой запрос или один символ"
      },
      {
       "name": "type",
@@ -39175,7 +39174,138 @@
        "minimum": 1,
        "maximum": 50
       },
-      "description": "В отдельном разделе: до 50; нет курсора"
+      "description": "До 50 результатов"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "Курсор id только для users с активными фильтрами; ответ содержит next_cursor"
+     },
+     {
+      "name": "city",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Город профиля или видимого раздела контактов"
+     },
+     {
+      "name": "work",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Название места работы"
+     },
+     {
+      "name": "school",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Учебное заведение"
+     },
+     {
+      "name": "school_city",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Город учебного заведения"
+     },
+     {
+      "name": "username",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Часть имени пользователя"
+     },
+     {
+      "name": "family",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Семейное положение, точное значение видимого раздела профиля"
+     },
+     {
+      "name": "gender",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Мужской",
+        "Женский"
+       ]
+      },
+      "description": "Пол из видимого раздела профиля"
+     },
+     {
+      "name": "education",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Среднее и дополнительное",
+        "Высшее"
+       ]
+      },
+      "description": "Уровень образования; параметры образования должны совпасть в одной записи"
+     },
+     {
+      "name": "graduation_year",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Год выпуска от 1900 до текущего года + 10"
+     },
+     {
+      "name": "age_from",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 120
+      },
+      "description": "Возраст по дате рождения в видимом разделе профиля; закрытая дата учётной записи не используется"
+     },
+     {
+      "name": "age_to",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 120
+      },
+      "description": "Возраст по дате рождения в видимом разделе профиля; закрытая дата учётной записи не используется"
+     },
+     {
+      "name": "with_photo",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "Только с аватаром"
+     },
+     {
+      "name": "friends_only",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "Только взаимные друзья текущего пользователя; включает скрытых из общего поиска друзей"
      }
     ],
     "responses": {
@@ -39457,7 +39587,7 @@
       }
      },
      "400": {
-      "description": "bad_request: q не 2–64 символа или неизвестный type",
+      "description": "bad_request или bad_filter: неверный запрос, фильтр или диапазон возраста",
       "content": {
        "application/json": {
         "schema": {
@@ -39497,7 +39627,7 @@
       }
      }
     },
-    "description": "Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.\n\nAPI-токен: нужен scope profile. Проверки владельца, приватности и роли сохраняются. Ботам сообщества маршрут недоступен.",
+    "description": "Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. Фильтры людей применяются только к type=users и учитывают видимость профиля и его разделов. Фильтрованный ответ users содержит next_cursor (id). В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.\n\nAPI-токен: нужен scope profile. Проверки владельца, приватности и роли сохраняются. Ботам сообщества маршрут недоступен.",
     "x-api-token": {
      "allowed": true,
      "scope": "profile",
