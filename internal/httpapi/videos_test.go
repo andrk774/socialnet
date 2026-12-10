@@ -19,33 +19,42 @@ func checkMP4(t *testing.T, base string, v map[string]any, vid string) {
 	if v["mp4_url"] != "/video/"+vid+"/720p.mp4" {
 		t.Fatalf("mp4_url: %v", v["mp4_url"])
 	}
-	req, _ := http.NewRequest("GET", base+v["mp4_url"].(string), nil)
-	req.Header.Set("Range", "bytes=0-99")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	sources, ok := v["mp4_sources"].(map[string]any)
+	if !ok || len(sources) != 2 {
+		t.Fatalf("mp4 sources: %v", v["mp4_sources"])
 	}
-	resp.Body.Close()
-	if resp.StatusCode != 206 || resp.Header.Get("Content-Type") != "video/mp4" {
-		t.Fatalf("mp4 range: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
-	}
-	resp, err = http.Get(base + v["mp4_url"].(string))
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	f := filepath.Join(t.TempDir(), "v.mp4")
-	if err := os.WriteFile(f, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	probe, err := av.ProbeFile(t.Context(), f)
-	if err != nil || probe.Video() == nil || probe.Audio() == nil || probe.Seconds < 2.5 || probe.Seconds > 3.5 || probe.Video().Height != 720 {
-		t.Fatalf("mp4 probe: %+v %v", probe, err)
-	}
-	// faststart: индекс (moov) до данных (mdat), видео начинает играть сразу
-	if moov, mdat := strings.Index(string(data[:4096]), "moov"), strings.Index(string(data), "mdat"); moov < 0 || moov > mdat {
-		t.Fatalf("moov at %d, mdat at %d", moov, mdat)
+	for quality, height := range map[string]int{"360p": 360, "720p": 720} {
+		if sources[quality] != "/video/"+vid+"/"+quality+".mp4" {
+			t.Fatalf("source %s: %v", quality, sources)
+		}
+		req, _ := http.NewRequest("GET", base+sources[quality].(string), nil)
+		req.Header.Set("Range", "bytes=0-99")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 206 || resp.Header.Get("Content-Type") != "video/mp4" {
+			t.Fatalf("mp4 range: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		resp, err = http.Get(base + sources[quality].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		f := filepath.Join(t.TempDir(), "v.mp4")
+		if err := os.WriteFile(f, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		probe, err := av.ProbeFile(t.Context(), f)
+		if err != nil || probe.Video() == nil || probe.Audio() == nil || probe.Seconds < 2.5 || probe.Seconds > 3.5 || probe.Video().Height != height {
+			t.Fatalf("mp4 probe: %+v %v", probe, err)
+		}
+		// faststart: индекс (moov) до данных (mdat), видео начинает играть сразу
+		if moov, mdat := strings.Index(string(data[:4096]), "moov"), strings.Index(string(data), "mdat"); moov < 0 || moov > mdat {
+			t.Fatalf("moov at %d, mdat at %d", moov, mdat)
+		}
 	}
 }
 
@@ -111,6 +120,20 @@ func TestVideo(t *testing.T) {
 		t.Fatal("poster")
 	}
 	checkMP4(t, ts.URL, v, vid)
+	// A legacy best-only video gains its missing lower quality without downgrading the default.
+	if _, err := srv.store.Pool().Exec(t.Context(), `UPDATE videos SET mp4_renditions=ARRAY['720p'] WHERE id=$1`, vid); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := get("/video/" + vid + "/360p.mp4"); r.StatusCode != 404 {
+		t.Fatal("unpublished rendition served")
+	}
+	if n, err := srv.store.EnqueueMP4Backfill(t.Context()); err != nil || n != 1 {
+		t.Fatalf("legacy backfill: %d %v", n, err)
+	}
+	if did, err := wk.ProcessOne(t.Context()); !did || err != nil {
+		t.Fatalf("lower-quality backfill: %v %v", did, err)
+	}
+	checkMP4(t, ts.URL, anna.req("GET", p("/videos/%s", vid), nil, 200), vid)
 
 	for _, bad := range []string{"../../../etc/passwd", "secret.txt", "360p_0000.ts.bak"} {
 		if resp, _ := get("/video/" + vid + "/" + bad); resp.StatusCode != 404 {
@@ -134,11 +157,11 @@ func TestVideo(t *testing.T) {
 	if err := os.Remove(mp4Path); err != nil {
 		t.Fatal(err)
 	}
-	srv.store.Pool().Exec(t.Context(), `UPDATE videos SET mp4 = NULL`) //nolint:errcheck
+	srv.store.Pool().Exec(t.Context(), `UPDATE videos SET mp4 = NULL, mp4_renditions='{}'`) //nolint:errcheck
 	if v := anna.req("GET", p("/videos/%s", vid), nil, 200); v["mp4_url"] != nil {
 		t.Fatalf("mp4_url without file: %v", v)
 	}
-	if n, err := srv.store.EnqueueMP4Backfill(t.Context()); err != nil || n != 1 {
+	if n, err := srv.store.EnqueueMP4Backfill(t.Context()); err != nil || n != 2 {
 		t.Fatalf("backfill queued %d %v", n, err)
 	}
 	if n, _ := srv.store.EnqueueMP4Backfill(t.Context()); n != 0 {
@@ -146,6 +169,9 @@ func TestVideo(t *testing.T) {
 	}
 	if did, err := wk.ProcessOne(t.Context()); !did || err != nil {
 		t.Fatalf("backfill worker: %v %v", did, err)
+	}
+	if did, err := wk.ProcessOne(t.Context()); !did || err != nil {
+		t.Fatalf("second backfill worker: %v %v", did, err)
 	}
 	checkMP4(t, ts.URL, anna.req("GET", p("/videos/%s", vid), nil, 200), vid)
 

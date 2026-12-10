@@ -22,22 +22,24 @@ import { CommunityApps } from "./appdirectory.js";
 import { Icon } from "./shellparts.js";
 // ---------- лента, запись, хэштег ----------
 export function FeedPage() {
-    const [mode, setMode] = useState("interests");
+    const [mode, setMode] = useState("recommendations");
     const [revision, setRevision] = useState(0);
     return (h("section", { class: "feed-page" },
         h("div", { class: "feed-top-card" },
             h("header", { class: "feed-heading" },
                 h("h1", null, "\u041B\u0435\u043D\u0442\u0430"),
-                h("nav", { class: "feed-view-tabs", "aria-label": "\u0412\u0438\u0434 \u043B\u0435\u043D\u0442\u044B" }, [["interests", "Для вас"], ["subscriptions", "Подписки"]].map(([value, label]) => h("button", { class: mode === value ? "active" : "", "aria-pressed": mode === value, onClick: () => setMode(value) }, label))),
+                h("nav", { class: "feed-view-tabs", "aria-label": "\u0412\u0438\u0434 \u043B\u0435\u043D\u0442\u044B" }, [["recommendations", "Рекомендации"], ["subscriptions", "Подписки"]].map(([value, label]) => h("button", { class: mode === value ? "active" : "", "aria-pressed": mode === value, onClick: () => setMode(value) }, label))),
                 h("details", { class: "feed-options" },
                     h("summary", { "aria-label": "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B" },
-                        "\u041F\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438 ",
+                        mode === "recommendations" ? "Умная лента" : "По времени",
+                        " ",
                         h("span", { "aria-hidden": "true" }, "\u2304")),
                     h("div", { class: "feed-options-panel" },
-                        h("p", { class: "muted" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043D\u043E\u0432\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
+                        h("p", { class: "muted" }, mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"),
                         h("label", null,
                             "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A",
                             h("select", { value: mode, onChange: e => setMode(e.currentTarget.value) },
+                                h("option", { value: "recommendations" }, "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
                                 h("option", { value: "subscriptions" }, "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0438"),
                                 h("option", { value: "interests" }, "\u041F\u043E \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0430\u043C"),
                                 h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),

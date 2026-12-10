@@ -1,0 +1,42 @@
+﻿const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '../static');
+const sample = { id: 101, author: {id: 7, username: 'qa_author', first_name: 'Автор', last_name: 'проверки', avatar_url: null}, text: 'Запись для рекомендаций', photos: [], tracks: [], videos: [], documents: [], routes: [], poll: null, audience: 'everyone', bookmarked: false, likes_count: 0, comments_count: 0, my_reaction: null, reactions: {}, created_at: '2026-12-10T10:00:00Z', recommendation_reason: 'По вашим интересам' };
+let rejectHide = true;
+const calls = [];
+const server = http.createServer((req, res) => {
+  const p = new URL(req.url, 'http://localhost').pathname;
+  if (p.startsWith('/api/v1/')) {
+    res.setHeader('Content-Type', 'application/json'); calls.push(req.method + ' ' + p);
+    if (p.endsWith('/recommendation-hide') && req.method === 'PUT' && rejectHide) { rejectHide = false; res.statusCode = 503; return res.end(JSON.stringify({error:{code:'qa_unavailable', message:'Сервис временно недоступен'}})); }
+    if (p === '/api/v1/feed') return res.end(JSON.stringify({items:[sample],next_cursor:null}));
+    if (p.endsWith('/view')) { res.statusCode = 204; return res.end(); }
+    return res.end(JSON.stringify({items:[],next_cursor:null,hidden:req.method==='PUT'}));
+  }
+  if (p === '/') {res.setHeader('Content-Type','text/html'); return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/social-polish.css"><div id="root"></div><script type="module">import{h,render}from'/vendor/preact/index.js';import{PostList}from'/app/posts.js';import{setMe}from'/app/session.js';setMe({id:42,username:'qa'});render(h(PostList,{path:'/feed?mode=recommendations',empty:'Нет записей'}),document.getElementById('root'));</script>`);}
+  const file = path.resolve(root, '.' + p);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) {res.statusCode=404;return res.end();}
+  res.setHeader('Content-Type',p.endsWith('.css')?'text/css':p.endsWith('.js')?'text/javascript':'application/octet-stream'); fs.createReadStream(file).pipe(res);
+});
+(async () => {
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const browser = await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+  try {
+    const page=await browser.newPage({viewport:{width:390,height:850}}); const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.getByText('По вашим интересам',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Не интересно',exact:true}).click();
+    await page.waitForFunction(()=>document.body.textContent.includes('Сервис временно недоступен'));
+    assert.equal(await page.locator('article.post').count(),1,'Failed hide removed post');
+    await page.getByRole('button',{name:'Не интересно',exact:true}).click();
+    await page.getByRole('status').waitFor(); assert.equal(await page.locator('article.post').count(),0);
+    await page.getByRole('button',{name:'Отменить',exact:true}).click();
+    await page.getByText('Запись для рекомендаций',{exact:true}).waitFor();
+    assert.equal(await page.locator('article.post').count(),1);
+    assert.equal(calls.filter(x=>x==='PUT /api/v1/posts/101/recommendation-hide').length,2);
+    assert.equal(calls.filter(x=>x==='DELETE /api/v1/posts/101/recommendation-hide').length,1);
+    assert.deepEqual(errors,[]);
+    console.log('PASS recommendations: reason, failed hide keeps post, persisted hide, undo, no duplicate posts. Local fixtures only.');
+  } finally {await browser.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});

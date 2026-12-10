@@ -93,7 +93,7 @@ schemas = {
                 likes_count=int_, comments_count=int_, liked_by_me=bool_,
                 my_reaction=nullable(enum("like", "love", "haha", "wow", "sad", "angry")),
                 reactions={"type": "object", "additionalProperties": int_},
-                created_at=dt, **{"edited_at?": dt, "location?": S("ContentLocation")}),
+                created_at=dt, **{"edited_at?": dt, "location?": S("ContentLocation"), "recommendation_reason?": str_}),
     "Comment": obj(id=int_, post_id=int_, **{"parent_id?": int_, "reply_to?": S("UserCard")}, replies_count=int_,
                    author=S("UserCard"), text=str_, created_at=dt, photos=arr(S("Photo")), tracks=arr(S("PostTrack")), videos=arr(S("PostVideo")), documents=arr(S("PostDocument")), sticker=str_, likes_count=int_, my_reaction=str_),
     "Attachment": obj(kind=enum("photo", "track", "voice", "document"), id=uuid, url=str_,
@@ -162,7 +162,7 @@ schemas = {
     "CallbackServer": obj(community_id=int_, url=str_, events=arr(str_), status=enum("unconfirmed", "active", "failing"),
                           last_error=str_, updated_at=dt),
     "Video": obj(id=uuid, owner_id=int_, title=str_, description=str_, status=enum("processing", "ready", "failed"),
-                 **{"duration_sec?": int_, "width?": int_, "height?": int_, "poster_url?": str_, "hls_url?": str_, "mp4_url?": str_},
+                 **{"duration_sec?": int_, "width?": int_, "height?": int_, "poster_url?": str_, "hls_url?": str_, "mp4_url?": str_, "mp4_sources?": {"type":"object","additionalProperties":str_}},
                  qualities=arr(str_), created_at=dt),
 }
 
@@ -296,7 +296,9 @@ r("GET", A + "/comments/{id}/reactions", "posts", "Comment reactions, after user
 r("POST", A + "/comments/{id}/reactions", "posts", "Set comment reaction", obj(reaction=enum("like","love","haha","wow","sad","angry")), code=204)
 r("DELETE", A + "/comments/{id}/reactions", "posts", "Remove comment reaction", code=204)
 r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=lst(S("Post")))
-r("GET", A + "/feed", "posts", "Лента", resp=lst(S("Post")))
+r("GET", A + "/feed", "posts", "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы", resp=lst(S("Post")))
+r("PUT", A + "/posts/{id}/recommendation-hide", "posts", "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен", resp=obj(hidden=bool_))
+r("DELETE", A + "/posts/{id}/recommendation-hide", "posts", "Отменить скрытие записи из своих рекомендаций", resp=obj(hidden=bool_))
 r("GET", A + "/clips", "posts", "Клипы до 3 минут, новые первыми", resp=lst(S("Post")))
 r("GET", A + "/hashtags/{tag}/posts", "posts", "Посты по хэштегу", resp=lst(S("Post")))
 # --- уведомления ---
@@ -1117,8 +1119,48 @@ contract("PATCH","/scheduled-posts/{sid}","Автор либо admin сообщ�
 search_models={"users":S("UserCard"),"communities":S("Community"),"tracks":S("Track"),"hikes":S("Event"),"articles":S("Article"),
     "routes":obj(id=uuid,title=str_,distance_m=int_,gain_m=int_,author=S("UserCard"),url=str_),"posts":S("Post"),"clips":S("Post"),"videos":S("Video")}
 search_all=obj(**{key:arr(model) for key,model in search_models.items() if key!="clips"})
-R[("GET",A+"/search")].update(summary="Поиск доступных пользователей, сообществ и материалов",resp={"anyOf":[search_all]+[obj(items=nullable(arr(model)) if key in ("tracks","communities") else arr(model)) for key,model in search_models.items()]},parameters=[qparam("q",{"type":"string","minLength":2,"maxLength":64},"Запрос после удаления пробелов по краям"),qparam("type",enum("users","communities","tracks","hikes","articles","routes","posts","clips","videos","all"),"По умолчанию users; all — до 5 результатов каждого раздела, без отдельного clips"),qparam("limit",{"type":"integer","default":20,"minimum":1,"maximum":50},"В отдельном разделе: до 50; нет курсора")])
-contract("GET","/search","Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.",errors={400:"bad_request: q не 2–64 символа или неизвестный type",401:"Нет активного токена",403:"Недостаточно полномочий",429:"Ограничение частоты"},response={"items":[]})
+R[("GET",A+"/search")].update(summary="Поиск доступных пользователей, сообществ и материалов",resp={"anyOf":[search_all]+[obj(items=nullable(arr(model)) if key in ("tracks","communities") else arr(model)) for key,model in search_models.items()]},parameters=[
+    qparam("q",{"type":"string","maxLength":64},"Обычно 2–64 символа; при активных фильтрах users разрешён пустой запрос или один символ"),
+    qparam("type",enum("users","communities","tracks","hikes","articles","routes","posts","clips","videos","all"),"По умолчанию users; all — до 5 результатов каждого раздела, без отдельного clips"),
+    qparam("limit",{"type":"integer","default":20,"minimum":1,"maximum":50},"До 50 результатов"),
+    qparam("after",int_,"Курсор id только для users с активными фильтрами; ответ содержит next_cursor"),
+    *[qparam(k,{"type":"string","maxLength":100},desc) for k,desc in {"city":"Город профиля или видимого раздела контактов","work":"Название места работы","school":"Учебное заведение","school_city":"Город учебного заведения","username":"Часть имени пользователя","family":"Семейное положение, точное значение видимого раздела профиля"}.items()],
+    qparam("gender",enum("Мужской","Женский"),"Пол из видимого раздела профиля"),
+    qparam("education",enum("Среднее и дополнительное","Высшее"),"Уровень образования; параметры образования должны совпасть в одной записи"),
+    qparam("graduation_year",str_,"Год выпуска от 1900 до текущего года + 10"),
+    *[qparam(k,{"type":"integer","minimum":1,"maximum":120},"Возраст по дате рождения в видимом разделе профиля; закрытая дата учётной записи не используется") for k in ("age_from","age_to")],
+    qparam("with_photo",bool_,"Только с аватаром"), qparam("friends_only",bool_,"Только взаимные друзья текущего пользователя; включает скрытых из общего поиска друзей")])
+contract("GET","/search","Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. Фильтры людей применяются только к type=users и учитывают видимость профиля и его разделов. Фильтрованный ответ users содержит next_cursor (id). В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.",errors={400:"bad_request или bad_filter: неверный запрос, фильтр или диапазон возраста",401:"Нет активного токена",403:"Недостаточно полномочий",429:"Ограничение частоты"},response={"items":[]})
+
+booking_slot=obj(id=int_,owner_id=int_,title=str_,starts_at=dt,ends_at=dt,username=str_,closed=bool_,booking_id=nullable(int_))
+booking=obj(id=int_,slot_id=int_,owner_id=int_,guest_id=int_,title=str_,starts_at=dt,ends_at=dt,owner_name=str_,guest_name=str_,note=str_,status=enum("booked","cancelled"))
+r("GET",A+"/booking","service","Свободное время, своё расписание и записи",resp=obj(slots=arr(booking_slot),schedule=arr(booking_slot),bookings=arr(booking)))
+contract("GET","/booking","Свободные интервалы доступны с учётом блокировок. Расписание — только своё; записи и заметки — только организатору и гостю. Время ISO 8601, отображение в часовом поясе клиента.",response={"slots":[],"schedule":[],"bookings":[]})
+r("POST",A+"/booking/slots","service","Открыть время для записи",body=obj(title=short_text,starts_at=dt,ends_at=dt),resp=obj(id=int_),code=201)
+contract("POST","/booking/slots","Будущее время до 6 месяцев, длительность 15 минут–8 часов. Пересечения своих активных интервалов запрещены. До 300 будущих интервалов.",errors={401:"Нет сеанса",409:"Пересечение или лимит",422:"Некорректное время"},request={"title":"Консультация","starts_at":"2027-01-10T09:00:00Z","ends_at":"2027-01-10T10:00:00Z"})
+r("POST",A+"/booking/slots/{id}/reserve","service","Записаться на свободное время",body=obj(**{"note?":str_}),resp=obj(id=int_),code=201)
+contract("POST","/booking/slots/{id}/reserve","Один активный гость на интервал, защищено транзакцией и уникальным индексом. Повтор того же гостя возвращает 200 и тот же id; занятое время — 409. До 50 будущих записей.",request={"note":"Консультация по проекту"})
+for path,summary in [("/booking/{id}/cancel","Отменить свою запись"),("/booking/slots/{id}/close","Закрыть свой интервал")]:
+    r("POST",A+path,"service",summary,code=204)
+    contract("POST",path,"Отмена доступна гостю и организатору, закрытие — только владельцу интервала. Закрытие атомарно отменяет активную запись.")
+step=obj(label=short_text,approver_id=int_)
+flow=obj(id=int_,name=short_text,steps=arr(step),enabled=bool_)
+run=obj(id=uuid,workflow_id=int_,initiator_id=int_,title=str_,description=str_,steps=arr(step),current_step=int_,status=enum("pending","approved","rejected","cancelled"),decisions=arr(obj(step=int_,actor_id=int_,decision=enum("approve","reject","cancel"),comment=str_,at=dt)),updated_at=dt)
+r("GET",A+"/communities/{id}/workflows","service","Сценарии сообщества и доступные заявки",resp=obj(can_edit=bool_,flows=arr(flow),members=arr(obj(id=int_,username=str_)),runs=arr(run)))
+contract("GET","/communities/{id}/workflows","Участник сообщества; Bot API токены не допускаются. Заявки видны инициатору, назначенным согласующим и администраторам. До 50 сценариев и 100 последних доступных заявок.")
+r("POST",A+"/communities/{id}/workflows","service","Создать или изменить сценарий согласования",body=obj(name=short_text,steps=arr(step),enabled=bool_,**{"id?":int_}),resp=obj(id=int_))
+contract("POST","/communities/{id}/workflows","Администратор сообщества. От 1 до 10 последовательных этапов; согласующие должны быть действующими участниками. Изменения не меняют снимки уже запущенных заявок.")
+r("POST",A+"/communities/{id}/workflow-runs","service","Начать согласование",body=obj(id=uuid,workflow_id=int_,title=short_text,**{"description?":str_}),resp=obj(id=uuid),code=201)
+contract("POST","/communities/{id}/workflow-runs","Участник сообщества. До 20 запусков в час; повтор UUID с тем же содержимым возвращает 200, с другим — 409. Неактивный согласующий запрещает запуск. Снимок этапов и уведомление сохраняются транзакционно.")
+r("POST",A+"/communities/{id}/workflow-runs/{run}/decision","service","Решение по текущему этапу",body=obj(step=int_,decision=enum("approve","reject","cancel"),**{"comment?":str_}),code=204)
+contract("POST","/communities/{id}/workflow-runs/{run}/decision","approve/reject — только текущий назначенный согласующий; cancel — инициатор или администратор. Текущий step обязателен, повтор/устаревшее решение возвращает 409. История и уведомление следующему участнику атомарны.")
+error_event=obj(type=enum("Error","TypeError","ReferenceError","SyntaxError","RangeError","URIError","UnhandledRejection"),component=enum("feed","messages","video","music","booking","workflows","other"),frames=arr(str_))
+r("POST",A+"/error-events","service","Сохранить обезличенное событие ошибки интерфейса",body=error_event,code=204)
+contract("POST","/error-events","Авторизованный пользователь. Не передавайте текст исключения, содержимое страницы, имена пользователей или URL с параметрами. Принимаются только пути /static/app/*.js:строка:колонка, до 12 кадров. Отдельный лимит частоты.",request={"type":"TypeError","component":"music","frames":["/static/app/music.js:123:45"]})
+r("GET",A+"/error-groups","moderation","Группы ошибок HTTP-сервера и веба",resp=obj(items=arr(obj(fingerprint=str_,source=str_,exception_type=str_,component=str_,frames=arr(str_),occurrences=int_,first_seen=dt,last_seen=dt,resolved_at=nullable(dt)))))
+contract("GET","/error-groups","Требуется system.read. Последние 200 групп; тексты исключений и параметры запросов не сохраняются. Сбор не охватывает аварии рабочих процессов вне HTTP.")
+r("POST",A+"/error-groups/{fingerprint}/resolve","moderation","Отметить группу решённой",code=204)
+contract("POST","/error-groups/{fingerprint}/resolve","Требуется system.manage. Новое повторение автоматически открывает группу снова.")
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openapi.json")

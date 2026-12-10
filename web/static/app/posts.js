@@ -413,7 +413,7 @@ function PollView({ postId, initial }) {
             voted && !poll.closed && h("button", { class: "link", onClick: retract }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0433\u043E\u043B\u043E\u0441")),
         h(ErrorLine, { error: error })));
 }
-export function PostView({ initial, onDelete }) {
+export function PostView({ initial, onDelete, onHide }) {
     const exposure = useRef(null);
     useEffect(() => { const el = exposure.current; if (!el || !window.IntersectionObserver)
         return; const observer = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) {
@@ -489,6 +489,7 @@ export function PostView({ initial, onDelete }) {
             " ",
             mine && h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, p.location ? "Изменить место" : "Указать место")),
         placePicker && h(LocationPicker, { initial: p.location, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/posts/${p.id}/location`, { location: value }); setP({ ...p, location: value }); setPlacePicker(false); } }),
+        p.recommendation_reason && h("p", { class: "muted post-text" }, p.recommendation_reason),
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: p.photos[0]?.url }),
@@ -528,6 +529,7 @@ export function PostView({ initial, onDelete }) {
                 h(Icon, { name: "bookmark" }),
                 h("span", { class: "bookmark-label" }, p.bookmarked ? "В закладках" : "В закладки")),
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": "\u041A\u0442\u043E \u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: p.audience, onChange: (e) => { const el = e.target; changeAudience(el.value, el); } }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
+            onHide && !mine && h("button", { class: "chip", onClick: () => act(() => onHide(p)) }, "\u041D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u043D\u043E"),
             !mine && h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
             h("a", { class: "post-footer-time", href: `/p/${p.id}` },
                 h(Time, { iso: p.created_at }))),
@@ -675,6 +677,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
 }
 export function Video({ src, mp4, poster, title, onPlay }) {
     const ref = useRef(null);
+    const switching = useRef(null);
     const id = (src || mp4 || poster)?.match(/\/video\/([0-9a-f-]{36})\//)?.[1];
     const [experience, setExperience] = useState(null);
     const [captions, setCaptions] = useState("");
@@ -703,6 +706,7 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         let active = true;
         setExperience(null);
         setQuality("");
+        switching.current = null;
         lastSave.current = 0;
         watched.current = 0;
         tick.current = 0;
@@ -718,6 +722,31 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         setCaptionURL("");
         return;
     } const url = URL.createObjectURL(new Blob([experience.captions], { type: "text/vtt" })); setCaptionURL(url); return () => URL.revokeObjectURL(url); }, [experience?.captions]);
+    useEffect(() => { if (switching.current && ref.current) {
+        ref.current.preload = "metadata";
+        ref.current.load();
+    } }, [quality]);
+    function changeQuality(next) {
+        const el = ref.current;
+        if (next === quality || !el)
+            return;
+        switching.current ??= { position: Number.isFinite(el.currentTime) ? el.currentTime : 0, playing: !el.paused && !el.ended };
+        setError(null);
+        setQuality(next);
+    }
+    function loaded() {
+        const el = ref.current;
+        if (!el)
+            return;
+        el.playbackRate = speed;
+        const previous = switching.current;
+        if (!previous)
+            return;
+        switching.current = null;
+        el.currentTime = Math.min(previous.position, Number.isFinite(el.duration) ? Math.max(0, el.duration - 0.05) : previous.position);
+        if (previous.playing)
+            void el.play().catch(setError);
+    }
     function progress(force = false) {
         const el = ref.current;
         if (!id || !el || !Number.isFinite(el.currentTime))
@@ -736,11 +765,14 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
     // Android — с подстройкой качества под сеть) или MP4 (остальные).
     const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+    const mp4Default = mp4 || experience?.video.mp4_url;
+    const mp4Source = quality ? (experience?.video.mp4_sources?.[quality] || mp4Default) : mp4Default;
+    const availableQualities = hls ? (experience?.video.qualities ?? []) : Object.keys(experience?.video.mp4_sources ?? {}).sort((a, b) => parseInt(a) - parseInt(b));
     return (h("figure", { class: "video" },
-        hls || mp4 ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => progress(true), onEnded: () => progress(true), onLoadedMetadata: () => { if (ref.current)
-                ref.current.playbackRate = speed; }, controls: true, preload: "none", poster: poster, playsInline: true },
+        hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
+                progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже.")); }, controls: true, preload: "none", poster: poster, playsInline: true },
             hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
-            mp4 && h("source", { src: mp4, type: "video/mp4" }),
+            mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
             captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
             h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
         title && h("figcaption", null, title),
@@ -752,11 +784,11 @@ export function Video({ src, mp4, poster, title, onPlay }) {
                         ref.current.playbackRate = rate; } }, [0.5, 0.75, 1, 1.25, 1.5, 2].map(n => h("option", { value: n },
                     n,
                     "\u00D7")))),
-            hls && experience && h("label", null,
+            availableQualities.length > 0 && h("label", null,
                 "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E",
-                h("select", { value: quality, onChange: e => { setQuality(e.currentTarget.value); setTimeout(() => ref.current?.load(), 0); } },
-                    h("option", { value: "" }, "\u0410\u0432\u0442\u043E"),
-                    experience.video.qualities?.map(q => h("option", { value: q }, q)))),
+                h("select", { "aria-label": "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u0438\u0434\u0435\u043E", value: quality, onChange: e => changeQuality(e.currentTarget.value) },
+                    h("option", { value: "" }, hls ? "Авто" : "Лучшее"),
+                    availableQualities.map(q => h("option", { key: q, value: q }, q)))),
             !!experience?.position && h("button", { class: "primary", type: "button", onClick: () => { if (ref.current) {
                     ref.current.currentTime = experience.position;
                     void ref.current.play().catch(setError);
@@ -915,6 +947,39 @@ export function PostList({ path, empty, header }) {
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [key, setKey] = useState(path);
+    const [hidden, setHidden] = useState(null);
+    const feedbackBusy = useRef(false);
+    const recommendations = path.startsWith("/feed?") && new URLSearchParams(path.split("?")[1]).get("mode") === "recommendations";
+    async function hide(p) {
+        if (feedbackBusy.current)
+            return;
+        feedbackBusy.current = true;
+        try {
+            await put(`/posts/${p.id}/recommendation-hide`);
+            setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
+            setHidden(p);
+        }
+        finally {
+            feedbackBusy.current = false;
+        }
+    }
+    async function undoHide() {
+        if (!hidden || feedbackBusy.current)
+            return;
+        feedbackBusy.current = true;
+        try {
+            await del(`/posts/${hidden.id}/recommendation-hide`);
+            setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]);
+            setHidden(null);
+            setError(null);
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            feedbackBusy.current = false;
+        }
+    }
     async function load(before) {
         setBusy(true);
         try {
@@ -939,8 +1004,11 @@ export function PostList({ path, empty, header }) {
     const add = (p) => setItems((xs) => [p, ...(xs ?? [])]);
     return (h("div", { class: "post-list" },
         header?.(add),
+        hidden && h("div", { class: "feed-top-card", role: "status" },
+            "\u0417\u0430\u043F\u0438\u0441\u044C \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439. ",
+            h("button", { class: "link", onClick: undoHide }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
         h(ErrorLine, { error: error }),
         items === null ? h(Loading, null) : items.length === 0 ? h(Empty, null, empty) :
-            items.map((p) => h(PostView, { key: p.id, initial: p, onDelete: () => setItems(items.filter((x) => x.id !== p.id)) })),
+            items.map((p) => h(PostView, { key: p.id, initial: p, onHide: recommendations ? hide : undefined, onDelete: () => setItems(items.filter((x) => x.id !== p.id)) })),
         cursor && h("button", { class: "ghost more", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")));
 }

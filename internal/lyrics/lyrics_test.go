@@ -84,3 +84,32 @@ func TestRateLimitAndBoundedCache(t *testing.T) {
 		t.Fatal("cache grew without bound")
 	}
 }
+
+func TestCompleteArtistCredits(t *testing.T) {
+	for _, tt := range []struct {
+		requested, returned string
+		match               bool
+	}{
+		{"MORGENSHTERN, Элджей", "MORGENSHTERN & Элджей", true},
+		{"Artist A, Artist B", "artist b feat. Artist A", true},
+		{"Artist A ft Artist B", "Artist A,Artist B", true},
+		{"AC/DC", "ac/dc", true},
+		{"Artist A, Artist B", "Artist A", false},
+		{"Artist A, Artist B", "Artist A & Artist C", false},
+		{"Artist A, Artist B", "Artist A & Artist B & Artist C", false},
+		{"Artist A, Artist B", "Artist A & Artist A", false},
+		{"Artist A,", "Artist A & ", false},
+	} {
+		t.Run(tt.requested+" / "+tt.returned, func(t *testing.T) {
+			c := New()
+			c.http.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+				body := strings.ReplaceAll(fixture, "Test Artist", tt.returned)
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			got := c.Lookup(context.Background(), "Test Song", tt.requested, 120)
+			if (got.Status == "found" && got.Text != "") != tt.match {
+				t.Fatalf("unexpected status: %s", got.Status)
+			}
+		})
+	}
+}

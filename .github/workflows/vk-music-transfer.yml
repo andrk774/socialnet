@@ -16,7 +16,8 @@ concurrency:
 jobs:
   transfer:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Browser/apt downloads can take 12+ minutes before the checks start.
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17-alpine

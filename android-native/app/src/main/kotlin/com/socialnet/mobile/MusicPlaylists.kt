@@ -1,4 +1,4 @@
-﻿package com.socialnet.mobile
+package com.socialnet.mobile
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +22,6 @@ import org.json.JSONObject
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  LazyColumn(Modifier.heightIn(max=240.dp)){items(lists,key={it.getLong("id")}){p->TextButton(enabled=!busy,onClick={add(p.getLong("id"))}){Text(p.optString("title"))}}}
- OutlinedTextField(title,{title=it.take(100)},enabled=!busy&&created==null,label={Text("Новый плейлист")},singleLine=true)
+ SocialTextField(title,{title=it.take(100)},enabled=!busy&&created==null,label={Text("Новый плейлист")},singleLine=true)
  }},confirmButton={TextButton(enabled=!busy&&title.isNotBlank(),onClick={add(null)}){Text(if(created==null)"Создать и добавить"else "Повторить добавление")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Закрыть")}})
 }

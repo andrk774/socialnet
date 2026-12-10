@@ -272,6 +272,10 @@ func (s *Server) handleServeVideo(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(file, ".ts"):
 		ctype = "video/mp2t"
 	case strings.HasSuffix(file, ".mp4"):
+		if _, exists := v.MP4Sources[strings.TrimSuffix(file, ".mp4")]; !exists {
+			http.NotFound(w, r)
+			return
+		}
 		ctype = "video/mp4"
 	case file == "poster.jpg":
 		ctype = "image/jpeg"

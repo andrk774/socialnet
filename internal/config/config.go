@@ -119,6 +119,7 @@ type Config struct {
 
 	// REDIS_URL — общие лимиты, тикеты WebSocket и события между экземплярами API.
 	RedisURL                                          string
+	MeiliURL, MeiliAPIKey                             string
 	KubeURL, KubeNamespace, KubeCAFile, KubeTokenFile string
 }
 
@@ -130,6 +131,8 @@ func Load() (Config, error) {
 		DatabaseURL:    os.Getenv("DATABASE_URL"),
 		JWTSecret:      []byte(os.Getenv("JWT_SECRET")),
 		CookieSecure:   true,
+		MeiliURL:       os.Getenv("MEILI_URL"),
+		MeiliAPIKey:    os.Getenv("MEILI_API_KEY"),
 	}
 
 	if c.DatabaseURL == "" {

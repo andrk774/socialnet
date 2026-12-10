@@ -7,17 +7,20 @@ import (
 
 // Search keeps the same visibility predicate as the normal post reader.
 func (s *Store) SearchPosts(ctx context.Context, viewer int64, q string, limit int, clips bool) ([]Post, error) {
+	ids := s.searchCandidates(ctx, "posts", q, limit)
 	return s.queryPosts(ctx, postSelect+` WHERE `+postVisible+`
- AND (lower(p.text) LIKE $2 OR EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id WHERE pv.post_id=p.id AND video_visible_to($1,v.id) AND lower(v.title) LIKE $2))
+ AND (($5::text[] IS NULL AND lower(p.text) LIKE $2) OR p.id::text=ANY($5) OR EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id WHERE pv.post_id=p.id AND video_visible_to($1,v.id) AND lower(v.title) LIKE $2))
  AND (NOT $4 OR EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id WHERE pv.post_id=p.id AND video_visible_to($1,v.id) AND v.status='ready' AND v.duration_sec BETWEEN 1 AND 180))
- ORDER BY p.id DESC LIMIT $3`, viewer, likePattern(q), limit, clips)
+ ORDER BY array_position($5::text[],p.id::text),p.id DESC LIMIT $3`, viewer, likePattern(q), limit, clips, ids)
 }
 
 func (s *Store) SearchVideos(ctx context.Context, viewer int64, q string, limit int) ([]Video, error) {
+	ids := s.searchCandidates(ctx, "videos", q, limit)
 	rows, err := s.pool.Query(ctx, `SELECT `+videoCols+` FROM videos WHERE status='ready' AND video_visible_to($1,id)
  AND EXISTS(SELECT 1 FROM users u WHERE u.id=videos.owner_id AND u.deleted_at IS NULL)
  AND EXISTS(SELECT 1 FROM post_videos pv JOIN posts p ON p.id=pv.post_id JOIN users a ON a.id=p.author_id LEFT JOIN communities c ON c.id=p.community_id WHERE pv.video_id=videos.id AND `+postVisible+`)
- AND lower(title || ' ' || description) LIKE $2 ORDER BY created_at DESC,id LIMIT $3`, viewer, likePattern(q), limit)
+ AND (($4::text[] IS NULL AND lower(title || ' ' || description) LIKE $2) OR id::text=ANY($4))
+ ORDER BY array_position($4::text[],id::text),created_at DESC,id LIMIT $3`, viewer, likePattern(q), limit, ids)
 	if err != nil {
 		return nil, err
 	}

@@ -233,7 +233,7 @@ private fun RegistrationField(
 ) {
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    OutlinedTextField(
+    SocialTextField(
         value, onChange, label = { Text(label) }, singleLine = true, enabled = enabled,
         modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(

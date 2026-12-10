@@ -28,7 +28,7 @@ import org.json.JSONObject
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){ChatPanelTheme{
   Scaffold(topBar={TopAppBar(title={Text(if(conversation==null)"Поиск по переписке"else "Поиск в беседе")},navigationIcon={IconButton(onClick=onClose){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Назад")}})}){padding->
    Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().padding(horizontal=16.dp)){
-    OutlinedTextField(query,{query=it.take(200)},modifier=Modifier.fillMaxWidth(),label={Text("Слово или фраза")},singleLine=true,enabled=!busy)
+    SocialTextField(query,{query=it.take(200)},modifier=Modifier.fillMaxWidth(),label={Text("Слово или фраза")},singleLine=true,enabled=!busy)
     Button(onClick={search()},enabled=!busy&&query.trim().length>=2,modifier=Modifier.fillMaxWidth()){Text("Найти во всей истории")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)

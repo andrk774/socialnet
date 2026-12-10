@@ -1,4 +1,4 @@
-﻿package com.socialnet.mobile
+package com.socialnet.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -40,8 +40,8 @@ import org.json.JSONObject
   if(c!=null)when(page){
    "manage"->{
     Text("Управление",style=MaterialTheme.typography.titleLarge)
-    OutlinedTextField(name,{name=it.take(100)},label={Text("Название")},modifier=Modifier.fillMaxWidth())
-    OutlinedTextField(description,{description=it.take(2000)},label={Text("Описание")},modifier=Modifier.fillMaxWidth())
+    SocialTextField(name,{name=it.take(100)},label={Text("Название")},modifier=Modifier.fillMaxWidth())
+    SocialTextField(description,{description=it.take(2000)},label={Text("Описание")},modifier=Modifier.fillMaxWidth())
     if(role=="owner")Row{Text("Закрытое сообщество",Modifier.weight(1f));Switch(closed,{closed=it})}
     Button(enabled=admin&&!busy&&name.isNotBlank(),onClick={run{val body=JSONObject().put("name",name.trim()).put("description",description);if(role=="owner")body.put("visibility",if(closed)"closed" else "open");api.update("/communities/$id",body,"PATCH");load();note="Настройки сохранены"}}){Text("Сохранить")}
    }
@@ -58,7 +58,7 @@ import org.json.JSONObject
     Text("Монетизация",style=MaterialTheme.typography.titleLarge)
     Text("Поддержка сообщества внутренними монетами socialnet")
     if(admin)Text("Баланс: ${wallet?.optLong("balance")?:0} монет")
-    OutlinedTextField(amount,{amount=it.filter(Char::isDigit).take(9)},label={Text("Сумма пожертвования")})
+    SocialTextField(amount,{amount=it.filter(Char::isDigit).take(9)},label={Text("Сумма пожертвования")})
     Button(enabled=!busy&&(amount.toLongOrNull()?:0)>0,onClick={confirm=true}){Text("Поддержать")}
     val tx=wallet?.optJSONObject("transactions")?.optJSONArray("items")
     if(tx!=null)for(i in 0 until tx.length()){val t=tx.getJSONObject(i);Text("${t.optString("created_at").take(10)} · ${t.optString("direction")} · ${t.optLong("amount")} монет")}
@@ -81,13 +81,16 @@ import org.json.JSONObject
  LaunchedEffect(Unit){try{val r=api.request("/users/me/notification-settings");settings=r.getJSONObject("settings");val a=r.optJSONArray("available_types");types=a?.let{(0 until it.length()).map{i->it.getString(i)}}?:emptyList();val m=settings!!.optJSONArray("muted_types");muted=m?.let{(0 until it.length()).map{i->it.getString(i)}.toSet()}?:emptySet()}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Ошибка"}}
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
   Text("Уведомления",style=MaterialTheme.typography.headlineSmall)
+  NotificationSoundSetting()
   FirebasePushSetting()
   NotificationDeliveryStatus(showConfigure=false){}
   BackgroundNotificationSetting()
   settings?.let{s->ListItem(headlineContent={Text("Уведомления от сервера")},supportingContent={Text("Сообщения и события с учётом тихих часов")},trailingContent={Switch(s.optBoolean("push_enabled",true),{checked->settings=JSONObject(s.toString()).put("push_enabled",checked);saved=false})})}
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
   if(saved)Text("Сохранено")
-  types.forEach{type->Row{Text(mapOf("admin_service" to "Служебные уведомления","admin_team" to "Сообщения команды SocialNet","like" to "Реакции","comment" to "Комментарии","friend_request" to "Заявки в друзья","friend_accepted" to "Принятые заявки в друзья","friend_accept" to "Принятые заявки в друзья","reply" to "Ответы","mention" to "Упоминания","follow" to "Новые подписчики","message" to "Сообщения")[type]?:"Другие события",Modifier.weight(1f));Switch(type !in muted,{checked->muted=if(checked)muted-type else muted+type;saved=false})}}
+  Text("Какие события получать",style=MaterialTheme.typography.titleMedium)
+  Text("Выберите события, о которых хотите получать уведомления.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  types.distinct().forEach{type->ListItem(headlineContent={Text(notificationTypeName(type))},trailingContent={Switch(type !in muted,{checked->muted=if(checked)muted-type else muted+type;saved=false})})}
   Button(enabled=settings!=null&&!busy,onClick={busy=true;scope.launch{try{val body=JSONObject(settings.toString()).put("muted_types",org.json.JSONArray(muted.toList()));api.update("/users/me/notification-settings",body);saved=true;error=""}catch(e:Exception){error=e.message?:"Ошибка"}finally{busy=false}}}){Text("Сохранить")}
  }
 }

@@ -63,11 +63,11 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
     item{OutlinedButton(onClick={picker.launch("image/*")},enabled=!state.busy,modifier=Modifier.fillMaxWidth()){Text("Добавить картинку · до 10 МБ")}}
     item{Text("Создать с ИИ",style=MaterialTheme.typography.titleLarge)}
     item{when(state.aiEnabled){false->Text("Генерация изображений не включена для вашего аккаунта. Её настраивает администратор.");null->Text("Не удалось проверить доступность ИИ. Нажмите «Обновить».");true->Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-     OutlinedTextField(state.prompt,{if(it.length<=1000)state.prompt=it},enabled=!state.busy,label={Text("Опишите стикер")},placeholder={Text("Рыжий кот радуется, прозрачный фон, без текста")},minLines=3,modifier=Modifier.fillMaxWidth())
+     SocialTextField(state.prompt,{if(it.length<=1000)state.prompt=it},enabled=!state.busy,label={Text("Опишите стикер")},placeholder={Text("Рыжий кот радуется, прозрачный фон, без текста")},minLines=3,modifier=Modifier.fillMaxWidth())
      Text("Описание передаётся провайдеру ИИ. Генерация может расходовать лимит сервиса. В чат ничего не отправляется автоматически.",style=MaterialTheme.typography.bodySmall)
      Button(onClick=state::generate,enabled=!state.busy&&state.prompt.trim().length>=3,modifier=Modifier.fillMaxWidth()){Text("Сгенерировать стикер")}
     }}}
-    state.result?.let{photo->item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){RemoteArtwork(api,photo.url,Modifier.fillMaxWidth().height(200.dp),fit=true);OutlinedTextField(state.title,{if(it.length<=64)state.title=it},enabled=!state.busy,label={Text("Название стикера")},modifier=Modifier.fillMaxWidth());Button(onClick=state::save,enabled=!state.busy&&state.title.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Добавить в мои стикеры")}}}}
+    state.result?.let{photo->item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){RemoteArtwork(api,photo.url,Modifier.fillMaxWidth().height(200.dp),fit=true);SocialTextField(state.title,{if(it.length<=64)state.title=it},enabled=!state.busy,label={Text("Название стикера")},modifier=Modifier.fillMaxWidth());Button(onClick=state::save,enabled=!state.busy&&state.title.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Добавить в мои стикеры")}}}}
     item{TextButton(onClick=state::load,enabled=!state.busy){Text("Обновить")}}
    }
   }}

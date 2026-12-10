@@ -25,6 +25,31 @@ class AssistantHealthTest {
         assertEquals(Instant.parse("2026-03-30T10:00:00Z"), week.end)
     }
 
+    @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+    @Test fun allTimeRequiresHistoryPermissionAndHasNoLowerDateLimit() {
+        val all = assistantHealthRange(range.end, range.zone, AssistantHealthPeriod.ALL)
+        assertTrue(all.allTime)
+        assertThrows(IllegalArgumentException::class.java) {
+            assistantHealthAggregateRequest(AssistantHealthSource.SAMSUNG, all, setOf(steps), setOf(steps.permission))
+        }
+        val grants = setOf(steps.permission, HEALTH_HISTORY_PERMISSION)
+        val request = assistantHealthAggregateRequest(AssistantHealthSource.SAMSUNG, all, setOf(steps), grants)
+        assertNull(request.timeRangeFilter.startTime)
+        assertEquals(range.end, request.timeRangeFilter.endTime)
+        assertEquals(setOf("com.sec.android.app.shealth"), request.dataOriginFilter.map { it.packageName }.toSet())
+        val s = summary().copy(range = all, granted = grants)
+        assertTrue(s.permissionsStillGranted(grants))
+        assertFalse(s.permissionsStillGranted(setOf(steps.permission)))
+        assertTrue(s.text().contains("всё время"))
+        assertFalse(s.text().contains("1970"))
+        assertFalse(s.copy(granted = setOf(steps.permission)).hasData)
+    }
+
+    @Test fun onlyAllTimeRequestsAdditionalHistoryAccess() {
+        assertEquals(setOf(steps.permission), assistantHealthPermissions(setOf(steps), AssistantHealthPeriod.WEEK))
+        assertEquals(setOf(steps.permission, HEALTH_HISTORY_PERMISSION), assistantHealthPermissions(setOf(steps), AssistantHealthPeriod.ALL))
+    }
+
     @Test fun missingDeniedAndMeasuredZeroRemainDifferent() {
         val s = summary().copy(selected = setOf(steps, sleep, heart), granted = setOf(steps.permission, sleep.permission),
             values = mapOf(steps to "0", sleep to null, heart to "SECRET"))

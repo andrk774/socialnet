@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
   Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
    listOf(512,1024,2048,4096,8192).forEach{mb->FilterChip(input==mb.toString(),{input=mb.toString();error=""},enabled=enabled&&mb<=maximum,label={Text(if(mb<1024)"$mb МБ" else "${mb/1024} ГБ")})}
   }
-  OutlinedTextField(input,{input=it.filter(Char::isDigit).take(10);error=""},modifier=Modifier.fillMaxWidth(),label={Text("Свой лимит, МБ")},singleLine=true,enabled=enabled,isError=error.isNotEmpty(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),supportingText={Text(error.ifEmpty{"От 128 до $maximum МБ с учётом свободного места"})})
+  SocialTextField(input,{input=it.filter(Char::isDigit).take(10);error=""},modifier=Modifier.fillMaxWidth(),label={Text("Свой лимит, МБ")},singleLine=true,enabled=enabled,isError=error.isNotEmpty(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),supportingText={Text(error.ifEmpty{"От 128 до $maximum МБ с учётом свободного места"})})
   Button(enabled=enabled&&input.toIntOrNull()!=null&&input.toIntOrNull()!=music.cacheLimitMb,onClick={
    maximum=music.maximumCacheLimitMb()
    try{music.setCacheLimit(input.toInt());error=""}catch(e:IllegalArgumentException){error=e.message?:"Проверьте лимит"}

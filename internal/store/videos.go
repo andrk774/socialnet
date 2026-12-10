@@ -4,31 +4,33 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
 type Video struct {
-	Audience    string     `json:"audience"`
-	Views       int64      `json:"views"`
-	ID          string     `json:"id"`
-	OwnerID     int64      `json:"owner_id"`
-	Title       string     `json:"title"`
-	Description string     `json:"description"`
-	Status      string     `json:"status"` // processing | ready | failed
-	DurationSec *int       `json:"duration_sec,omitempty"`
-	Width       *int       `json:"width,omitempty"`
-	Height      *int       `json:"height,omitempty"`
-	Qualities   []string   `json:"qualities"`
-	PosterURL   string     `json:"poster_url,omitempty"`
-	HLSURL      string     `json:"hls_url,omitempty"`
-	MP4URL      string     `json:"mp4_url,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	ReadyAt     *time.Time `json:"ready_at,omitempty"`
+	Audience    string            `json:"audience"`
+	Views       int64             `json:"views"`
+	ID          string            `json:"id"`
+	OwnerID     int64             `json:"owner_id"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Status      string            `json:"status"` // processing | ready | failed
+	DurationSec *int              `json:"duration_sec,omitempty"`
+	Width       *int              `json:"width,omitempty"`
+	Height      *int              `json:"height,omitempty"`
+	Qualities   []string          `json:"qualities"`
+	PosterURL   string            `json:"poster_url,omitempty"`
+	HLSURL      string            `json:"hls_url,omitempty"`
+	MP4URL      string            `json:"mp4_url,omitempty"`
+	MP4Sources  map[string]string `json:"mp4_sources,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+	ReadyAt     *time.Time        `json:"ready_at,omitempty"`
 }
 
-const videoCols = `id::text, owner_id, title, description, status, duration_sec, width, height, renditions, created_at, ready_at, mp4, (SELECT count(*) FROM video_views WHERE video_id=videos.id),audience`
+const videoCols = `id::text, owner_id, title, description, status, duration_sec, width, height, renditions, created_at, ready_at, mp4, (SELECT count(*) FROM video_views WHERE video_id=videos.id),audience,mp4_renditions`
 
 func scanVideos(rows pgx.Rows) ([]Video, error) {
 	defer rows.Close()
@@ -36,14 +38,19 @@ func scanVideos(rows pgx.Rows) ([]Video, error) {
 	for rows.Next() {
 		var v Video
 		var mp4 *string
+		var mp4Renditions []string
 		if err := rows.Scan(&v.ID, &v.OwnerID, &v.Title, &v.Description, &v.Status, &v.DurationSec,
-			&v.Width, &v.Height, &v.Qualities, &v.CreatedAt, &v.ReadyAt, &mp4, &v.Views, &v.Audience); err != nil {
+			&v.Width, &v.Height, &v.Qualities, &v.CreatedAt, &v.ReadyAt, &mp4, &v.Views, &v.Audience, &mp4Renditions); err != nil {
 			return nil, err
 		}
 		if v.Status == "ready" {
 			v.PosterURL, v.HLSURL = VideoURL(v.ID, "poster.jpg"), VideoURL(v.ID, "master.m3u8")
 			if mp4 != nil {
 				v.MP4URL = VideoURL(v.ID, *mp4+".mp4")
+			}
+			v.MP4Sources = make(map[string]string, len(mp4Renditions))
+			for _, quality := range mp4Renditions {
+				v.MP4Sources[quality] = VideoURL(v.ID, quality+".mp4")
 			}
 		}
 		out = append(out, v)
@@ -123,12 +130,18 @@ func (s *Store) DeleteVideo(ctx context.Context, id string, owner int64) error {
 }
 
 // VideoReady: mp4 — качество, для которого собран MP4 ("" — не собран).
-func (s *Store) VideoReady(ctx context.Context, id string, seconds, w, h int, qualities []string, mp4 string) (int64, error) {
+func (s *Store) VideoReady(ctx context.Context, id string, seconds, w, h int, qualities []string, mp4 string, additionalMP4 ...string) (int64, error) {
+	mp4Renditions := []string{}
+	for _, q := range qualities {
+		if q == mp4 || slices.Contains(additionalMP4, q) {
+			mp4Renditions = append(mp4Renditions, q)
+		}
+	}
 	var owner int64
 	err := s.pool.QueryRow(ctx, `
 		UPDATE videos SET status = 'ready', duration_sec = $2, width = $3, height = $4,
-		                  renditions = $5, ready_at = now(), error = '', mp4 = NULLIF($6, '')
-		WHERE id = $1::uuid AND status = 'processing' RETURNING owner_id`, id, seconds, w, h, qualities, mp4).Scan(&owner)
+		                  renditions = $5, ready_at = now(), error = '', mp4 = NULLIF($6, ''), mp4_renditions = $7
+		WHERE id = $1::uuid AND status = 'processing' RETURNING owner_id`, id, seconds, w, h, qualities, mp4, mp4Renditions).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNotFound // видео удалили, пока оно обрабатывалось
 	}
@@ -194,19 +207,37 @@ func (s *Store) RequeueStale(ctx context.Context, after time.Duration) (int64, e
 }
 
 func (s *Store) SetVideoMP4(ctx context.Context, id, rendition string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE videos SET mp4 = $2 WHERE id = $1::uuid AND status = 'ready'`, id, rendition)
+	_, err := s.pool.Exec(ctx, `UPDATE videos SET
+		mp4_renditions = CASE WHEN $2 = ANY(mp4_renditions) THEN mp4_renditions ELSE array_append(mp4_renditions, $2) END,
+		mp4 = (SELECT q FROM unnest(renditions) WITH ORDINALITY AS r(q,n)
+		       WHERE q = $2 OR q = ANY(mp4_renditions) ORDER BY n DESC LIMIT 1)
+		WHERE id = $1::uuid AND status = 'ready' AND $2 = ANY(renditions)`, id, rendition)
 	return err
 }
 
 // EnqueueMP4Backfill ставит в очередь сборку MP4 для видео, обработанных до
 // появления MP4. Повторный вызов не дублирует задачи.
 func (s *Store) EnqueueMP4Backfill(ctx context.Context) (int64, error) {
-	tag, err := s.pool.Exec(ctx, `
+	return s.EnqueueVideoMP4Backfill(ctx, "")
+}
+
+// An empty ID fills all missing renditions. Serialize enqueue calls across API replicas.
+func (s *Store) EnqueueVideoMP4Backfill(ctx context.Context, id string) (int64, error) {
+	var count int64
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(714031111)`); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
 		INSERT INTO jobs (kind, payload)
-		SELECT 'video_mp4', jsonb_build_object('video_id', v.id::text, 'rendition', v.renditions[array_length(v.renditions, 1)])
-		FROM videos v
-		WHERE v.status = 'ready' AND v.mp4 IS NULL AND array_length(v.renditions, 1) > 0
+		SELECT 'video_mp4', jsonb_build_object('video_id', v.id::text, 'rendition', r.quality)
+		FROM videos v CROSS JOIN LATERAL unnest(v.renditions) AS r(quality)
+		WHERE v.status = 'ready' AND ($1 = '' OR v.id::text = $1)
+		  AND NOT (r.quality = ANY(v.mp4_renditions))
 		  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = 'video_mp4' AND j.status IN ('queued', 'running')
-		                  AND j.payload->>'video_id' = v.id::text)`)
-	return tag.RowsAffected(), err
+		                  AND j.payload->>'video_id' = v.id::text AND j.payload->>'rendition' = r.quality)`, id)
+		count = tag.RowsAffected()
+		return err
+	})
+	return count, err
 }

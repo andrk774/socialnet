@@ -361,7 +361,7 @@ function PollView({ postId, initial }: { postId: number; initial: Poll }) {
   );
 }
 
-export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () => void }) {
+export function PostView({ initial, onDelete, onHide }: { initial: Post; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
   const exposure=useRef<HTMLElement>(null);
   useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
@@ -427,6 +427,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
       </header>
       {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
+      {p.recommendation_reason && <p class="muted post-text">{p.recommendation_reason}</p>}
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (
@@ -473,6 +474,7 @@ export function PostView({ initial, onDelete }: { initial: Post; onDelete?: () =
             {(Object.keys(audienceLabel) as Audience[]).filter((a) => a !== "list" || p.audience === "list").map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
           </select>
         )}
+        {onHide && !mine && <button class="chip" onClick={() => act(() => onHide(p))}>Не интересно</button>}
         {!mine && <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
         <a class="post-footer-time" href={`/p/${p.id}`}><Time iso={p.created_at}/></a>
       </footer>
@@ -557,18 +559,33 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
   </dialog>;
 }
 
+type VideoExperience = {position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string;mp4_url?:string;mp4_sources?:Record<string,string>}};
+
 export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: string; poster: string; title?: string; onPlay?: () => void }) {
   const ref=useRef<HTMLVideoElement>(null);
+  const switching=useRef<{position:number;playing:boolean}|null>(null);
   const id=(src||mp4||poster)?.match(/\/video\/([0-9a-f-]{36})\//)?.[1];
-  const [experience,setExperience]=useState<{position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string}}|null>(null);
+  const [experience,setExperience]=useState<VideoExperience|null>(null);
   const [captions,setCaptions]=useState("");const [captionURL,setCaptionURL]=useState("");const [quality,setQuality]=useState("");const [speed,setSpeed]=useState(1);
   const [clipStart,setClipStart]=useState("0");const [clipEnd,setClipEnd]=useState("10");const [editBusy,setEditBusy]=useState(false);const [editNote,setEditNote]=useState("");
   async function editMedia(action:string){setEditBusy(true);setError(null);try{await post(`/videos/${id}/edit-media`,{action,start:action==="cover"?(ref.current?.currentTime??0):Number(clipStart),end:Number(clipEnd)});setEditNote(action==="cover"?"Обложка обновлена. Обновите страницу для просмотра.":"Фрагмент создан в видеотеке и обрабатывается.")}catch(e){setError(e)}finally{setEditBusy(false)}}
   const [error,setError]=useState<unknown>(null);const lastSave=useRef(0);const watched=useRef(0);const tick=useRef(0);
-  useEffect(()=>{let active=true;setExperience(null);setQuality("");lastSave.current=0;watched.current=0;tick.current=0;
-    if(id)void get<{position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string}}>(`/videos/${id}/experience`).then(d=>{if(active){setExperience(d);setCaptions(d.captions)}},e=>{if(active)setError(e)});
+  useEffect(()=>{let active=true;setExperience(null);setQuality("");switching.current=null;lastSave.current=0;watched.current=0;tick.current=0;
+    if(id)void get<VideoExperience>(`/videos/${id}/experience`).then(d=>{if(active){setExperience(d);setCaptions(d.captions)}},e=>{if(active)setError(e)});
     return()=>{active=false};},[id]);
   useEffect(()=>{if(!experience?.captions){setCaptionURL("");return;}const url=URL.createObjectURL(new Blob([experience.captions],{type:"text/vtt"}));setCaptionURL(url);return()=>URL.revokeObjectURL(url);},[experience?.captions]);
+  useEffect(()=>{if(switching.current&&ref.current){ref.current.preload="metadata";ref.current.load();}},[quality]);
+  function changeQuality(next:string){
+    const el=ref.current;if(next===quality||!el)return;
+    switching.current??={position:Number.isFinite(el.currentTime)?el.currentTime:0,playing:!el.paused&&!el.ended};
+    setError(null);setQuality(next);
+  }
+  function loaded(){
+    const el=ref.current;if(!el)return;el.playbackRate=speed;
+    const previous=switching.current;if(!previous)return;switching.current=null;
+    el.currentTime=Math.min(previous.position,Number.isFinite(el.duration)?Math.max(0,el.duration-0.05):previous.position);
+    if(previous.playing)void el.play().catch(setError);
+  }
   function progress(force=false){const el=ref.current;if(!id||!el||!Number.isFinite(el.currentTime))return;const now=performance.now();if(!el.paused&&tick.current)watched.current+=Math.min((now-tick.current)/1000,2);tick.current=now;
     if(!force&&now-lastSave.current<15000)return;lastSave.current=now;const seconds=Math.min(watched.current,30);watched.current=0;
     void put(`/videos/${id}/progress`,{position:el.currentTime,watched:seconds}).catch(setError);
@@ -576,12 +593,15 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
   // Android — с подстройкой качества под сеть) или MP4 (остальные).
   const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+  const mp4Default=mp4||experience?.video.mp4_url;
+  const mp4Source=quality?(experience?.video.mp4_sources?.[quality]||mp4Default):mp4Default;
+  const availableQualities=hls?(experience?.video.qualities??[]):Object.keys(experience?.video.mp4_sources??{}).sort((a,b)=>parseInt(a)-parseInt(b));
   return (
     <figure class="video">
-      {hls || mp4 ? (
-        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>progress(true)} onEnded={()=>progress(true)} onLoadedMetadata={()=>{if(ref.current)ref.current.playbackRate=speed}} controls preload="none" poster={poster} playsInline>
+      {hls || mp4Source ? (
+        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже."));}} controls preload="none" poster={poster} playsInline>
           {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" />}
-          {mp4 && <source src={mp4} type="video/mp4" />}
+          {mp4Source && <source src={mp4Source} type="video/mp4" />}
           {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} default/>}
         </video>
       ) : (
@@ -592,7 +612,7 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
       {title && <figcaption>{title}</figcaption>}
       {id && <VideoSummary key={id} id={id}/>}
       <div class="row video-controls"><label>Скорость<select value={speed} onChange={e=>{const rate=+e.currentTarget.value;setSpeed(rate);if(ref.current)ref.current.playbackRate=rate}}>{[0.5,0.75,1,1.25,1.5,2].map(n=><option value={n}>{n}×</option>)}</select></label>
-      {hls&&experience&&<label>Качество<select value={quality} onChange={e=>{setQuality(e.currentTarget.value);setTimeout(()=>ref.current?.load(),0)}}><option value="">Авто</option>{experience.video.qualities?.map(q=><option value={q}>{q}</option>)}</select></label>}
+      {availableQualities.length>0&&<label>Качество<select aria-label="Качество видео" value={quality} onChange={e=>changeQuality(e.currentTarget.value)}><option value="">{hls?"Авто":"Лучшее"}</option>{availableQualities.map(q=><option key={q} value={q}>{q}</option>)}</select></label>}
       {!!experience?.position&&<button class="primary" type="button" onClick={()=>{if(ref.current){ref.current.currentTime=experience.position;void ref.current.play().catch(setError)}}}>Продолжить с {Math.floor(experience.position)} с</button>}</div>
       <ErrorLine error={error}/>
       {experience?.can_edit&&<label>Кому доступно видео<select value={experience.video.audience} onChange={async e=>{const audience=e.currentTarget.value;try{await put(`/videos/${id}/audience`,{audience});setExperience({...experience,video:{...experience.video,audience}})}catch(e){setError(e)}}}><option value="everyone">Все</option><option value="friends">Друзья</option><option value="only_me">Только я</option></select></label>}
@@ -688,6 +708,21 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(path);
+  const [hidden, setHidden] = useState<Post | null>(null);
+  const feedbackBusy = useRef(false);
+  const recommendations = path.startsWith("/feed?") && new URLSearchParams(path.split("?")[1]).get("mode") === "recommendations";
+  async function hide(p: Post) {
+    if (feedbackBusy.current) return;
+    feedbackBusy.current = true;
+    try { await put(`/posts/${p.id}/recommendation-hide`); setItems(xs => xs?.filter(x => x.id !== p.id) ?? []); setHidden(p); }
+    finally { feedbackBusy.current = false; }
+  }
+  async function undoHide() {
+    if (!hidden || feedbackBusy.current) return;
+    feedbackBusy.current = true;
+    try { await del(`/posts/${hidden.id}/recommendation-hide`); setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]); setHidden(null); setError(null); }
+    catch(e) { setError(e); } finally { feedbackBusy.current = false; }
+  }
 
   async function load(before?: number | null) {
     setBusy(true);
@@ -705,9 +740,10 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   return (
     <div class="post-list">
       {header?.(add)}
+      {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
       {items === null ? <Loading /> : items.length === 0 ? <Empty>{empty}</Empty> :
-        items.map((p) => <PostView key={p.id} initial={p} onDelete={() => setItems(items.filter((x) => x.id !== p.id))} />)}
+        items.map((p) => <PostView key={p.id} initial={p} onHide={recommendations ? hide : undefined} onDelete={() => setItems(items.filter((x) => x.id !== p.id))} />)}
       {cursor && <button class="ghost more" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}
     </div>
   );

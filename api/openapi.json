@@ -1137,6 +1137,9 @@
      },
      "location": {
       "$ref": "#/components/schemas/ContentLocation"
+     },
+     "recommendation_reason": {
+      "type": "string"
      }
     },
     "required": [
@@ -3011,6 +3014,12 @@
      },
      "mp4_url": {
       "type": "string"
+     },
+     "mp4_sources": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
      },
      "qualities": {
       "type": "array",
@@ -12831,6 +12840,753 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/booking": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Свободное время, своё расписание и записи",
+    "operationId": "get_api_v1_booking",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "slots": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "owner_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "title": {
+              "type": "string"
+             },
+             "starts_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "ends_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "username": {
+              "type": "string"
+             },
+             "closed": {
+              "type": "boolean"
+             },
+             "booking_id": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+             }
+            },
+            "required": [
+             "id",
+             "owner_id",
+             "title",
+             "starts_at",
+             "ends_at",
+             "username",
+             "closed",
+             "booking_id"
+            ]
+           }
+          },
+          "schedule": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "owner_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "title": {
+              "type": "string"
+             },
+             "starts_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "ends_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "username": {
+              "type": "string"
+             },
+             "closed": {
+              "type": "boolean"
+             },
+             "booking_id": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+             }
+            },
+            "required": [
+             "id",
+             "owner_id",
+             "title",
+             "starts_at",
+             "ends_at",
+             "username",
+             "closed",
+             "booking_id"
+            ]
+           }
+          },
+          "bookings": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "slot_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "owner_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "guest_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "title": {
+              "type": "string"
+             },
+             "starts_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "ends_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "owner_name": {
+              "type": "string"
+             },
+             "guest_name": {
+              "type": "string"
+             },
+             "note": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string",
+              "enum": [
+               "booked",
+               "cancelled"
+              ]
+             }
+            },
+            "required": [
+             "id",
+             "slot_id",
+             "owner_id",
+             "guest_id",
+             "title",
+             "starts_at",
+             "ends_at",
+             "owner_name",
+             "guest_name",
+             "note",
+             "status"
+            ]
+           }
+          }
+         },
+         "required": [
+          "slots",
+          "schedule",
+          "bookings"
+         ]
+        },
+        "example": {
+         "slots": [],
+         "schedule": [],
+         "bookings": []
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Свободные интервалы доступны с учётом блокировок. Расписание — только своё; записи и заметки — только организатору и гостю. Время ISO 8601, отображение в часовом поясе клиента.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/booking/slots": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Открыть время для записи",
+    "operationId": "post_api_v1_booking_slots",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "starts_at": {
+          "type": "string",
+          "format": "date-time"
+         },
+         "ends_at": {
+          "type": "string",
+          "format": "date-time"
+         }
+        },
+        "required": [
+         "title",
+         "starts_at",
+         "ends_at"
+        ]
+       },
+       "example": {
+        "title": "Консультация",
+        "starts_at": "2027-01-10T09:00:00Z",
+        "ends_at": "2027-01-10T10:00:00Z"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Пересечение или лимит",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Некорректное время",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Будущее время до 6 месяцев, длительность 15 минут–8 часов. Пересечения своих активных интервалов запрещены. До 300 будущих интервалов.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/booking/slots/{id}/close": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Закрыть свой интервал",
+    "operationId": "post_api_v1_booking_slots_id_close",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Отмена доступна гостю и организатору, закрытие — только владельцу интервала. Закрытие атомарно отменяет активную запись.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/booking/slots/{id}/reserve": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Записаться на свободное время",
+    "operationId": "post_api_v1_booking_slots_id_reserve",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "note": {
+          "type": "string"
+         }
+        }
+       },
+       "example": {
+        "note": "Консультация по проекту"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Один активный гость на интервал, защищено транзакцией и уникальным индексом. Повтор того же гостя возвращает 200 и тот же id; занятое время — 409. До 50 будущих записей.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/booking/{id}/cancel": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Отменить свою запись",
+    "operationId": "post_api_v1_booking_id_cancel",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Отмена доступна гостю и организатору, закрытие — только владельцу интервала. Закрытие атомарно отменяет активную запись.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
   "/api/v1/bookmarks": {
    "get": {
     "tags": [
@@ -18751,6 +19507,792 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/communities/{id}/workflow-runs": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Начать согласование",
+    "operationId": "post_api_v1_communities_id_workflow_runs",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "workflow_id": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "description": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "workflow_id",
+         "title"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Участник сообщества. До 20 запусков в час; повтор UUID с тем же содержимым возвращает 200, с другим — 409. Неактивный согласующий запрещает запуск. Снимок этапов и уведомление сохраняются транзакционно.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/communities/{id}/workflow-runs/{run}/decision": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Решение по текущему этапу",
+    "operationId": "post_api_v1_communities_id_workflow_runs_run_decision",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "step": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "decision": {
+          "type": "string",
+          "enum": [
+           "approve",
+           "reject",
+           "cancel"
+          ]
+         },
+         "comment": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "step",
+         "decision"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "approve/reject — только текущий назначенный согласующий; cancel — инициатор или администратор. Текущий step обязателен, повтор/устаревшее решение возвращает 409. История и уведомление следующему участнику атомарны.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/communities/{id}/workflows": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Сценарии сообщества и доступные заявки",
+    "operationId": "get_api_v1_communities_id_workflows",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "can_edit": {
+           "type": "boolean"
+          },
+          "flows": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+             },
+             "steps": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "label": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 200
+                },
+                "approver_id": {
+                 "type": "integer",
+                 "format": "int64"
+                }
+               },
+               "required": [
+                "label",
+                "approver_id"
+               ]
+              }
+             },
+             "enabled": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "id",
+             "name",
+             "steps",
+             "enabled"
+            ]
+           }
+          },
+          "members": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "username": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "username"
+            ]
+           }
+          },
+          "runs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "format": "uuid"
+             },
+             "workflow_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "initiator_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "title": {
+              "type": "string"
+             },
+             "description": {
+              "type": "string"
+             },
+             "steps": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "label": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 200
+                },
+                "approver_id": {
+                 "type": "integer",
+                 "format": "int64"
+                }
+               },
+               "required": [
+                "label",
+                "approver_id"
+               ]
+              }
+             },
+             "current_step": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "status": {
+              "type": "string",
+              "enum": [
+               "pending",
+               "approved",
+               "rejected",
+               "cancelled"
+              ]
+             },
+             "decisions": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "step": {
+                 "type": "integer",
+                 "format": "int64"
+                },
+                "actor_id": {
+                 "type": "integer",
+                 "format": "int64"
+                },
+                "decision": {
+                 "type": "string",
+                 "enum": [
+                  "approve",
+                  "reject",
+                  "cancel"
+                 ]
+                },
+                "comment": {
+                 "type": "string"
+                },
+                "at": {
+                 "type": "string",
+                 "format": "date-time"
+                }
+               },
+               "required": [
+                "step",
+                "actor_id",
+                "decision",
+                "comment",
+                "at"
+               ]
+              }
+             },
+             "updated_at": {
+              "type": "string",
+              "format": "date-time"
+             }
+            },
+            "required": [
+             "id",
+             "workflow_id",
+             "initiator_id",
+             "title",
+             "description",
+             "steps",
+             "current_step",
+             "status",
+             "decisions",
+             "updated_at"
+            ]
+           }
+          }
+         },
+         "required": [
+          "can_edit",
+          "flows",
+          "members",
+          "runs"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Участник сообщества; Bot API токены не допускаются. Заявки видны инициатору, назначенным согласующим и администраторам. До 50 сценариев и 100 последних доступных заявок.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   },
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Создать или изменить сценарий согласования",
+    "operationId": "post_api_v1_communities_id_workflows",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "steps": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "label": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 200
+            },
+            "approver_id": {
+             "type": "integer",
+             "format": "int64"
+            }
+           },
+           "required": [
+            "label",
+            "approver_id"
+           ]
+          }
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "id": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "name",
+         "steps",
+         "enabled"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Администратор сообщества. От 1 до 10 последовательных этапов; согласующие должны быть действующими участниками. Изменения не меняют снимки уже запущенных заявок.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
   "/api/v1/community-invitations": {
    "get": {
     "tags": [
@@ -21903,6 +23445,430 @@
     "description": "API-токен: нужен scope docs. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
    }
   },
+  "/api/v1/error-events": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Сохранить обезличенное событие ошибки интерфейса",
+    "operationId": "post_api_v1_error_events",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "type": {
+          "type": "string",
+          "enum": [
+           "Error",
+           "TypeError",
+           "ReferenceError",
+           "SyntaxError",
+           "RangeError",
+           "URIError",
+           "UnhandledRejection"
+          ]
+         },
+         "component": {
+          "type": "string",
+          "enum": [
+           "feed",
+           "messages",
+           "video",
+           "music",
+           "booking",
+           "workflows",
+           "other"
+          ]
+         },
+         "frames": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "type",
+         "component",
+         "frames"
+        ]
+       },
+       "example": {
+        "type": "TypeError",
+        "component": "music",
+        "frames": [
+         "/static/app/music.js:123:45"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Авторизованный пользователь. Не передавайте текст исключения, содержимое страницы, имена пользователей или URL с параметрами. Принимаются только пути /static/app/*.js:строка:колонка, до 12 кадров. Отдельный лимит частоты.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/error-groups": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Группы ошибок HTTP-сервера и веба",
+    "operationId": "get_api_v1_error_groups",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "fingerprint": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string"
+             },
+             "exception_type": {
+              "type": "string"
+             },
+             "component": {
+              "type": "string"
+             },
+             "frames": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "occurrences": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "first_seen": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "last_seen": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "resolved_at": {
+              "type": "string",
+              "format": "date-time",
+              "nullable": true
+             }
+            },
+            "required": [
+             "fingerprint",
+             "source",
+             "exception_type",
+             "component",
+             "frames",
+             "occurrences",
+             "first_seen",
+             "last_seen",
+             "resolved_at"
+            ]
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Требуется system.read. Последние 200 групп; тексты исключений и параметры запросов не сохраняются. Сбор не охватывает аварии рабочих процессов вне HTTP.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/error-groups/{fingerprint}/resolve": {
+   "post": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Отметить группу решённой",
+    "operationId": "post_api_v1_error_groups_fingerprint_resolve",
+    "parameters": [
+     {
+      "name": "fingerprint",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или параметры",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет активного сеанса",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Недостаточно полномочий",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Объект не существует или недоступен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ошибка проверки полей",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "Нужно принять текущие условия",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Превышен лимит запросов",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Требуется system.manage. Новое повторение автоматически открывает группу снова.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
   "/api/v1/events": {
    "get": {
     "tags": [
@@ -24141,7 +26107,7 @@
     "tags": [
      "posts"
     ],
-    "summary": "Лента",
+    "summary": "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы",
     "operationId": "get_api_v1_feed",
     "responses": {
      "200": {
@@ -33345,6 +35311,112 @@
     "description": "API-токен: нужен scope wall. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
    }
   },
+  "/api/v1/posts/{id}/recommendation-hide": {
+   "delete": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Отменить скрытие записи из своих рекомендаций",
+    "operationId": "delete_api_v1_posts_id_recommendation_hide",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "hidden": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "hidden"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен",
+    "operationId": "put_api_v1_posts_id_recommendation_hide",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "hidden": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "hidden"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/posts/{id}/view": {
    "post": {
     "tags": [
@@ -37178,10 +39250,9 @@
       "in": "query",
       "schema": {
        "type": "string",
-       "minLength": 2,
        "maxLength": 64
       },
-      "description": "Запрос после удаления пробелов по краям"
+      "description": "Обычно 2–64 символа; при активных фильтрах users разрешён пустой запрос или один символ"
      },
      {
       "name": "type",
@@ -37212,7 +39283,138 @@
        "minimum": 1,
        "maximum": 50
       },
-      "description": "В отдельном разделе: до 50; нет курсора"
+      "description": "До 50 результатов"
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "Курсор id только для users с активными фильтрами; ответ содержит next_cursor"
+     },
+     {
+      "name": "city",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Город профиля или видимого раздела контактов"
+     },
+     {
+      "name": "work",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Название места работы"
+     },
+     {
+      "name": "school",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Учебное заведение"
+     },
+     {
+      "name": "school_city",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Город учебного заведения"
+     },
+     {
+      "name": "username",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Часть имени пользователя"
+     },
+     {
+      "name": "family",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Семейное положение, точное значение видимого раздела профиля"
+     },
+     {
+      "name": "gender",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Мужской",
+        "Женский"
+       ]
+      },
+      "description": "Пол из видимого раздела профиля"
+     },
+     {
+      "name": "education",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Среднее и дополнительное",
+        "Высшее"
+       ]
+      },
+      "description": "Уровень образования; параметры образования должны совпасть в одной записи"
+     },
+     {
+      "name": "graduation_year",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Год выпуска от 1900 до текущего года + 10"
+     },
+     {
+      "name": "age_from",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 120
+      },
+      "description": "Возраст по дате рождения в видимом разделе профиля; закрытая дата учётной записи не используется"
+     },
+     {
+      "name": "age_to",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 120
+      },
+      "description": "Возраст по дате рождения в видимом разделе профиля; закрытая дата учётной записи не используется"
+     },
+     {
+      "name": "with_photo",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "Только с аватаром"
+     },
+     {
+      "name": "friends_only",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "Только взаимные друзья текущего пользователя; включает скрытых из общего поиска друзей"
      }
     ],
     "responses": {
@@ -37494,7 +39696,7 @@
       }
      },
      "400": {
-      "description": "bad_request: q не 2–64 символа или неизвестный type",
+      "description": "bad_request или bad_filter: неверный запрос, фильтр или диапазон возраста",
       "content": {
        "application/json": {
         "schema": {
@@ -37534,7 +39736,7 @@
       }
      }
     },
-    "description": "Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.\n\nAPI-токен: нужен scope profile. Проверки владельца, приватности и роли сохраняются. Ботам сообщества маршрут недоступен.",
+    "description": "Для type=all возвращаются восемь именованных массивов; иначе {items:[…]}. Фильтры людей применяются только к type=users и учитывают видимость профиля и его разделов. Фильтрованный ответ users содержит next_cursor (id). В tracks/communities пустой результат может быть null. Доступ определяется приватностью и блокировками.\n\nAPI-токен: нужен scope profile. Проверки владельца, приватности и роли сохраняются. Ботам сообщества маршрут недоступен.",
     "x-api-token": {
      "allowed": true,
      "scope": "profile",

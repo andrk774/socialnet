@@ -8,6 +8,8 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +42,31 @@ func New() *Client {
 }
 func normalized(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(strings.Trim(s, "\ufeff \t\r\n")), " "))
+}
+
+// Catalogues use different separators for the same complete artist credit.
+// Keep every credited artist: a shared lead artist alone is not a match.
+var artistSeparator = regexp.MustCompile(`\s*,\s*|\s+&\s+|\s+(?:feat\.?|ft\.?|featuring)\s+`)
+
+func sameArtists(a, b string) bool {
+	a, b = normalized(a), normalized(b)
+	if a == b {
+		return true
+	}
+	left, right := artistSeparator.Split(a, -1), artistSeparator.Split(b, -1)
+	if len(left) < 2 || len(left) != len(right) {
+		return false
+	}
+	for _, parts := range [][]string{left, right} {
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+			if parts[i] == "" {
+				return false
+			}
+		}
+		slices.Sort(parts)
+	}
+	return slices.Equal(left, right)
 }
 
 func (c *Client) Lookup(ctx context.Context, title, artist string, duration int) Result {
@@ -137,7 +164,7 @@ func (c *Client) fetch(ctx context.Context, title, artist string, duration int) 
 	if json.Unmarshal(body, &song) != nil {
 		return unavailable, 0
 	}
-	if song.ID <= 0 || normalized(song.Track) != normalized(title) || normalized(song.Artist) != normalized(artist) ||
+	if song.ID <= 0 || normalized(song.Track) != normalized(title) || !sameArtists(song.Artist, artist) ||
 		duration > 0 && math.Abs(song.Duration-float64(duration)) > 2 {
 		return Result{Status: "not_found"}, 0
 	}

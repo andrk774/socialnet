@@ -23,6 +23,7 @@ import { AdminNotificationProgress } from "./adminnotification.js";
 import { AdminNotificationDialog } from "./adminnotification.js";
 import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
+import { ErrorTrackerPage } from "./errortracker.js";
 const tabs = [
     ["stats", "Сводка", "analytics.read"], ["users", "Пользователи", "users.read"],
     ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
@@ -31,7 +32,7 @@ const tabs = [
     ["ads", "Реклама", "ads.read"], ["video-analytics", "Видеоаналитика", "analytics.read"],
     ["audio-analytics", "Аудиоаналитика", "analytics.read"], ["live", "Эфиры", "system.read"],
     ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"],
-    ["system", "Система", "system.read"], ["security", "Журнал безопасности", "security.read"],
+    ["system", "Система", "system.read"], ["errors", "Ошибки приложения", "system.read"], ["security", "Журнал безопасности", "security.read"],
     ["alerts", "Тревоги", "security.read"], ["audit", "Журнал", "audit.read"],
 ];
 export function AdminPage() {
@@ -63,6 +64,7 @@ export function AdminPage() {
             tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
             tab === "audio-analytics" && h(MediaAnalytics, { key: "audio", kind: "audio" }),
             tab === "system" && h(SystemTab, null),
+            tab === "errors" && h(ErrorTrackerPage, null),
             tab === "roles" && h(StaffAccessPanel, null),
             tab === "private" && h(PrivateReviewPanel, null),
             tab === "users" && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),

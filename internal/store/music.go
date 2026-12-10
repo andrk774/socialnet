@@ -154,11 +154,12 @@ func (s *Store) RemoveFromMyMusic(ctx context.Context, user int64, track string)
 }
 
 func (s *Store) SearchTracks(ctx context.Context, viewer int64, q string, limit int) ([]Track, error) {
+	ids := s.searchCandidates(ctx, "tracks", q, limit)
 	return s.queryTracks(ctx, false, trackSelect+`
 		FROM tracks t
-		WHERE lower(t.artist || ' ' || t.title) LIKE $2 AND t.removed_at IS NULL
-		ORDER BY similarity(lower(t.artist || ' ' || t.title), lower($3)) DESC, t.created_at DESC
-		LIMIT $4`, viewer, likePattern(q), q, limit)
+		WHERE (($5::text[] IS NULL AND lower(t.artist || ' ' || t.title) LIKE $2) OR t.id::text=ANY($5)) AND t.removed_at IS NULL
+		ORDER BY array_position($5::text[],t.id::text),similarity(lower(t.artist || ' ' || t.title), lower($3)) DESC, t.created_at DESC
+		LIMIT $4`, viewer, likePattern(q), q, limit, ids)
 }
 
 // DeleteTrack — удаление загрузившим (из всех плейлистов и постов тоже).

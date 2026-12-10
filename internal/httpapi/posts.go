@@ -446,9 +446,26 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 	p := pageParams(r)
 	mode := r.URL.Query().Get("mode")
 	switch mode {
-	case "", "subscriptions", "friends", "communities", "interests":
+	case "", "subscriptions", "friends", "communities", "interests", "recommendations":
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_mode", "unknown feed mode")
+		return
+	}
+	if mode == "recommendations" {
+		posts, err := s.store.RecommendedFeed(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		result := list(posts, p.Limit, postCursor)
+		if result.NextCursor != nil {
+			for _, post := range posts {
+				if post.ID < *result.NextCursor {
+					*result.NextCursor = post.ID
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, result)
 		return
 	}
 	posts, err := s.store.FeedMode(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit, mode)

@@ -177,23 +177,31 @@ func (w *Worker) transcodeVideo(ctx context.Context, job *store.Job) error {
 		_ = os.RemoveAll(dir)
 		return err
 	}
-	// MP4 лучшего качества — для браузеров без HLS. Не получилось — видео
-	// всё равно публикуем: HLS-версия есть.
-	mp4 := made[len(made)-1]
-	if err := av.RemuxMP4(ctx, dir, mp4); err != nil {
-		w.Log.Warn("remux mp4", "id", id, "err", err)
-		mp4 = ""
+	// Remux each existing HLS rendition without re-encoding. Failed qualities
+	// stay absent from the API and are retried through the persistent queue.
+	mp4, mp4Renditions := "", []string{}
+	for _, quality := range made {
+		if err := av.RemuxMP4(ctx, dir, quality); err != nil {
+			w.Log.Warn("remux mp4", "id", id, "quality", quality, "err", err)
+			path, _ := w.AV.Path("videos", id, quality+".mp4")
+			_ = os.Remove(path)
+			continue
+		}
+		mp4, mp4Renditions = quality, append(mp4Renditions, quality)
 	}
 	if err := w.AV.Commit(ctx, "videos", id); err != nil { // в S3, если настроено
 		return err
 	}
 	secs := int(math.Min(math.Round(probe.Seconds), MaxVideoSeconds))
-	owner, err := w.Store.VideoReady(ctx, id, secs, v.Width, v.Height, made, mp4)
+	owner, err := w.Store.VideoReady(ctx, id, secs, v.Width, v.Height, made, mp4, mp4Renditions...)
 	if errors.Is(err, store.ErrNotFound) {
 		_ = w.AV.Delete("videos", id) // видео удалили, пока шла обработка
 	} else if err != nil {
 		return err
 	} else {
+		if _, err := w.Store.EnqueueVideoMP4Backfill(ctx, id); err != nil {
+			w.Log.Warn("queue missing mp4 renditions", "id", id, "err", err)
+		}
 		_, _ = w.Store.CreateNotification(ctx, store.NewNotification{UserID: owner, Type: "video_ready"})
 		if w.Events != nil {
 			if err := w.Events(ctx, owner, "video_ready", map[string]any{"id": id, "qualities": made}); err != nil {
@@ -210,6 +218,19 @@ func (w *Worker) transcodeVideo(ctx context.Context, job *store.Job) error {
 // скачивает плейлист и сегменты (с диска или из S3) и склеивает их.
 func (w *Worker) backfillMP4(ctx context.Context, job *store.Job) error {
 	id, rendition := job.Payload["video_id"], job.Payload["rendition"]
+	v, err := w.Store.Video(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if v.Status != "ready" {
+		return nil
+	}
+	if _, exists := v.MP4Sources[rendition]; exists {
+		return nil
+	}
 	tmpRoot, err := w.AV.TempDir()
 	if err != nil {
 		return err

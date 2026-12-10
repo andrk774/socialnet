@@ -21,6 +21,7 @@ import (
 	"socialnet/internal/realtime"
 	"socialnet/internal/redisx"
 	"socialnet/internal/safehttp"
+	"socialnet/internal/searchindex"
 	"socialnet/internal/store"
 	"socialnet/internal/webpush"
 	"socialnet/internal/yookassa"
@@ -79,6 +80,13 @@ type Server struct {
 }
 
 func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) {
+	if cfg.MeiliURL != "" {
+		client, err := searchindex.New(cfg.MeiliURL, cfg.MeiliAPIKey)
+		if err != nil {
+			return nil, err
+		}
+		st.SetSearchEngine(client)
+	}
 	if err := cfg.AndroidRuntime.Validate(); err != nil {
 		return nil, err
 	}
@@ -220,7 +228,7 @@ func (s *Server) Router() http.Handler {
 		}
 	}
 	r.Use(s.instrument)
-	r.Use(middleware.Recoverer)
+	r.Use(s.recoverExceptions)
 	r.Use(securityHeaders)
 
 	s.root = r
@@ -298,6 +306,9 @@ func (s *Server) Router() http.Handler {
 				r.Use(s.communityAudit)
 				s.discoveryRoutes(r)
 				s.formRoutes(r)
+				s.bookingRoutes(r)
+				s.workflowRoutes(r)
+				s.errorTrackerRoutes(r)
 				s.arcadeRoutes(r)
 
 				// профиль и приватность
@@ -359,6 +370,8 @@ func (s *Server) Router() http.Handler {
 				r.Get("/users/{id}/posts", s.handleWall)
 				r.Get("/users/{id}/reviews", s.handleUserReviews)
 				r.Get("/feed", s.handleFeed)
+				r.Put("/posts/{id}/recommendation-hide", s.handleRecommendationFeedback)
+				r.Delete("/posts/{id}/recommendation-hide", s.handleRecommendationFeedback)
 				r.Get("/feed/news", s.handleNews)
 				r.Get("/feed/news/preferences", s.handleNewsPreferences)
 				r.Put("/feed/news/preferences", s.handleNewsPreferences)

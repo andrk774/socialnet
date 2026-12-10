@@ -23,6 +23,7 @@ import { AdminNotificationProgress } from "./adminnotification.js";
 import { AdminNotificationDialog } from "./adminnotification.js";
 import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
+import { ErrorTrackerPage } from "./errortracker.js";
 
 interface Stats {
   users: number; users_new_24h: number; users_new_7d: number; active_24h: number; banned: number;
@@ -54,7 +55,7 @@ const tabs = [
  ["ads","Реклама","ads.read"], ["video-analytics","Видеоаналитика","analytics.read"],
  ["audio-analytics","Аудиоаналитика","analytics.read"], ["live","Эфиры","system.read"],
  ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"],
- ["system","Система","system.read"], ["security","Журнал безопасности","security.read"],
+ ["system","Система","system.read"], ["errors","Ошибки приложения","system.read"], ["security","Журнал безопасности","security.read"],
  ["alerts","Тревоги","security.read"], ["audit","Журнал","audit.read"],
 ] as const;
 type Tab = typeof tabs[number][0];
@@ -86,6 +87,7 @@ export function AdminPage() {
       {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
       {tab === "audio-analytics" && <MediaAnalytics key="audio" kind="audio"/>}
       {tab === "system" && <SystemTab />}
+      {tab === "errors" && <ErrorTrackerPage />}
       {tab === "roles" && <StaffAccessPanel/>}
       {tab === "private" && <PrivateReviewPanel/>}
       {tab === "users" && (user ? <UserCardView id={+user} /> : <UsersTab />)}

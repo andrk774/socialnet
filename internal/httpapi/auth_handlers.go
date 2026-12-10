@@ -389,6 +389,7 @@ func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error
 		w.WriteHeader(499)
 		return
 	}
+	s.captureServerException(r, err)
 	s.log.Error("internal error", "err", err, "path", r.URL.Path)
 	writeError(w, http.StatusInternalServerError, "internal", "internal server error")
 }

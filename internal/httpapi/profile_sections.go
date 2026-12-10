@@ -12,7 +12,7 @@ import (
 )
 
 var profileSectionFields = map[string][]string{
-	"profile":   {"summary", "hometown", "languages", "family_status"},
+	"profile":   {"summary", "hometown", "languages", "family_status", "gender", "birth_date"},
 	"contacts":  {"city", "address", "phone", "additional_phone", "website"},
 	"interests": {"activities", "interests", "music", "films", "shows", "books", "games", "quotes", "about"},
 	"education": {"kind", "name", "city", "start_year", "end_year", "graduation_year", "specialization", "class"},
@@ -85,6 +85,15 @@ func (s *Server) handleProfileSections(w http.ResponseWriter, r *http.Request) {
 					return false
 				}
 				fields[k] = strings.TrimSpace(v)
+				if k == "gender" && fields[k] != "" && fields[k] != "Мужской" && fields[k] != "Женский" {
+					return false
+				}
+				if k == "birth_date" && fields[k] != "" {
+					date, err := time.Parse("2006-01-02", fields[k])
+					if err != nil || date.Before(time.Now().AddDate(-120, 0, 0)) || date.After(time.Now()) {
+						return false
+					}
+				}
 				if strings.HasSuffix(k, "_year") && v != "" {
 					n, err := strconv.Atoi(v)
 					if err != nil || n < 1900 || n > time.Now().Year()+10 {

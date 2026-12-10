@@ -1,6 +1,5 @@
 package com.socialnet.mobile
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -98,8 +97,7 @@ internal object ConversationNotifications {
     }
     internal fun build(c: Context, owner: Long, chat: Long, message: Long, name: String, body: String,
         avatar: IconCompat? = null, time: Long = System.currentTimeMillis(), title: String = "", group: Boolean = false, reply: Boolean = true): android.app.Notification {
-        val manager = c.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(BackgroundNotifications.CHANNEL, "Обновления socialnet", NotificationManager.IMPORTANCE_DEFAULT))
+        val channel = NotificationSounds.channel(c)
         val route = Uri.parse("socialnet://notification/$owner/$chat")
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).setAction(MainActivity.OPEN_CONVERSATION)
             .setData(route).putExtra("owner", owner).putExtra("conversation", chat), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -107,12 +105,12 @@ internal object ConversationNotifications {
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Вы").build()).setGroupConversation(group)
             .addMessage(body, time, person)
         if (group) style.setConversationTitle(title.ifBlank { name })
-        val builder = NotificationCompat.Builder(c, BackgroundNotifications.CHANNEL).setSmallIcon(R.drawable.ic_notification_message)
+        val builder = NotificationCompat.Builder(c, channel.id).setSmallIcon(R.drawable.ic_notification_message)
             .setContentTitle(name).setContentText(body).setStyle(style).setContentIntent(open).setAutoCancel(true)
             .setWhen(time).setShowWhen(true).setColor(android.graphics.Color.rgb(0, 119, 255))
             .addExtras(android.os.Bundle().apply { putLong(MESSAGE_ID, message) })
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(NotificationCompat.Builder(c, BackgroundNotifications.CHANNEL).setSmallIcon(R.drawable.ic_notification_message)
+            .setPublicVersion(NotificationCompat.Builder(c, channel.id).setSmallIcon(R.drawable.ic_notification_message)
                 .setContentTitle("socialnet").setContentText("Новое сообщение").build())
         if (reply) {
             val nonce = UUID.nameUUIDFromBytes("${BuildConfig.SERVER_URL}:$owner:$chat:$message".toByteArray()).toString()

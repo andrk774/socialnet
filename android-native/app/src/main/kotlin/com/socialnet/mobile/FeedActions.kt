@@ -32,7 +32,7 @@ private fun failure(e:Exception)=if(e is ApiFailure&&e.status==428)"Подтве
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"interests"->"Интересы";"story"->"Моя история · 24 часа";else->"Создать запись"})},text={Column(Modifier.verticalScroll(rememberScrollState())){
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
- OutlinedTextField(text,{text=it.take(if(kind=="story")200 else 4000)},label={Text(if(kind=="interests")"Темы через запятую"else "Текст")},enabled=!busy)
+ SocialTextField(text,{text=it.take(if(kind=="story")200 else 4000)},label={Text(if(kind=="interests")"Темы через запятую"else "Текст")},enabled=!busy)
  if(kind!="interests")TextButton(onClick={picker.launch("image/*")},enabled=!busy){Icon(Icons.Default.Photo,null);Text(if(photo==null)"Добавить фото"else "Фото выбрано")}
  if(kind=="story"){
   TextButton(onClick={sourcePhoto=null;cameraEffects=true;effects=true},enabled=!busy){Icon(Icons.Default.CameraAlt,null);Text("Камера с масками")}

@@ -24,7 +24,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Real Compose screens, isolated fixture requests. Requires a signed-out QA emulator. */
-internal fun verifySocialDesign(i: Instrumentation): String {
+internal fun verifySocialDesign(i: Instrumentation, refreshOnly: Boolean = false, recommendationsOnly: Boolean = false): String {
     val c = i.targetContext
     val api = MobileSync.get(c).api
     check(!api.hasSession()) { "Use a signed-out QA emulator" }
@@ -48,6 +48,10 @@ internal fun verifySocialDesign(i: Instrumentation): String {
     val user = """{"id":42,"username":"alex","first_name":"Алексей","last_name":"Морозов","about":"Фотография, путешествия и хорошие люди","relationship":{"status":"self"}}"""
     val post = """{"id":11,"author":{"first_name":"Анна","last_name":"Смирнова","username":"anna"},"text":"Выходные, которые хочется повторить.","created_at":"2026-12-07T12:00:00Z","likes_count":342,"comments_count":28,"photos":[{"id":"photo-1","url":"/qa/photo"}]}"""
     val conversations = """{"items":[{"id":10,"kind":"direct","peer":{"first_name":"Анна","last_name":"Смирнова"},"last_message":{"body":"Отлично, до встречи!","created_at":"2026-12-07T12:00:00Z"},"unread":0},{"id":20,"title":"Друзья","kind":"group","last_message":{"body":"Кто с нами в выходные?","created_at":"2026-12-07T11:00:00Z"},"unread":3},{"id":30,"title":"Дизайн SocialNet","kind":"group","last_message":{"body":"Новый вариант уже готов"},"unread":0},{"id":40,"kind":"direct","peer":{"first_name":"Михаил"},"last_message":{"body":"Голосовое сообщение"},"unread":1}],"next_cursor":null}"""
+    val hiddenPost = java.util.concurrent.atomic.AtomicBoolean(false)
+    val feedbackWrites = java.util.concurrent.atomic.AtomicInteger()
+    val slowRefresh = java.util.concurrent.atomic.AtomicBoolean(false)
+    val feedReads = java.util.concurrent.atomic.AtomicInteger()
     var failFeed = true
     var paging = 0
     val chatReads = java.util.concurrent.atomic.AtomicInteger()
@@ -56,6 +60,7 @@ internal fun verifySocialDesign(i: Instrumentation): String {
         val path = request.url.encodedPath.removePrefix("/api/v1")
         var status = 200
         val body = when {
+            path == "/posts/11/recommendation-hide" -> { check(request.method in listOf("PUT","DELETE")); hiddenPost.set(request.method=="PUT"); feedbackWrites.incrementAndGet(); "{}" }
             path == "/qa/photo" -> null
             path == "/users/me" || path == "/users/by-username/alex" -> user
             path == "/conversations" -> {
@@ -69,7 +74,7 @@ internal fun verifySocialDesign(i: Instrumentation): String {
             }
             path.endsWith("/messages") -> """{"items":[{"id":91,"body":"Фото из переписки","created_at":"2026-12-07T12:00:00Z","attachments":[{"kind":"photo","url":"/qa/photo"}]}],"next_cursor":null}"""
             path == "/users/42/cover" -> """{"url":"/qa/photo"}"""
-            path == "/feed" || path == "/users/42/posts" -> if (request.url.queryParameter("mode") == "friends" && failFeed) { status = 503; "{}" } else """{"items":[$post],"next_cursor":null}"""
+            path == "/feed" || path == "/users/42/posts" -> { feedReads.incrementAndGet(); if(slowRefresh.get()) Thread.sleep(2500); if (hiddenPost.get() && request.url.queryParameter("mode")=="recommendations") """{"items":[],"next_cursor":null}""" else if (slowRefresh.get() || request.url.queryParameter("mode") == "friends" && failFeed) { status = 503; "{}" } else """{"items":[$post],"next_cursor":null}""" }
             path == "/photos" -> """{"items":[{"id":"photo-1","url":"/qa/photo","thumb_url":"/qa/photo"},{"id":"photo-2","url":"/qa/photo","thumb_url":"/qa/photo"},{"id":"private-archived","url":"/qa/photo","archived":true}],"next_cursor":null}"""
             else -> """{"items":[],"next_cursor":null}"""
         }
@@ -119,6 +124,32 @@ internal fun verifySocialDesign(i: Instrumentation): String {
     try {
         i.runOnMainSync { ready(); activity.setContent { MangoTheme { MobileApp(vm) } } }
         waitFor("Выходные, которые хочется повторить."); Thread.sleep(750); bottomOrder(); screenshot("feed")
+        if (recommendationsOnly) {
+            click("Рекомендации"); waitFor("Для вас · по интересам и реакциям"); waitFor("Выходные, которые хочется повторить.")
+            click("Действия записи"); click("Не интересно"); waitFor("Запись скрыта из рекомендаций")
+            check(hiddenPost.get() && feedbackWrites.get()==1)
+            check(nodes("Выходные, которые хочется повторить.").isEmpty())
+            click("Отменить"); waitFor("Выходные, которые хочется повторить.")
+            check(!hiddenPost.get() && feedbackWrites.get()==2)
+            screenshot("recommendations")
+            return "PASS: recommendations tab, hide, server confirmation and undo, no duplicated post. All requests intercepted locally."
+        }
+        if (refreshOnly) {
+            slowRefresh.set(true)
+            click("Настройки ленты"); click("Обновить"); waitFor("Обновляем…")
+            check(nodes("Выходные, которые хочется повторить.").isNotEmpty()) { "Refresh erased current posts" }
+            screenshot("refresh-loading")
+            waitFor("Повторить загрузку")
+            check(nodes("Выходные, которые хочется повторить.").isNotEmpty()) { "Failed refresh erased current posts" }
+            slowRefresh.set(false)
+            val before = feedReads.get()
+            click("Повторить загрузку")
+            repeat(60) { if (feedReads.get() <= before || nodes("Повторить загрузку").isNotEmpty()) Thread.sleep(100) }
+            check(feedReads.get() == before + 1 && nodes("Повторить загрузку").isEmpty()) { "Retry did not reload exactly once" }
+            check(nodes("Выходные, которые хочется повторить.").size == 1) { "Retry duplicated post" }
+            screenshot("refresh-finished")
+            return "PASS: animated refresh, retained feed during slow/failed refresh, single retry, no duplicated post. All requests intercepted locally."
+        }
         click("Друзья"); waitFor("Повторить загрузку")
         check(nodes("В этой ленте пока нет записей").isEmpty()) { "Failure presented as empty feed" }
         failFeed = false; Thread.sleep(5100); click("Повторить загрузку"); waitFor("Выходные, которые хочется повторить.")

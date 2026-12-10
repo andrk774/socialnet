@@ -101,7 +101,7 @@ import org.json.JSONObject
  val fields=listOf("first_name" to "Имя","last_name" to "Фамилия","city" to "Город","status_text" to "Статус","about" to "О себе")
  val values=remember{mutableStateMapOf<String,String>().apply{fields.forEach{put(it.first,user.optString(it.first))}}}
  var busy by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
- fields.forEach{(key,title)->OutlinedTextField(values[key].orEmpty(),{values[key]=it},label={Text(title)},modifier=Modifier.fillMaxWidth().padding(bottom=12.dp),enabled=!busy)}
+ fields.forEach{(key,title)->SocialTextField(values[key].orEmpty(),{values[key]=it},label={Text(title)},modifier=Modifier.fillMaxWidth().padding(bottom=12.dp),enabled=!busy)}
  Button(enabled=!busy,onClick={busy=true;scope.launch{try{val body=JSONObject();values.forEach{(k,v)->body.put(k,v)};onSaved(api.update("/users/me",body,"PATCH"));message="Сохранено"}catch(e:Exception){message=e.message?:"Ошибка сохранения"}finally{busy=false}}}){Text("Сохранить")};Text(message)
 }
 

@@ -1,0 +1,149 @@
+import { h, Fragment } from '../vendor/preact/index.js';
+import { useEffect, useRef, useState } from '../vendor/preact/hooks.js';
+import { get, post } from './api.js';
+import { ErrorLine } from './ui.js';
+const labels = { pending: 'Ожидает решения', approved: 'Согласовано', rejected: 'Отклонено', cancelled: 'Отменено', approve: 'Согласовать', reject: 'Отклонить', cancel: 'Отменить' };
+export function WorkflowsPage({ myId }) {
+    const [community, setCommunity] = useState(Number(new URLSearchParams(location.search).get('community')) || 0), [communities, setCommunities] = useState([]);
+    const [data, setData] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [edit, setEdit] = useState(null), [notice, setNotice] = useState('');
+    const base = '/communities/' + community;
+    const load = () => get(base + '/workflows').then(setData);
+    useEffect(() => { let live = true; get('/communities').then(x => { if (live)
+        setCommunities(x.items); }, e => { if (live)
+        setError(e); }); return () => { live = false; }; }, []);
+    useEffect(() => { setData(null); setError(null); setEdit(null); if (!community)
+        return; let live = true; const update = () => get(base + '/workflows').then(x => { if (live)
+        setData(x); }, e => { if (live)
+        setError(e); }); void update(); const timer = setInterval(update, 15000); return () => { live = false; clearInterval(timer); }; }, [community]);
+    const act = async (path, body) => { if (busy)
+        return false; setBusy(true); setError(null); setNotice(''); try {
+        await post(base + path, body);
+        await load();
+        setNotice('Сохранено');
+        return true;
+    }
+    catch (e) {
+        setError(e);
+        return false;
+    }
+    finally {
+        setBusy(false);
+    } };
+    const person = (id) => data?.members.find(m => m.id === id)?.username ?? 'Участник №' + id;
+    return h("section", { class: "discover" },
+        h("header", { class: "discover-hero" },
+            h("div", null,
+                h("span", { class: "discover-eyebrow" }, "MANGO BOT PLATFORM"),
+                h("h1", null, "\u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0438 \u0438 \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u0438\u044F"),
+                h("p", null, "\u0421\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u0439. \u041D\u043E\u0432\u0430\u044F \u0437\u0430\u044F\u0432\u043A\u0430 \u043F\u0440\u043E\u0445\u043E\u0434\u0438\u0442 \u044D\u0442\u0430\u043F\u044B \u043F\u043E \u043F\u043E\u0440\u044F\u0434\u043A\u0443 \u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442 \u0438\u0441\u0442\u043E\u0440\u0438\u044E \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u0438\u044F."))),
+        h("label", null,
+            "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E",
+            h("select", { value: community, onChange: e => { const id = Number(e.currentTarget.value); setCommunity(id); history.replaceState(null, '', '?community=' + id); } },
+                h("option", { value: 0 }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E"),
+                communities.map(c => h("option", { value: c.id }, c.name)))),
+        h(ErrorLine, { error: error }),
+        h("p", { role: "status" }, notice),
+        community > 0 && !data && h("p", null, "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026"),
+        data && h(Fragment, null,
+            data.can_edit && h(Fragment, null,
+                h("button", { onClick: () => setEdit({ id: 0, name: '', enabled: true, steps: [{ label: 'Согласование', approver_id: myId }] }) }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441\u0446\u0435\u043D\u0430\u0440\u0438\u0439"),
+                edit && h(FlowEditor, { key: edit.id, flow: edit, members: data.members, busy: busy, save: async (flow) => { if (await act('/workflows', flow))
+                        setEdit(null); }, cancel: () => setEdit(null) })),
+            h("h2", null, "\u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0438"),
+            data.flows.length === 0 && h("p", null, "\u0410\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440 \u043C\u043E\u0436\u0435\u0442 \u0441\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u0435\u0440\u0432\u044B\u0439 \u0441\u0446\u0435\u043D\u0430\u0440\u0438\u0439."),
+            h("div", { class: "discover-grid" }, data.flows.map(f => h("article", { class: "discover-card", key: f.id },
+                h("div", { class: "discover-card-body" },
+                    h("h3", null, f.name),
+                    h("ol", null, f.steps.map(s => h("li", null,
+                        s.label,
+                        " \u00B7 ",
+                        person(s.approver_id)))),
+                    data.can_edit && h("button", { onClick: () => setEdit(f) }, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C"),
+                    f.enabled ? h(RunForm, { key: f.id, busy: busy, send: (v) => act('/workflow-runs', { ...v, workflow_id: f.id }) }) : h("p", null, "\u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D"))))),
+            h("h2", null, "\u0417\u0430\u044F\u0432\u043A\u0438"),
+            data.runs.length === 0 && h("p", null, "\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0432\u0430\u0448\u0438 \u0437\u0430\u044F\u0432\u043A\u0438 \u0438 \u043D\u0430\u0437\u043D\u0430\u0447\u0435\u043D\u043D\u044B\u0435 \u0432\u0430\u043C \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u0438\u044F."),
+            h("div", { class: "discover-grid" }, data.runs.map(r => h("article", { class: "discover-card", key: r.id },
+                h("div", { class: "discover-card-body" },
+                    h("h3", null, r.title),
+                    h("p", null, r.description),
+                    h("strong", null, labels[r.status]),
+                    r.status === 'pending' && h("p", null,
+                        "\u042D\u0442\u0430\u043F ",
+                        r.current_step + 1,
+                        ": ",
+                        r.steps[r.current_step].label,
+                        " \u00B7 ",
+                        person(r.steps[r.current_step].approver_id)),
+                    h("ol", null, r.decisions.map(d => h("li", null,
+                        person(d.actor_id),
+                        " \u00B7 ",
+                        d.decision === 'approve' ? 'Согласовано' : d.decision === 'reject' ? 'Отклонено' : 'Отменено',
+                        " \u00B7 ",
+                        new Date(d.at).toLocaleString(),
+                        d.comment && h("p", null, d.comment)))),
+                    r.status === 'pending' && h("form", { onSubmit: e => { e.preventDefault(); const f = new FormData(e.currentTarget); const button = e.submitter; if (button)
+                            void act('/workflow-runs/' + r.id + '/decision', { step: r.current_step, decision: button.value, comment: String(f.get('comment') || '') }); } },
+                        h("fieldset", { disabled: busy },
+                            h("label", null,
+                                "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439",
+                                h("textarea", { name: "comment", maxLength: 1000 })),
+                            r.steps[r.current_step].approver_id === myId && h(Fragment, null,
+                                h("button", { type: "submit", class: "primary", value: "approve" }, "\u0421\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u0442\u044C"),
+                                h("button", { type: "submit", value: "reject" }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C")),
+                            (r.initiator_id === myId || data.can_edit) && h("button", { type: "submit", value: "cancel" }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u044F\u0432\u043A\u0443")))))))));
+}
+function RunForm({ busy, send }) {
+    const id = useRef(crypto.randomUUID());
+    return h("form", { onInput: () => { id.current = crypto.randomUUID(); }, onSubmit: async (e) => { e.preventDefault(); const form = e.currentTarget, f = new FormData(form); if (await send({ id: id.current, title: String(f.get('title')), description: String(f.get('description')) })) {
+            id.current = crypto.randomUUID();
+            form.reset();
+        } } },
+        h("fieldset", { disabled: busy },
+            h("label", null,
+                "\u0422\u0435\u043C\u0430 \u0437\u0430\u044F\u0432\u043A\u0438",
+                h("input", { name: "title", maxLength: 160, required: true })),
+            h("label", null,
+                "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435",
+                h("textarea", { name: "description", maxLength: 4000 })),
+            h("button", { class: "primary" }, "\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u0438\u0435")));
+}
+function FlowEditor({ flow, members, busy, save, cancel }) {
+    const [draft, setDraft] = useState({ ...flow, steps: flow.steps.map(x => ({ ...x })) });
+    const change = (i, value) => setDraft({ ...draft, steps: draft.steps.map((s, n) => n === i ? { ...s, ...value } : s) });
+    const move = (i, direction) => { const steps = [...draft.steps], j = i + direction; if (j < 0 || j >= steps.length)
+        return; [steps[i], steps[j]] = [steps[j], steps[i]]; setDraft({ ...draft, steps }); };
+    return h("form", { class: "discover-editor", onSubmit: e => { e.preventDefault(); void save(draft); } },
+        h("h2", null, draft.id ? 'Редактирование' : 'Новый сценарий'),
+        h("fieldset", { disabled: busy },
+            h("label", null,
+                "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435",
+                h("input", { value: draft.name, maxLength: 160, required: true, onInput: e => setDraft({ ...draft, name: e.currentTarget.value }) })),
+            h("div", { class: "workflow-canvas" },
+                h("div", { class: "workflow-node" }, "\u041D\u0430\u0447\u0430\u043B\u043E \u00B7 \u043D\u043E\u0432\u0430\u044F \u0437\u0430\u044F\u0432\u043A\u0430"),
+                draft.steps.map((s, i) => h(Fragment, { key: i },
+                    h("div", { "aria-hidden": "true", class: "workflow-arrow" }, "\u2193"),
+                    h("section", { class: "workflow-node" },
+                        h("strong", null,
+                            "\u042D\u0442\u0430\u043F ",
+                            i + 1,
+                            " \u00B7 \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u0438\u0435"),
+                        h("label", null,
+                            "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u044D\u0442\u0430\u043F\u0430",
+                            h("input", { required: true, maxLength: 160, value: s.label, onInput: e => change(i, { label: e.currentTarget.value }) })),
+                        h("label", null,
+                            "\u0421\u043E\u0433\u043B\u0430\u0441\u0443\u044E\u0449\u0438\u0439",
+                            h("select", { "aria-label": "\u0421\u043E\u0433\u043B\u0430\u0441\u0443\u044E\u0449\u0438\u0439", value: s.approver_id, onChange: e => change(i, { approver_id: Number(e.currentTarget.value) }) }, members.map(m => h("option", { value: m.id }, m.username)))),
+                        h("div", null,
+                            h("button", { type: "button", disabled: i === 0, onClick: () => move(i, -1), "aria-label": 'Поднять этап ' + (i + 1) }, "\u2191"),
+                            h("button", { type: "button", disabled: i === draft.steps.length - 1, onClick: () => move(i, 1), "aria-label": 'Опустить этап ' + (i + 1) }, "\u2193"),
+                            h("button", { type: "button", disabled: draft.steps.length === 1, onClick: () => setDraft({ ...draft, steps: draft.steps.filter((_, n) => n !== i) }) }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u044D\u0442\u0430\u043F"))))),
+                h("div", { "aria-hidden": "true", class: "workflow-arrow" }, "\u2193"),
+                h("div", { class: "workflow-node" }, "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u00B7 \u0441\u043E\u0433\u043B\u0430\u0441\u043E\u0432\u0430\u043D\u043E \u0438\u043B\u0438 \u043E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u043E")),
+            h("button", { type: "button", disabled: draft.steps.length >= 10, onClick: () => setDraft({ ...draft, steps: [...draft.steps, { label: 'Согласование', approver_id: members[0]?.id ?? 0 }] }) }, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u044D\u0442\u0430\u043F"),
+            h("label", null,
+                h("input", { type: "checkbox", checked: draft.enabled, onChange: e => setDraft({ ...draft, enabled: e.currentTarget.checked }) }),
+                "\u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u0432\u043A\u043B\u044E\u0447\u0451\u043D"),
+            h("p", null, "\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F \u043A \u043D\u043E\u0432\u044B\u043C \u0437\u0430\u044F\u0432\u043A\u0430\u043C. \u0423\u0436\u0435 \u0437\u0430\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0441\u0432\u043E\u0438 \u044D\u0442\u0430\u043F\u044B."),
+            h("button", { type: "submit", class: "primary" }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C"),
+            h("button", { type: "button", onClick: cancel }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C")));
+}

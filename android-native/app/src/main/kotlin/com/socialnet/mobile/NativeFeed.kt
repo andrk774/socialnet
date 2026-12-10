@@ -1,12 +1,10 @@
 package com.socialnet.mobile
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.widget.VideoView
-import android.widget.MediaController
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -21,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -33,25 +30,47 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var mode by remember{mutableStateOf("subscriptions")};var revision by remember{mutableIntStateOf(0)}
  var dialog by remember{mutableStateOf("")};var comments by remember{mutableStateOf<JSONObject?>(null)}
+ var likesPost by remember{mutableStateOf<JSONObject?>(null)}
  val scope=rememberCoroutineScope()
  var loadGeneration by remember{mutableIntStateOf(0)}
+ var refreshing by remember{mutableStateOf(false)}
+ var lastLoadWasReset by remember{mutableStateOf(true)}
+ var loadedSource by remember{mutableStateOf("")}
  var feedMenu by remember{mutableStateOf(false)}
- suspend fun load(reset:Boolean){
+ var hiddenRecommendation by remember{mutableStateOf<JSONObject?>(null)}
+ var feedbackBusy by remember{mutableStateOf(false)}
+ val listState=rememberLazyListState()
+ val visiblePost by remember{derivedStateOf{val layout=listState.layoutInfo;layout.visibleItemsInfo.filter{it.key is Long}.maxByOrNull{(minOf(it.offset+it.size,layout.viewportEndOffset)-maxOf(it.offset,layout.viewportStartOffset)).coerceAtLeast(0)}?.key as? Long}}
+ var selectedVideo by remember{mutableStateOf<String?>(null)}
+ LaunchedEffect(visiblePost){selectedVideo=null}
+ val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current
+ LaunchedEffect(visiblePost,mode,lifecycle){
+  if(mode=="recommendations"&&visiblePost!=null){
+   delay(1500)
+   if(lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))try{api.request("/posts/$visiblePost/view",JSONObject())}catch(e:CancellationException){throw e}catch(_:Exception){}
+  }
+ }
+ suspend fun load(reset:Boolean,forceOnline:Boolean=false){
   val generation=if(reset)++loadGeneration else loadGeneration
-  busy=true;error=""
-  if(reset){posts=emptyList();cursor=null}
+  busy=true;refreshing=reset;lastLoadWasReset=reset;error=""
+  val source="$clips:$authorId:$mode"
+  if(reset&&source!=loadedSource){posts=emptyList();cursor=null;loadedSource=source}
   try{
-   val page=api.request((if(authorId!=null)"/users/$authorId/posts?limit=20"else if(clips)"/clips?limit=10"else "/feed?mode=$mode&limit=20")+if(!reset&&cursor!=null)"&before=$cursor"else "")
+   val page=api.request((if(authorId!=null)"/users/$authorId/posts?limit=20"else if(clips)"/clips?limit=10"else "/feed?mode=$mode&limit=20")+if(!reset&&cursor!=null)"&before=$cursor"else "",allowOffline=!forceOnline)
    if(generation==loadGeneration){posts=((if(reset)emptyList()else posts)+page.rows("items")).distinctBy{it.optLong("id")};cursor=page.pageCursor()}
-  }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==loadGeneration)error=mobileOperationError(e)}finally{if(generation==loadGeneration)busy=false}
+  }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==loadGeneration)error=mobileOperationError(e)}finally{if(generation==loadGeneration){busy=false;refreshing=false}}
  }
  LaunchedEffect(clips,authorId,mode,revision){load(true)}
- LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ SocialRefreshBox(refreshing=refreshing,onRefresh={if(!busy)scope.launch{load(true,true)}},modifier=Modifier.fillMaxSize()){
+ LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(8.dp)){
  if(header!=null)item{header()}
  if(!clips&&authorId==null){
   item{
-   val modes=listOf("subscriptions","friends","communities","interests")
-   SocialTabs(listOf("Подписки","Друзья","Сообщества","По интересам"),modes.indexOf(mode)){mode=modes[it]}
+   val modes=listOf("subscriptions","recommendations","friends","communities","interests")
+   SocialTabs(listOf("Подписки","Рекомендации","Друзья","Сообщества","По интересам"),modes.indexOf(mode)){mode=modes[it]}
+  }
+  if(mode=="recommendations")item{
+   Text("Для вас · по интересам и реакциям",Modifier.padding(horizontal=16.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   }
   item{FeedStories(api,revision){revision++}}
   item{
@@ -63,18 +82,24 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
      IconButton(onClick={feedMenu=true}){Icon(Icons.Outlined.Tune,"Настройки ленты")}
      SocialDropdownMenu(feedMenu,{feedMenu=false}){
       SocialDropdownMenuItem(text={Text("Лента и интересы")},leadingIcon={Icon(Icons.Outlined.Tune,null)},onClick={feedMenu=false;dialog="interests"})
-      SocialDropdownMenuItem(text={Text("Обновить")},leadingIcon={Icon(Icons.Outlined.Refresh,null)},enabled=!busy,onClick={feedMenu=false;revision++})
+      SocialDropdownMenuItem(text={Text("Обновить")},leadingIcon={Icon(Icons.Outlined.Refresh,null)},enabled=!busy,onClick={feedMenu=false;scope.launch{load(true,true)}})
      }
     }
    }
    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
   }
  }
+ if(mode=="recommendations"&&hiddenRecommendation!=null)item(key="recommendation-feedback"){
+  Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
+   Text("Запись скрыта из рекомендаций",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+   TextButton(enabled=!feedbackBusy&&!busy,onClick={val previous=hiddenRecommendation?:return@TextButton;feedbackBusy=true;scope.launch{try{api.update("/posts/${previous.getLong("id")}/recommendation-hide",JSONObject(),"DELETE");hiddenRecommendation=null;load(true,true)}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{feedbackBusy=false}}}){Text("Отменить")}
+  }
+ }
  if(!clips&&authorId==null)item(key="test-advertisement"){NativeAdvertisement(api)}
- if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+ if(busy&&!refreshing)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
  if(error.isNotBlank())item{Column(Modifier.padding(16.dp)){
   Text(error,color=MaterialTheme.colorScheme.error)
-  TextButton(onClick={scope.launch{load(posts.isEmpty())}},enabled=!busy){Text("Повторить загрузку")}
+  TextButton(onClick={scope.launch{load(lastLoadWasReset,true)}},enabled=!busy){Text("Повторить загрузку")}
  }}
  if(posts.isEmpty()&&!busy&&error.isBlank())item{Text(if(clips)"Клипов пока нет"else "В этой ленте пока нет записей",Modifier.padding(16.dp))}
  items(posts,key={it.optLong("id")}){p->
@@ -86,15 +111,20 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
  Row(Modifier.weight(1f).clickable{open(if(community!=null)"c/${community.optString("slug")}"else "u/${author.optString("username")}")},verticalAlignment=Alignment.CenterVertically){if((community?:author).optString("avatar_url").isNotBlank()&&!(community?:author).isNull("avatar_url"))RemoteArtwork(api,(community?:author).optString("avatar_url"),Modifier.size(42.dp).clip(CircleShape))else Icon(Icons.Outlined.AccountCircle,null,Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant);Column(Modifier.weight(1f).padding(start=10.dp)){Text(name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Text(feedDate(p.optString("created_at")),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
  Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия записи")};SocialDropdownMenu(menu,{menu=false}){
+ if(mode=="recommendations")SocialDropdownMenuItem(text={Text("Не интересно")},leadingIcon={Icon(Icons.Outlined.NotInterested,null)},enabled=!pending&&!feedbackBusy,onClick={
+  menu=false;feedbackBusy=true;scope.launch{try{api.update("/posts/${p.getLong("id")}/recommendation-hide",JSONObject());posts=posts.filter{it.optLong("id")!=p.optLong("id")};hiddenRecommendation=p}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{feedbackBusy=false}}
+ })
  SocialDropdownMenuItem(text={Text("Открыть запись")},onClick={menu=false;open("p/${p.getLong("id")}")})
  SocialDropdownMenuItem(text={Text("Скопировать ссылку")},onClick={menu=false;(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Запись",BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"))})
  SocialDropdownMenuItem(text={Text("Поделиться")},onClick={menu=false;context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"),"Поделиться"))})
  }}}
+ if(mode=="recommendations"&&p.optString("recommendation_reason").isNotBlank())Text(p.getString("recommendation_reason"),Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
- p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}};p.rows("videos").forEach{NativeVideo(api,it.optString("mp4_url").ifBlank{it.optString("hls_url")})}
+ p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}}
+ p.rows("videos").forEachIndexed{index,video->val key="${p.optLong("id")}:$index";FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})}
  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
- IconButton(enabled=!pending,onClick={mutate{val response=if(p.optBoolean("liked_by_me"))api.update("/posts/${p.getLong("id")}/like",JSONObject(),"DELETE")else api.request("/posts/${p.getLong("id")}/like",JSONObject());JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))}}){Icon(if(p.optBoolean("liked_by_me"))Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,"Нравится",tint=if(p.optBoolean("liked_by_me"))Color(0xFFE64646)else MaterialTheme.colorScheme.onSurface)}
- Text("${p.optInt("likes_count")}");IconButton(onClick={comments=p}){Icon(Icons.Outlined.ChatBubbleOutline,"Комментарии")};Text("${p.optInt("comments_count")}");Spacer(Modifier.weight(1f))
+ IconButton(enabled=!pending,onClick={if(p.optBoolean("liked_by_me"))likesPost=p else mutate{val response=api.request("/posts/${p.getLong("id")}/like",JSONObject());JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))}}){Icon(if(p.optBoolean("liked_by_me"))Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,if(p.optBoolean("liked_by_me"))"Кому понравилось"else "Нравится",tint=if(p.optBoolean("liked_by_me"))Color(0xFFE64646)else MaterialTheme.colorScheme.onSurface)}
+ TextButton(onClick={likesPost=p},contentPadding=PaddingValues(horizontal=4.dp)){Text("${p.optInt("likes_count")}")};IconButton(onClick={comments=p}){Icon(Icons.Outlined.ChatBubbleOutline,"Комментарии")};Text("${p.optInt("comments_count")}");Spacer(Modifier.weight(1f))
  IconButton(enabled=!pending,onClick={mutate{val saved=p.optBoolean("bookmarked");api.update("/bookmarks/post/${p.getLong("id")}",JSONObject(),if(saved)"DELETE"else "PUT");JSONObject(p.toString()).put("bookmarked",!saved)}}){Icon(if(p.optBoolean("bookmarked"))Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,"Закладка")}
  }
  HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
@@ -102,8 +132,10 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  }
  if(cursor!=null&&!busy&&error.isBlank())item{TextButton(onClick={scope.launch{load(false)}}){Text("Показать ещё")}}
  }
+ }
  if(dialog.isNotBlank())FeedEditor(api,dialog,onClose={dialog=""},onSaved={dialog="";revision++})
  comments?.let{FeedComments(api,it,onClose={comments=null},onAdded={revision++})}
+ likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated else p}})}
 }
 @Composable private fun NativePhoto(api:SocialnetApi,photos:List<JSONObject>,index:Int){
  val url=photos[index].optString("url")
@@ -115,16 +147,4 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  bitmap?.let{Image(it.asImageBitmap(),"Фото публикации",Modifier.fillMaxWidth().aspectRatio((it.width.toFloat()/it.height).coerceIn(.75f,1.8f)).clickable{viewing=true},contentScale=ContentScale.Crop)}
  if(failed)Text("Фото недоступно",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
  if(bitmap==null&&!failed)Box(Modifier.fillMaxWidth().aspectRatio(1.4f).background(MaterialTheme.colorScheme.surfaceContainerLow),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(28.dp),strokeWidth=2.dp)}
-}
-@Composable private fun NativeVideo(api:SocialnetApi,url:String){
- var playing by remember(url){mutableStateOf(false)}
- var headers by remember(url){mutableStateOf<Map<String,String>?>(null)}
- var error by remember(url){mutableStateOf("")}
- val scope=rememberCoroutineScope()
- var player by remember{mutableStateOf<VideoView?>(null)}
- val owner=androidx.lifecycle.compose.LocalLifecycleOwner.current
- DisposableEffect(owner){val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP)player?.pause()};owner.lifecycle.addObserver(observer);onDispose{owner.lifecycle.removeObserver(observer);player?.stopPlayback()}}
- if(!playing)Button(onClick={scope.launch{try{headers=api.mediaHeaders(url);playing=true}catch(e:Exception){error="Видео недоступно"}}},enabled=url.isNotBlank()){Text("▶ Смотреть видео")}
- if(playing)AndroidView(factory={context->VideoView(context).also{v->player=v;v.setMediaController(MediaController(context));v.setVideoURI(Uri.parse(BuildConfig.SERVER_URL.trimEnd('/')+api.mediaPath(url)),headers);v.setOnPreparedListener{v.start()};v.setOnErrorListener{_,_,_->error="Не удалось воспроизвести видео";true}}},modifier=Modifier.fillMaxWidth().height(360.dp))
- if(error.isNotBlank())Text(error)
 }

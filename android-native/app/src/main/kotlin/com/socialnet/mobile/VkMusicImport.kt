@@ -185,8 +185,8 @@ import java.io.File
      Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(item.optString("title"),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis);Text(item.optString("artist"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(if(VkImportPolicy.media(item.optString("url")))"Аудио доступно · выбрать" else "Открыть и получить аудио",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)}
     }}}else{
      TextButton(onClick={selected=null;audio=null;stopPlayer()},enabled=!busy){Text("Выбрать другую песню")}
-     OutlinedTextField(title,{title=it.take(200);verified=false},label={Text("Название")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
-     OutlinedTextField(artist,{artist=it.take(200);verified=false},label={Text("Исполнитель")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+     SocialTextField(title,{title=it.take(200);verified=false},label={Text("Название")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+     SocialTextField(artist,{artist=it.take(200);verified=false},label={Text("Исполнитель")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
      val direct=selected!!.optString("url")
      if(audio==null&&!VkImportPolicy.media(direct)&&streams.isEmpty())Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=RoundedCornerShape(14.dp)){
       Text("Пока найдены только название и исполнитель. Нажмите «Получить аудио из VK», включите именно эту песню и снова получите список. Если источник не появится, выберите готовый аудиофайл на телефоне.",Modifier.padding(16.dp),style=MaterialTheme.typography.bodyMedium)

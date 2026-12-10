@@ -21,21 +21,23 @@ func likePattern(q string) string {
 // SearchUsers ищет по имени и username (триграммный индекс pg_trgm).
 // Не находит тех, кто скрылся из поиска, забанен или в блокировке.
 func (s *Store) SearchUsers(ctx context.Context, viewer int64, q string, limit int) ([]UserCard, error) {
+	ids := s.searchCandidates(ctx, "users", q, limit)
 	return s.scanCards(ctx, `
 		SELECT `+cardCols+` FROM users u
-		WHERE lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name) LIKE $2
-		  AND (u.searchable OR u.id = $1) AND u.banned_at IS NULL
+		WHERE (($5::text[] IS NULL AND lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name) LIKE $2) OR u.id::text=ANY($5))
+		  AND (u.searchable OR u.id = $1) AND u.banned_at IS NULL AND u.deleted_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 			WHERE (b.blocker_id = u.id AND b.blocked_id = $1) OR (b.blocker_id = $1 AND b.blocked_id = u.id))
-		ORDER BY similarity(lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name), lower($3)) DESC, u.id
-		LIMIT $4`, viewer, likePattern(q), q, limit)
+		ORDER BY array_position($5::text[],u.id::text),similarity(lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name), lower($3)) DESC, u.id
+		LIMIT $4`, viewer, likePattern(q), q, limit, ids)
 }
 
 func (s *Store) SearchCommunities(ctx context.Context, viewer int64, q string, limit int) ([]Community, error) {
+	ids := s.searchCandidates(ctx, "communities", q, limit)
 	rows, err := s.pool.Query(ctx, communitySelect+`
-		WHERE lower(c.slug::text || ' ' || c.name) LIKE $2 AND c.hidden_at IS NULL
-		ORDER BY similarity(lower(c.slug::text || ' ' || c.name), lower($3)) DESC, c.id
-		LIMIT $4`, viewer, likePattern(q), q, limit)
+		WHERE (($5::text[] IS NULL AND lower(c.slug::text || ' ' || c.name) LIKE $2) OR c.id::text=ANY($5)) AND c.hidden_at IS NULL
+		ORDER BY array_position($5::text[],c.id::text),similarity(lower(c.slug::text || ' ' || c.name), lower($3)) DESC, c.id
+		LIMIT $4`, viewer, likePattern(q), q, limit, ids)
 	if err != nil {
 		return nil, err
 	}

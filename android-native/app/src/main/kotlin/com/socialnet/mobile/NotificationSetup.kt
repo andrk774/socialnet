@@ -20,13 +20,13 @@ import kotlinx.coroutines.launch
 object NotificationSetup {
     fun allowed(c: Context): Boolean {
         if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return false
-        val channel = c.getSystemService(NotificationManager::class.java).getNotificationChannel(BackgroundNotifications.CHANNEL)
-        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+        val channel = NotificationSounds.channel(c)
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
     }
     fun openSettings(c: Context) {
-        val channel = c.getSystemService(NotificationManager::class.java).getNotificationChannel(BackgroundNotifications.CHANNEL)
-        val intent = if (channel?.importance == NotificationManager.IMPORTANCE_NONE)
-            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, BackgroundNotifications.CHANNEL)
+        val channel = NotificationSounds.channel(c)
+        val intent = if (channel.importance == NotificationManager.IMPORTANCE_NONE)
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, channel.id)
         else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         c.startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))
     }

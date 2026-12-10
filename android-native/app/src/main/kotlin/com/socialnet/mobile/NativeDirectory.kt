@@ -27,25 +27,32 @@ import org.json.JSONObject
  var withPhoto by remember{mutableStateOf(false)}
  var username by remember{mutableStateOf("")}
  var filters by remember{mutableStateOf(false)}
+ var people by remember(section){mutableStateOf(PeopleFilters())}
+ var allPeople by remember(section){mutableStateOf(false)}
+ val isPeople=section=="friends"||(section=="search"&&kind=="users")
+ val searchMode=section=="search"||(section=="friends"&&allPeople)
  var rows by remember(section){mutableStateOf(emptyList<JSONObject>())}
  var busy by remember{mutableStateOf(false)}
  var error by remember{mutableStateOf("")}
  var revision by remember{mutableStateOf(0)}
- LaunchedEffect(section,query,kind,revision){
+ LaunchedEffect(section,query,kind,revision,people,allPeople){
   error="";busy=true;rows=emptyList()
   try{
-   if(section=="search"){
-    if(query.trim().length>=2){delay(350);val r=api.request("/search?type=$kind&limit=50&q="+java.net.URLEncoder.encode(query.trim(),"UTF-8"));val a=r.optJSONArray("items");rows=a?.let{(0 until it.length()).map{i->it.getJSONObject(i)}}?:emptyList()}
+   if(searchMode){
+    if(query.trim().length>=2||(isPeople&&people.serverActive&&query.isBlank())){delay(350);val r=api.request("/search?type=$kind&limit=50&q="+java.net.URLEncoder.encode(query.trim(),"UTF-8")+(if(isPeople)people.query() else ""));val a=r.optJSONArray("items");rows=a?.let{(0 until it.length()).map{i->it.getJSONObject(i)}}?:emptyList()}
    }else{
-    val path=if(section=="friends"){val me=api.request("/users/me");"/users/${me.getLong("id")}/friends"}else "/communities"
+    val filteredFriends=section=="friends"&&people.serverActive
+    val path=if(filteredFriends)"/search?type=users&friends_only=true&q="+java.net.URLEncoder.encode(query.trim(),"UTF-8")+people.query()
+     else if(section=="friends"){val me=api.request("/users/me");"/users/${me.getLong("id")}/friends"}else "/communities"
     val all=mutableListOf<JSONObject>();var cursor:Long?=null
-    do{val page=api.request(path+"?limit=50"+(cursor?.let{"&after=$it"}?:""));val a=page.optJSONArray("items");if(a!=null)for(i in 0 until a.length())all.add(a.getJSONObject(i));val next=if(page.isNull("next_cursor"))null else page.optLong("next_cursor");if(next==cursor)break;cursor=next}while(cursor!=null)
+    do{val page=api.request(path+(if(filteredFriends)"&" else "?")+"limit=50"+(cursor?.let{"&after=$it"}?:""));val a=page.optJSONArray("items");if(a!=null)for(i in 0 until a.length())all.add(a.getJSONObject(i));val next=if(page.isNull("next_cursor"))null else page.optLong("next_cursor");if(next==cursor)break;cursor=next}while(cursor!=null)
     rows=all.distinctBy{it.optLong("id")}
    }
   }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Ошибка загрузки"}finally{busy=false}
  }
  fun title(x:JSONObject)=x.optString("name").ifBlank{"${x.optString("first_name")} ${x.optString("last_name")}".trim()}
- if(filters)ModalBottomSheet(onDismissRequest={filters=false},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface){
+ if(filters&&isPeople)PeopleFiltersSheet(people,onClose={filters=false},onApply={people=it;filters=false})
+ if(filters&&!isPeople)ModalBottomSheet(onDismissRequest={filters=false},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface){
   Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){Text("Фильтры",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium);IconButton(onClick={filters=false}){Icon(Icons.Outlined.Close,"Закрыть фильтры")}}
    ListItem(headlineContent={Text("По алфавиту")},trailingContent={Switch(alphabetical,{alphabetical=it})})
@@ -58,20 +65,22 @@ import org.json.JSONObject
   }
  }
  Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
-  if(section!="search")Text(if(section=="friends")"Мои друзья" else "Мои подписки",style=MaterialTheme.typography.headlineSmall)
+  if(section!="search")Text(if(section=="friends"){if(allPeople)"Поиск людей" else "Мои друзья"} else "Мои подписки",style=MaterialTheme.typography.headlineSmall)
   SocialSearch(query,{query=it.take(64)},if(section=="communities")"Поиск подписок" else "Имя или название",Modifier.fillMaxWidth())
   Row(verticalAlignment=Alignment.CenterVertically){
    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
    if(section=="search"){FilterChip(kind=="users",{kind="users"},label={Text("Люди")});Spacer(Modifier.width(8.dp));FilterChip(kind=="communities",{kind="communities"},label={Text("Сообщества")})}
+   else if(section=="friends"){FilterChip(!allPeople,{allPeople=false},label={Text("Мои друзья")});FilterChip(allPeople,{allPeople=true},label={Text("Найти людей")})}
    else if(section=="communities"){FilterChip(!managed,{managed=false},label={Text("Все")});Spacer(Modifier.width(8.dp));FilterChip(managed,{managed=true},label={Text("Управляемые")})}
    }
-   IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
+   IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(if(isPeople)people.active else alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
    IconButton(onClick={revision++}){Icon(Icons.Outlined.Refresh,"Обновить")}
   }
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-  val shown=rows.filter{(!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("username").contains(username,true)&&(section=="search"||title(it).contains(query,true))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
-  if(!busy&&shown.isEmpty()&&error.isEmpty())Text(if(section=="search"&&query.trim().length<2)"Введите минимум две буквы" else "Ничего не найдено")
+  val shown=rows.filter{(isPeople||((!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("username").contains(username,true)))&&(searchMode||(isPeople&&people.serverActive)||title(it).contains(query,true))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(if(isPeople)people.alphabetical else alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
+  if(!busy&&shown.isEmpty()&&error.isEmpty())Text(if(searchMode&&query.trim().length<2&&(!isPeople||!people.serverActive))"Введите минимум две буквы или выберите фильтры людей" else "Ничего не найдено")
+  if(searchMode&&rows.size>=50)Text("Показаны первые 50 результатов. Уточните поиск.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   LazyColumn{items(shown,key={it.optLong("id")}){x->
    val community=section=="communities"||(section=="search"&&kind=="communities")
    Surface(onClick={onOpen(if(community)"c/"+x.optString("slug") else "u/"+x.optString("username"))}){
