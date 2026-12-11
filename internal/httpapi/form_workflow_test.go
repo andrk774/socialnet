@@ -76,9 +76,22 @@ func TestFormWorkflowOutageReplayAndPrivacy(t *testing.T) {
 	if key == "" {
 		key = strings.Repeat("k", 32)
 	}
-	t.Setenv("SOCIAL_FORMS_CLOUDBOX_KEY", key)
-	t.Setenv("SOCIAL_FORMS_MESSENGER_KEY", key)
+	cloudKey, messengerKey := os.Getenv("WORKFLOW_REAL_CLOUD_KEY"), os.Getenv("WORKFLOW_REAL_MESSENGER_KEY")
+	if cloudKey == "" {
+		cloudKey = key
+	}
+	if messengerKey == "" {
+		messengerKey = key
+	}
+	t.Setenv("SOCIAL_FORMS_CLOUDBOX_KEY", cloudKey)
+	t.Setenv("SOCIAL_FORMS_MESSENGER_KEY", messengerKey)
 	input := workflowInput{ID: "a88be7a6-53b6-4f43-a663-fbaf34b7f4dd", Title: "Workflow acceptance", Text: "Prepare launch materials", Consent: true, Files: []workflowFile{{Name: "brief.txt", Data: []byte("Mango workflow fixture\n")}}}
+	if id := os.Getenv("WORKFLOW_SUBMISSION_ID"); id != "" {
+		if !formUUID.MatchString(id) {
+			t.Fatal("WORKFLOW_SUBMISSION_ID must be a UUID")
+		}
+		input.ID = id
+	}
 	user.req("POST", p("/forms/submissions"), input, 202)
 	user.req("POST", p("/forms/submissions"), input, 200)
 	if done, e := s.processForm(context.Background()); e != nil || !done {
