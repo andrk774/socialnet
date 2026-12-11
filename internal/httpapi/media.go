@@ -21,7 +21,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, media.MaxBytes+(1<<20)) // файл + заголовки формы
-	file, _, err := r.FormFile("file")
+	file, header, err := r.FormFile("file")
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -41,6 +41,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	purpose := r.FormValue("purpose")
 	if purpose != "" && purpose != "photo" && purpose != "sticker" && purpose != "message" {
 		writeError(w, 422, "validation", "Unknown image purpose")
+		return
+	}
+	if !scanFormImage(w, r, file, header.Size) {
 		return
 	}
 	res, err := media.Process(file)

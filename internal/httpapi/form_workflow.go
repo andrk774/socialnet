@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"socialnet/internal/antivirus"
 )
 
 var formUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -93,6 +94,9 @@ func (s *Server) formSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		names[f.Name] = true
+		if antivirusError(w, antivirus.Scan(r.Context(), bytes.NewReader(f.Data), int64(len(f.Data)))) {
+			return
+		}
 	}
 	raw, _ := json.Marshal(v)
 	hash := sha256.Sum256(raw)

@@ -87,6 +87,10 @@ func (s *Server) receiveUpload(w http.ResponseWriter, r *http.Request, maxBytes 
 	if up.Path == "" || up.Size == 0 {
 		return fail(http.StatusBadRequest, "bad_request", `multipart field "file" is required`)
 	}
+	if antivirusError(w, scanUploaded(r.Context(), up.Path, up.Size)) {
+		up.cleanup()
+		return nil, false
+	}
 	return up, true
 }
 
