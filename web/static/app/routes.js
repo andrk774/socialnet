@@ -1,6 +1,6 @@
 // Маршрут из GPX: сводка, схема трека, профиль высот и карта. Схема и профиль
-// рисуются в SVG без внешних запросов; карта — Leaflet с тайлами через прокси
-// нашего сервера, так что браузер посетителя к OSM не обращается.
+// рисуются в SVG без внешних запросов. OSM проходит через серверный прокси;
+// подключённые 2ГИС и Яндекс загружают тайлы напрямую у провайдера.
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import * as L from "../vendor/leaflet/leaflet-src.esm.js";
@@ -12,6 +12,22 @@ import { ErrorLine, Loading } from "./ui.js";
 import { ReportButton } from "./report.js";
 import { RouteReviews } from "./reviews.js";
 import { NoticeBanner } from "./notices.js";
+export function mapProvider(cfg, preferred = cfg.default_provider) {
+    if (preferred === "yandex" && cfg.yandex_tiles)
+        return "yandex";
+    if (preferred === "2gis" && cfg.twogis_tiles)
+        return "2gis";
+    if (cfg.osm_enabled !== false)
+        return "osm";
+    return cfg.yandex_tiles ? "yandex" : "2gis";
+}
+export function mapLayer(cfg, provider) {
+    if (provider === "yandex" && cfg.yandex_tiles)
+        return { url: cfg.yandex_tiles, attribution: '<a href="https://yandex.ru/maps/" target="_blank" rel="noopener" data-external><img src="/static/yandex-logo-ru.svg" alt="Яндекс Карты" class="yandex-map-logo"/></a>', maxZoom: Math.min(cfg.max_zoom, 20) };
+    if (provider === "2gis" && cfg.twogis_tiles)
+        return { url: cfg.twogis_tiles, attribution: '<a href="https://2gis.ru/" target="_blank" rel="noopener" data-external>© 2ГИС</a>', maxZoom: cfg.max_zoom };
+    return { url: cfg.tiles, attribution: escapeHTML(cfg.attribution), maxZoom: cfg.max_zoom };
+}
 let mapConfig = null;
 let clientConfig = null;
 export function loadClientConfig() {
@@ -179,7 +195,7 @@ export function RouteMap({ route, printMode = false, onPick, picked }) {
             const [s, w, n, e] = detail.bbox;
             m.fitBounds([[s, w], [n, e]], { padding: [24, 24], maxZoom: 15 });
             mapRef.current = m;
-            setProvider(cfg.default_provider === "2gis" && cfg.twogis_tiles ? "2gis" : cfg.osm_enabled !== false ? "osm" : "2gis");
+            setProvider(mapProvider(cfg));
             setMapSettings({ ...cfg });
         }, setError);
         return () => { alive = false; m?.remove(); mapRef.current = null; pickLayer.current = null; };
@@ -189,11 +205,9 @@ export function RouteMap({ route, printMode = false, onPick, picked }) {
         const m = mapRef.current, cfg = mapSettings;
         if (!m || !cfg)
             return;
-        const twoGIS = provider === "2gis" && !!cfg.twogis_tiles;
-        const layer = L.tileLayer(twoGIS ? cfg.twogis_tiles : cfg.tiles, {
-            maxZoom: cfg.max_zoom,
-            attribution: twoGIS ? '<a href="https://2gis.ru/" target="_blank" rel="noopener">© 2ГИС</a>' : escapeHTML(cfg.attribution),
-        }).addTo(m);
+        const selected = mapLayer(cfg, mapProvider(cfg, provider));
+        m.setMaxZoom(selected.maxZoom);
+        const layer = L.tileLayer(selected.url, { maxZoom: selected.maxZoom, attribution: selected.attribution }).addTo(m);
         return () => { layer.remove(); };
     }, [mapSettings, provider]);
     // точка, выбранная щелчком для новой отметки
@@ -223,6 +237,7 @@ export function RouteMap({ route, printMode = false, onPick, picked }) {
         !printMode && h("div", { class: "map-provider-switch", role: "group", "aria-label": "\u041F\u043E\u0441\u0442\u0430\u0432\u0449\u0438\u043A \u043A\u0430\u0440\u0442\u044B" },
             h("button", { disabled: mapSettings?.osm_enabled === false, "aria-pressed": provider === "osm", onClick: () => setProvider("osm") }, "OpenStreetMap"),
             h("button", { "aria-pressed": provider === "2gis", disabled: !mapSettings?.twogis_tiles, onClick: () => setProvider("2gis") }, "2\u0413\u0418\u0421"),
+            h("button", { "aria-pressed": provider === "yandex", disabled: !mapSettings?.yandex_tiles, onClick: () => setProvider("yandex") }, "\u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B"),
             mapSettings && !mapSettings.twogis_tiles && h("small", null, "2\u0413\u0418\u0421 \u043F\u043E\u043A\u0430 \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D")),
         detail && !printMode && h("button", { class: "map-full-toggle", onClick: () => setFull(!full) }, full ? "Закрыть" : "Во весь экран")));
 }

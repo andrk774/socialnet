@@ -1,6 +1,6 @@
 // Маршрут из GPX: сводка, схема трека, профиль высот и карта. Схема и профиль
-// рисуются в SVG без внешних запросов; карта — Leaflet с тайлами через прокси
-// нашего сервера, так что браузер посетителя к OSM не обращается.
+// рисуются в SVG без внешних запросов. OSM проходит через серверный прокси;
+// подключённые 2ГИС и Яндекс загружают тайлы напрямую у провайдера.
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import * as L from "../vendor/leaflet/leaflet-src.esm.js";
@@ -13,7 +13,18 @@ import { ReportButton } from "./report.js";
 import { RouteReviews } from "./reviews.js";
 import { NoticeBanner } from "./notices.js";
 
-interface MapConfig { enabled: boolean; tiles: string; attribution: string; max_zoom: number; twogis_tiles?: string; osm_enabled?: boolean; default_provider?: string }
+export interface MapConfig { enabled: boolean; tiles: string; attribution: string; max_zoom: number; twogis_tiles?: string; yandex_tiles?:string; osm_enabled?: boolean; default_provider?: string }
+export function mapProvider(cfg:MapConfig,preferred=cfg.default_provider):string {
+ if(preferred==="yandex"&&cfg.yandex_tiles)return "yandex";
+ if(preferred==="2gis"&&cfg.twogis_tiles)return "2gis";
+ if(cfg.osm_enabled!==false)return "osm";
+ return cfg.yandex_tiles?"yandex":"2gis";
+}
+export function mapLayer(cfg:MapConfig,provider:string){
+ if(provider==="yandex"&&cfg.yandex_tiles)return {url:cfg.yandex_tiles,attribution:'<a href="https://yandex.ru/maps/" target="_blank" rel="noopener" data-external><img src="/static/yandex-logo-ru.svg" alt="Яндекс Карты" class="yandex-map-logo"/></a>',maxZoom:Math.min(cfg.max_zoom,20)};
+ if(provider==="2gis"&&cfg.twogis_tiles)return {url:cfg.twogis_tiles,attribution:'<a href="https://2gis.ru/" target="_blank" rel="noopener" data-external>© 2ГИС</a>',maxZoom:cfg.max_zoom};
+ return {url:cfg.tiles,attribution:escapeHTML(cfg.attribution),maxZoom:cfg.max_zoom};
+}
 let mapConfig: Promise<MapConfig> | null = null;
 let clientConfig: Promise<{ weather?: { enabled: boolean } }> | null = null;
 export function loadClientConfig(): Promise<{ weather?: { enabled: boolean } }> {
@@ -175,7 +186,7 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
       const [s, w, n, e] = detail.bbox;
       m.fitBounds([[s, w], [n, e]], { padding: [24, 24], maxZoom: 15 });
       mapRef.current = m;
-      setProvider(cfg.default_provider === "2gis" && cfg.twogis_tiles ? "2gis" : cfg.osm_enabled !== false ? "osm" : "2gis");
+      setProvider(mapProvider(cfg));
       setMapSettings({ ...cfg });
     }, setError);
     return () => { alive = false; m?.remove(); mapRef.current = null; pickLayer.current = null; };
@@ -185,11 +196,9 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
   useEffect(() => {
     const m = mapRef.current, cfg = mapSettings;
     if (!m || !cfg) return;
-    const twoGIS = provider === "2gis" && !!cfg.twogis_tiles;
-    const layer = L.tileLayer(twoGIS ? cfg.twogis_tiles! : cfg.tiles, {
-      maxZoom: cfg.max_zoom,
-      attribution: twoGIS ? '<a href="https://2gis.ru/" target="_blank" rel="noopener">© 2ГИС</a>' : escapeHTML(cfg.attribution),
-    }).addTo(m);
+    const selected=mapLayer(cfg,mapProvider(cfg,provider));
+    m.setMaxZoom(selected.maxZoom);
+    const layer = L.tileLayer(selected.url, {maxZoom:selected.maxZoom,attribution:selected.attribution}).addTo(m);
     return () => { layer.remove(); };
   }, [mapSettings, provider]);
 
@@ -219,6 +228,7 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
       {!printMode && <div class="map-provider-switch" role="group" aria-label="Поставщик карты">
         <button disabled={mapSettings?.osm_enabled === false} aria-pressed={provider === "osm"} onClick={() => setProvider("osm")}>OpenStreetMap</button>
         <button aria-pressed={provider === "2gis"} disabled={!mapSettings?.twogis_tiles} onClick={() => setProvider("2gis")}>2ГИС</button>
+        <button aria-pressed={provider === "yandex"} disabled={!mapSettings?.yandex_tiles} onClick={() => setProvider("yandex")}>Яндекс Карты</button>
         {mapSettings && !mapSettings.twogis_tiles && <small>2ГИС пока не подключён</small>}
       </div>}
       {detail && !printMode && <button class="map-full-toggle" onClick={() => setFull(!full)}>{full ? "Закрыть" : "Во весь экран"}</button>}

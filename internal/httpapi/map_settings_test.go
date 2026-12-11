@@ -31,6 +31,23 @@ func TestMapSettingsAccessAndPersistence(t *testing.T) {
 	if public["enabled"] != false || public["twogis_tiles"] != "" {
 		t.Fatal(public)
 	}
+	v = mapSettings{Yandex: true, YandexKey: "yandex-test-key", Default: "yandex"}
+	admin.req("PUT", p("/admin/maps"), v, 200)
+	got, err = srv.readMapSettings(t.Context())
+	if err != nil || got != v {
+		t.Fatal("Yandex settings not persisted")
+	}
+	public = user.req("GET", p("/client-config"), nil, 200)["map"].(map[string]any)
+	if public["enabled"] != true || public["default_provider"] != "yandex" || public["yandex_tiles"] != yandexTiles(v.YandexKey) {
+		t.Fatal("Yandex configuration missing")
+	}
+	v.Yandex = false
+	v.Default = "osm"
+	admin.req("PUT", p("/admin/maps"), v, 200)
+	public = user.req("GET", p("/client-config"), nil, 200)["map"].(map[string]any)
+	if public["yandex_tiles"] != "" {
+		t.Fatal("disabled provider exposed")
+	}
 }
 
 func TestMapConnectionProbe(t *testing.T) {
@@ -66,6 +83,10 @@ func TestMapSettingsValidation(t *testing.T) {
 		{mapSettings{TwoGIS: true, Key: "key", Default: "osm"}, false},
 		{mapSettings{TwoGIS: true, Key: "key", Default: "2gis"}, true},
 		{mapSettings{TwoGIS: true, Key: "key\nother", Default: "2gis"}, false},
+		{mapSettings{Yandex: true, Default: "yandex"}, false},
+		{mapSettings{Yandex: true, YandexKey: "key", Default: "yandex"}, true},
+		{mapSettings{YandexKey: "key", Default: "yandex"}, false},
+		{mapSettings{Yandex: true, YandexKey: "key\nother", Default: "yandex"}, false},
 	} {
 		v := tc.value
 		if s.validateMapSettings(&v) != tc.valid {

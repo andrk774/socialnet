@@ -5124,11 +5124,18 @@
           "twogis_key": {
            "type": "string"
           },
+          "yandex_enabled": {
+           "type": "boolean"
+          },
+          "yandex_key": {
+           "type": "string"
+          },
           "default_provider": {
            "type": "string",
            "enum": [
             "osm",
-            "2gis"
+            "2gis",
+            "yandex"
            ]
           }
          },
@@ -5136,6 +5143,8 @@
           "osm_enabled",
           "twogis_enabled",
           "twogis_key",
+          "yandex_enabled",
+          "yandex_key",
           "default_provider"
          ]
         }
@@ -5180,11 +5189,18 @@
          "twogis_key": {
           "type": "string"
          },
+         "yandex_enabled": {
+          "type": "boolean"
+         },
+         "yandex_key": {
+          "type": "string"
+         },
          "default_provider": {
           "type": "string",
           "enum": [
            "osm",
-           "2gis"
+           "2gis",
+           "yandex"
           ]
          }
         },
@@ -5192,6 +5208,8 @@
          "osm_enabled",
          "twogis_enabled",
          "twogis_key",
+         "yandex_enabled",
+         "yandex_key",
          "default_provider"
         ]
        }
@@ -5215,11 +5233,18 @@
           "twogis_key": {
            "type": "string"
           },
+          "yandex_enabled": {
+           "type": "boolean"
+          },
+          "yandex_key": {
+           "type": "string"
+          },
           "default_provider": {
            "type": "string",
            "enum": [
             "osm",
-            "2gis"
+            "2gis",
+            "yandex"
            ]
           }
          },
@@ -5227,6 +5252,8 @@
           "osm_enabled",
           "twogis_enabled",
           "twogis_key",
+          "yandex_enabled",
+          "yandex_key",
           "default_provider"
          ]
         }
@@ -5273,11 +5300,18 @@
          "twogis_key": {
           "type": "string"
          },
+         "yandex_enabled": {
+          "type": "boolean"
+         },
+         "yandex_key": {
+          "type": "string"
+         },
          "default_provider": {
           "type": "string",
           "enum": [
            "osm",
-           "2gis"
+           "2gis",
+           "yandex"
           ]
          }
         },
@@ -5285,6 +5319,8 @@
          "osm_enabled",
          "twogis_enabled",
          "twogis_key",
+         "yandex_enabled",
+         "yandex_key",
          "default_provider"
         ]
        }

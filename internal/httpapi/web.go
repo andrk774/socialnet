@@ -55,7 +55,7 @@ func (s *Server) pageCSP() string {
 	}
 	script, style, connect, frame := "'self'", "'self'", "'self'", ""
 	// Fixed origin permits enabling 2GIS from the admin panel without restart.
-	mapImages := " https://tile0.maps.2gis.com"
+	mapImages := " https://tile0.maps.2gis.com https://tiles.api-maps.yandex.ru"
 	csp := "default-src 'self'; script-src " + script + "; style-src " + style + "; img-src " + media + mapImages + " data:; media-src " + media +
 		"; connect-src " + connect + frame + "; frame-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	if s.cfg.CookieSecure {

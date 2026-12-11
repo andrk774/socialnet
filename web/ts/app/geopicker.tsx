@@ -2,7 +2,7 @@ import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import * as L from "../vendor/leaflet/leaflet-src.esm.js";
 import { ContentLocation } from "./api.js";
-import { loadMapConfig } from "./routes.js";
+import { loadMapConfig,mapProvider,mapLayer } from "./routes.js";
 import { ErrorLine } from "./ui.js";
 import { Icon } from "./shellparts.js";
 
@@ -20,9 +20,9 @@ export function GeoMap({point,radius=0,markers=[],onPick}:{point:ContentLocation
       if(!cfg.enabled){setDisabled(true);return;}
       instance=L.map(box.current,{scrollWheelZoom:false,maxZoom:cfg.max_zoom});map.current=instance;
       instance.attributionControl.setPrefix(false);
-      const two=!!cfg.twogis_tiles&&(cfg.default_provider==="2gis"||cfg.osm_enabled===false);
-      const attribution=two?"© 2ГИС":cfg.attribution;
-      L.tileLayer(two?cfg.twogis_tiles!:cfg.tiles,{maxZoom:cfg.max_zoom,attribution:attribution.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)}).addTo(instance);
+      const selected=mapLayer(cfg,mapProvider(cfg));
+      instance.setMaxZoom(selected.maxZoom);
+      L.tileLayer(selected.url,{maxZoom:selected.maxZoom,attribution:selected.attribution}).addTo(instance);
       layers.current=L.layerGroup().addTo(instance);instance.setView([55,40],4);
       instance.on("click",e=>callback.current({lat:+e.latlng.lat.toFixed(6),lon:+(((e.latlng.lng+180)%360+360)%360-180).toFixed(6),name:""}));
       observer=new ResizeObserver(()=>instance?.invalidateSize());observer.observe(box.current);setReady(true);

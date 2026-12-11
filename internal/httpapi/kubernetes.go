@@ -87,6 +87,8 @@ func (s *Server) handleKubernetes(w http.ResponseWriter, r *http.Request) {
 			}
 			Status struct {
 				Phase             string
+				Reason            string
+				Message           string
 				ContainerStatuses []struct {
 					Ready        bool
 					RestartCount int
@@ -102,6 +104,14 @@ func (s *Server) handleKubernetes(w http.ResponseWriter, r *http.Request) {
 		state.Truncated = pods.Metadata.Continue != ""
 		for _, p := range pods.Items {
 			v := kubePod{Name: p.Metadata.Name, Node: p.Spec.NodeName, Phase: p.Status.Phase, Containers: len(p.Spec.Containers), Reasons: []string{}}
+			if p.Status.Reason != "" {
+				v.Reasons = append(v.Reasons, p.Status.Reason)
+			}
+			// Publish the known condition, never the raw message (which can contain
+			// infrastructure details unrelated to the monitoring screen).
+			if strings.Contains(p.Status.Message, "DiskPressure") || strings.Contains(p.Status.Message, "low on resource: ephemeral-storage") {
+				v.Reasons = append(v.Reasons, "DiskPressure")
+			}
 			for _, c := range p.Status.ContainerStatuses {
 				if c.Ready {
 					v.Ready++
@@ -137,10 +147,16 @@ func (s *Server) handleKubernetes(w http.ResponseWriter, r *http.Request) {
 	var events struct {
 		Metadata struct{ Continue string }
 		Items    []struct {
-			Type           string
-			Reason         string
-			Count          int
-			LastTimestamp  string
+			Metadata      struct{ CreationTimestamp string }
+			Type          string
+			Reason        string
+			Count         int
+			LastTimestamp string
+			EventTime     string
+			Series        struct {
+				Count            int
+				LastObservedTime string
+			}
 			InvolvedObject struct {
 				Kind string
 				Name string
@@ -150,7 +166,18 @@ func (s *Server) handleKubernetes(w http.ResponseWriter, r *http.Request) {
 	if read("/api/v1/namespaces/"+cfg.KubeNamespace+"/events?limit=200", &events) {
 		state.Truncated = state.Truncated || events.Metadata.Continue != ""
 		for _, e := range events.Items {
-			state.Events = append(state.Events, kubeEvent{e.Type, e.Reason, e.InvolvedObject.Kind + "/" + e.InvolvedObject.Name, e.Count, e.LastTimestamp})
+			count := max(1, e.Count, e.Series.Count)
+			at := e.Series.LastObservedTime
+			if at == "" {
+				at = e.LastTimestamp
+			}
+			if at == "" {
+				at = e.EventTime
+			}
+			if at == "" {
+				at = e.Metadata.CreationTimestamp
+			}
+			state.Events = append(state.Events, kubeEvent{e.Type, e.Reason, e.InvolvedObject.Kind + "/" + e.InvolvedObject.Name, count, at})
 		}
 	}
 	writeJSON(w, 200, state)
