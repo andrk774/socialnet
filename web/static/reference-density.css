@@ -1,0 +1,104 @@
+/* Measured desktop UI references, 2026-12-11. Keep touch layouts comfortable. */
+:root {
+  --reference-field: #f2f3f5;
+  --reference-hover: #f5f6f8;
+  --reference-link: #2a5885;
+}
+:root[data-theme="dark"] {
+  --reference-field: #273342;
+  --reference-hover: #293746;
+  --reference-link: #a9ccf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --reference-field: #273342;
+    --reference-hover: #293746;
+    --reference-link: #a9ccf5;
+  }
+}
+
+/* A common rhythm across files, search, communities and account settings. */
+:is(.library-panel,.settings-body,.people-page,.video-hub,.cm-card,.verification-page) {
+  border-radius: 12px;
+  box-shadow: none;
+}
+:is(.settings-navigation,.cm-sidebar .cm-card) {
+  border-radius: 12px;
+  padding: 8px;
+}
+:is(.settings-navigation,.cm-sidebar) :is(a,button) {
+  border-radius: 8px;
+  transition: background-color .15s ease-out, color .15s ease-out;
+}
+:is(.settings-navigation,.cm-sidebar) :is(a,button):hover {
+  background: var(--reference-hover);
+}
+:is(.settings-navigation,.cm-sidebar) :is([aria-current="page"],button.active) {
+  background: var(--reference-field);
+  color: var(--ink);
+  font-weight: 500;
+}
+.files-list>li { border-radius: 8px; transition: background-color .15s ease-out; }
+.files-list>li:hover { background: var(--reference-hover); }
+.files-layout .file-name { color: var(--reference-link); text-align: left; }
+.files-layout .file-menu { flex-shrink: 0; }
+.files-layout .file-menu summary { min-width: 32px; min-height: 32px; display: grid; place-items: center; }
+.files-layout .file-menu>div { border-radius: 8px; box-shadow: 0 4px 8px #0000000a, 0 0 4px #0000000f; }
+:is(.files-main,.settings-body,.cm-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),textarea,select) {
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.files-search,.cm-filters input,.hub-search { background: var(--reference-field); }
+.cm-form label { margin-bottom: 0; }
+.community-admin,.settings-hub,.files-layout { gap: 16px; }
+.community-admin .cm-identity { padding: 12px 8px; }
+.community-admin .cm-sidebar button.selected { color: var(--ink); background: var(--reference-field); }
+
+@media (min-width: 901px) {
+  :is(.files-layout,.settings-hub,.community-admin,.people-page,.video-hub,.search-page) {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  :is(.library-panel,.settings-body,.people-page,.video-hub,.verification-page) { padding: 20px; }
+  :is(.library-panel,.settings-body,.people-page,.video-hub,.verification-page) h1,
+  :is(.people-page,.video-hub) .hub-heading h1 {
+    font-size: 20px;
+    line-height: 1.4;
+    letter-spacing: normal;
+    font-weight: 600;
+  }
+  :is(.library-panel,.settings-body) h2 { font-size: 16px; }
+  :is(.files-layout,.settings-hub,.community-admin) :is(button,.file-btn,.ghost-link) {
+    min-height: 32px;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  :is(.files-main,.settings-body,.cm-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select) {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  :is(.files-main,.settings-body,.cm-card) textarea { font-size: 13px; padding: 10px 12px; }
+  :is(.settings-navigation,.cm-sidebar) :is(a,button),.files-layout .settings-navigation button {
+    min-height: 36px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .settings-row { padding: 16px 0; gap: 16px; }
+  .hub-heading { margin-bottom: 16px; }
+  .hub-tabs { gap: 4px; margin: 12px 0; padding-bottom: 12px; }
+  .hub-tabs button { min-height: 36px; padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+  .person-card { border-radius: 12px; padding: 16px; }
+}
+@media (max-width: 900px) {
+  :is(.files-layout,.settings-hub,.community-admin) :is(button,.file-btn,.settings-navigation a) { min-height: 44px; }
+  :is(.files-main,.settings-body,.cm-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),textarea,select) { font-size: 16px; }
+  .files-layout .file-menu summary { min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.settings-navigation,.cm-sidebar) :is(a,button),.files-list>li { transition: none; }
+}
