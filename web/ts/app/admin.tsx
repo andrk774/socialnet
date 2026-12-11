@@ -25,6 +25,8 @@ import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
 
+import { ViewCountsAdmin } from "./viewcounts.js";
+
 interface Stats {
   users: number; users_new_24h: number; users_new_7d: number; active_24h: number; banned: number;
   posts_24h: number; comments_24h: number; messages_24h: number; open_reports: number; open_alerts: number;
@@ -48,7 +50,7 @@ interface Alert { id: number; rule: string; subject: string; severity: "low" | "
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
 const tabs = [
- ["stats","Сводка","analytics.read"], ["users","Пользователи","users.read"],
+ ["stats","Сводка","analytics.read"], ["view-counts","Просмотры","system.manage"], ["users","Пользователи","users.read"],
  ["reports","Жалобы","reports.read"], ["notices","Предупреждения","notices.manage"],
  ["tickets","Поддержка и ошибки","support.read"], ["localization","Переводы","localization.edit|localization.publish"], ["verification","Верификация","verification.manage"],
  ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
@@ -84,6 +86,7 @@ export function AdminPage() {
       {tab === "maps" && <MapsAdmin/>}
       {tab === "monetization" && <MonetizationTab/>}
       {tab === "stats" && <StatsTab />}
+      {tab === "view-counts" && <ViewCountsAdmin/>}
       {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
       {tab === "audio-analytics" && <MediaAnalytics key="audio" kind="audio"/>}
       {tab === "system" && <SystemTab />}

@@ -24,8 +24,9 @@ import { AdminNotificationDialog } from "./adminnotification.js";
 import { Icon } from "./shellparts.js";
 import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
+import { ViewCountsAdmin } from "./viewcounts.js";
 const tabs = [
-    ["stats", "Сводка", "analytics.read"], ["users", "Пользователи", "users.read"],
+    ["stats", "Сводка", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["users", "Пользователи", "users.read"],
     ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
     ["tickets", "Поддержка и ошибки", "support.read"], ["localization", "Переводы", "localization.edit|localization.publish"], ["verification", "Верификация", "verification.manage"],
     ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
@@ -61,6 +62,7 @@ export function AdminPage() {
             tab === "maps" && h(MapsAdmin, null),
             tab === "monetization" && h(MonetizationTab, null),
             tab === "stats" && h(StatsTab, null),
+            tab === "view-counts" && h(ViewCountsAdmin, null),
             tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
             tab === "audio-analytics" && h(MediaAnalytics, { key: "audio", kind: "audio" }),
             tab === "system" && h(SystemTab, null),

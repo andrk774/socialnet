@@ -1,5 +1,6 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
+import { VideoControls } from "./videocontrols.js";
 import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
@@ -531,13 +532,16 @@ export function PostView({ initial, onDelete, onHide }) {
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": "\u041A\u0442\u043E \u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: p.audience, onChange: (e) => { const el = e.target; changeAudience(el.value, el); } }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
             onHide && !mine && h("button", { class: "chip", onClick: () => act(() => onHide(p)) }, "\u041D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u043D\u043E"),
             !mine && h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
+            h("span", { class: "muted", title: "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u044B" },
+                "\u25C9 ",
+                (p.views ?? 0).toLocaleString("ru")),
             h("a", { class: "post-footer-time", href: `/p/${p.id}` },
                 h(Time, { iso: p.created_at }))),
         h(ErrorLine, { error: error }),
         open && photoIndex === null && h(Comments, { post: p, onCount: (n) => setP({ ...p, comments_count: n }) }),
         photoIndex !== null && h(PhotoViewer, { p: p, initialIndex: photoIndex, close: () => setPhotoIndex(null), react: () => react(p.my_reaction ? null : "like"), bookmark: bookmark, onCount: (n) => setP((current) => ({ ...current, comments_count: n })), error: error })));
 }
-function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }) {
+export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }) {
     const endpoint = `/${comment ? "comments" : "posts"}/${postId}/reactions`;
     const dialog = useRef(null);
     const [items, setItems] = useState([]);
@@ -718,6 +722,28 @@ export function Video({ src, mp4, poster, title, onPlay }) {
                 setError(e); });
         return () => { active = false; };
     }, [id]);
+    useEffect(() => { if (!id || !["queued", "processing"].includes(experience?.caption_status ?? ""))
+        return; let alive = true; let timer; const poll = () => { timer = window.setTimeout(async () => { try {
+        const data = await get(`/videos/${id}/experience`);
+        if (alive) {
+            setExperience(data);
+            if (data.caption_status === "ready")
+                setCaptions(data.captions);
+        }
+    }
+    catch { } if (alive)
+        poll(); }, 5000); }; poll(); return () => { alive = false; clearTimeout(timer); }; }, [id, experience?.caption_status]);
+    async function retryCaptions() { if (editBusy || !experience)
+        return; setEditBusy(true); setError(null); try {
+        await post(`/videos/${id}/captions/retry`, {});
+        setExperience({ ...experience, caption_status: "queued", caption_retry: false });
+    }
+    catch (e) {
+        setError(e);
+    }
+    finally {
+        setEditBusy(false);
+    } }
     useEffect(() => { if (!experience?.captions) {
         setCaptionURL("");
         return;
@@ -769,33 +795,28 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     const mp4Source = quality ? (experience?.video.mp4_sources?.[quality] || mp4Default) : mp4Default;
     const availableQualities = hls ? (experience?.video.qualities ?? []) : Object.keys(experience?.video.mp4_sources ?? {}).sort((a, b) => parseInt(a) - parseInt(b));
     return (h("figure", { class: "video" },
-        hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
-                progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже.")); }, controls: true, preload: "none", poster: poster, playsInline: true },
-            hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
-            mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
-            captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
-            h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
+        h("div", { class: "video-stage" },
+            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
+                    progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже.")); }, preload: "none", poster: poster, playsInline: true },
+                hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
+                mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
+                captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: e => { const track = e.currentTarget.track; for (const cue of Array.from(track.cues ?? []))
+                        if (cue instanceof VTTCue && cue.line === "auto")
+                            cue.line = -4; }, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
+                h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
+            (hls || mp4Source) && h(VideoControls, { video: ref, qualities: availableQualities, quality: quality, onQuality: changeQuality, speed: speed, onSpeed: rate => { setSpeed(rate); if (ref.current)
+                    ref.current.playbackRate = rate; }, hasCaptions: !!captionURL })),
         title && h("figcaption", null, title),
         id && h(VideoSummary, { key: id, id: id }),
-        h("div", { class: "row video-controls" },
-            h("label", null,
-                "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C",
-                h("select", { value: speed, onChange: e => { const rate = +e.currentTarget.value; setSpeed(rate); if (ref.current)
-                        ref.current.playbackRate = rate; } }, [0.5, 0.75, 1, 1.25, 1.5, 2].map(n => h("option", { value: n },
-                    n,
-                    "\u00D7")))),
-            availableQualities.length > 0 && h("label", null,
-                "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E",
-                h("select", { "aria-label": "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u0438\u0434\u0435\u043E", value: quality, onChange: e => changeQuality(e.currentTarget.value) },
-                    h("option", { value: "" }, hls ? "Авто" : "Лучшее"),
-                    availableQualities.map(q => h("option", { key: q, value: q }, q)))),
-            !!experience?.position && h("button", { class: "primary", type: "button", onClick: () => { if (ref.current) {
-                    ref.current.currentTime = experience.position;
-                    void ref.current.play().catch(setError);
-                } } },
-                "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
-                Math.floor(experience.position),
-                " \u0441")),
+        experience?.caption_status && h("p", { class: "muted video-caption-status" }, { queued: "Субтитры в очереди", processing: "Распознаём речь…", no_speech: "В видео не обнаружена речь", failed: "Не удалось создать субтитры автоматически. Автор может добавить их вручную.", ready: "Субтитры созданы автоматически — возможны ошибки.", author: "Субтитры добавлены автором" }[experience.caption_status]),
+        experience?.caption_retry && h("button", { type: "button", class: "ghost", disabled: editBusy, onClick: () => void retryCaptions() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435 (\u0440\u0430\u0441\u0445\u043E\u0434\u0443\u0435\u0442 \u043A\u0432\u043E\u0442\u0443 \u0418\u0418)"),
+        !!experience?.position && h("button", { class: "video-resume", type: "button", onClick: () => { if (ref.current) {
+                ref.current.currentTime = experience.position;
+                void ref.current.play().catch(setError);
+            } } },
+            "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
+            Math.floor(experience.position),
+            " \u0441"),
         h(ErrorLine, { error: error }),
         experience?.can_edit && h("label", null,
             "\u041A\u043E\u043C\u0443 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u0432\u0438\u0434\u0435\u043E",
@@ -814,7 +835,7 @@ export function Video({ src, mp4, poster, title, onPlay }) {
             h("textarea", { "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B WebVTT", rows: 6, value: captions, onInput: e => setCaptions(e.currentTarget.value) }),
             h("button", { class: "primary", type: "button", onClick: async () => { try {
                     await put(`/videos/${id}/captions`, { content: captions });
-                    setExperience({ ...experience, captions });
+                    setExperience({ ...experience, captions, caption_status: "author", caption_retry: false });
                     setError(null);
                 }
                 catch (e) {

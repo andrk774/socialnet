@@ -189,6 +189,21 @@ func (w *Worker) transcodeVideo(ctx context.Context, job *store.Job) error {
 		}
 		mp4, mp4Renditions = quality, append(mp4Renditions, quality)
 	}
+	var autoCaptions bool
+	if err := w.Store.Pool().QueryRow(ctx, `SELECT auto_captions FROM videos WHERE id=$1`, id).Scan(&autoCaptions); err != nil {
+		return err
+	}
+	captionState := "no_speech"
+	if autoCaptions && probe.Audio() != nil {
+		audio, _ := w.AV.Path("videos", id, "audio.mp3")
+		if err := av.ExtractCaptionAudio(ctx, src, probe.Format, audio); err != nil {
+			captionState = "failed"
+			_ = os.Remove(audio)
+			w.Log.Warn("caption audio extraction failed", "id", id)
+		} else {
+			captionState = "queued"
+		}
+	}
 	if err := w.AV.Commit(ctx, "videos", id); err != nil { // в S3, если настроено
 		return err
 	}
@@ -199,6 +214,11 @@ func (w *Worker) transcodeVideo(ctx context.Context, job *store.Job) error {
 	} else if err != nil {
 		return err
 	} else {
+		if autoCaptions {
+			if _, err := w.Store.Pool().Exec(ctx, `INSERT INTO video_caption_jobs(video_id,state) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, captionState); err != nil {
+				return err
+			}
+		}
 		if _, err := w.Store.EnqueueVideoMP4Backfill(ctx, id); err != nil {
 			w.Log.Warn("queue missing mp4 renditions", "id", id, "err", err)
 		}

@@ -1,6 +1,6 @@
 import { ApiError, get, post, put } from "./api.js";
 import { me } from "./session.js";
-export async function uploadVideoResumable(file, title, onProgress) {
+export async function uploadVideoResumable(file, title, onProgress, autoCaptions = true) {
     const key = `sn-video-upload:${me()?.id}:${JSON.stringify([file.name, file.size, file.lastModified])}`;
     let id = 0;
     try {
@@ -44,7 +44,7 @@ export async function uploadVideoResumable(file, title, onProgress) {
             }
             onProgress(Math.round(Math.min(offset + bytes.length, file.size) / file.size * 100));
         }
-    const result = await post(`/resumable-videos/${id}/complete`);
+    const result = await post(`/resumable-videos/${id}/complete`, { auto_captions: autoCaptions });
     try {
         localStorage.removeItem(key);
     }

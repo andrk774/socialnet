@@ -134,6 +134,8 @@ jobs:
         run: node web/tools/test-chat-files.cjs
       - name: Меню уведомлений внутри ограниченной карточки
         run: node web/tools/test-notification-actions.cjs
+      - name: Плеер, автоматические субтитры, реакции и корректировка просмотров
+        run: node web/tools/test-video-experience.cjs
       - name: Ссылки в сообщениях и ограниченное ожидание сеанса
         run: |
           node web/tools/test-message-links.cjs

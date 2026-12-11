@@ -88,6 +88,32 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pool := s.store.Pool()
+	if strings.HasSuffix(r.URL.Path, "/captions/retry") {
+		if v.OwnerID != me {
+			writeError(w, 403, "forbidden", "owner required")
+			return
+		}
+		config, e := s.loadAI(ctx)
+		if e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		if !captionProviderReady(config) || (!config.AllowUsers && !viewerFrom(ctx).Can("system.manage")) {
+			writeError(w, 409, "captions_unavailable", "Автоматические субтитры сейчас недоступны")
+			return
+		}
+		tag, e := pool.Exec(ctx, `UPDATE video_caption_jobs j SET state='queued',last_error='',available_at=now(),updated_at=now() WHERE video_id=$1 AND state='failed' AND attempts<3 AND audio_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM video_captions c WHERE c.video_id=j.video_id)`, id)
+		if e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			writeError(w, 409, "captions_retry_unavailable", "Повтор уже выполняется или недоступен. Можно добавить субтитры вручную.")
+			return
+		}
+		writeJSON(w, 202, map[string]string{"state": "queued"})
+		return
+	}
 	if strings.HasSuffix(r.URL.Path, "/audience") {
 		if v.OwnerID != me {
 			writeError(w, 403, "forbidden", "owner required")
@@ -119,7 +145,18 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"position": position, "captions": captions, "video": v, "can_edit": v.OwnerID == me})
+		var captionState string
+		var retry bool
+		if err = pool.QueryRow(ctx, `SELECT COALESCE((SELECT CASE WHEN EXISTS(SELECT 1 FROM video_captions WHERE video_id=$1 AND source='author') THEN 'author' ELSE state END FROM video_caption_jobs WHERE video_id=$1),''),COALESCE((SELECT state='failed' AND attempts<3 AND audio_removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM video_captions WHERE video_id=$1) FROM video_caption_jobs WHERE video_id=$1),false)`, id).Scan(&captionState, &retry); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		publication, e := s.store.VideoPublication(ctx, me, id)
+		if e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"position": position, "captions": captions, "caption_status": captionState, "caption_retry": retry && v.OwnerID == me, "publication": publication, "video": v, "can_edit": v.OwnerID == me})
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "/captions") {
@@ -137,7 +174,21 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "invalid_captions", "WebVTT up to 200 KB required")
 			return
 		}
-		_, err = pool.Exec(ctx, `INSERT INTO video_captions(video_id,content) VALUES($1,$2) ON CONFLICT(video_id) DO UPDATE SET content=$2,updated_at=now()`, id, req.Content)
+		tx, e := pool.Begin(ctx)
+		if e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, e = tx.Exec(ctx, `UPDATE video_caption_jobs SET state='author',updated_at=now() WHERE video_id=$1`, id); e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		if _, e = tx.Exec(ctx, `INSERT INTO video_captions(video_id,content) VALUES($1,$2) ON CONFLICT(video_id) DO UPDATE SET content=$2,source='author',updated_at=now()`, id, req.Content); e != nil {
+			s.internalError(w, r, e)
+			return
+		}
+		err = tx.Commit(ctx)
 	} else {
 		var req struct {
 			Position float64 `json:"position"`

@@ -1,0 +1,18 @@
+import {h,Fragment} from "../vendor/preact/index.js";
+import {useState} from "../vendor/preact/hooks.js";
+import {get,put} from "./api.js";
+import {ErrorLine} from "./ui.js";
+
+interface Counter {kind:string;target:string;actual:number;adjustment:number;displayed:number;revision:number}
+export function ViewCountsAdmin(){
+ const [kind,setKind]=useState("post"),[target,setTarget]=useState("");
+ const [counter,setCounter]=useState<Counter|null>(null),[path,setPath]=useState("");
+ const [delta,setDelta]=useState("100"),[reason,setReason]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[notice,setNotice]=useState("");
+ const amount=Number(delta),valid=/^\d+$/.test(delta)&&Number.isSafeInteger(amount)&&amount>0&&amount<=1e9;
+ async function open(){if(busy)return;setBusy(true);setError(null);setCounter(null);setNotice("");try{const p=`/admin/view-counts/${kind}/${encodeURIComponent(target.trim())}`;setCounter(await get<Counter>(p));setPath(p);}catch(e){setError(e);}finally{setBusy(false);}}
+ async function change(direction:number){if(!counter||busy||reason.trim().length<10||(!valid&&direction!==0))return;const adjustment=direction===0?0:counter.adjustment+direction*amount;if(Math.abs(adjustment)>1e9){setNotice("Общая корректировка должна оставаться в пределах ±1 млрд.");return;}setBusy(true);setError(null);setNotice("");try{setCounter(await put<Counter>(path,{adjustment,revision:counter.revision,reason:reason.trim()}));setReason("");setNotice("Счётчик сохранён. Изменение записано в журнал.");}catch(e){setError(e);}finally{setBusy(false);}}
+ return <section class="view-counts-admin"><h2>Просмотры материалов</h2><p class="muted">Корректировка меняет отображаемое число. Реальные просмотры, рекомендации и аналитика сохраняются отдельно. Клип и соответствующее видео используют один счётчик.</p>
+  <form class="row" onSubmit={e=>{e.preventDefault();void open();}}><label>Материал<select value={kind} disabled={busy} onChange={e=>{setKind(e.currentTarget.value);setCounter(null);}}><option value="post">Публикация</option><option value="video">Видео</option><option value="clip">Клип</option></select></label><label>ID материала<input value={target} maxLength={36} disabled={busy} required onInput={e=>{setTarget(e.currentTarget.value);setCounter(null);}}/></label><button class="primary" disabled={busy||!target.trim()}>Открыть счётчик</button></form>
+  {counter&&<><dl class="view-counter-values"><div><dt>Реальные просмотры</dt><dd>{counter.actual.toLocaleString("ru")}</dd></div><div><dt>Корректировка</dt><dd>{counter.adjustment.toLocaleString("ru",{signDisplay:"always"})}</dd></div><div><dt>Показано пользователям</dt><dd>{counter.displayed.toLocaleString("ru")}</dd></div></dl><label>Количество<input type="number" min="1" max="1000000000" step="1" value={delta} disabled={busy} onInput={e=>setDelta(e.currentTarget.value)}/></label><label>Причина изменения<textarea minLength={10} maxLength={1000} value={reason} disabled={busy} onInput={e=>setReason(e.currentTarget.value)} placeholder="Не менее 10 символов"/></label><div class="row"><button class="primary" disabled={busy||!valid||reason.trim().length<10} onClick={()=>void change(1)}>Добавить просмотры</button><button disabled={busy||!valid||reason.trim().length<10} onClick={()=>void change(-1)}>Уменьшить просмотры</button><button class="ghost" disabled={busy||!counter.adjustment||reason.trim().length<10} onClick={()=>void change(0)}>Убрать корректировку</button></div><p class="muted">Показанное число не опускается ниже нуля. Если счётчик изменит другой сотрудник, откройте его повторно.</p></>}
+  <ErrorLine error={error}/><p role="status">{busy?"Выполняется…":notice}</p></section>;
+}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del } from "./api.js";
 import { Avatar, Empty, ErrorLine, Loading, duration } from "./ui.js";
 import { Video } from "./posts.js";
+import { VideoDetails } from "./videodetails.js";
 import { VideosPage } from "./uploads.js";
 import { VideoHistory } from "./videohistory.js";
 import { Icon } from "./shellparts.js";
@@ -85,9 +86,7 @@ export function VideoHub({ userId }) {
             h("button", { class: "music-dialog-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0432\u0438\u0434\u0435\u043E", onClick: () => dialog.current?.close() }, "\u00D7"),
             selected && h(Fragment, null,
                 h(Video, { key: selected.id, src: selected.hls_url, mp4: selected.mp4_url, poster: selected.poster_url, title: selected.title, onPlay: () => { void post(`/videos/${selected.id}/view`).catch(setError); } }),
-                h("div", { class: "hub-viewer-actions" },
-                    h("h2", null, selected.title),
-                    h("button", { class: "ghost", disabled: saving || saved[selected.id] === undefined, onClick: () => void save(selected) }, (saved[selected.id] ?? tab === "saved") ? "Убрать из сохранённого" : "Смотреть позже")),
+                h(VideoDetails, { key: selected.id, id: selected.id, saved: saved[selected.id], saving: saving, onSave: () => void save(selected) }),
                 h(ErrorLine, { error: error }))));
 }
 function VideoFeed({ mode, search, topic, author, open }) {

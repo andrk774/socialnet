@@ -30,7 +30,7 @@ type Video struct {
 	ReadyAt     *time.Time        `json:"ready_at,omitempty"`
 }
 
-const videoCols = `id::text, owner_id, title, description, status, duration_sec, width, height, renditions, created_at, ready_at, mp4, (SELECT count(*) FROM video_views WHERE video_id=videos.id),audience,mp4_renditions`
+const videoCols = `id::text, owner_id, title, description, status, duration_sec, width, height, renditions, created_at, ready_at, mp4, GREATEST(0,(SELECT count(*) FROM video_views WHERE video_id=videos.id)+COALESCE((SELECT adjustment FROM view_adjustments WHERE kind='video' AND target=videos.id::text),0)),audience,mp4_renditions`
 
 func scanVideos(rows pgx.Rows) ([]Video, error) {
 	defer rows.Close()
@@ -59,6 +59,7 @@ func scanVideos(rows pgx.Rows) ([]Video, error) {
 }
 
 type NewVideo struct {
+	AutoCaptions           bool
 	Audience               string
 	ID, Title, Description string
 	OwnerID                int64
@@ -75,8 +76,8 @@ func (s *Store) CreateVideo(ctx context.Context, v NewVideo) error {
 	payload, _ := json.Marshal(map[string]string{"video_id": v.ID, "format": v.Format})
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO videos (id, owner_id, title, description, source_sha256, audience)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6)`, v.ID, v.OwnerID, v.Title, v.Description, v.SourceSHA, v.Audience); err != nil {
+			INSERT INTO videos (id, owner_id, title, description, source_sha256, audience,auto_captions)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6,$7)`, v.ID, v.OwnerID, v.Title, v.Description, v.SourceSHA, v.Audience, v.AutoCaptions); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO jobs (kind, payload) VALUES ('video_transcode', $1)`, payload)

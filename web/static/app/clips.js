@@ -262,7 +262,10 @@ function ClipAuthor({ item, video }) {
         (item.text || video.title).length > 100 && h("button", { class: "link", onClick: () => setExpanded(v => !v) }, expanded ? "Свернуть" : "Ещё"),
         h("div", { class: "clip-meta" },
             h(Time, { iso: item.created_at }),
-            h("span", null, duration(video.duration_sec))),
+            h("span", null, duration(video.duration_sec)),
+            h("span", null,
+                count(video.views ?? 0),
+                " \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432")),
         h(ErrorLine, { error: error || community.error }));
 }
 function Clip({ item, video, active, muted, clipKey }) {

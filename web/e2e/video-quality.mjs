@@ -9,6 +9,7 @@ try{
  await page.goto(base);await page.evaluate(async()=>{const api=await import('/static/app/api.js');await api.login('quality@example.com','password-quality')});
  await page.evaluate(async id=>{const [{h,render},{Video},api]=await Promise.all([import('/static/vendor/preact/index.js'),import('/static/app/posts.js'),import('/static/app/api.js')]);const v=await api.get('/videos/'+id),root=document.createElement('section');root.id='quality-test';document.body.prepend(root);render(h(Video,{id,src:v.hls_url,mp4:v.mp4_url,poster:v.poster_url,title:v.title}),root)},id);
  const video=page.locator('#quality-test video'),select=page.locator('#quality-test').getByLabel('Качество видео');
+ await page.locator('#quality-test').getByRole('button',{name:'Настройки видео',exact:true}).click();
  await select.locator('option[value="360p"]').waitFor({state:'attached'});
  await video.evaluate(v=>{v.muted=true;v.preload='auto';v.load()});await page.waitForFunction(()=>document.querySelector('#quality-test video')?.readyState>=2);
  await video.evaluate(v=>{v.currentTime=4});await page.waitForFunction(()=>!document.querySelector('#quality-test video').seeking);

@@ -36,7 +36,13 @@ func (c *capturedUpload) Write(b []byte) (int, error) {
 	return c.body.Write(b)
 }
 func (s *Server) handleResumable(w http.ResponseWriter, r *http.Request) {
+	var options struct {
+		AutoCaptions *bool `json:"auto_captions"`
+	}
 	if strings.HasSuffix(r.URL.Path, "/complete") {
+		if r.ContentLength != 0 && !decodeJSON(w, r, &options) {
+			return
+		}
 		select {
 		case resumableFinalizations <- struct{}{}:
 			defer func() { <-resumableFinalizations }()
@@ -179,6 +185,9 @@ func (s *Server) handleResumable(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = tmp.Close() }()
 		writer := multipart.NewWriter(tmp)
 		e = writer.WriteField("title", title)
+		if e == nil && options.AutoCaptions != nil && !*options.AutoCaptions {
+			e = writer.WriteField("auto_captions", "false")
+		}
 		var file io.Writer
 		if e == nil {
 			file, e = writer.CreateFormFile("file", name)

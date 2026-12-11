@@ -71,7 +71,7 @@ schemas = {
     "ContentLocation": obj(lat={"type": "number", "minimum": -90, "maximum": 90}, lon={"type": "number", "minimum": -180, "maximum": 180}, **{"name?": {"type": "string", "maxLength": 160}}),
     "GeoHit": obj(kind=enum("photo", "post"), id=str_, author=S("UserCard"), text=str_, location=S("ContentLocation"), created_at=dt, distance_m=num, **{"post_id?": int_, "photo?": S("Photo")}),
     "PostTrack": obj(id=uuid, title=str_, artist=str_, duration_sec=int_, url=str_),
-    "PostVideo": obj(id=uuid, title=str_, duration_sec=int_, poster_url=str_, hls_url=str_, **{"mp4_url?": str_}),
+    "PostVideo": obj(id=uuid, views=int_, title=str_, duration_sec=int_, poster_url=str_, hls_url=str_, **{"mp4_url?": str_}),
     "PostDocument": obj(id=uuid, title=str_, ext=str_, size=int_, url=str_),
     "Document": obj(id=uuid, owner_id=int_, title=str_, ext=str_, size=int_, url=str_, created_at=dt),
     "Route": obj(id=uuid, owner_id=int_, title=str_, distance_m=int_, gain_m=int_, loss_m=int_,
@@ -86,7 +86,7 @@ schemas = {
     "Poll": obj(id=int_, question=str_, multiple=bool_, anonymous=bool_, closes_at={"type": ["string", "null"], "format": "date-time"}, closed=bool_,
                 voters_count=int_, results_hidden=bool_, my_votes=arr(int_),
                 options=arr(obj(id=int_, text=str_, votes=nullable(int_)))),
-    "Post": obj(id=int_, author=S("UserCard"), **{"community?": obj(id=int_, slug=str_, name=str_)}, text=str_,
+    "Post": obj(id=int_, views=int_, author=S("UserCard"), **{"community?": obj(id=int_, slug=str_, name=str_)}, text=str_,
                 photos=arr(S("Photo")), tracks=arr(S("PostTrack")), videos=arr(S("PostVideo")),
                 documents=arr(S("PostDocument")), routes=arr(S("Route")), poll=nullable(S("Poll")),
                 audience=enum("everyone", "friends", "only_me", "list"), bookmarked=bool_,
@@ -415,8 +415,12 @@ r("GET", A + "/users/{id}/cover", "users", "Profile cover", resp={"type":"object
 r("PUT", A + "/users/me/cover", "users", "Update own cover", {"type":"object"}, None, 204)
 r("GET", A + "/admin/site", "admin", "Site URL and HTTPS deployment settings", resp={"type":"object"})
 r("PUT", A + "/admin/site", "admin", "Save site URL and HTTPS deployment settings", {"type":"object"}, None, 204)
-r("GET", A + "/admin/ai", "admin", "AI provider settings without API key", resp={"type":"object"})
-r("PUT", A + "/admin/ai", "admin", "Save encrypted AI provider settings", {"type":"object"}, None, 204)
+view_counter = obj(kind=enum("post","video","clip"),target=str_,actual=int_,adjustment={**int_,"minimum":-1000000000,"maximum":1000000000},displayed={**int_,"minimum":0},revision={**int_,"minimum":0})
+r("GET",A+"/admin/view-counts/{kind}/{target}","admin","Счётчик доступного материала; требуется system.manage",resp=view_counter)
+r("PUT",A+"/admin/view-counts/{kind}/{target}","admin","Абсолютная корректировка отображения с аудитом; конфликт revision возвращает 409. Реальная аналитика не меняется",obj(adjustment={**int_,"minimum":-1000000000,"maximum":1000000000},revision={**int_,"minimum":0},reason={**str_,"minLength":10,"maxLength":1000}),view_counter)
+ai_config = obj(mode=enum("off","direct","gateway"),provider=enum("openai","compatible","yandex"),enabled=bool_,allow_users=bool_,base_url=str_,text_model=str_,image_model=str_,monthly_microusd=int_,request_microusd=int_,**{"auto_captions?":bool_,"speech_model?":{**str_,"maxLength":128}})
+r("GET", A + "/admin/ai", "admin", "AI provider settings without API key", resp=obj(**ai_config['properties'],key_set=bool_))
+r("PUT", A + "/admin/ai", "admin", "Save encrypted AI provider settings; automatic captions require a direct OpenAI-compatible timestamps model", obj(**ai_config['properties'],**{"api_key?":str_,"clear_key?":bool_}), None, 204)
 # Advertising is strictly a sandbox: no wallet/payment mutations.
 ad_input=obj(title=str_,body=str_,target_url=str_,advertiser=str_,budget_kopecks=int_,starts_at=dt,ends_at=dt)
 ad_campaign=obj(**ad_input['properties'],id=int_,owner_id=int_,cpm_kopecks=int_,spent_milli_kopecks=int_,impressions=int_,clicks=int_,status=enum('draft','pending','active','paused','rejected'),review_note=str_)
@@ -432,7 +436,7 @@ r("GET", A+"/mod/ads/campaigns", "moderation", "Staff campaign review and statis
 r("POST", A+"/mod/ads/campaigns/{id}/action", "moderation", "Approve another advertiser or reject/stop campaign",body=obj(action=enum('approve','reject'),note=str_),code=204)
 r("GET", A+"/admin/ads/settings", "moderation", "Read test advertising settings",resp=ad_settings)
 r("PUT", A+"/admin/ads/settings", "moderation", "Configure test-only CPM and enablement",body=obj(enabled=bool_,cpm_kopecks=int_),resp=ad_settings)
-r("GET", A + "/ai/status", "messages", "AI feature availability", resp={"type":"object"})
+r("GET", A + "/ai/status", "messages", "AI feature availability", resp=obj(text=bool_,images=bool_,image_references=bool_,auto_captions=bool_))
 r("POST", A + "/ai/generate", "messages", "Generate text, sticker, contextual chat or grounded news answer; chat/news share text quota", obj(kind=enum("text","image","chat","news"),prompt=str_,**{"source_text?":str_,"source_media_id?":uuid,"history?":arr(obj(role=enum("user","assistant"),content=str_))}), {"type":"object"})
 news_preferences=obj(enabled=bool_,collapsed=bool_,shared=bool_,career=bool_,sources={"type":"array","maxItems":6,"items":str_})
 r("GET",A+"/feed/news/preferences","posts","Personal news sources and shared technology/career selections",resp=news_preferences)
@@ -744,6 +748,7 @@ r("POST",chat+"/scheduled-messages","messages","Запланировать те�
 r("DELETE",chat+"/scheduled-messages/{scheduled}","messages","Отменить отправку",code=204)
 r("GET",A+"/videos/{vid}/experience","video","Позиция, субтитры и доступ к редактору",resp="json")
 r("PUT",A+"/videos/{vid}/progress","video","Сохранить позицию",obj(position=num,watched=num),"json")
+r("POST",A+"/videos/{vid}/captions/retry","video","Повтор автоматического распознавания: только владелец, до трёх попыток, общий бюджет ИИ; 409 если недоступно",obj(),obj(state=enum("queued")),202)
 r("PUT",A+"/videos/{vid}/captions","video","Субтитры WebVTT владельца",obj(content=str_),"json")
 r("PUT",A+"/videos/{vid}/audience","video","Аудитория видео",obj(audience=enum("everyone","friends","only_me")),"json")
 r("POST",A+"/videos/{vid}/edit-media","video","Выбор обложки или обрезка в новый ролик",obj(action=enum("cover","trim"),start=num,**{"end?":num}),"json")
@@ -754,7 +759,7 @@ r("POST",A+"/resumable-videos","video","Создать сессию загруз
 r("GET",A+"/resumable-videos/{upload}","video","Сохранённые части и SHA-256",resp="json")
 r("DELETE",A+"/resumable-videos/{upload}","video","Отменить загрузку",code=204)
 r("PUT",A+"/resumable-videos/{upload}/chunks/{part}","video","Загрузить часть до 512 КиБ",obj(data=b64),"json")
-r("POST",A+"/resumable-videos/{upload}/complete","video","Собрать файл и отправить в обработку",resp="json",code=202)
+r("POST",A+"/resumable-videos/{upload}/complete","video","Собрать файл и отправить в обработку; auto_captions=false отключает передачу аудио провайдеру",body=obj(**{"auto_captions?":bool_}),resp="json",code=202)
 r("GET",A+"/live","video","Доступные эфиры",resp="json")
 r("POST",A+"/live","video","Запланировать эфир",obj(title=str_,**{"starts_at?":dt}),"json",201)
 r("GET",A+"/live/{lid}","video","Эфир, чат и сигналы собственного соединения",resp="json")

@@ -1,6 +1,6 @@
 import {ApiError,get,post,put} from "./api.js";
 import {me} from "./session.js";
-export async function uploadVideoResumable(file:File,title:string,onProgress:(n:number)=>void){
+export async function uploadVideoResumable(file:File,title:string,onProgress:(n:number)=>void,autoCaptions=true){
  const key=`sn-video-upload:${me()?.id}:${JSON.stringify([file.name,file.size,file.lastModified])}`;
  let id=0;try{id=Number(localStorage.getItem(key)||0)}catch{}
  let state:{parts:{part:number;sha256:string}[];complete:boolean;chunk_size:number}|null=null;
@@ -14,5 +14,5 @@ export async function uploadVideoResumable(file:File,title:string,onProgress:(n:
   if(hashes.get(part)!==digest){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));await put(`/resumable-videos/${id}/chunks/${part}`,{data:btoa(binary)})}
   onProgress(Math.round(Math.min(offset+bytes.length,file.size)/file.size*100));
  }
- const result=await post<{id:string}>(`/resumable-videos/${id}/complete`);try{localStorage.removeItem(key)}catch{}return result;
+ const result=await post<{id:string}>(`/resumable-videos/${id}/complete`,{auto_captions:autoCaptions});try{localStorage.removeItem(key)}catch{}return result;
 }

@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {get,post,put,del,Page,Post,PostVideo} from "./api.js";
 import {Avatar,Empty,ErrorLine,Loading,duration} from "./ui.js";
 import {Video} from "./posts.js";
+import {VideoDetails} from "./videodetails.js";
 import {VideosPage} from "./uploads.js";
 import {VideoHistory} from "./videohistory.js";
 import {Icon} from "./shellparts.js";
@@ -28,7 +29,7 @@ export function VideoHub({userId}:{userId:number}) {
  <nav class="hub-topics" aria-label="Темы видео">{["","музыка","путешествия","технологии","спорт","игры"].map(t=><button aria-pressed={topic===t} onClick={()=>setTopic(t)}>{t||"Все темы"}</button>)}</nav>
  <VideoFeed key={`${revision}:${tab}:${search}:${topic}:${params.get("author")??""}`} mode={tab} search={search} topic={topic} author={params.get("author")??""} open={open}/>
  </>}
- <dialog class="video-viewer hub-viewer" ref={dialog} aria-label="Просмотр видео" onClose={closed} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}><button class="music-dialog-close" aria-label="Закрыть видео" onClick={()=>dialog.current?.close()}>×</button>{selected&&<><Video key={selected.id} src={selected.hls_url} mp4={selected.mp4_url} poster={selected.poster_url} title={selected.title} onPlay={()=>{void post(`/videos/${selected.id}/view`).catch(setError)}}/><div class="hub-viewer-actions"><h2>{selected.title}</h2><button class="ghost" disabled={saving||saved[selected.id]===undefined} onClick={()=>void save(selected)}>{(saved[selected.id]??tab==="saved")?"Убрать из сохранённого":"Смотреть позже"}</button></div><ErrorLine error={error}/></>}</dialog>
+ <dialog class="video-viewer hub-viewer" ref={dialog} aria-label="Просмотр видео" onClose={closed} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}><button class="music-dialog-close" aria-label="Закрыть видео" onClick={()=>dialog.current?.close()}>×</button>{selected&&<><Video key={selected.id} src={selected.hls_url} mp4={selected.mp4_url} poster={selected.poster_url} title={selected.title} onPlay={()=>{void post(`/videos/${selected.id}/view`).catch(setError)}}/><VideoDetails key={selected.id} id={selected.id} saved={saved[selected.id]} saving={saving} onSave={()=>void save(selected)}/><ErrorLine error={error}/></>}</dialog>
  </section>;
 }
 function VideoFeed({mode,search,topic,author,open}:{mode:string;search:string;topic:string;author:string;open:(v:PostVideo)=>void}){
