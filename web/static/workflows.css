@@ -1,0 +1,20 @@
+.workflow-editor{max-width:760px;margin:20px auto}
+.workflow-editor fieldset{min-width:0;border:0;padding:0}
+.workflow-canvas{padding:24px 12px;margin:20px 0;border:1px solid var(--line);border-radius:16px;background-color:var(--paper);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:16px 16px}
+.workflow-canvas .workflow-node{width:min(100%,560px);margin:auto;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 2px 8px #00000008;box-sizing:border-box}
+.workflow-node header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.workflow-node label{display:grid;gap:8px;margin-top:16px}
+.workflow-node label:has(input[type=checkbox]){display:flex;align-items:center}
+.workflow-node input[type=checkbox]{width:auto}
+.workflow-node input,.workflow-node select,.workflow-node textarea{box-sizing:border-box;min-width:0;width:100%}
+.workflow-node p{font-size:13px;line-height:1.5;color:var(--ink-2)}
+.workflow-node .workflow-drag{cursor:grab;font-size:22px;min-width:44px;min-height:44px;background:var(--paper);border:0;border-radius:8px;color:var(--ink)}
+.workflow-node-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.workflow-node-actions button{min-height:40px}
+.workflow-arrow{text-align:center;font-size:24px;padding:8px;color:var(--ink-2)}
+.workflow-trigger,.workflow-result{border-inline-start:4px solid var(--malachite)!important}
+.workflow-trigger-badge{display:inline-block;background:var(--tint);color:var(--malachite);padding:5px 9px;border-radius:8px;font-size:13px}
+.workflow-secret{margin:20px 0;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-wrap:anywhere}
+.workflow-secret label{display:grid;gap:8px;margin:12px 0}
+.workflow-secret input{box-sizing:border-box;width:100%;min-width:0}
+@media(max-width:600px){.workflow-canvas{padding:16px 8px}.workflow-canvas .workflow-node{padding:16px}.workflow-node input,.workflow-node select,.workflow-node textarea{font-size:16px}.workflow-node-actions button{min-height:44px}}

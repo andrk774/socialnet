@@ -50,7 +50,7 @@ func (s *Server) workflowList(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw []byte
 	e := s.store.Pool().QueryRow(r.Context(), `SELECT jsonb_build_object('can_edit',$3::boolean,
- 'flows',COALESCE((SELECT jsonb_agg(x ORDER BY id) FROM (SELECT id,name,steps,enabled FROM community_workflows WHERE community_id=$1 AND (enabled OR $3) ORDER BY id LIMIT 50)x),'[]'),
+ 'flows',COALESCE((SELECT jsonb_agg(x ORDER BY id) FROM (SELECT id,name,steps,enabled,jsonb_build_object('kind',trigger_kind,'minutes',trigger_minutes,'title',trigger_title,'description',trigger_description,'next_run_at',next_trigger_at,'last_error',trigger_last_error) AS trigger FROM community_workflows WHERE community_id=$1 AND (enabled OR $3) ORDER BY id LIMIT 50)x),'[]'),
  'members',COALESCE((SELECT jsonb_agg(x ORDER BY username) FROM (SELECT u.id,u.username FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=$1 AND u.deleted_at IS NULL AND u.banned_at IS NULL ORDER BY u.username LIMIT 1000)x),'[]'),
  'runs',COALESCE((SELECT jsonb_agg(x ORDER BY updated_at DESC) FROM (SELECT id,workflow_id,initiator_id,title,description,steps,current_step,status,decisions,updated_at FROM workflow_runs
  WHERE community_id=$1 AND ($3 OR initiator_id=$2 OR EXISTS(SELECT 1 FROM jsonb_array_elements(steps) step WHERE (step->>'approver_id')::bigint=$2)) ORDER BY updated_at DESC LIMIT 100)x),'[]'))`, c.ID, userIDFrom(r.Context()), store.RoleAtLeast(c.MyRole, "admin")).Scan(&raw)
@@ -67,16 +67,17 @@ func (s *Server) workflowSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v struct {
-		ID      int64          `json:"id"`
-		Name    string         `json:"name"`
-		Steps   []approvalStep `json:"steps"`
-		Enabled bool           `json:"enabled"`
+		ID      int64            `json:"id"`
+		Name    string           `json:"name"`
+		Steps   []approvalStep   `json:"steps"`
+		Enabled bool             `json:"enabled"`
+		Trigger *workflowTrigger `json:"trigger"`
 	}
 	if !decodeJSON(w, r, &v) {
 		return
 	}
 	v.Name = strings.TrimSpace(v.Name)
-	if v.ID < 0 || !validFormText(v.Name, 1, 160) || len(v.Steps) < 1 || len(v.Steps) > 10 {
+	if v.ID < 0 || !validFormText(v.Name, 1, 160) || len(v.Steps) < 1 || len(v.Steps) > 10 || !validWorkflowTrigger(v.Trigger) {
 		writeError(w, 422, "validation", "Название и от 1 до 10 этапов согласования")
 		return
 	}
@@ -129,6 +130,10 @@ func (s *Server) workflowSave(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "not_found", "Сценарий не найден")
 		return
 	}
+	var token string
+	if e == nil {
+		token, e = saveWorkflowTrigger(r.Context(), tx, v.ID, userIDFrom(r.Context()), v.Trigger)
+	}
 	if e == nil {
 		e = tx.Commit(r.Context())
 	}
@@ -136,7 +141,12 @@ func (s *Server) workflowSave(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, e)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": v.ID})
+	w.Header().Set("Cache-Control", "no-store")
+	result := map[string]any{"id": v.ID}
+	if token != "" {
+		result["trigger_token"] = token
+	}
+	writeJSON(w, 200, result)
 }
 func (s *Server) workflowStart(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.workflowCommunity(w, r)

@@ -99,6 +99,16 @@
  ],
  "components": {
   "securitySchemes": {
+   "workflowKey": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "Одноразово показанный ключ конкретного сценария; не пользовательский JWT"
+   },
+   "errorProducer": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "Серверный ключ product.hex64; отдельный для каждого продукта, не передаётся браузеру или APK"
+   },
    "bearer": {
     "type": "http",
     "scheme": "bearer",
@@ -19879,13 +19889,53 @@
              },
              "enabled": {
               "type": "boolean"
+             },
+             "trigger": {
+              "type": "object",
+              "properties": {
+               "kind": {
+                "type": "string",
+                "enum": [
+                 "manual",
+                 "interval",
+                 "webhook"
+                ]
+               },
+               "minutes": {
+                "type": "integer",
+                "format": "int64"
+               },
+               "title": {
+                "type": "string"
+               },
+               "description": {
+                "type": "string"
+               },
+               "next_run_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+               },
+               "last_error": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "kind",
+               "minutes",
+               "title",
+               "description",
+               "next_run_at",
+               "last_error"
+              ]
              }
             },
             "required": [
              "id",
              "name",
              "steps",
-             "enabled"
+             "enabled",
+             "trigger"
             ]
            }
           },
@@ -20175,6 +20225,38 @@
          "id": {
           "type": "integer",
           "format": "int64"
+         },
+         "trigger": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "manual",
+             "interval",
+             "webhook"
+            ]
+           },
+           "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 10080
+           },
+           "title": {
+            "type": "string",
+            "maxLength": 160
+           },
+           "description": {
+            "type": "string",
+            "maxLength": 4000
+           },
+           "rotate_token": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "kind"
+          ]
          }
         },
         "required": [
@@ -20197,6 +20279,9 @@
           "id": {
            "type": "integer",
            "format": "int64"
+          },
+          "trigger_token": {
+           "type": "string"
           }
          },
          "required": [
@@ -20287,7 +20372,7 @@
       }
      }
     },
-    "description": "Администратор сообщества. От 1 до 10 последовательных этапов; согласующие должны быть действующими участниками. Изменения не меняют снимки уже запущенных заявок.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "description": "Администратор сообщества. От 1 до 10 последовательных этапов; согласующие должны быть действующими участниками. Изменения не меняют снимки уже запущенных заявок. trigger отсутствует — настройка сохраняется. interval: 5–10080 минут, первая заявка через интервал после сохранения; пропущенные интервалы объединяются. webhook: ключ возвращается один раз при создании/замене, старый ключ при замене отзывается. Автоматическая заявка выполняется от имени сохраняющего администратора; его права и действительность согласующих проверяются при каждом новом запуске.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
     "x-api-token": {
      "allowed": false
     }
@@ -23602,7 +23687,7 @@
     "tags": [
      "moderation"
     ],
-    "summary": "Группы ошибок HTTP-сервера и веба",
+    "summary": "Группы ошибок подключённых продуктов",
     "operationId": "get_api_v1_error_groups",
     "responses": {
      "200": {
@@ -23619,6 +23704,14 @@
             "properties": {
              "fingerprint": {
               "type": "string"
+             },
+             "product": {
+              "type": "string",
+              "enum": [
+               "socialnet",
+               "messenger",
+               "cloudbox"
+              ]
              },
              "source": {
               "type": "string"
@@ -23655,6 +23748,7 @@
             },
             "required": [
              "fingerprint",
+             "product",
              "source",
              "exception_type",
              "component",
@@ -23755,7 +23849,7 @@
       }
      }
     },
-    "description": "Требуется system.read. Последние 200 групп; тексты исключений и параметры запросов не сохраняются. Сбор не охватывает аварии рабочих процессов вне HTTP.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "description": "Требуется system.read. Последние 200 групп; тексты исключений и параметры запросов не сохраняются. Источники server/web/android/worker. Фактический охват зависит от настройки отправителей; недоступность ОС, принудительная остановка процесса и неперехваченные ошибки вне подключённых обработчиков не гарантируют отчёт.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
     "x-api-token": {
      "allowed": false
     }
@@ -23864,6 +23958,168 @@
      }
     },
     "description": "Требуется system.manage. Новое повторение автоматически открывает группу снова.\n\nScoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции.",
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
+  "/api/v1/error-ingest": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Принять метаданные ошибки подключённого продукта",
+    "operationId": "post_api_v1_error_ingest",
+    "security": [
+     {
+      "errorProducer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "source": {
+          "type": "string",
+          "enum": [
+           "server",
+           "web",
+           "android",
+           "worker"
+          ]
+         },
+         "event": {
+          "type": "object",
+          "properties": {
+           "type": {
+            "type": "string",
+            "maxLength": 120
+           },
+           "component": {
+            "type": "string",
+            "enum": [
+             "api",
+             "web",
+             "android",
+             "background",
+             "docs",
+             "forms",
+             "attachments",
+             "notifications",
+             "sync",
+             "other"
+            ]
+           },
+           "frames": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "required": [
+           "type",
+           "component",
+           "frames"
+          ]
+         }
+        },
+        "required": [
+         "source",
+         "event"
+        ]
+       },
+       "example": {
+        "source": "worker",
+        "event": {
+         "type": "IOException",
+         "component": "background",
+         "frames": []
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Неверный JSON или неизвестные поля",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Нет действующего ключа продукта",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Слишком большое тело",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Недопустимые метаданные",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Лимит частоты",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Хранилище недоступно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Только серверный ключ продукта из файла настроек оператора. До 8 КиБ; разрешены типы и места в коде, без текста исключений, содержимого файлов, пользовательских данных и полных URL. Успешный ответ означает сохранение группы. Отправители используют ограниченную очередь без гарантии доставки. Перехват ошибок уровня ERROR не заменяет мониторинг завершения процессов.",
     "x-api-token": {
      "allowed": false
     }
@@ -48613,6 +48869,156 @@
      }
     ],
     "description": "API-токен: нужен scope events. Проверки владельца, приватности и роли сохраняются. Ботам сообщества маршрут недоступен."
+   }
+  },
+  "/api/v1/workflow-hooks/{id}": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Запустить согласование входящим событием",
+    "operationId": "post_api_v1_workflow_hooks_id",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "security": [
+     {
+      "workflowKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "title": {
+          "type": "string",
+          "maxLength": 160
+         },
+         "description": {
+          "type": "string",
+          "maxLength": 4000
+         }
+        },
+        "required": [
+         "event_id"
+        ]
+       },
+       "example": {
+        "event_id": "ticket-123",
+        "title": "Согласование заявки"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "created": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "id",
+          "created"
+         ]
+        },
+        "example": {
+         "id": "12345678-1234-4234-9234-123456789abc",
+         "created": true
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Неверный/отозванный ключ или сценарий выключен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Содержимое события изменилось или участники недоступны",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Тело слишком большое",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Неверные поля",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Лимит запросов или запусков",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "description": "Bearer-ключ конкретного включённого webhook-сценария. Пустые тема/описание берутся из настроек. Повтор event_id с тем же содержимым возвращает 200 и исходный id; другое содержимое — 409. До 20 запусков в час на администратора вместе с ручными и запланированными. Тело до 32 КиБ. Данные события не запускают команды или произвольный код.",
+    "x-api-token": {
+     "allowed": false
+    }
    }
   },
   "/api/v1/ws": {
