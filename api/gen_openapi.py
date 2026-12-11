@@ -807,6 +807,10 @@ def build(routes_file=None):
             op["parameters"] = params
         if not d["auth"]:
             op["security"] = []
+        if path == A+"/workflow-hooks/{id}":
+            op["security"] = [{"workflowKey": []}]
+        if path == A+"/error-ingest":
+            op["security"] = [{"errorProducer": []}]
         if d["content"]:
             op["requestBody"] = {"required": True, "content": d["content"]}
         elif d["body"] is not None:
@@ -887,6 +891,8 @@ def build(routes_file=None):
             ("moderation", "Жалобы, модерация, администрирование"), ("service", "Служебное")]],
         "security": [{"bearer": []}],
         "components": {"securitySchemes": {
+                           "workflowKey": {"type": "http", "scheme": "bearer", "description": "Одноразово показанный ключ конкретного сценария; не пользовательский JWT"},
+                           "errorProducer": {"type": "http", "scheme": "bearer", "description": "Серверный ключ product.hex64; отдельный для каждого продукта, не передаётся браузеру или APK"},
                            "bearer": {"type": "http", "scheme": "bearer",
                                       "description": "JWT из /auth/login или токен приложения/бота snt_…"},
                            "oauth": {"type": "oauth2", "flows": {"authorizationCode": {
@@ -1144,12 +1150,15 @@ for path,summary in [("/booking/{id}/cancel","Отменить свою запи
     r("POST",A+path,"service",summary,code=204)
     contract("POST",path,"Отмена доступна гостю и организатору, закрытие — только владельцу интервала. Закрытие атомарно отменяет активную запись.")
 step=obj(label=short_text,approver_id=int_)
-flow=obj(id=int_,name=short_text,steps=arr(step),enabled=bool_)
+workflow_trigger=obj(kind=enum("manual","interval","webhook"),**{"minutes?":{"type":"integer","minimum":5,"maximum":10080},"title?":{"type":"string","maxLength":160},"description?":{"type":"string","maxLength":4000},"rotate_token?":bool_})
+flow=obj(id=int_,name=short_text,steps=arr(step),enabled=bool_,trigger=obj(kind=enum("manual","interval","webhook"),minutes=int_,title=str_,description=str_,next_run_at=nullable(dt),last_error=str_))
 run=obj(id=uuid,workflow_id=int_,initiator_id=int_,title=str_,description=str_,steps=arr(step),current_step=int_,status=enum("pending","approved","rejected","cancelled"),decisions=arr(obj(step=int_,actor_id=int_,decision=enum("approve","reject","cancel"),comment=str_,at=dt)),updated_at=dt)
 r("GET",A+"/communities/{id}/workflows","service","Сценарии сообщества и доступные заявки",resp=obj(can_edit=bool_,flows=arr(flow),members=arr(obj(id=int_,username=str_)),runs=arr(run)))
 contract("GET","/communities/{id}/workflows","Участник сообщества; Bot API токены не допускаются. Заявки видны инициатору, назначенным согласующим и администраторам. До 50 сценариев и 100 последних доступных заявок.")
-r("POST",A+"/communities/{id}/workflows","service","Создать или изменить сценарий согласования",body=obj(name=short_text,steps=arr(step),enabled=bool_,**{"id?":int_}),resp=obj(id=int_))
-contract("POST","/communities/{id}/workflows","Администратор сообщества. От 1 до 10 последовательных этапов; согласующие должны быть действующими участниками. Изменения не меняют снимки уже запущенных заявок.")
+r("POST",A+"/communities/{id}/workflows","service","Создать или изменить сценарий согласования",body=obj(name=short_text,steps=arr(step),enabled=bool_,**{"id?":int_,"trigger?":workflow_trigger}),resp=obj(id=int_,**{"trigger_token?":str_}))
+contract("POST","/communities/{id}/workflows","Администратор сообщества. От 1 до 10 последовательных этапов; согласующие должны быть действующими участниками. Изменения не меняют снимки уже запущенных заявок. trigger отсутствует — настройка сохраняется. interval: 5–10080 минут, первая заявка через интервал после сохранения; пропущенные интервалы объединяются. webhook: ключ возвращается один раз при создании/замене, старый ключ при замене отзывается. Автоматическая заявка выполняется от имени сохраняющего администратора; его права и действительность согласующих проверяются при каждом новом запуске.")
+r("POST",A+"/workflow-hooks/{id}","service","Запустить согласование входящим событием",body=obj(event_id={"type":"string","minLength":1,"maxLength":128},**{"title?":{"type":"string","maxLength":160},"description?":{"type":"string","maxLength":4000}}),resp=obj(id=uuid,created=bool_),code=201,auth=False)
+contract("POST","/workflow-hooks/{id}","Bearer-ключ конкретного включённого webhook-сценария. Пустые тема/описание берутся из настроек. Повтор event_id с тем же содержимым возвращает 200 и исходный id; другое содержимое — 409. До 20 запусков в час на администратора вместе с ручными и запланированными. Тело до 32 КиБ. Данные события не запускают команды или произвольный код.",errors={401:"Неверный/отозванный ключ или сценарий выключен",409:"Содержимое события изменилось или участники недоступны",413:"Тело слишком большое",422:"Неверные поля",429:"Лимит запросов или запусков"},request={"event_id":"ticket-123","title":"Согласование заявки"},response={"id":"12345678-1234-4234-9234-123456789abc","created":True})
 r("POST",A+"/communities/{id}/workflow-runs","service","Начать согласование",body=obj(id=uuid,workflow_id=int_,title=short_text,**{"description?":str_}),resp=obj(id=uuid),code=201)
 contract("POST","/communities/{id}/workflow-runs","Участник сообщества. До 20 запусков в час; повтор UUID с тем же содержимым возвращает 200, с другим — 409. Неактивный согласующий запрещает запуск. Снимок этапов и уведомление сохраняются транзакционно.")
 r("POST",A+"/communities/{id}/workflow-runs/{run}/decision","service","Решение по текущему этапу",body=obj(step=int_,decision=enum("approve","reject","cancel"),**{"comment?":str_}),code=204)
@@ -1157,8 +1166,10 @@ contract("POST","/communities/{id}/workflow-runs/{run}/decision","approve/reject
 error_event=obj(type=enum("Error","TypeError","ReferenceError","SyntaxError","RangeError","URIError","UnhandledRejection"),component=enum("feed","messages","video","music","booking","workflows","other"),frames=arr(str_))
 r("POST",A+"/error-events","service","Сохранить обезличенное событие ошибки интерфейса",body=error_event,code=204)
 contract("POST","/error-events","Авторизованный пользователь. Не передавайте текст исключения, содержимое страницы, имена пользователей или URL с параметрами. Принимаются только пути /static/app/*.js:строка:колонка, до 12 кадров. Отдельный лимит частоты.",request={"type":"TypeError","component":"music","frames":["/static/app/music.js:123:45"]})
-r("GET",A+"/error-groups","moderation","Группы ошибок HTTP-сервера и веба",resp=obj(items=arr(obj(fingerprint=str_,source=str_,exception_type=str_,component=str_,frames=arr(str_),occurrences=int_,first_seen=dt,last_seen=dt,resolved_at=nullable(dt)))))
-contract("GET","/error-groups","Требуется system.read. Последние 200 групп; тексты исключений и параметры запросов не сохраняются. Сбор не охватывает аварии рабочих процессов вне HTTP.")
+r("POST",A+"/error-ingest","service","Принять метаданные ошибки подключённого продукта",body=obj(source=enum("server","web","android","worker"),event=obj(type={"type":"string","maxLength":120},component=enum("api","web","android","background","docs","forms","attachments","notifications","sync","other"),frames={"type":"array","maxItems":12,"items":str_})),code=204,auth=False)
+contract("POST","/error-ingest","Только серверный ключ продукта из файла настроек оператора. До 8 КиБ; разрешены типы и места в коде, без текста исключений, содержимого файлов, пользовательских данных и полных URL. Успешный ответ означает сохранение группы. Отправители используют ограниченную очередь без гарантии доставки. Перехват ошибок уровня ERROR не заменяет мониторинг завершения процессов.",errors={400:"Неверный JSON или неизвестные поля",401:"Нет действующего ключа продукта",413:"Слишком большое тело",422:"Недопустимые метаданные",429:"Лимит частоты",503:"Хранилище недоступно"},request={"source":"worker","event":{"type":"IOException","component":"background","frames":[]}})
+r("GET",A+"/error-groups","moderation","Группы ошибок подключённых продуктов",resp=obj(items=arr(obj(fingerprint=str_,product=enum("socialnet","messenger","cloudbox"),source=str_,exception_type=str_,component=str_,frames=arr(str_),occurrences=int_,first_seen=dt,last_seen=dt,resolved_at=nullable(dt)))))
+contract("GET","/error-groups","Требуется system.read. Последние 200 групп; тексты исключений и параметры запросов не сохраняются. Источники server/web/android/worker. Фактический охват зависит от настройки отправителей; недоступность ОС, принудительная остановка процесса и неперехваченные ошибки вне подключённых обработчиков не гарантируют отчёт.")
 r("POST",A+"/error-groups/{fingerprint}/resolve","moderation","Отметить группу решённой",code=204)
 contract("POST","/error-groups/{fingerprint}/resolve","Требуется system.manage. Новое повторение автоматически открывает группу снова.")
 

@@ -270,6 +270,8 @@ func (s *Server) Router() http.Handler {
 		r.Use(limitJSONBody)
 
 		r.Route("/api/v1", func(r chi.Router) {
+			r.With(limitMiddleware(s.limiter("workflow-hooks", .5, 10))).Post("/workflow-hooks/{id}", s.workflowHook)
+			r.With(limitMiddleware(s.limiter("error-ingest", 2, 30))).Post("/error-ingest", s.errorCollect)
 			r.With(limitMiddleware(s.limiter("linkcheck", 0.5, 10))).Post("/links/check", s.handleLinkCheck)
 			r.Get("/app-directory/hosting-limits", s.handleHostingLimits)
 			r.With(limitMiddleware(s.publicLimiter)).Get("/localization/{locale}", s.localization(false))

@@ -18,6 +18,7 @@ import (
 	"socialnet/internal/backup"
 	"socialnet/internal/config"
 	"socialnet/internal/db"
+	"socialnet/internal/errorreport"
 	"socialnet/internal/httpapi"
 	"socialnet/internal/realtime"
 	"socialnet/internal/redisx"
@@ -75,6 +76,9 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	reporter := errorreport.NewFromEnv("socialnet")
+	defer reporter.Close()
+	log = slog.New(errorreport.Handler{Next: log.Handler(), Reporter: reporter, SkipServer: true})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -233,6 +237,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	go api.RunFormsWorker(ctx)
+	go api.RunWorkflowScheduler(ctx)
 	go api.RunAdminNotificationsWorker(ctx)
 	srv := &http.Server{
 		Addr:    cfg.HTTPAddr,

@@ -1,9 +1,6 @@
 package httpapi
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +11,6 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"time"
 )
 
 type exceptionEvent struct {
@@ -27,17 +23,7 @@ var exceptionPart = regexp.MustCompile(`^/static/app/[a-zA-Z0-9_-]{1,80}\.js:[0-
 
 func (s *Server) recordException(r *http.Request, source string, event exceptionEvent) {
 	// No request values, messages, arguments, user identifiers or full file paths.
-	if len(event.Frames) > 12 {
-		event.Frames = event.Frames[:12]
-	}
-	payload, _ := json.Marshal([]any{source, event.Type, event.Component, event.Frames})
-	hash := sha256.Sum256(payload)
-	frames, _ := json.Marshal(event.Frames)
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 250*time.Millisecond)
-	defer cancel()
-	_, err := s.store.Pool().Exec(ctx, `INSERT INTO error_groups(fingerprint,source,exception_type,component,frames)
- SELECT $1,$2,$3,$4,$5 WHERE EXISTS(SELECT 1 FROM error_groups WHERE fingerprint=$1) OR (SELECT count(*) FROM error_groups)<10000
- ON CONFLICT(fingerprint) DO UPDATE SET occurrences=error_groups.occurrences+1,last_seen=now(),resolved_at=NULL`, hex.EncodeToString(hash[:]), source, event.Type, event.Component, frames)
+	err := s.recordProductException(r.Context(), "socialnet", source, event)
 	if err != nil {
 		s.log.Warn("exception tracker unavailable")
 	}

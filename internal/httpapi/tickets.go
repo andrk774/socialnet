@@ -143,6 +143,11 @@ func (s *Server) tickets(staff bool) http.HandlerFunc {
 				return
 			}
 			s.deliverTicketNotifications(ctx, deliveries)
+			if strings.HasPrefix(req.Subject, "Автодиагностика Android ") {
+				if event, ok := androidDiagnosticEvent(req.Message); ok {
+					s.recordException(r, "android", event)
+				}
+			}
 			writeJSON(w, 201, map[string]any{"id": id})
 			return
 		}
