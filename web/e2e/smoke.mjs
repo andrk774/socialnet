@@ -34,7 +34,7 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   // Leaflet отменяет сам; обновление токена при загрузке обрывается переходом
   // на другую страницу, и сервер на этот случай принимает старый токен
   // ещё минуту (store.RefreshReuseGrace), так что сеанс не теряется.
-  const abortedByNavigation = trackNavigationAborts(page, {bestEffortPostPaths: ['/api/v1/product-events']});
+  const abortedByNavigation = trackNavigationAborts(page, {bestEffortPostPaths: ['/api/v1/product-events', /^\/api\/v1\/posts\/[1-9]\d*\/view$/]});
   const benignAbort = (r) => r.failure()?.errorText === "net::ERR_ABORTED" && (
     r.url().includes("/tiles/") || r.url().endsWith("/api/v1/auth/refresh") ||
     // Chromium cancels lazy thumbnails removed by filtering/SPA rendering.

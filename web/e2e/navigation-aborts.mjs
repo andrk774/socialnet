@@ -2,7 +2,7 @@
 // then cancel it before the next document commits. Track document lifetimes,
 // rather than treating every request started during goto() as a new-page read.
 export function trackNavigationAborts(page, {bestEffortPostPaths = []} = {}) {
-  const bestEffort = new Set(bestEffortPostPaths);
+  const bestEffort = path => bestEffortPostPaths.some(rule=>typeof rule==='string'?rule===path:rule.test(path));
   let document = 0;
   let leaving = false;
   const documents = new WeakMap();
@@ -27,7 +27,7 @@ export function trackNavigationAborts(page, {bestEffortPostPaths = []} = {}) {
   // A named best-effort telemetry POST can be discarded with its document.
   // Business mutations, HTTP failures and same-page aborts remain errors.
   return request => (request.method() === 'GET' || (request.method() === 'POST' &&
-    new URL(request.url()).origin === new URL(page.url()).origin && bestEffort.has(new URL(request.url()).pathname))) &&
+    new URL(request.url()).origin === new URL(page.url()).origin && bestEffort(new URL(request.url()).pathname))) &&
     request.failure()?.errorText === 'net::ERR_ABORTED' &&
     documents.has(request) && (documents.get(request) < document || leaving);
 }
