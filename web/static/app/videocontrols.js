@@ -66,7 +66,7 @@ export function VideoControls({ video, qualities, quality, onQuality, speed, onS
         h("input", { class: "video-seek", type: "range", min: "0", max: length || 1, step: "0.1", value: position, disabled: !length, "aria-label": "\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0432\u0438\u0434\u0435\u043E", "aria-valuetext": `${duration(Math.floor(position))} из ${duration(Math.floor(length))}`, onInput: e => { if (video.current)
                 video.current.currentTime = +e.currentTarget.value; } }),
         h("div", { class: "video-toolbar-row" },
-            h("button", { type: "button", "aria-label": playing ? "Пауза" : "Воспроизвести", onClick: () => { const el = video.current; if (!el)
+            h("button", { class: "video-control", type: "button", "aria-label": playing ? "Пауза" : "Воспроизвести", onClick: () => { const el = video.current; if (!el)
                     return; if (el.paused)
                     void el.play().catch(() => setNote("Не удалось начать воспроизведение"));
                 else
@@ -78,7 +78,7 @@ export function VideoControls({ video, qualities, quality, onQuality, speed, onS
                     " / ",
                     duration(Math.floor(length)))),
             h("div", { class: "video-toolbar-spacer" }),
-            h("button", { type: "button", "aria-label": muted ? "Включить звук" : "Выключить звук", "aria-pressed": muted, onClick: () => { if (video.current)
+            h("button", { class: "video-control", type: "button", "aria-label": muted ? "Включить звук" : "Выключить звук", "aria-pressed": muted, onClick: () => { if (video.current)
                     video.current.muted = !muted; } },
                 h(Glyph, { name: "sound" }),
                 muted && h("span", { class: "video-muted-mark" }, "\u00D7")),
@@ -86,16 +86,16 @@ export function VideoControls({ video, qualities, quality, onQuality, speed, onS
                     video.current.volume = +e.currentTarget.value;
                     video.current.muted = false;
                 } } }),
-            h("button", { type: "button", "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", title: hasCaptions ? "Субтитры" : "Субтитры пока недоступны", disabled: !hasCaptions, "aria-pressed": hasCaptions && subtitles, onClick: () => toggleCaptions(!subtitles) },
+            h("button", { class: "video-control", type: "button", "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", title: hasCaptions ? "Субтитры" : "Субтитры пока недоступны", disabled: !hasCaptions, "aria-pressed": hasCaptions && subtitles, onClick: () => toggleCaptions(!subtitles) },
                 h(Glyph, { name: "captions" })),
-            h("button", { ref: trigger, type: "button", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0435\u043E", "aria-expanded": menu, onClick: () => { setMenuHeight(Math.max(80, Math.min(300, (trigger.current?.getBoundingClientRect().top ?? 300) - 20))); setMenu(!menu); } },
+            h("button", { class: "video-control", ref: trigger, type: "button", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0435\u043E", "aria-expanded": menu, onClick: () => { setMenuHeight(Math.max(80, Math.min(300, (trigger.current?.getBoundingClientRect().top ?? 300) - 20))); setMenu(!menu); } },
                 h(Glyph, { name: "settings" }),
                 parseInt(quality || qualities.at(-1) || "0") >= 720 && h("small", { class: "video-hd" }, "HD")),
             document.pictureInPictureEnabled && h("button", { class: "video-pip", type: "button", "aria-label": "\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0435", onClick: () => void pip() },
                 h(Glyph, { name: "pip" })),
             h("button", { class: "video-wide", type: "button", "aria-label": "\u0428\u0438\u0440\u043E\u043A\u0438\u0439 \u043F\u043B\u0435\u0435\u0440", "aria-pressed": wide, onClick: toggleWide },
                 h(Glyph, { name: "wide" })),
-            h("button", { type: "button", "aria-label": "\u041D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", onClick: () => void full() },
+            h("button", { class: "video-control", type: "button", "aria-label": "\u041D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", onClick: () => void full() },
                 h(Glyph, { name: "full" }))),
         menu && h("div", { class: "video-settings-popover", style: { maxHeight: `${menuHeight}px`, overflowY: "auto" }, role: "group", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F" },
             h("label", null,
@@ -122,5 +122,5 @@ export function VideoControls({ video, qualities, quality, onQuality, speed, onS
                     hasCaptions && h("option", { value: "on" }, "\u0412\u043A\u043B.")))),
         note && h("p", { class: "video-control-note", role: "status" },
             note,
-            h("button", { type: "button", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0443", onClick: () => setNote("") }, "\u00D7")));
+            h("button", { class: "video-control", type: "button", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0443", onClick: () => setNote("") }, "\u00D7")));
 }
