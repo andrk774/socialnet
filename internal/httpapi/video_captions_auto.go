@@ -220,7 +220,7 @@ func (s *Server) makeVideoCaptionsWithRequest(ctx context.Context, c aiSettings,
 	if info.Size() == 0 || info.Size() > 24*1024*1024 {
 		return "", errors.New("invalid caption audio size")
 	}
-	data, err := os.ReadFile(audio)
+	data, err := os.ReadFile(audio) // #nosec G304 -- fixed audio.mp3 inside an os.MkdirTemp directory, populated only by the UUID-validated AV store.
 	if err != nil {
 		return "", err
 	}

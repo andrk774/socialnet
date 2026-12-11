@@ -2,20 +2,6 @@
   "criterion": "object without properties or typed additionalProperties; requires manual review, not automatically a defect",
   "operations": [
     {
-      "operation": "GET /api/v1/admin/ai",
-      "sections": [
-        "responses"
-      ],
-      "api_token_scope": null
-    },
-    {
-      "operation": "PUT /api/v1/admin/ai",
-      "sections": [
-        "requestBody"
-      ],
-      "api_token_scope": null
-    },
-    {
       "operation": "POST /api/v1/admin/ai/test",
       "sections": [
         "responses"
@@ -131,13 +117,6 @@
     },
     {
       "operation": "POST /api/v1/ai/generate",
-      "sections": [
-        "responses"
-      ],
-      "api_token_scope": null
-    },
-    {
-      "operation": "GET /api/v1/ai/status",
       "sections": [
         "responses"
       ],
@@ -1144,6 +1123,13 @@
       "operation": "PUT /api/v1/videos/{vid}/captions",
       "sections": [
         "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/videos/{vid}/captions/retry",
+      "sections": [
+        "requestBody"
       ],
       "api_token_scope": null
     },

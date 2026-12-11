@@ -28,7 +28,8 @@ func (s *Server) handleViewAdjustment(w http.ResponseWriter, r *http.Request) {
 	actor := viewerFrom(ctx)
 	kind, target := chi.URLParam(r, "kind"), strings.ToLower(chi.URLParam(r, "target"))
 	countSQL := ""
-	if kind == "post" {
+	switch kind {
+	case "post":
 		id, e := strconv.ParseInt(target, 10, 64)
 		if e != nil || id <= 0 {
 			writeError(w, 400, "invalid_target", "Укажите ID публикации")
@@ -45,7 +46,7 @@ func (s *Server) handleViewAdjustment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		countSQL = `SELECT count(*) FROM post_views WHERE post_id=$1::bigint`
-	} else if kind == "video" || kind == "clip" {
+	case "video", "clip":
 		if !validUUID(target) {
 			writeError(w, 400, "invalid_target", "Укажите ID видео")
 			return
@@ -70,7 +71,7 @@ func (s *Server) handleViewAdjustment(w http.ResponseWriter, r *http.Request) {
 		}
 		kind = "video"
 		countSQL = `SELECT count(*) FROM video_views WHERE video_id=$1::uuid`
-	} else {
+	default:
 		writeError(w, 400, "invalid_kind", "Выберите публикацию, видео или клип")
 		return
 	}
