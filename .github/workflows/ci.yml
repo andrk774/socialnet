@@ -173,6 +173,19 @@ jobs:
           BACKUP_ENC_KEY=$(openssl rand -hex 32)
           COOKIE_SECURE=false
           EOF
+          # The smoke stack is isolated and has no antivirus container. This
+          # override is generated only in CI, never in production manifests.
+          cat > docker-compose.override.yml <<'EOF'
+          services:
+            api:
+              environment:
+                MANGO_ENV: TEST
+                MANGO_ANTIVIRUS_MODE: disabled
+            worker:
+              environment:
+                MANGO_ENV: TEST
+                MANGO_ANTIVIRUS_MODE: disabled
+          EOF
       - name: Конфигурация всех профилей (s3, monitoring, tiles)
         run: docker compose --profile s3 --profile monitoring --profile tiles config -q
       - run: docker compose up -d --build --wait --wait-timeout 300
