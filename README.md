@@ -735,7 +735,10 @@ sudo -iu socialnet /opt/socialnet/deploy/update.sh   # и запуск, и ка�
   центром сертификации Caddy.
 - URL уведомлений ЮKassa: `https://<домен>/api/v1/payments/yookassa`; события `payment.succeeded`,
   `payment.canceled`, `refund.succeeded`.
-- Видео, обработанные до появления MP4: `docker compose run --rm api backfill-mp4`.
+- Видео, которым недостаёт вариантов MP4: `docker compose run --rm api backfill-mp4`.
+  На рабочем сервере 11 декабря дозаполнены оба старых видео; переключение
+  360p/720p с сохранением позиции и паузы проверено в браузерном CI.
+  [Результаты и границы проверки](docs/reports/video-mp4-2026-12-11.md).
   При нагрузке — больше воркеров: `--scale worker=3`.
 
 ## Масштабирование
@@ -775,7 +778,6 @@ mobile/                приложение для Android (Capacitor) и сбо
 ## Что можно сделать дальше
 
 - Нативные push на телефон (Firebase / APNs) в приложении для Android; приложение для iOS.
-- Несколько качеств MP4 (сейчас для браузеров без HLS собирается одно — лучшее).
 - Отдельный поисковый движок при росте базы.
 # Перенос музыки через открытый браузер VK
 
