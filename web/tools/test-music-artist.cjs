@@ -3,13 +3,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'../static'),out=process.env.QA_OUTPUT||fs.mkdtempSync(path.join(require('os').tmpdir(),'socialnet-artist-'));
 fs.mkdirSync(out,{recursive:true});
 const artist='Тест & Ко / Music',tracks=Array.from({length:53},(_,i)=>({id:'artist-track-'+i,title:'Запись '+(i+1),artist,url:'/tone.wav',cover_url:'/cover.svg',duration_sec:60,in_my_music:true}));
-let artistFailure=false;
+let artistFailure=false,subscriptionFailure=false,emptyRequests=0;
 const samples=8000*60,sound=Buffer.alloc(44+samples*2);sound.write('RIFF');sound.writeUInt32LE(sound.length-8,4);sound.write('WAVEfmt ',8);sound.writeUInt32LE(16,16);sound.writeUInt16LE(1,20);sound.writeUInt16LE(1,22);sound.writeUInt32LE(8000,24);sound.writeUInt32LE(16000,28);sound.writeUInt16LE(2,32);sound.writeUInt16LE(16,34);sound.write('data',36);sound.writeUInt32LE(samples*2,40);
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://local'),p=u.pathname;
  if(p==='/tone.wav'){res.setHeader('Content-Type','audio/wav');res.end(sound);return;}
  if(p==='/cover.svg'){res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#2856a4"/><circle cx="150" cy="150" r="90" fill="#ef9e72"/><circle cx="150" cy="150" r="30" fill="#283151"/></svg>');return;}
  if(p.startsWith('/api/v1/')){
+  if(p.startsWith('/api/v1/music/artist')&&!u.searchParams.get('name'))emptyRequests++;
+  if(p==='/api/v1/music/artist/subscription'&&subscriptionFailure){res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{code:'unavailable',message:'Подписки временно недоступны'}}));return;}
   let data={items:[],next_cursor:null};
   if(p==='/api/v1/users/1/music'||p==='/api/v1/music/catalog')data={items:tracks.slice(0,23),next_cursor:null};
   if(p==='/api/v1/music/preferences')data={genres:{},hidden:[],recent:[],subscriptions:[]};
@@ -35,6 +37,9 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
+  await page.goto(base+'/music/artist');await page.getByRole('heading',{name:'Найдите исполнителя',exact:true}).waitFor();
+  assert.equal(emptyRequests,0);assert(await page.getByRole('button',{name:'Открыть',exact:true}).isDisabled());
+  await page.getByLabel('Имя исполнителя',{exact:true}).fill(artist);await page.getByRole('button',{name:'Открыть',exact:true}).click();await page.getByRole('heading',{name:artist,exact:true}).waitFor();assert.equal(emptyRequests,0);
   await page.goto(base+'/music');
   await page.getByRole('button',{name:'Моя музыка',exact:true}).click();
   await page.evaluate(async()=>{const {navigate}=await import('/static/app/router.js');navigate('/music')});
@@ -86,7 +91,11 @@ const server=http.createServer((req,res)=>{
   artistFailure=true;await page.goto(base+'/music/artist?name='+encodeURIComponent(artist));
   await page.getByRole('button',{name:'Повторить',exact:true}).waitFor();artistFailure=false;
   await page.getByRole('button',{name:'Повторить',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.artist-tracks .music-tracks>li').length===50);
+  subscriptionFailure=true;await page.goto(base+'/music/artist?name='+encodeURIComponent(artist));await page.getByRole('button',{name:'Повторить',exact:true}).waitFor();assert(await page.locator('.artist-follow').isDisabled());
+  subscriptionFailure=false;await page.getByRole('button',{name:'Повторить',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.artist-follow').disabled);
+  await page.clock.install();await page.evaluate(()=>{const original=window.fetch;window.fetch=(url,init)=>String(url).includes('/music/artist?')?new Promise((_resolve,reject)=>{window.stalledStarted=true;if(init.signal.aborted)reject(init.signal.reason);else init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});}):original(url,init);});
+  await page.evaluate(async()=>{const {navigate}=await import('/static/app/router.js');navigate('/music/artist?name=Stalled')});await page.waitForFunction(()=>window.stalledStarted);await page.clock.runFor(20001);await page.getByText('Загрузка заняла слишком много времени. Повторите попытку.',{exact:true}).waitFor();await page.getByRole('button',{name:'Повторить',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: 23-track modal, scrolling, nested playlist, Escape/backdrop/focus, uninterrupted audio, artist links, pagination, queue, Back/Forward/reload, empty/retry, 1280/390/320 light/dark.');
+  console.log('PASS: bare artist picker without invalid requests, encoded search, subscription retry, stalled request deadline; 23-track modal, scrolling, nested playlist, Escape/backdrop/focus, uninterrupted audio, artist links, pagination, queue, Back/Forward/reload, empty/retry, 1280/390/320 light/dark.');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

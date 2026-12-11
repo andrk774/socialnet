@@ -1,20 +1,49 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { get, put, del } from "./api.js";
+import { ApiError, get, put, del, withSessionDeadline } from "./api.js";
+import { navigate } from "./router.js";
 import { Empty, ErrorLine, Loading } from "./ui.js";
 export const artistHref = (name) => `/music/artist?name=${encodeURIComponent(name.trim())}`;
 export function ArtistLink({ name, onOpen }) {
     return name.trim() ? h("a", { class: "music-artist-link", href: artistHref(name), onClick: onOpen }, name) : h("span", null, "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D");
 }
-export function MusicArtist({ name, play, rows }) {
+function ArtistPicker() {
+    const [query, setQuery] = useState("");
+    return h("section", { class: "music-panel artist-picker", "aria-labelledby": "artist-picker-title" },
+        h("h1", { id: "artist-picker-title" }, "\u041D\u0430\u0439\u0434\u0438\u0442\u0435 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044F"),
+        h("p", { class: "muted" }, "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443 \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430 \u0442\u0440\u0435\u043A\u043E\u0432."),
+        h("form", { onSubmit: e => { e.preventDefault(); if (query.trim())
+                navigate(artistHref(query)); } },
+            h("label", { htmlFor: "artist-query" }, "\u0418\u043C\u044F \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044F"),
+            h("div", { class: "artist-picker-controls" },
+                h("input", { id: "artist-query", type: "search", value: query, maxLength: 256, onInput: e => setQuery(e.currentTarget.value), autoComplete: "off", required: true }),
+                h("button", { class: "primary", type: "submit", disabled: !query.trim() }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C"))),
+        h("a", { href: "/music" }, "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F \u043A \u043C\u0443\u0437\u044B\u043A\u0435"));
+}
+export function MusicArtist(props) { return props.name.trim() ? h(ArtistDetails, { key: props.name, ...props }) : h(ArtistPicker, null); }
+function artistLoadError(e) { return e instanceof Error && e.name === "AbortError" ? new ApiError(408, "artist_timeout", "Загрузка заняла слишком много времени. Повторите попытку.") : e; }
+function ArtistDetails({ name, play, rows }) {
     const [tracks, setTracks] = useState([]);
     const [subscribed, setSubscribed] = useState(null), [subscribing, setSubscribing] = useState(false);
     const [next, setNext] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [subscriptionError, setSubscriptionError] = useState(null);
     const pending = useRef(false);
     const alive = useRef(true);
     const heading = useRef(null);
+    async function loadSubscription() {
+        setSubscriptionError(null);
+        try {
+            const v = await withSessionDeadline(signal => get(`/music/artist/subscription?name=${encodeURIComponent(name)}`, signal));
+            if (alive.current)
+                setSubscribed(v.subscribed);
+        }
+        catch (e) {
+            if (alive.current)
+                setSubscriptionError(artistLoadError(e));
+        }
+    }
     async function load(offset = 0) {
         if (pending.current)
             return;
@@ -22,7 +51,7 @@ export function MusicArtist({ name, play, rows }) {
         setLoading(true);
         setError(null);
         try {
-            const page = await get(`/music/artist?name=${encodeURIComponent(name)}&offset=${offset}`);
+            const page = await withSessionDeadline(signal => get(`/music/artist?name=${encodeURIComponent(name)}&offset=${offset}`, signal));
             if (!alive.current)
                 return;
             setTracks(old => offset ? [...new Map([...old, ...page.items].map(t => [t.id, t])).values()] : page.items);
@@ -30,7 +59,7 @@ export function MusicArtist({ name, play, rows }) {
         }
         catch (e) {
             if (alive.current)
-                setError(e);
+                setError(artistLoadError(e));
         }
         finally {
             pending.current = false;
@@ -47,9 +76,7 @@ export function MusicArtist({ name, play, rows }) {
             document.head.append(link);
         }
         heading.current?.focus({ preventScroll: true });
-        void get(`/music/artist/subscription?name=${encodeURIComponent(name)}`).then(v => { if (alive.current)
-            setSubscribed(v.subscribed); }, e => { if (alive.current)
-            setError(e); });
+        void loadSubscription();
         void load();
         return () => { alive.current = false; };
     }, []);
@@ -99,11 +126,13 @@ export function MusicArtist({ name, play, rows }) {
                     next !== null ? "+" : "",
                     " \u0432 \u043F\u043E\u0434\u0431\u043E\u0440\u043A\u0435")),
             h("p", { class: "artist-catalog-note" }, "\u0417\u0430\u043F\u0438\u0441\u0438 \u0438\u0437 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430 SocialNet, \u043E\u0442 \u043D\u043E\u0432\u044B\u0445 \u0437\u0430\u0433\u0440\u0443\u0437\u043E\u043A \u043A \u0441\u0442\u0430\u0440\u044B\u043C."),
-            h(ErrorLine, { error: error }),
+            h(ErrorLine, { error: error || subscriptionError }),
             tracks.length > 0 && rows(tracks),
             loading && h(Loading, null),
             !loading && !error && !tracks.length && h(Empty, null,
                 "\u0417\u0430\u043F\u0438\u0441\u0435\u0439 \u0441 \u044D\u0442\u0438\u043C \u0438\u043C\u0435\u043D\u0435\u043C \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. ",
                 h("a", { href: "/music" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443")),
-            !loading && (error || next !== null) && h("button", { type: "button", class: "ghost artist-load-more", onClick: () => void load(next ?? 0) }, error ? "Повторить" : "Показать ещё")));
+            !loading && (error || subscriptionError || next !== null) && h("button", { type: "button", class: "ghost artist-load-more", onClick: () => { if (subscriptionError)
+                    void loadSubscription(); if (error || !subscriptionError)
+                    void load(next ?? 0); } }, error || subscriptionError ? "Повторить" : "Показать ещё")));
 }

@@ -26,3 +26,20 @@ func TestTwoGISTiles(t *testing.T) {
 		t.Fatal("provider blocked by CSP")
 	}
 }
+
+func TestYandexTiles(t *testing.T) {
+	if yandexTiles("") != "" {
+		t.Fatal("provider without key")
+	}
+	u, err := url.Parse(yandexTiles("test&key=#value"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Host != "tiles.api-maps.yandex.ru" || u.Scheme != "https" || u.Query().Get("apikey") != "test&key=#value" || u.Query().Get("projection") != "web_mercator" || u.Query().Get("x") != "{x}" || u.Fragment != "" {
+		t.Fatal("invalid template")
+	}
+	s := &Server{}
+	if !strings.Contains(s.pageCSP(), "https://tiles.api-maps.yandex.ru") {
+		t.Fatal("provider blocked")
+	}
+}

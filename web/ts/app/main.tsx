@@ -1,4 +1,5 @@
 import { tr, useLocale, loadLocale } from "./i18n.js";
+import {SessionScreen} from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
 import { VideoHub } from "./videohub.js";
@@ -315,8 +316,8 @@ function App() {
   if (lp === "/data_protection" && state !== "in") return <DataProtectionPage standalone/>;
   if (lp === "/reset-password") return <ResetPasswordPage />;
   if (lp === "/forgot-password" && state !== "in") return <ForgotPasswordPage />;
-  if (state === "loading") return <Loading />;
-  if (state === "error") return <main class="content"><h1>Восстановление входа</h1><p role="status">Не удалось связаться с сервером. Проверьте подключение — повторно вводить пароль пока не нужно.</p><button class="primary" onClick={() => setAttempt(n => n + 1)}>Повторить вход</button><p><a href="/offline">Сохранённые материалы</a></p>{lp === "/offline" && <OfflinePage />}</main>;
+  if (state === "loading") return <SessionScreen />;
+  if (state === "error") return <><SessionScreen error retry={() => setAttempt(n => n + 1)}/>{lp === "/offline" && <OfflinePage />}</>;
   // без сети войти нельзя, но сохранённые маршруты доступны
   if (state === "out" && (!navigator.onLine || location.pathname === "/offline")) return <main class="content offline-only"><OfflinePage /><p><a href="/">Войти</a></p></main>;
   if (state === "in") return <Shell />;

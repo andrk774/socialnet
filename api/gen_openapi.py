@@ -987,7 +987,7 @@ for path,summary in [("/admin/security-events/clear","Очистить види�
                      ("/admin/audit/clear","Очистить видимый журнал действий")]:
     r("POST",A+path,"moderation",summary,code=204)
 r("POST",A+"/admin/ai/test","moderation","Проверить настроенное подключение ИИ (возможен расход)",body=obj(kind=enum("text")),resp="json")
-maps=obj(osm_enabled=bool_,twogis_enabled=bool_,twogis_key=str_,default_provider=enum("osm","2gis"))
+maps=obj(osm_enabled=bool_,twogis_enabled=bool_,twogis_key=str_,yandex_enabled=bool_,yandex_key=str_,default_provider=enum("osm","2gis","yandex"))
 r("GET",A+"/admin/maps","moderation","Настройки карт",resp=maps)
 r("PUT",A+"/admin/maps","moderation","Сохранить настройки карт",body=maps,resp=maps)
 r("POST",A+"/admin/maps/check","moderation","Проверить переданные настройки карт",body=maps,resp="json")

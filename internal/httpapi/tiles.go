@@ -215,16 +215,21 @@ func (s *Server) handleClientConfig(w http.ResponseWriter, r *http.Request) {
 	if v.TwoGIS {
 		key = v.Key
 	}
+	yandexKey := ""
+	if v.Yandex {
+		yandexKey = v.YandexKey
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"map": map[string]any{
-			"enabled":          v.OSM || v.TwoGIS,
+			"enabled":          v.OSM || v.TwoGIS || v.Yandex,
 			"osm_enabled":      v.OSM,
 			"default_provider": v.Default,
 			"tiles":            "/tiles/{z}/{x}/{y}.png",
 			"attribution":      s.cfg.TileAttribution,
 			"max_zoom":         s.cfg.TileMaxZoom,
 			"twogis_tiles":     twoGISTiles(key),
+			"yandex_tiles":     yandexTiles(yandexKey),
 		},
 		"weather": map[string]any{"enabled": s.cfg.WeatherURL != ""},
 	})
@@ -235,4 +240,12 @@ func twoGISTiles(key string) string {
 		return ""
 	}
 	return "https://tile0.maps.2gis.com/v2/tiles/online_sd/{z}/{x}/{y}.png?key=" + url.QueryEscape(key)
+}
+
+func yandexTiles(key string) string {
+	if key == "" {
+		return ""
+	}
+	// Leaflet uses spherical Web Mercator, not Yandex's default ellipsoid.
+	return "https://tiles.api-maps.yandex.ru/v1/tiles/?lang=ru_RU&l=map&maptype=map&projection=web_mercator&x={x}&y={y}&z={z}&apikey=" + url.QueryEscape(key)
 }

@@ -13,14 +13,16 @@ import (
 )
 
 type mapSettings struct {
-	OSM     bool   `json:"osm_enabled"`
-	TwoGIS  bool   `json:"twogis_enabled"`
-	Key     string `json:"twogis_key"`
-	Default string `json:"default_provider"`
+	OSM       bool   `json:"osm_enabled"`
+	TwoGIS    bool   `json:"twogis_enabled"`
+	Key       string `json:"twogis_key"`
+	Yandex    bool   `json:"yandex_enabled"`
+	YandexKey string `json:"yandex_key"`
+	Default   string `json:"default_provider"`
 }
 
 func (s *Server) readMapSettings(ctx context.Context) (mapSettings, error) {
-	v := mapSettings{s.cfg.TileURL != "", s.cfg.TwoGISKey != "", s.cfg.TwoGISKey, "osm"}
+	v := mapSettings{OSM: s.cfg.TileURL != "", TwoGIS: s.cfg.TwoGISKey != "", Key: s.cfg.TwoGISKey, Default: "osm"}
 	var raw []byte
 	err := s.store.Pool().QueryRow(ctx, "SELECT settings FROM map_settings WHERE id=true").Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -35,6 +37,10 @@ func (s *Server) readMapSettings(ctx context.Context) (mapSettings, error) {
 
 func (s *Server) validateMapSettings(v *mapSettings) bool {
 	v.Key = strings.TrimSpace(v.Key)
+	v.YandexKey = strings.TrimSpace(v.YandexKey)
+	if len(v.YandexKey) > 2048 || strings.ContainsAny(v.YandexKey, "\r\n") || v.Yandex && v.YandexKey == "" {
+		return false
+	}
 	if len(v.Key) > 2048 || strings.ContainsAny(v.Key, "\r\n") {
 		return false
 	}
@@ -44,7 +50,7 @@ func (s *Server) validateMapSettings(v *mapSettings) bool {
 	if v.TwoGIS && v.Key == "" {
 		return false
 	}
-	return (v.Default == "osm" && v.OSM) || (v.Default == "2gis" && v.TwoGIS) || (!v.OSM && !v.TwoGIS && v.Default == "osm")
+	return (v.Default == "osm" && v.OSM) || (v.Default == "2gis" && v.TwoGIS) || (v.Default == "yandex" && v.Yandex) || (!v.OSM && !v.TwoGIS && !v.Yandex && v.Default == "osm")
 }
 
 func (s *Server) handleMapSettings(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +80,9 @@ func (s *Server) handleMapSettings(w http.ResponseWriter, r *http.Request) {
 		if v.TwoGIS {
 			result["2gis"] = s.checkMapTile(r.Context(), twoGISTiles(v.Key))
 		}
+		if v.Yandex {
+			result["yandex"] = s.checkMapTile(r.Context(), yandexTiles(v.YandexKey))
+		}
 		writeJSON(w, 200, result)
 		return
 	}
@@ -88,7 +97,7 @@ func (s *Server) handleMapSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, v)
 }
 
-// Only server-configured OSM and the fixed 2GIS host are requested. Never return URLs or keys in errors.
+// Only server-configured OSM and fixed provider hosts are requested. Never return URLs or keys in errors.
 func (s *Server) checkMapTile(ctx context.Context, template string) string {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()

@@ -16,6 +16,7 @@ export interface PathOptions {
 export interface LayerGroup extends Layer { clearLayers(): this }
 export interface AttributionControl { setPrefix(prefix: string | false): this; addAttribution(text: string): this }
 export interface LeafletMap {
+  setMaxZoom(zoom: number): this;
   setView(center: LatLngTuple, zoom: number): this;
   fitBounds(bounds: LatLngBoundsTuple, options?: { padding?: [number, number]; maxZoom?: number }): this;
   invalidateSize(): this;
