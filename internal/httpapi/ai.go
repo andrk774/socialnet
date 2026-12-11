@@ -363,6 +363,9 @@ func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 502, "provider_error", "provider must return b64_json image")
 		return
 	}
+	if !scanFormImage(w, r, bytes.NewReader(data), int64(len(data))) {
+		return
+	}
 	image, e := media.Process(bytes.NewReader(data))
 	if e != nil {
 		writeError(w, 502, "provider_error", "invalid generated image")

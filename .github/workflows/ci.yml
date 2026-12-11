@@ -1,5 +1,11 @@
 name: CI
 
+# General fixtures do not need a running daemon. Antivirus tests explicitly
+# force required mode and exercise denial, deadlines and quarantine cleanup.
+env:
+  MANGO_ENV: TEST
+  MANGO_ANTIVIRUS_MODE: disabled
+
 on:
   push:
     branches: [master]
