@@ -20,6 +20,8 @@ import (
 )
 
 type aiSettings struct {
+	AutoCaptions    bool   `json:"auto_captions"`
+	SpeechModel     string `json:"speech_model"`
 	RequestID       string `json:"-"`
 	Mode            string `json:"mode"`
 	Provider        string `json:"provider"`
@@ -103,6 +105,11 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	if c.Provider == "" {
 		c.Provider = "openai"
 	}
+	c.SpeechModel = strings.TrimSpace(c.SpeechModel)
+	if len(c.SpeechModel) > 128 || (c.AutoCaptions && (c.SpeechModel == "" || c.Mode != "direct" || (c.Provider != "openai" && c.Provider != "compatible"))) {
+		writeError(w, 422, "validation", "Автоматические субтитры требуют прямого совместимого API и модели с временными метками")
+		return
+	}
 	if c.MonthlyMicroUSD == 0 {
 		c.MonthlyMicroUSD = 10000000
 	}
@@ -126,7 +133,7 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	} else if c.APIKey == "" {
 		c.APIKey = old.APIKey
 	}
-	if c.Enabled && (c.APIKey == "" || (c.TextModel == "" && c.ImageModel == "")) {
+	if c.Enabled && (c.APIKey == "" || (c.TextModel == "" && c.ImageModel == "" && c.SpeechModel == "")) {
 		writeError(w, 422, "validation", "API key and at least one model required")
 		return
 	}
@@ -156,7 +163,7 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	allowed := c.Enabled && c.KeySet && (c.AllowUsers || viewerFrom(r.Context()).Can("system.manage"))
 	images := allowed && c.ImageModel != "" && c.Mode != "gateway"
-	writeJSON(w, 200, map[string]any{"text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image")})
+	writeJSON(w, 200, map[string]any{"text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image"), "auto_captions": allowed && captionProviderReady(c)})
 }
 func aiRequest(ctx context.Context, c aiSettings, path string, body any, out any) error {
 	raw, e := json.Marshal(body)
@@ -387,6 +394,13 @@ func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 // Fixed reservations bound configured exposure, not the provider's invoice.
 // Failed and ambiguous calls retain their reservation; request IDs cannot replay.
 func (s *Server) reserveAI(ctx context.Context, c aiSettings, uid int64, id string) error {
+	return s.reserveAIUnits(ctx, c, uid, id, 1)
+}
+func (s *Server) reserveAIUnits(ctx context.Context, c aiSettings, uid int64, id string, units int) error {
+	if units < 1 || units > 6 {
+		return errors.New("invalid reservation units")
+	}
+	amount := c.RequestMicroUSD * int64(units)
 	tx, e := s.store.Pool().Begin(ctx)
 	if e != nil {
 		return e
@@ -421,10 +435,10 @@ func (s *Server) reserveAI(ctx context.Context, c aiSettings, uid int64, id stri
 	if e = tx.QueryRow(ctx, "SELECT COALESCE(sum(reserved_microusd),0) FROM ai_requests WHERE month=date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date").Scan(&used); e != nil {
 		return e
 	}
-	if used > c.MonthlyMicroUSD-c.RequestMicroUSD {
+	if used > c.MonthlyMicroUSD-amount {
 		return errors.New("budget")
 	}
-	tag, e := tx.Exec(ctx, "INSERT INTO ai_requests(user_id,request_id,month,reserved_microusd) VALUES($1,$2,date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date,$3) ON CONFLICT DO NOTHING", uid, id, c.RequestMicroUSD)
+	tag, e := tx.Exec(ctx, "INSERT INTO ai_requests(user_id,request_id,month,reserved_microusd) VALUES($1,$2,date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date,$3) ON CONFLICT DO NOTHING", uid, id, amount)
 	if e != nil {
 		return e
 	}

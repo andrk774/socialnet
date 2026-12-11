@@ -605,6 +605,10 @@
       "type": "string",
       "format": "uuid"
      },
+     "views": {
+      "type": "integer",
+      "format": "int64"
+     },
      "title": {
       "type": "string"
      },
@@ -624,6 +628,7 @@
     },
     "required": [
      "id",
+     "views",
      "title",
      "duration_sec",
      "poster_url",
@@ -1035,6 +1040,10 @@
       "type": "integer",
       "format": "int64"
      },
+     "views": {
+      "type": "integer",
+      "format": "int64"
+     },
      "author": {
       "$ref": "#/components/schemas/UserCard"
      },
@@ -1154,6 +1163,7 @@
     },
     "required": [
      "id",
+     "views",
      "author",
      "text",
      "photos",
@@ -3625,7 +3635,72 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "mode": {
+           "type": "string",
+           "enum": [
+            "off",
+            "direct",
+            "gateway"
+           ]
+          },
+          "provider": {
+           "type": "string",
+           "enum": [
+            "openai",
+            "compatible",
+            "yandex"
+           ]
+          },
+          "enabled": {
+           "type": "boolean"
+          },
+          "allow_users": {
+           "type": "boolean"
+          },
+          "base_url": {
+           "type": "string"
+          },
+          "text_model": {
+           "type": "string"
+          },
+          "image_model": {
+           "type": "string"
+          },
+          "monthly_microusd": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "request_microusd": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "auto_captions": {
+           "type": "boolean"
+          },
+          "speech_model": {
+           "type": "string",
+           "maxLength": 128
+          },
+          "key_set": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "mode",
+          "provider",
+          "enabled",
+          "allow_users",
+          "base_url",
+          "text_model",
+          "image_model",
+          "monthly_microusd",
+          "request_microusd",
+          "auto_captions",
+          "speech_model",
+          "key_set"
+         ]
         }
        }
       }
@@ -3650,14 +3725,81 @@
     "tags": [
      "admin"
     ],
-    "summary": "Save encrypted AI provider settings",
+    "summary": "Save encrypted AI provider settings; automatic captions require a direct OpenAI-compatible timestamps model",
     "operationId": "put_api_v1_admin_ai",
     "requestBody": {
      "required": true,
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "mode": {
+          "type": "string",
+          "enum": [
+           "off",
+           "direct",
+           "gateway"
+          ]
+         },
+         "provider": {
+          "type": "string",
+          "enum": [
+           "openai",
+           "compatible",
+           "yandex"
+          ]
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "allow_users": {
+          "type": "boolean"
+         },
+         "base_url": {
+          "type": "string"
+         },
+         "text_model": {
+          "type": "string"
+         },
+         "image_model": {
+          "type": "string"
+         },
+         "monthly_microusd": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "request_microusd": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "auto_captions": {
+          "type": "boolean"
+         },
+         "speech_model": {
+          "type": "string",
+          "maxLength": 128
+         },
+         "api_key": {
+          "type": "string"
+         },
+         "clear_key": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "mode",
+         "provider",
+         "enabled",
+         "allow_users",
+         "base_url",
+         "text_model",
+         "image_model",
+         "monthly_microusd",
+         "request_microusd",
+         "auto_captions",
+         "speech_model"
+        ]
        }
       }
      }
@@ -7902,6 +8044,225 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/admin/view-counts/{kind}/{target}": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Счётчик доступного материала; требуется system.manage",
+    "operationId": "get_api_v1_admin_view_counts_kind_target",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "post",
+            "video",
+            "clip"
+           ]
+          },
+          "target": {
+           "type": "string"
+          },
+          "actual": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "adjustment": {
+           "type": "integer",
+           "format": "int64",
+           "minimum": -1000000000,
+           "maximum": 1000000000
+          },
+          "displayed": {
+           "type": "integer",
+           "format": "int64",
+           "minimum": 0
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64",
+           "minimum": 0
+          }
+         },
+         "required": [
+          "kind",
+          "target",
+          "actual",
+          "adjustment",
+          "displayed",
+          "revision"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Абсолютная корректировка отображения с аудитом; конфликт revision возвращает 409. Реальная аналитика не меняется",
+    "operationId": "put_api_v1_admin_view_counts_kind_target",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "adjustment": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": -1000000000,
+          "maximum": 1000000000
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 0
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+         }
+        },
+        "required": [
+         "adjustment",
+         "revision",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "post",
+            "video",
+            "clip"
+           ]
+          },
+          "target": {
+           "type": "string"
+          },
+          "actual": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "adjustment": {
+           "type": "integer",
+           "format": "int64",
+           "minimum": -1000000000,
+           "maximum": 1000000000
+          },
+          "displayed": {
+           "type": "integer",
+           "format": "int64",
+           "minimum": 0
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64",
+           "minimum": 0
+          }
+         },
+         "required": [
+          "kind",
+          "target",
+          "actual",
+          "adjustment",
+          "displayed",
+          "revision"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/admin/vulnerability-reports": {
    "get": {
     "tags": [
@@ -8749,7 +9110,27 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "boolean"
+          },
+          "images": {
+           "type": "boolean"
+          },
+          "image_references": {
+           "type": "boolean"
+          },
+          "auto_captions": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "text",
+          "images",
+          "image_references",
+          "auto_captions"
+         ]
         }
        }
       }
@@ -37076,7 +37457,7 @@
     "tags": [
      "video"
     ],
-    "summary": "Собрать файл и отправить в обработку",
+    "summary": "Собрать файл и отправить в обработку; auto_captions=false отключает передачу аудио провайдеру",
     "operationId": "post_api_v1_resumable_videos_upload_complete",
     "parameters": [
      {
@@ -37088,6 +37469,21 @@
       }
      }
     ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "auto_captions": {
+          "type": "boolean"
+         }
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "202": {
       "description": "JSON",
@@ -47513,6 +47909,73 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/videos/{vid}/captions/retry": {
+   "post": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Повтор автоматического распознавания: только владелец, до трёх попыток, общий бюджет ИИ; 409 если недоступно",
+    "operationId": "post_api_v1_videos_vid_captions_retry",
+    "parameters": [
+     {
+      "name": "vid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "state": {
+           "type": "string",
+           "enum": [
+            "queued"
+           ]
+          }
+         },
+         "required": [
+          "state"
+         ]
         }
        }
       }

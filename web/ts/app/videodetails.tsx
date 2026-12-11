@@ -1,0 +1,22 @@
+import {h,Fragment} from "../vendor/preact/index.js";
+import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
+import {Post,get,post,del} from "./api.js";
+import {Comments,ReactionUsers} from "./posts.js";
+import {Avatar,ErrorLine,RichText,Time,UserLink,useLoad} from "./ui.js";
+import {ReportButton} from "./report.js";
+import {Icon} from "./shellparts.js";
+
+export function VideoDetails({id,saved,saving,onSave}:{id:string;saved:boolean|undefined;saving:boolean;onSave:()=>void}){
+ const data=useLoad(()=>get<{publication:Post|null;video:{title:string;description:string;views:number;created_at:string}}>(`/videos/${id}/experience`),[id]);
+ const [expanded,setExpanded]=useState(false),[menu,setMenu]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[note,setNote]=useState("");const root=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const close=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setMenu(false)};document.addEventListener("pointerdown",close);return()=>document.removeEventListener("pointerdown",close)},[]);
+ if(!data.data)return <ErrorLine error={data.error}/>;
+ const {video,publication:p}=data.data;
+ async function like(){if(!p||busy)return;setBusy(true);setError(null);try{const result=p.my_reaction?await del<{likes_count:number}>(`/posts/${p.id}/reactions`):await post<{likes_count:number}>(`/posts/${p.id}/reactions`,{reaction:"like"});data.set({...data.data!,publication:{...p,likes_count:result.likes_count,my_reaction:p.my_reaction?null:"like"}})}catch(e){setError(e)}finally{setBusy(false)}}
+ async function share(){const url=new URL(`/videos?video=${id}`,location.origin).href;try{await navigator.clipboard.writeText(url);setNote("Ссылка скопирована");setMenu(false)}catch{setNote("Не удалось скопировать ссылку. Её можно скопировать из адресной строки.")}}
+ return <section class="video-watch-details"><h2>{video.title}</h2><p class="muted video-watch-meta">{(video.views??0).toLocaleString("ru")} просмотров · <Time iso={video.created_at}/></p><div class="video-watch-author-actions">
+ {p&&<div class="video-watch-author"><Avatar user={p.author} size={48}/><div>{p.community?<a href={`/c/${p.community.slug}`}><strong>{p.community.name}</strong></a>:<UserLink user={p.author}/>}<a class="muted" href={p.community?`/c/${p.community.slug}`:`/u/${p.author.username}`}>Страница автора</a></div></div>}
+ <div class="video-watch-actions">{p&&<><button aria-label="Нравится видео" aria-pressed={!!p.my_reaction} disabled={busy} onClick={()=>void like()}><Icon name="heart"/></button><ReactionUsers postId={p.id} count={p.likes_count}/></>}<button onClick={()=>void share()}><Icon name="share"/>Поделиться</button><button disabled={saving||saved===undefined} aria-pressed={saved} onClick={onSave}><Icon name="plus"/>{saved?"Добавлено":"Добавить"}</button><div class="video-watch-more" ref={root} onKeyDown={e=>{if(e.key==="Escape"){setMenu(false);e.stopPropagation()}}}><button aria-expanded={menu} onClick={()=>setMenu(!menu)}>••• Ещё</button>{menu&&<div class="video-watch-popover"><button disabled={saving||saved===undefined} onClick={()=>{onSave();setMenu(false)}}>{saved?"Убрать из «Смотреть позже»":"Смотреть позже"}</button><button onClick={()=>void share()}>Скопировать ссылку</button>{p&&<ReportButton target={{type:"post",id:p.id}}/>}</div>}</div></div></div>
+ {(video.description||p?.text)&&<div class="video-watch-description"><div class={expanded?"":"video-description-collapsed"}><RichText text={video.description||p?.text||""}/></div><button class="link" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Свернуть":"Развернуть"}</button></div>}
+ <ErrorLine error={error}/><p role="status">{note}</p>{p&&<div class="video-watch-comments"><h3>{p.comments_count} комментариев</h3><Comments post={p} onCount={n=>data.set({...data.data!,publication:{...p,comments_count:n}})}/></div>}</section>;
+}

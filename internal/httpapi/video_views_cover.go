@@ -19,7 +19,7 @@ func (s *Server) handleVideoView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var n int64
-	e = s.store.Pool().QueryRow(r.Context(), `SELECT count(*) FROM video_views WHERE video_id=$1`, v.ID).Scan(&n)
+	e = s.store.Pool().QueryRow(r.Context(), `SELECT GREATEST(0,(SELECT count(*) FROM video_views WHERE video_id=$1::uuid)+COALESCE((SELECT adjustment FROM view_adjustments WHERE kind='video' AND target=$1::uuid::text),0))`, v.ID).Scan(&n)
 	if e != nil {
 		s.internalError(w, r, e)
 		return

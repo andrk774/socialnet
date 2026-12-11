@@ -69,6 +69,8 @@ export function AvatarUpload({ user, onSaved }: { user: UserCard; onSaved: () =>
 }
 
 export function MediaUpload({ kind, onUploaded }: { kind: "music" | "video"; onUploaded: () => void }) {
+  const [autoCaptions,setAutoCaptions]=useState(true);
+  const capabilities=useLoad(()=>get<{auto_captions:boolean}>("/ai/status"),[]);
   const [progress,setProgress]=useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -82,13 +84,14 @@ export function MediaUpload({ kind, onUploaded }: { kind: "music" | "video"; onU
     e.preventDefault(); if (!file || busy) return;
     setBusy(true); setError(null); setDone(false);
     try {
-      if(music)await upload("/tracks",file,{title,artist});else await uploadVideoResumable(file,title,setProgress);
+      if(music)await upload("/tracks",file,{title,artist});else await uploadVideoResumable(file,title,setProgress,autoCaptions&&!!capabilities.data?.auto_captions);
       setFile(null); setTitle(""); setArtist(""); if (input.current) input.current.value = "";
       setDone(true); onUploaded();
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
   return <form class="media-upload" onSubmit={send} aria-label={music ? "Загрузка музыки" : "Загрузка видео"}>
     <h2>{music ? "Выберите аудиозапись на вашем компьютере" : "Загрузить видео"}</h2>
+    {!music&&capabilities.data?.auto_captions&&<label><span><input type="checkbox" checked={autoCaptions} disabled={busy} onChange={e=>setAutoCaptions(e.currentTarget.checked)}/> Создать субтитры автоматически</span><small class="muted">Аудиодорожка будет отправлена ИИ-провайдеру SocialNet для распознавания речи.</small></label>}
     {music ? <div class="upload-restrictions"><p class="muted">Ограничения</p><ul><li>Аудиофайл — до 50 МБ, длительностью от 1 секунды до 20 минут. Форматы: MP3, OGG, FLAC, WAV, M4A.</li><li>Загружайте музыку, которую вы вправе размещать.</li></ul></div> : <p class="muted">MP4, MOV, MKV, WEBM · до 1 ГБ и 30 минут</p>}
     <label class={music ? "sr-only" : ""}>Файл<input ref={input} type="file" required disabled={busy} accept={music ? ".mp3,.ogg,.flac,.wav,.m4a" : ".mp4,.mov,.mkv,.webm"} onChange={(e) => {
       const el = e.currentTarget; const selected = el.files?.[0]; setError(null); setDone(false);

@@ -5,7 +5,7 @@ import { ErrorLine } from "./ui.js";
 import { Graffiti, drawingFile } from "./graffiti.js";
 import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
-interface Settings{mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
+interface Settings{auto_captions:boolean;speech_model:string;mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
 export function AIPanel(){
  const [data,setData]=useState<Settings>();const [key,setKey]=useState("");const [clear,setClear]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState<unknown>(null);const [saved,setSaved]=useState(false);
  useEffect(()=>{void get<Settings>("/admin/ai").then(setData).catch(setError)},[]);
@@ -17,12 +17,14 @@ export function AIPanel(){
  <label>Адрес API (прямое подключение — HTTPS)<input type="url" required maxLength={512} value={data.base_url} onInput={e=>change("base_url",e.currentTarget.value)}/></label>
  <label>Модель текста<input maxLength={128} value={data.text_model} placeholder="Идентификатор модели у провайдера" onInput={e=>change("text_model",e.currentTarget.value)}/></label>
  <label>Модель изображений<input maxLength={128} value={data.image_model} placeholder="Оставьте пустым, чтобы отключить генерацию стикеров" onInput={e=>change("image_model",e.currentTarget.value)}/></label>
+ <label><input type="checkbox" checked={data.auto_captions??false} onChange={e=>change("auto_captions",e.currentTarget.checked)}/> Автоматически создавать субтитры новых видео</label>
+ <label>Модель распознавания с временными метками<input maxLength={128} value={data.speech_model??""} placeholder="Модель с verbose_json и segments" onInput={e=>change("speech_model",e.currentTarget.value)}/></label><p class="muted">Аудиодорожка новых видео передаётся настроенному провайдеру. Нужен совместимый audio/transcriptions API с временными метками. На каждые начатые 5 минут видео резервируется один запрос; максимум 6 резервов. Исправления автора сохраняются.</p>
  <label>API-ключ<input type="password" autoComplete="new-password" maxLength={4096} disabled={clear} value={key} placeholder={data.key_set?"Сохранён — пустое поле не меняет ключ":"Введите ключ провайдера"} onInput={e=>{setKey(e.currentTarget.value);setSaved(false)}}/></label>
  <label><input type="checkbox" checked={clear} onChange={e=>{setClear(e.currentTarget.checked);setSaved(false)}}/> Удалить ключ</label>
  <p class="muted">Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.</p>
 <label>Месячный резерв, USD<input type="number" min="0.01" max="1000" step="0.01" value={data.monthly_microusd/1000000} onInput={e=>change("monthly_microusd",Math.round(Number(e.currentTarget.value)*1000000))}/></label>
  <label>Резерв на запрос, USD<input type="number" min="0.000001" step="0.000001" value={data.request_microusd/1000000} onInput={e=>change("request_microusd",Math.round(Number(e.currentTarget.value)*1000000))}/></label>
- <p class="muted">Резерв ограничивает попытки, но не является счётом провайдера. Ошибки также расходуют резерв. Для Mango AI оператор задаёт доверенный SOCIAL_AI_GATEWAY_URL; здесь укажите тот же адрес и отдельный ключ приложения. Пустая модель отключает соответствующую возможность. OCR и речь здесь не подключаются.</p>
+ <p class="muted">Резерв ограничивает попытки, но не является счётом провайдера. Ошибки также расходуют резерв. Для Mango AI оператор задаёт доверенный SOCIAL_AI_GATEWAY_URL; здесь укажите тот же адрес и отдельный ключ приложения. Пустая модель отключает соответствующую возможность. OCR здесь не подключается.</p>
  <button type="submit" class="primary" style="justify-self:start">{busy?"Сохранение…":"Сохранить настройки ИИ"}</button><button type="button" onClick={async()=>{setBusy(true);setError(null);try{const r=await post<{message:string}>("/admin/ai/test",{kind:"text"});alert(r.message)}catch(e){setError(e)}finally{setBusy(false)}}}>Проверить сохранённый текстовый API · возможен расход</button></fieldset>{saved&&<p role="status">Сохранено. Запросы провайдеру при сохранении не отправляются.</p>}</form>}</section>
 }
 export function AIText({text,apply}:{text:string;apply:(v:string)=>void}){

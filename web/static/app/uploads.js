@@ -117,6 +117,8 @@ export function AvatarUpload({ user, onSaved }) {
         h(ErrorLine, { error: error }));
 }
 export function MediaUpload({ kind, onUploaded }) {
+    const [autoCaptions, setAutoCaptions] = useState(true);
+    const capabilities = useLoad(() => get("/ai/status"), []);
     const [progress, setProgress] = useState(0);
     const [file, setFile] = useState(null);
     const [title, setTitle] = useState("");
@@ -137,7 +139,7 @@ export function MediaUpload({ kind, onUploaded }) {
             if (music)
                 await upload("/tracks", file, { title, artist });
             else
-                await uploadVideoResumable(file, title, setProgress);
+                await uploadVideoResumable(file, title, setProgress, autoCaptions && !!capabilities.data?.auto_captions);
             setFile(null);
             setTitle("");
             setArtist("");
@@ -155,6 +157,11 @@ export function MediaUpload({ kind, onUploaded }) {
     }
     return h("form", { class: "media-upload", onSubmit: send, "aria-label": music ? "Загрузка музыки" : "Загрузка видео" },
         h("h2", null, music ? "Выберите аудиозапись на вашем компьютере" : "Загрузить видео"),
+        !music && capabilities.data?.auto_captions && h("label", null,
+            h("span", null,
+                h("input", { type: "checkbox", checked: autoCaptions, disabled: busy, onChange: e => setAutoCaptions(e.currentTarget.checked) }),
+                " \u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438"),
+            h("small", { class: "muted" }, "\u0410\u0443\u0434\u0438\u043E\u0434\u043E\u0440\u043E\u0436\u043A\u0430 \u0431\u0443\u0434\u0435\u0442 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0430 \u0418\u0418-\u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0443 SocialNet \u0434\u043B\u044F \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u044F \u0440\u0435\u0447\u0438.")),
         music ? h("div", { class: "upload-restrictions" },
             h("p", { class: "muted" }, "\u041E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u044F"),
             h("ul", null,

@@ -86,7 +86,9 @@ func (s *Server) handleUploadVideo(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	if err := s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, Title: title, Description: desc,
+	settings, settingsErr := s.loadAI(r.Context())
+	autoCaptions := settingsErr == nil && captionProviderReady(settings) && (settings.AllowUsers || viewerFrom(r.Context()).Can("system.manage")) && up.Fields["auto_captions"] != "false"
+	if err := s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, Title: title, Description: desc, AutoCaptions: autoCaptions,
 		OwnerID: me, SourceSHA: up.SHA, Format: probe.Format}); err != nil {
 		_ = os.Remove(src)
 		s.internalError(w, r, err)

@@ -31,6 +31,7 @@ type PostTrack struct {
 }
 
 type PostVideo struct {
+	Views       int64  `json:"views"`
 	ID          string `json:"id"`
 	Title       string `json:"title"`
 	DurationSec int    `json:"duration_sec"`
@@ -72,6 +73,7 @@ type Poll struct {
 }
 
 type Post struct {
+	Views                int64            `json:"views"`
 	RecommendationReason string           `json:"recommendation_reason,omitempty"`
 	Location             *ContentLocation `json:"location,omitempty"`
 	ID                   int64            `json:"id"`
@@ -143,6 +145,7 @@ const postSelect = `
 	                 WHERE pt.post_id = p.id AND t.removed_at IS NULL), '[]'),
 	       COALESCE((SELECT json_agg(json_build_object('id', v.id, 'title', v.title,
 	                         'duration_sec', v.duration_sec,
+ 'views', GREATEST(0,(SELECT count(*) FROM video_views WHERE video_id=v.id)+COALESCE((SELECT adjustment FROM view_adjustments WHERE kind='video' AND target=v.id::text),0)),
 	                         'mp4_url', CASE WHEN v.mp4 IS NOT NULL THEN '/video/' || v.id || '/' || v.mp4 || '.mp4' END)
 	                         ORDER BY pv.position)
 	                 FROM post_videos pv JOIN videos v ON v.id = pv.video_id
@@ -169,7 +172,8 @@ const postSelect = `
 	                                     ORDER BY o.position) FROM poll_options o WHERE o.poll_id = pl.id))
 	        FROM polls pl WHERE pl.post_id = p.id),
 	       p.audience, p.location,
-	       EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.user_id = $1 AND bm.kind = 'post' AND bm.target = p.id::text)
+	       EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.user_id = $1 AND bm.kind = 'post' AND bm.target = p.id::text),
+ GREATEST(0,(SELECT count(*) FROM post_views WHERE post_id=p.id)+COALESCE((SELECT adjustment FROM view_adjustments WHERE kind='post' AND target=p.id::text),0))
 	FROM posts p
 	JOIN users a ON a.id = p.author_id
 	LEFT JOIN communities c ON c.id = p.community_id`
@@ -200,7 +204,7 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 		if err := rows.Scan(&p.ID, &p.Author.ID, &p.Author.Username, &p.Author.FirstName, &p.Author.LastName, &avatar,
 			&cID, &cSlug, &cName,
 			&p.Text, &p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.EditedAt, &p.MyReaction, &reactions, &mediaIDs,
-			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Location, &p.Bookmarked); err != nil {
+			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Location, &p.Bookmarked, &p.Views); err != nil {
 			return nil, err
 		}
 		p.LikedByMe = p.MyReaction != nil

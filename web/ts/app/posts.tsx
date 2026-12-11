@@ -1,6 +1,7 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
 import { ContentLocation } from "./api.js";
+import { VideoControls } from "./videocontrols.js";
 import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Audience, Comment, Doc, Page, Photo, Poll, Post, PostDocument, PostVideo, Reaction, Route, Scheduled, UserCard, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
@@ -476,6 +477,7 @@ export function PostView({ initial, onDelete, onHide }: { initial: Post; onDelet
         )}
         {onHide && !mine && <button class="chip" onClick={() => act(() => onHide(p))}>Не интересно</button>}
         {!mine && <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
+        <span class="muted" title="Просмотры">◉ {(p.views??0).toLocaleString("ru")}</span>
         <a class="post-footer-time" href={`/p/${p.id}`}><Time iso={p.created_at}/></a>
       </footer>
       <ErrorLine error={error} />
@@ -485,7 +487,7 @@ export function PostView({ initial, onDelete, onHide }: { initial: Post; onDelet
   );
 }
 
-function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }: { postId: number; count: number; custom?: Emoji[]; panel?: boolean; comment?: boolean }) {
+export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }: { postId: number; count: number; custom?: Emoji[]; panel?: boolean; comment?: boolean }) {
   const endpoint=`/${comment?"comments":"posts"}/${postId}/reactions`;
   const dialog = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<{ user: UserCard; reaction: string }[]>([]);
@@ -559,7 +561,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
   </dialog>;
 }
 
-type VideoExperience = {position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string;mp4_url?:string;mp4_sources?:Record<string,string>}};
+type VideoExperience = {caption_retry?:boolean;caption_status?:string;position:number;captions:string;can_edit:boolean;video:{qualities:string[];audience:string;mp4_url?:string;mp4_sources?:Record<string,string>}};
 
 export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: string; poster: string; title?: string; onPlay?: () => void }) {
   const ref=useRef<HTMLVideoElement>(null);
@@ -573,6 +575,8 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   useEffect(()=>{let active=true;setExperience(null);setQuality("");switching.current=null;lastSave.current=0;watched.current=0;tick.current=0;
     if(id)void get<VideoExperience>(`/videos/${id}/experience`).then(d=>{if(active){setExperience(d);setCaptions(d.captions)}},e=>{if(active)setError(e)});
     return()=>{active=false};},[id]);
+  useEffect(()=>{if(!id||!["queued","processing"].includes(experience?.caption_status??""))return;let alive=true;let timer:number;const poll=()=>{timer=window.setTimeout(async()=>{try{const data=await get<VideoExperience>(`/videos/${id}/experience`);if(alive){setExperience(data);if(data.caption_status==="ready")setCaptions(data.captions)}}catch{}if(alive)poll()},5000)};poll();return()=>{alive=false;clearTimeout(timer)}},[id,experience?.caption_status]);
+  async function retryCaptions(){if(editBusy||!experience)return;setEditBusy(true);setError(null);try{await post(`/videos/${id}/captions/retry`,{});setExperience({...experience,caption_status:"queued",caption_retry:false})}catch(e){setError(e)}finally{setEditBusy(false)}}
   useEffect(()=>{if(!experience?.captions){setCaptionURL("");return;}const url=URL.createObjectURL(new Blob([experience.captions],{type:"text/vtt"}));setCaptionURL(url);return()=>URL.revokeObjectURL(url);},[experience?.captions]);
   useEffect(()=>{if(switching.current&&ref.current){ref.current.preload="metadata";ref.current.load();}},[quality]);
   function changeQuality(next:string){
@@ -597,26 +601,27 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   const mp4Source=quality?(experience?.video.mp4_sources?.[quality]||mp4Default):mp4Default;
   const availableQualities=hls?(experience?.video.qualities??[]):Object.keys(experience?.video.mp4_sources??{}).sort((a,b)=>parseInt(a)-parseInt(b));
   return (
-    <figure class="video">
+    <figure class="video"><div class="video-stage">
       {hls || mp4Source ? (
-        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже."));}} controls preload="none" poster={poster} playsInline>
+        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже."));}} preload="none" poster={poster} playsInline>
           {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" />}
           {mp4Source && <source src={mp4Source} type="video/mp4" />}
-          {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} default/>}
+          {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} onLoad={e=>{const track=e.currentTarget.track;for(const cue of Array.from(track.cues??[]))if(cue instanceof VTTCue&&cue.line==="auto")cue.line=-4}} default/>}
         </video>
       ) : (
         <div class="video-fallback" style={{ backgroundImage: `url("${poster}")` }}>
           <p>Видео ещё готовится для этого браузера. Откройте его на телефоне или в Safari.</p>
         </div>
       )}
-      {title && <figcaption>{title}</figcaption>}
-      {id && <VideoSummary key={id} id={id}/>}
-      <div class="row video-controls"><label>Скорость<select value={speed} onChange={e=>{const rate=+e.currentTarget.value;setSpeed(rate);if(ref.current)ref.current.playbackRate=rate}}>{[0.5,0.75,1,1.25,1.5,2].map(n=><option value={n}>{n}×</option>)}</select></label>
-      {availableQualities.length>0&&<label>Качество<select aria-label="Качество видео" value={quality} onChange={e=>changeQuality(e.currentTarget.value)}><option value="">{hls?"Авто":"Лучшее"}</option>{availableQualities.map(q=><option key={q} value={q}>{q}</option>)}</select></label>}
-      {!!experience?.position&&<button class="primary" type="button" onClick={()=>{if(ref.current){ref.current.currentTime=experience.position;void ref.current.play().catch(setError)}}}>Продолжить с {Math.floor(experience.position)} с</button>}</div>
+      {(hls||mp4Source)&&<VideoControls video={ref} qualities={availableQualities} quality={quality} onQuality={changeQuality} speed={speed} onSpeed={rate=>{setSpeed(rate);if(ref.current)ref.current.playbackRate=rate}} hasCaptions={!!captionURL}/>}
+      </div>{title&&<figcaption>{title}</figcaption>}
+      {id&&<VideoSummary key={id} id={id}/>}
+      {experience?.caption_status&&<p class="muted video-caption-status">{({queued:"Субтитры в очереди",processing:"Распознаём речь…",no_speech:"В видео не обнаружена речь",failed:"Не удалось создать субтитры автоматически. Автор может добавить их вручную.",ready:"Субтитры созданы автоматически — возможны ошибки.",author:"Субтитры добавлены автором"} as Record<string,string>)[experience.caption_status]}</p>}
+      {experience?.caption_retry&&<button type="button" class="ghost" disabled={editBusy} onClick={()=>void retryCaptions()}>Повторить распознавание (расходует квоту ИИ)</button>}
+      {!!experience?.position&&<button class="video-resume" type="button" onClick={()=>{if(ref.current){ref.current.currentTime=experience.position;void ref.current.play().catch(setError)}}}>Продолжить с {Math.floor(experience.position)} с</button>}
       <ErrorLine error={error}/>
       {experience?.can_edit&&<label>Кому доступно видео<select value={experience.video.audience} onChange={async e=>{const audience=e.currentTarget.value;try{await put(`/videos/${id}/audience`,{audience});setExperience({...experience,video:{...experience.video,audience}})}catch(e){setError(e)}}}><option value="everyone">Все</option><option value="friends">Друзья</option><option value="only_me">Только я</option></select></label>}
-      {experience?.can_edit&&<details class="video-editor"><summary>Редактировать субтитры</summary><textarea aria-label="Субтитры WebVTT" rows={6} value={captions} onInput={e=>setCaptions(e.currentTarget.value)}/><button class="primary" type="button" onClick={async()=>{try{await put(`/videos/${id}/captions`,{content:captions});setExperience({...experience,captions});setError(null)}catch(e){setError(e)}}}>Сохранить субтитры</button></details>}
+      {experience?.can_edit&&<details class="video-editor"><summary>Редактировать субтитры</summary><textarea aria-label="Субтитры WebVTT" rows={6} value={captions} onInput={e=>setCaptions(e.currentTarget.value)}/><button class="primary" type="button" onClick={async()=>{try{await put(`/videos/${id}/captions`,{content:captions});setExperience({...experience,captions,caption_status:"author",caption_retry:false});setError(null)}catch(e){setError(e)}}}>Сохранить субтитры</button></details>}
       {experience?.can_edit&&<details class="video-editor"><summary>Обрезка и обложка</summary><p>Обрезка создаёт отдельное видео. Исходник сохраняется.</p><label>Начало, секунды<input type="number" min="0" step="0.1" value={clipStart} onInput={e=>setClipStart(e.currentTarget.value)}/></label><label>Конец, секунды<input type="number" min="0" step="0.1" value={clipEnd} onInput={e=>setClipEnd(e.currentTarget.value)}/></label><button class="primary" type="button" disabled={editBusy} onClick={()=>editMedia("trim")}>Создать фрагмент</button><button class="primary" type="button" disabled={editBusy} onClick={()=>editMedia("cover")}>Текущий кадр как обложка</button><p role="status">{editNote}</p></details>}
     </figure>
   );
