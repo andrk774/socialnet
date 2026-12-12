@@ -2087,5 +2087,29 @@ export const catalog = {
     "album.notice": {
         "ru": "Участникам видны только снимки, добавленные сюда отдельно.",
         "en": "Members see only photos explicitly shared here."
+    },
+    "calendar.group": {
+        "ru": "Календарь сообщества",
+        "en": "Community calendar"
+    },
+    "calendar.mine": {
+        "ru": "Мои предстоящие встречи",
+        "en": "My upcoming events"
+    },
+    "calendar.soon": {
+        "ru": "Скоро начнутся",
+        "en": "Starting soon"
+    },
+    "calendar.empty": {
+        "ru": "Предстоящих встреч нет",
+        "en": "No upcoming events"
+    },
+    "calendar.before": {
+        "ru": "Напомнить в открытом приложении за столько минут",
+        "en": "Remind me while the app is open (minutes before start)"
+    },
+    "calendar.off": {
+        "ru": "Отключено",
+        "en": "Off"
     }
 };

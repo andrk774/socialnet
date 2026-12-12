@@ -1,3 +1,4 @@
+import { Calendar } from "./calendar.js";
 import { tr, useLocale, loadLocale } from "./i18n.js";
 import {SessionScreen} from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
@@ -247,6 +248,7 @@ function Shell() {
         </div>
       )}
       <main class="content" id="main" tabIndex={-1}>
+        <Calendar key={user.id} due/>
         {!user.email_verified && <VerifyBanner email={user.email} />}
         {<div hidden={!musicActive}><MusicPage key={user.id} userId={user.id} active={musicActive} onPlayerChange={setPlayer}/></div>}
         {routes(path, () => setUnread(0), user.id)}

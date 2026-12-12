@@ -374,7 +374,7 @@ func (s *Store) Attendees(ctx context.Context, event int64, status string, after
 func (s *Store) UpcomingEvents(ctx context.Context, viewer int64, limit int) ([]Event, error) {
 	return s.queryEvents(ctx, eventSelect+`
 		AND COALESCE(e.ends_at, e.starts_at + interval '6 hours') > now()
-		AND (me.user_id IS NOT NULL
+		AND (me.user_id IS NOT NULL OR EXISTS(SELECT 1 FROM event_reminders er WHERE er.user_id=$1 AND er.event_id=e.id)
 		     OR e.community_id IN (SELECT community_id FROM community_members WHERE user_id = $1))
 		ORDER BY e.starts_at LIMIT $2`, viewer, limit)
 }
@@ -451,4 +451,11 @@ func (s *Store) HasJoinRequest(ctx context.Context, community, user int64) (bool
 		return false, nil
 	}
 	return ok, err
+}
+
+func (s *Store) DueEvents(ctx context.Context, viewer int64) ([]Event, error) {
+	return s.queryEvents(ctx, eventSelect+`
+ AND e.starts_at>now() AND EXISTS(SELECT 1 FROM event_reminders er
+ WHERE er.event_id=e.id AND er.user_id=$1 AND e.starts_at<=now()+er.minutes*interval '1 minute')
+ ORDER BY e.starts_at LIMIT 50`, viewer)
 }
