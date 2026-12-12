@@ -281,6 +281,7 @@ func (s *Store) RouteAccess(ctx context.Context, viewer int64, id string) (bool,
 	var ok bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM routes WHERE id = $2::uuid AND owner_id = $1)
+            OR EXISTS (SELECT 1 FROM route_team WHERE route_id=$2::uuid AND user_id=$1)
 		    OR EXISTS (SELECT 1 FROM post_routes pr
 		               JOIN posts p ON p.id = pr.post_id
 		               JOIN users a ON a.id = p.author_id

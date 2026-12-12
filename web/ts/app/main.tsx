@@ -1,3 +1,4 @@
+import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, useLocale, loadLocale } from "./i18n.js";
 import {SessionScreen} from "./session-screen.js";
@@ -117,6 +118,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/companions", path)) return <CompanionsPage />;
   if ((p = match("/events/:id", path))) return <EventPage id={+p.id} />;
   if ((p = match("/events/:id/print", path))) return <PrintPage eventId={+p.id} />;
+  if ((p = match("/routes/:id/team", path))) return <RouteTeam key={p.id} id={p.id}/>;
   if ((p = match("/routes/:id/print", path))) return <PrintPage routeId={p.id} />;
   if (match("/offline", path)) return <OfflinePage />;
   if (match("/record", path)) return <RecordPage />;

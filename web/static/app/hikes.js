@@ -1,3 +1,4 @@
+import { TeamLinks } from "./route-team.js";
 import { Calendar, Reminder } from "./calendar.js";
 // Походы: список ближайших, страница похода с записью, листом ожидания и
 // заявками, форма организатора. Маршрут похода — карточка из routes.tsx.
@@ -48,6 +49,7 @@ export function HikesPage() {
             h("h1", null, "\u041F\u043E\u0445\u043E\u0434\u044B"),
             h("a", { class: "primary button-link", href: "/hikes/new" }, "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u043E\u0432\u0430\u0442\u044C \u043F\u043E\u0445\u043E\u0434")),
         h(Calendar, null),
+        h(TeamLinks, null),
         h("label", { class: "inline-field" },
             "\u0421\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C \u0434\u043E",
             h("select", { value: maxDiff, onChange: (e) => setMaxDiff(e.target.value) },
