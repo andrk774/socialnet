@@ -40,7 +40,7 @@ func (s *Server) textSample(ctx context.Context, id string) string {
 		}
 		f = file
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, 32768))
 	if err != nil {
 		return ""
