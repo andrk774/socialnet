@@ -1899,5 +1899,25 @@ export const catalog = {
   "chat.retryReactions": {
     "ru": "Загрузить реакции повторно",
     "en": "Retry loading reactions"
+  },
+  "chat.reply": {
+    "ru": "Ответить",
+    "en": "Reply"
+  },
+  "chat.replying": {
+    "ru": "Ответ на сообщение",
+    "en": "Replying to message"
+  },
+  "chat.deletedOriginal": {
+    "ru": "Исходное сообщение удалено",
+    "en": "Original message deleted"
+  },
+  "chat.attachment": {
+    "ru": "Вложение",
+    "en": "Attachment"
+  },
+  "chat.jump": {
+    "ru": "Перейти к оригиналу",
+    "en": "Go to original"
   }
 } as const;

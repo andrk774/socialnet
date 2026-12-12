@@ -2057,6 +2057,33 @@
       "format": "byte",
       "description": "base64"
      },
+     "reply": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "integer",
+        "format": "int64"
+       },
+       "deleted": {
+        "type": "boolean"
+       },
+       "author_id": {
+        "type": "integer",
+        "format": "int64"
+       },
+       "author": {
+        "type": "string"
+       },
+       "snippet": {
+        "type": "string",
+        "maxLength": 160
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     },
      "encrypted": {
       "type": "boolean"
      },
@@ -22308,6 +22335,15 @@
        "type": "integer",
        "format": "int64"
       }
+     },
+     {
+      "name": "around",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "description": "ID доступного сообщения для перехода к оригиналу"
      }
     ],
     "responses": {
@@ -22463,6 +22499,10 @@
            ]
           },
           "maxItems": 20
+         },
+         "reply_to_id": {
+          "type": "integer",
+          "minimum": 1
          }
         }
        }
@@ -47116,6 +47156,10 @@
            ]
           },
           "maxItems": 20
+         },
+         "reply_to_id": {
+          "type": "integer",
+          "minimum": 1
          }
         }
        }

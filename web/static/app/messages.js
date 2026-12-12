@@ -217,7 +217,47 @@ export function ChatPage({ id }) {
         setMenu(null); }; const esc = (e) => { if (e.key === "Escape") {
         setMenu(null);
     } }; document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc); return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); }; }, []);
-    function updateMessage(m) { setMsgs(xs => xs?.map(x => x.id === m.id ? m : x) ?? null); setPinned(x => x?.id === m.id ? m : x); }
+    function updateMessage(m) {
+        setMsgs(xs => xs?.map(x => {
+            if (x.id === m.id)
+                return m;
+            if (x.reply?.id !== m.id)
+                return x;
+            return { ...x, reply: m.deleted_at ? { id: m.id, deleted: true } : { ...x.reply, snippet: Array.from(m.body || "").slice(0, 160).join("") } };
+        }) ?? null);
+        setReply(x => x?.id === m.id ? (m.deleted_at ? null : m) : x);
+        setPinned(x => x?.id === m.id ? m : x);
+    }
+    const [anchor, setAnchor] = useState(null);
+    const jumpSeq = useRef(0);
+    useEffect(() => () => { jumpSeq.current++; }, [id]);
+    async function jump(mid) {
+        const seq = ++jumpSeq.current;
+        try {
+            if (!msgs?.some(m => m.id === mid && !m.deleted_at)) {
+                const page = await get(`/conversations/${id}/messages?around=${mid}`);
+                if (seq !== jumpSeq.current)
+                    return;
+                setMsgs(xs => {
+                    const merged = new Map(page.items.map(m => [m.id, m]));
+                    for (const m of xs ?? [])
+                        merged.set(m.id, m);
+                    return [...merged.values()].sort((a, b) => a.id - b.id);
+                });
+            }
+            setShowSearch(false);
+            setAnchor(mid);
+        }
+        catch (e) {
+            if (seq !== jumpSeq.current)
+                return;
+            if (e instanceof ApiError && e.status === 404) {
+                setMsgs(xs => xs?.map(x => x.reply?.id === mid ? { ...x, reply: { id: mid, deleted: true } } : x) ?? null);
+            }
+            else
+                setError(e);
+        }
+    }
     useEffect(() => on("message_updated", (m) => { if (m.conversation_id === id)
         updateMessage(m); }), [id]);
     function edit(m) { if (sending.current)
@@ -315,6 +355,14 @@ export function ChatPage({ id }) {
         if (last && last.sender_id !== me()?.id)
             post(`/conversations/${id}/read`, { up_to: last.id }).catch(() => { });
     }, [msgs?.length]);
+    useEffect(() => {
+        if (anchor === null)
+            return;
+        const target = document.getElementById("message-" + anchor);
+        target?.scrollIntoView({ block: "center" });
+        target?.focus({ preventScroll: true });
+        setAnchor(null);
+    }, [anchor]);
     async function send(e) {
         e.preventDefault();
         if (sending.current || submitting || recording || voiceBusy.current || videoPicker || files.pending || (!text.trim() && !files.items.length && !sticker && !track && !voice && !video))
@@ -329,16 +377,16 @@ export function ChatPage({ id }) {
                 cancelEdit();
                 return;
             }
-            const body = reply ? `> ${(reply.body || "Вложение").slice(0, 500)}\n\n${text}` : text;
+            const body = text, reply_to_id = reply?.id;
             if (body.length > 4000)
-                throw new ApiError(400, "message_too_long", "Сообщение вместе с цитатой превышает 4000 символов.");
+                throw new ApiError(400, "message_too_long", "Сообщение превышает 4000 символов.");
             const attachments = [...files.references(), ...(sticker ? [{ kind: "photo", id: sticker.id }] : []), ...(track ? [{ kind: "track", id: track.id }] : []), ...(voice ? [{ kind: "voice", id: voice.id }] : []), ...(video ? [{ kind: "video", id: video.id }] : [])];
             if (attachments.length > MAX_CHAT_FILES)
                 throw new ApiError(400, "attachment_limit", `Можно отправить до ${MAX_CHAT_FILES} вложений в одном сообщении.`);
-            const payload = JSON.stringify({ id, body, attachments });
+            const payload = JSON.stringify({ id, body, attachments, reply_to_id });
             if (delivery.current?.payload !== payload)
                 delivery.current = { payload, id: crypto.randomUUID() };
-            const m = await post(`/conversations/${id}/messages`, { body, attachments, client_id: delivery.current.id });
+            const m = await post(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id: delivery.current.id });
             files.clear();
             delivery.current = null;
             setTrack(null);
@@ -431,7 +479,7 @@ export function ChatPage({ id }) {
             h("button", { class: "link", onClick: () => document.getElementById(`message-${pinned.id}`)?.scrollIntoView({ block: "center" }) }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438"),
             h("button", { class: "link", onClick: () => pin(0) }, "\u041E\u0442\u043A\u0440\u0435\u043F\u0438\u0442\u044C")),
         h("div", { class: "chat-log", role: "log", "aria-live": "polite" },
-            msgs === null ? h(Loading, null) : visibleMessages.map((m, index) => (m.kind === "service" ? h("p", { key: m.id, class: "msg-service" }, m.body) : (h("div", { id: `message-${m.id}`, key: m.id, class: m.sender_id === self ? "msg mine" : "msg" },
+            msgs === null ? h(Loading, null) : visibleMessages.map((m, index) => (m.kind === "service" ? h("p", { key: m.id, class: "msg-service" }, m.body) : (h("div", { tabIndex: -1, id: `message-${m.id}`, key: m.id, class: m.sender_id === self ? "msg mine" : "msg" },
                 (index === 0 || new Date(visibleMessages[index - 1]?.created_at).toDateString() !== new Date(m.created_at).toDateString()) && h("div", { class: "chat-day" }, new Date(m.created_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })),
                 h("div", { class: "message-author" },
                     m.sender_id === self ? fullName(me()) : conv?.peer?.id === m.sender_id ? fullName(conv.peer) : `Участник #${m.sender_id}`,
@@ -440,6 +488,11 @@ export function ChatPage({ id }) {
                 (m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null) && h("div", { class: "message-avatar" },
                     h(Avatar, { user: (m.sender_id === self ? me() : conv.peer) })),
                 selected.includes(m.id) && h("span", { class: "badge" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043E"),
+                m.reply && !m.deleted_at && (m.reply.deleted ? h("em", null, t("chat.deletedOriginal")) :
+                    h("button", { class: "reply-preview", title: t("chat.jump"), onClick: () => void jump(m.reply.id) },
+                        h("strong", null, m.reply.author || "#" + m.reply.author_id),
+                        " ",
+                        m.reply.snippet || t("chat.attachment"))),
                 m.encrypted ? h("em", null, "\u0417\u0430\u0448\u0438\u0444\u0440\u043E\u0432\u0430\u043D\u043D\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435") : m.body && h(ServiceCard, { body: m.body }),
                 m.attachments.map((a) => (a.kind === "photo" ? h(ChatPhoto, { key: a.id, photo: a, photos: m.attachments.filter(item => item.kind === "photo"), message: m, sender: m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null, onReply: () => { if (sending.current)
                         return; setReply(m); if (editing)
@@ -463,7 +516,9 @@ export function ChatPage({ id }) {
                     h("button", { class: "icon-btn", "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C", "aria-expanded": menu === m.id, onClick: () => setMenu(menu === m.id ? null : m.id) }, "\u2022\u2022\u2022"),
                     menu === m.id && h("div", { class: "message-menu" },
                         h("button", { disabled: submitting, onClick: () => { setReply(m); setMenu(null); if (editing)
-                                cancelEdit(); } }, "\u21A9 \u041E\u0442\u0432\u0435\u0442\u0438\u0442\u044C"),
+                                cancelEdit(); } },
+                            "\u21A9 ",
+                            t("chat.reply")),
                         (m.body || m.attachments.length > 0) && h("button", { onClick: () => { setMenu(null); setForward(m); } }, "\u2197 \u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
                         h("button", { disabled: !stars.ready || stars.pending.includes(m.id) || stars.migrating, onClick: () => void star(m.id) },
                             "\u2606 ",
@@ -533,8 +588,8 @@ export function ChatPage({ id }) {
             sticker && h(DraftAttachment, { title: sticker.title, image: sticker.url, remove: () => setSticker(null) }),
             h("form", { class: "chat-form", onSubmit: send },
                 (editing || reply) && h("div", { class: "message-context" },
-                    h("strong", null, editing ? "Редактируемое сообщение" : "Ответ с цитатой"),
-                    h("p", null, (editing || reply)?.body || "Вложение"),
+                    h("strong", null, editing ? "Редактируемое сообщение" : t("chat.replying")),
+                    h("p", null, (editing || reply)?.body || t("chat.attachment")),
                     h("button", { type: "button", "aria-label": "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C", onClick: () => editing ? cancelEdit() : setReply(null) },
                         h(Icon, { name: "close" }))),
                 h("input", { ref: docInput, type: "file", multiple: true, hidden: true, disabled: submitting, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u0430\u0439\u043B\u044B", onChange: e => { const selected = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; if (sending.current)
