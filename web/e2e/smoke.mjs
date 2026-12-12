@@ -564,7 +564,7 @@ await anna.page.getByLabel("Текст записи",{exact:true}).fill("Схо�
   }
 
   await bob.page.goto(base + "/hikes");
-  await bob.page.getByRole("link", { name: "Двуглавая сопка с ночёвкой" }).click();
+  await bob.page.getByRole("link", { name: "Двуглавая сопка с ночёвкой", exact: true }).click();
   await bob.page.getByLabel(/Пара слов организатору/).fill("Был на Таганае трижды, есть палатка");
   await bob.page.getByRole("button", { name: "Подать заявку" }).click();
   await bob.page.getByText("Заявка на рассмотрении").waitFor();
@@ -803,7 +803,7 @@ await anna.page.getByRole("tab", { name: "Жалобы" }).click();
   await form.getByRole("button", { name: "Добавить предупреждение" }).click();
   await anna.page.locator(".notices-admin li", { hasText: "Запрет посещения лесов" }).waitFor();
   await anna.page.goto(base + "/hikes");
-  await anna.page.getByRole("link", { name: "Двуглавая сопка с ночёвкой" }).click();
+  await anna.page.getByRole("link", { name: "Двуглавая сопка с ночёвкой", exact: true }).click();
   await anna.page.locator(".notice-fire", { hasText: "Запрет посещения лесов" }).waitFor();
   await anna.page.screenshot({ path: `${shots}/14b-hike-notice.png` });
   await anna.page.goto(base + "/admin");
