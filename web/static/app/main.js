@@ -1,3 +1,4 @@
+import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, useLocale, loadLocale } from "./i18n.js";
 import { SessionScreen } from "./session-screen.js";
@@ -158,6 +159,8 @@ function routes(path, onRead, myId) {
         return h(EventPage, { id: +p.id });
     if ((p = match("/events/:id/print", path)))
         return h(PrintPage, { eventId: +p.id });
+    if ((p = match("/routes/:id/team", path)))
+        return h(RouteTeam, { key: p.id, id: p.id });
     if ((p = match("/routes/:id/print", path)))
         return h(PrintPage, { routeId: p.id });
     if (match("/offline", path))

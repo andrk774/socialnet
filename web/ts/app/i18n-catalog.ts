@@ -2111,5 +2111,57 @@ export const catalog = {
   "calendar.off": {
     "ru": "Отключено",
     "en": "Off"
+  },
+  "team.title": {
+    "ru": "Команда маршрута",
+    "en": "Route team"
+  },
+  "team.viewer": {
+    "ru": "Читатель",
+    "en": "Reader"
+  },
+  "team.editor": {
+    "ru": "Соавтор",
+    "en": "Contributor"
+  },
+  "team.assign": {
+    "ru": "Назначить роль",
+    "en": "Assign role"
+  },
+  "team.proposal": {
+    "ru": "Предложения к плану",
+    "en": "Plan proposals"
+  },
+  "team.report": {
+    "ru": "Общий отчёт о походе",
+    "en": "Shared trip report"
+  },
+  "team.submit": {
+    "ru": "Отправить черновик",
+    "en": "Submit draft"
+  },
+  "team.approved": {
+    "ru": "Одобрено",
+    "en": "Approved"
+  },
+  "team.rejected": {
+    "ru": "Отклонено",
+    "en": "Rejected"
+  },
+  "team.draft": {
+    "ru": "На рассмотрении",
+    "en": "Pending review"
+  },
+  "team.toapproved": {
+    "ru": "Одобрить для команды",
+    "en": "Approve for team"
+  },
+  "team.torejected": {
+    "ru": "Отклонить",
+    "en": "Reject"
+  },
+  "team.todraft": {
+    "ru": "Вернуть в черновики",
+    "en": "Return to drafts"
   }
 } as const;
