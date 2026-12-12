@@ -58,18 +58,18 @@ export function RichText({ text }: { text: string }) {
 
 export function errorText(e: unknown): string {
   if (e instanceof DOMException) {
-    if (e.name === "NotReadableError") return "Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.";
-    if (e.name === "NotAllowedError") return "Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.";
-    if (e.name === "NotFoundError") return "Микрофон или камера не найдены. Проверьте подключение устройства.";
-    if (e.name === "OverconstrainedError") return "Выбранное устройство недоступно. Выберите другой микрофон или камеру.";
+    if (e.name === "NotReadableError") return tr("Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.");
+    if (e.name === "NotAllowedError") return tr("Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.");
+    if (e.name === "NotFoundError") return tr("Микрофон или камера не найдены. Проверьте подключение устройства.");
+    if (e.name === "OverconstrainedError") return tr("Выбранное устройство недоступно. Выберите другой микрофон или камеру.");
   }
   if (e instanceof ApiError) {
     const key=`errors.${e.code}`, translated=translate(key);
     if(translated!==key)return translated;
     const f = Object.values(e.fields);
-    return f.length ? f.join("; ") : messages[e.code] ?? e.message;
+    return f.length ? f.join("; ") : messages[e.code] ? tr(messages[e.code]) : e.message;
   }
-  return "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.";
+  return tr("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
 }
 
 const messages: Record<string, string> = {
@@ -87,6 +87,7 @@ const messages: Record<string, string> = {
 };
 
 export function ErrorLine({ error }: { error: unknown }) {
+  useLocale();
   return error ? <p class="error" role="alert">{errorText(error)}</p> : null;
 }
 

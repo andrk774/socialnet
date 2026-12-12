@@ -1,3 +1,4 @@
+import {tr} from "./i18n.js";
 // Страницы по ссылкам из писем: подтверждение почты и новый пароль, а также
 // форма «Забыли пароль?». Работают и без входа.
 import { ComponentChildren, Fragment, h } from "../vendor/preact/index.js";
@@ -13,7 +14,7 @@ function Shell({ title, children }: { title: string; children: ComponentChildren
       <h1 class="wordmark">socialnet</h1>
       <h2>{title}</h2>
       {children}
-      <p class="auth-switch"><a href="/">На главную</a></p>
+      <p class="auth-switch"><a href="/">{tr("На главную")}</a></p>
     </main>
   );
 }
@@ -25,10 +26,10 @@ export function VerifyEmailPage() {
     api("POST", "/auth/email/verify", { token: query("token") ?? "" }).then(() => setState("ok"), (e) => { setError(e); setState("error"); });
   }, []);
   return (
-    <Shell title="Подтверждение почты">
+    <Shell title={tr("Подтверждение почты")}>
       {state === "wait" && <Loading />}
-      {state === "ok" && <p>Почта подтверждена. Теперь доступны кошелёк и подписка.</p>}
-      {state === "error" && <><ErrorLine error={error} /><p class="muted">Ссылка устарела? Войдите и отправьте письмо ещё раз.</p></>}
+      {state === "ok" && <p>{tr("Почта подтверждена. Теперь доступны кошелёк и подписка.")}</p>}
+      {state === "error" && <><ErrorLine error={error} /><p class="muted">{tr("Ссылка устарела? Войдите и отправьте письмо ещё раз.")}</p></>}
     </Shell>
   );
 }
@@ -42,13 +43,13 @@ export function ResetPasswordPage() {
     api("POST", "/auth/password/reset", { token: query("token") ?? "", password }).then(() => setDone(true), setError);
   };
   return (
-    <Shell title="Новый пароль">
-      {done ? <p>Пароль изменён, все сеансы завершены. <a href="/">Войдите</a> с новым паролем.</p> : (
+    <Shell title={tr("Новый пароль")}>
+      {done ? <p>{tr("Пароль изменён, все сеансы завершены.")}{" "}<a href="/">{tr("Войдите")}</a> {" "}{tr("с новым паролем.")}</p> : (
         <form class="auth-form" onSubmit={submit}>
-          <label>Новый пароль<input type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password}
+          <label>{tr("Новый пароль")}<input type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password}
             onInput={(e) => setPassword((e.target as HTMLInputElement).value)} /></label>
           <ErrorLine error={error} />
-          <button class="primary wide">Сохранить</button>
+          <button class="primary wide">{tr("Сохранить")}</button>
         </form>
       )}
     </Shell>
@@ -64,12 +65,12 @@ export function ForgotPasswordPage() {
     api("POST", "/auth/password/forgot", { email }).then(() => setSent(true), setError);
   };
   return (
-    <Shell title="Восстановление пароля">
-      {sent ? <p>Если такой адрес зарегистрирован, мы отправили на него ссылку. Она действует ограниченное время.</p> : (
+    <Shell title={tr("Восстановление пароля")}>
+      {sent ? <p>{tr("Если такой адрес зарегистрирован, мы отправили на него ссылку. Она действует ограниченное время.")}</p> : (
         <form class="auth-form" onSubmit={submit}>
-          <label>Почта<input type="email" autoComplete="email" required value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} /></label>
+          <label>{tr("Почта")}<input type="email" autoComplete="email" required value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} /></label>
           <ErrorLine error={error} />
-          <button class="primary wide">Отправить ссылку</button>
+          <button class="primary wide">{tr("Отправить ссылку")}</button>
         </form>
       )}
     </Shell>

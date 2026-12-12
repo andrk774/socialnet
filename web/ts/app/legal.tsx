@@ -1,3 +1,4 @@
+import {tr} from "./i18n.js";
 // Согласия: три отдельные отметки при регистрации и при новой редакции
 // документов; удаление аккаунта (отзыв согласия на обработку ПДн).
 import { h } from "../vendor/preact/index.js";
@@ -18,10 +19,10 @@ export function ConsentChecks({ value, onChange }: { value: Consents; onChange: 
   });
   return (
     <fieldset class="consents">
-      <legend class="sr-only">Согласия</legend>
-      <label class="check"><input {...box("age_confirmed")} /> <span>Мне исполнилось 18 лет</span></label>
-      <label class="check"><input {...box("accept_terms")} /> <span>Принимаю {doc("terms", "пользовательское соглашение")}, {doc("privacy", "политику обработки персональных данных")}, {doc("community", "правила сообщества")} и {doc("moderation", "порядок модерации и обжалования")}</span></label>
-      <label class="check"><input {...box("pd_consent")} /> <span>Даю {doc("consent", "согласие на обработку персональных данных")}</span></label>
+      <legend class="sr-only">{tr("Согласия")}</legend>
+      <label class="check"><input {...box("age_confirmed")} /> <span>{tr("Мне исполнилось 18 лет")}</span></label>
+      <label class="check"><input {...box("accept_terms")} /> <span>{tr("Принимаю")}{" "}{doc("terms", tr("пользовательское соглашение"))}, {doc("privacy", tr("политику обработки персональных данных"))}, {doc("community", tr("правила сообщества"))} {" "}{tr("и")}{" "}{doc("moderation", tr("порядок модерации и обжалования"))}</span></label>
+      <label class="check"><input {...box("pd_consent")} /> <span>{tr("Даю")}{" "}{doc("consent", tr("согласие на обработку персональных данных"))}</span></label>
     </fieldset>
   );
 }
@@ -37,14 +38,14 @@ export function ConsentGate() {
   }
   return (
     <main class="auth consent-gate">
-      <h1>Мы обновили документы</h1>
-      <p>Чтобы продолжить, прочитайте новую редакцию и подтвердите согласие. Если не согласны, можно выйти или удалить аккаунт в разделе «Безопасность».</p>
+      <h1>{tr("Мы обновили документы")}</h1>
+      <p>{tr("Чтобы продолжить, прочитайте новую редакцию и подтвердите согласие. Если не согласны, можно выйти или удалить аккаунт в разделе «Безопасность».")}</p>
       <form class="auth-form" onSubmit={submit}>
         <ConsentChecks value={c} onChange={setC} />
         <ErrorLine error={error} />
-        <button class="primary wide">Продолжить</button>
+        <button class="primary wide">{tr("Продолжить")}</button>
       </form>
-      <p class="auth-switch"><button class="link" onClick={() => void logout().catch(() => {})}>Выйти</button> · <a href="/settings">Удалить аккаунт</a></p>
+      <p class="auth-switch"><button class="link" onClick={() => void logout().catch(() => {})}>{tr("Выйти")}</button> · <a href="/settings">{tr("Удалить аккаунт")}</a></p>
     </main>
   );
 }
