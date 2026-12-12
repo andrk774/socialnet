@@ -447,6 +447,7 @@ func (s *Server) Router() http.Handler {
 				r.Put("/routes/{rid}/team/members/{uid}", s.routeTeam)
 				r.Delete("/routes/{rid}/team/members/{uid}", s.routeTeam)
 				r.Put("/routes/{rid}/team/entries/{entry}", s.routeTeam)
+				r.Post("/communities/{cid}/answers", s.communityAnswers)
 				r.Get("/communities/{cid}/sections/{section}", s.handleCommunitySection)
 				r.Post("/communities/{cid}/sections/{section}", s.handleCommunitySection)
 				r.Put("/communities/{cid}/sections/{section}/permissions", s.handleCommunitySection)
