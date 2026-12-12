@@ -66,22 +66,22 @@ export function RichText({ text }) {
 export function errorText(e) {
     if (e instanceof DOMException) {
         if (e.name === "NotReadableError")
-            return "Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.";
+            return tr("Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.");
         if (e.name === "NotAllowedError")
-            return "Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.";
+            return tr("Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.");
         if (e.name === "NotFoundError")
-            return "Микрофон или камера не найдены. Проверьте подключение устройства.";
+            return tr("Микрофон или камера не найдены. Проверьте подключение устройства.");
         if (e.name === "OverconstrainedError")
-            return "Выбранное устройство недоступно. Выберите другой микрофон или камеру.";
+            return tr("Выбранное устройство недоступно. Выберите другой микрофон или камеру.");
     }
     if (e instanceof ApiError) {
         const key = `errors.${e.code}`, translated = translate(key);
         if (translated !== key)
             return translated;
         const f = Object.values(e.fields);
-        return f.length ? f.join("; ") : messages[e.code] ?? e.message;
+        return f.length ? f.join("; ") : messages[e.code] ? tr(messages[e.code]) : e.message;
     }
-    return "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.";
+    return tr("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
 }
 const messages = {
     invalid_credentials: "Неверная почта или пароль.",
@@ -97,6 +97,7 @@ const messages = {
     already_claimed: "Бонус уже получен сегодня. Возвращайтесь завтра.",
 };
 export function ErrorLine({ error }) {
+    useLocale();
     return error ? h("p", { class: "error", role: "alert" }, errorText(error)) : null;
 }
 // useLoad: загрузка данных с повтором по reload().

@@ -124,6 +124,10 @@ jobs:
         run: node web/e2e/staff-link-safety.cjs
       - name: Bug Tracker и публикация переводов
         run: node web/e2e/support-localization.cjs
+      - name: Переводы входа, форм, поиска и уведомлений
+        run: |
+          node web/tools/test-account-localization.cjs
+          node web/tools/test-content-localization.cjs
       - name: Геопоиск, даты, карта и мобильная вёрстка
         run: node web/tools/test-geo-search.cjs
       - name: Рисунок и отдельный пример для ИИ

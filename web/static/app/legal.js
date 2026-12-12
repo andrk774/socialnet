@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 // Согласия: три отдельные отметки при регистрации и при новой редакции
 // документов; удаление аккаунта (отзыв согласия на обработку ПДн).
 import { h } from "../vendor/preact/index.js";
@@ -13,29 +14,34 @@ export function ConsentChecks({ value, onChange }) {
         onChange: (e) => onChange({ ...value, [k]: e.target.checked }),
     });
     return (h("fieldset", { class: "consents" },
-        h("legend", { class: "sr-only" }, "\u0421\u043E\u0433\u043B\u0430\u0441\u0438\u044F"),
+        h("legend", { class: "sr-only" }, tr("Согласия")),
         h("label", { class: "check" },
             h("input", { ...box("age_confirmed") }),
             " ",
-            h("span", null, "\u041C\u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u043B\u043E\u0441\u044C 18 \u043B\u0435\u0442")),
+            h("span", null, tr("Мне исполнилось 18 лет"))),
         h("label", { class: "check" },
             h("input", { ...box("accept_terms") }),
             " ",
             h("span", null,
-                "\u041F\u0440\u0438\u043D\u0438\u043C\u0430\u044E ",
-                doc("terms", "пользовательское соглашение"),
+                tr("Принимаю"),
+                " ",
+                doc("terms", tr("пользовательское соглашение")),
                 ", ",
-                doc("privacy", "политику обработки персональных данных"),
+                doc("privacy", tr("политику обработки персональных данных")),
                 ", ",
-                doc("community", "правила сообщества"),
-                " \u0438 ",
-                doc("moderation", "порядок модерации и обжалования"))),
+                doc("community", tr("правила сообщества")),
+                " ",
+                " ",
+                tr("и"),
+                " ",
+                doc("moderation", tr("порядок модерации и обжалования")))),
         h("label", { class: "check" },
             h("input", { ...box("pd_consent") }),
             " ",
             h("span", null,
-                "\u0414\u0430\u044E ",
-                doc("consent", "согласие на обработку персональных данных")))));
+                tr("Даю"),
+                " ",
+                doc("consent", tr("согласие на обработку персональных данных"))))));
 }
 // ConsentGate: документы обновились — до принятия сайт только для чтения.
 export function ConsentGate() {
@@ -53,16 +59,16 @@ export function ConsentGate() {
         }
     }
     return (h("main", { class: "auth consent-gate" },
-        h("h1", null, "\u041C\u044B \u043E\u0431\u043D\u043E\u0432\u0438\u043B\u0438 \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u044B"),
-        h("p", null, "\u0427\u0442\u043E\u0431\u044B \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C, \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0439\u0442\u0435 \u043D\u043E\u0432\u0443\u044E \u0440\u0435\u0434\u0430\u043A\u0446\u0438\u044E \u0438 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0441\u043E\u0433\u043B\u0430\u0441\u0438\u0435. \u0415\u0441\u043B\u0438 \u043D\u0435 \u0441\u043E\u0433\u043B\u0430\u0441\u043D\u044B, \u043C\u043E\u0436\u043D\u043E \u0432\u044B\u0439\u0442\u0438 \u0438\u043B\u0438 \u0443\u0434\u0430\u043B\u0438\u0442\u044C \u0430\u043A\u043A\u0430\u0443\u043D\u0442 \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \u00AB\u0411\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u044C\u00BB."),
+        h("h1", null, tr("Мы обновили документы")),
+        h("p", null, tr("Чтобы продолжить, прочитайте новую редакцию и подтвердите согласие. Если не согласны, можно выйти или удалить аккаунт в разделе «Безопасность».")),
         h("form", { class: "auth-form", onSubmit: submit },
             h(ConsentChecks, { value: c, onChange: setC }),
             h(ErrorLine, { error: error }),
-            h("button", { class: "primary wide" }, "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C")),
+            h("button", { class: "primary wide" }, tr("Продолжить"))),
         h("p", { class: "auth-switch" },
-            h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, "\u0412\u044B\u0439\u0442\u0438"),
+            h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
             " \u00B7 ",
-            h("a", { href: "/settings" }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0430\u043A\u043A\u0430\u0443\u043D\u0442"))));
+            h("a", { href: "/settings" }, tr("Удалить аккаунт")))));
 }
 export function DeleteAccount() {
     const [open, setOpen] = useState(false);

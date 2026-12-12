@@ -798,5 +798,421 @@
   "ui.4a7b29e96247e5": {
     "ru": "отменил(а) поездку",
     "en": "cancelled the trip"
+  },
+  "ui.80562fe93712d2": {
+    "ru": "На связи с важным",
+    "en": "Stay close to what matters"
+  },
+  "ui.0613d2f7b9d4a3": {
+    "ru": "Ваши люди.",
+    "en": "Your people."
+  },
+  "ui.5ad0fd68820790": {
+    "ru": "Ваши истории.",
+    "en": "Your stories."
+  },
+  "ui.abb01b8f410c81": {
+    "ru": "Общайтесь, делитесь моментами и находите то, что вам близко.",
+    "en": "Connect, share moments and discover what matters to you."
+  },
+  "ui.58ca7aa6e1eed6": {
+    "ru": "Не удалось загрузить способы входа.",
+    "en": "Could not load sign-in options."
+  },
+  "ui.1262f539634207": {
+    "ru": "Готовим вход в SocialNet…",
+    "en": "Preparing SocialNet sign-in…"
+  },
+  "ui.82eeba3687161f": {
+    "ru": "Код из приложения или резервный код",
+    "en": "Authenticator code or backup code"
+  },
+  "ui.63f5c2c2f95afc": {
+    "ru": "Вход",
+    "en": "Sign in"
+  },
+  "ui.9d91b7f27006ee": {
+    "ru": "Регистрация",
+    "en": "Create an account"
+  },
+  "ui.e9f07efa19a48d": {
+    "ru": "3–32 символа: латиница, цифры, _",
+    "en": "3–32 characters: Latin letters, numbers, _"
+  },
+  "ui.8cde6fdf0412a0": {
+    "ru": "Ещё нет аккаунта?",
+    "en": "New here?"
+  },
+  "ui.3461a1e394b14c": {
+    "ru": "Уже есть аккаунт?",
+    "en": "Already have an account?"
+  },
+  "ui.84d23245d0df77": {
+    "ru": "Вход по QR-коду с телефона",
+    "en": "Sign in with a QR code from your phone"
+  },
+  "ui.5bb14c8925f98b": {
+    "ru": "Соглашение",
+    "en": "Terms"
+  },
+  "ui.d573a0383e61da": {
+    "ru": "Персональные данные",
+    "en": "Privacy"
+  },
+  "ui.19ea524766434c": {
+    "ru": "Всё начинается",
+    "en": "It all starts"
+  },
+  "ui.31999a35f20741": {
+    "ru": "с общения.",
+    "en": "with a conversation."
+  },
+  "ui.11617d851f7b46": {
+    "ru": "Не удалось включить микрофон или камеру. Закройте другие приложения, использующие их, и повторите попытку.",
+    "en": "Could not start the microphone or camera. Close other apps using them and try again."
+  },
+  "ui.dc152bea2053ec": {
+    "ru": "Нет разрешения на микрофон или камеру. Разрешите доступ в настройках приложения или браузера.",
+    "en": "Microphone or camera access is denied. Allow access in your app or browser settings."
+  },
+  "ui.db95577fe98e07": {
+    "ru": "Микрофон или камера не найдены. Проверьте подключение устройства.",
+    "en": "Microphone or camera not found. Check the device connection."
+  },
+  "ui.fbee5f44530173": {
+    "ru": "Выбранное устройство недоступно. Выберите другой микрофон или камеру.",
+    "en": "The selected device is unavailable. Choose another microphone or camera."
+  },
+  "ui.2fafc84ff126e4": {
+    "ru": "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.",
+    "en": "Cannot connect to the server. Check your internet connection and try again."
+  },
+  "ui.f7f1433ef6f678": {
+    "ru": "Эта почта уже зарегистрирована.",
+    "en": "This email address is already registered."
+  },
+  "ui.2f717882451a84": {
+    "ru": "Это имя пользователя уже занято.",
+    "en": "This username is already taken."
+  },
+  "ui.ab9d5f92dd412b": {
+    "ru": "Пользователь ограничил, кто может ему писать.",
+    "en": "This user has limited who can message them."
+  },
+  "ui.281ea04fc9cf12": {
+    "ru": "Аккаунт заблокирован.",
+    "en": "This account is blocked."
+  },
+  "ui.6c5c74f1fdf2d7": {
+    "ru": "Покупка монет пока не подключена.",
+    "en": "Coin purchases are not available yet."
+  },
+  "ui.e3e632bd1e5fc4": {
+    "ru": "Сначала подтвердите почту — ссылка в письме после регистрации.",
+    "en": "Verify your email first using the link in your registration email."
+  },
+  "ui.268f23d64c0cf6": {
+    "ru": "Сначала нужно погасить долг за возвращённую покупку.",
+    "en": "Settle the balance for the refunded purchase first."
+  },
+  "ui.af2ad283cb40aa": {
+    "ru": "Бонус уже получен сегодня. Возвращайтесь завтра.",
+    "en": "You have already claimed today's bonus. Come back tomorrow."
+  },
+  "ui.fc94950a1d4145": {
+    "ru": "Переводы интерфейса",
+    "en": "Interface translations"
+  },
+  "ui.4116ff42967ed8": {
+    "ru": "Черновик → проверка → публикация. До публикации пользователи видят прежний текст. Здесь перечислены подключённые к словарю строки интерфейса.",
+    "en": "Draft → review → publish. Users see the previous text until publication. This list contains interface strings connected to the dictionary."
+  },
+  "ui.16b43a4ab6ac89": {
+    "ru": "Язык перевода",
+    "en": "Translation language"
+  },
+  "ui.9dcc9285f2e3d2": {
+    "ru": "Найти строку",
+    "en": "Find a string"
+  },
+  "ui.dbda7aa5352646": {
+    "ru": "Встроенный текст",
+    "en": "Built-in text"
+  },
+  "ui.5202b1f290af57": {
+    "ru": "Опубликован",
+    "en": "Published"
+  },
+  "ui.35004f3c5f9e78": {
+    "ru": "Проверен",
+    "en": "Reviewed"
+  },
+  "ui.65fd24f1cb37fe": {
+    "ru": "Черновик",
+    "en": "Draft"
+  },
+  "ui.d1c890d680ee59": {
+    "ru": "Выберите строку для просмотра и редактирования.",
+    "en": "Select a string to view and edit."
+  },
+  "ui.0a869039aeebc2": {
+    "ru": "Перевод опубликован.",
+    "en": "Translation published."
+  },
+  "ui.907bfa6e882690": {
+    "ru": "Проверка сохранена.",
+    "en": "Review saved."
+  },
+  "ui.af7aad14e651c7": {
+    "ru": "Черновик сохранён.",
+    "en": "Draft saved."
+  },
+  "ui.290773056a2d43": {
+    "ru": "Исходный текст",
+    "en": "Source text"
+  },
+  "ui.c581c83538fbcc": {
+    "ru": "Перевод",
+    "en": "Translation"
+  },
+  "ui.8b6c4f5f7d5a7e": {
+    "ru": "Сохраните обозначения в фигурных скобках, например",
+    "en": "Keep placeholders in braces, for example"
+  },
+  "ui.a86f30b58a74cd": {
+    "ru": "HTML не поддерживается.",
+    "en": "HTML is not supported."
+  },
+  "ui.108db660a7d6f5": {
+    "ru": "Сохраните обозначения в фигурных скобках, например {id}. HTML не поддерживается.",
+    "en": "Keep placeholders in braces, such as {id}. HTML is not supported."
+  },
+  "ui.d6da7e51e83341": {
+    "ru": "Сейчас опубликовано",
+    "en": "Currently published"
+  },
+  "ui.6a4e14990b2087": {
+    "ru": "Сохранить черновик",
+    "en": "Save draft"
+  },
+  "ui.e1eaf43f683b59": {
+    "ru": "Подтвердить проверку",
+    "en": "Confirm review"
+  },
+  "ui.4d0fa33cdbdd97": {
+    "ru": "Опубликовать",
+    "en": "Publish"
+  },
+  "ui.1a90775ddcb768": {
+    "ru": "Вход по QR-коду",
+    "en": "QR code sign-in"
+  },
+  "ui.c9d504ac9adf2e": {
+    "ru": "Откройте камеру на телефоне, где вы уже вошли в socialnet.",
+    "en": "Open the camera on a phone where you are already signed in to socialnet."
+  },
+  "ui.37eea625f4fb98": {
+    "ru": "Наведите на код и откройте ссылку.",
+    "en": "Point it at the code and open the link."
+  },
+  "ui.f84d3e70eb8055": {
+    "ru": "Проверьте устройство и нажмите «Подтвердить вход».",
+    "en": "Check the device and select Confirm sign-in."
+  },
+  "ui.44240b57707045": {
+    "ru": "QR-код для входа",
+    "en": "Sign-in QR code"
+  },
+  "ui.e33bde5521345c": {
+    "ru": "Код действует ещё",
+    "en": "Code valid for"
+  },
+  "ui.89d244fe07ad9a": {
+    "ru": "с.",
+    "en": "s"
+  },
+  "ui.bea85888d5b05d": {
+    "ru": "Код устарел.",
+    "en": "The code has expired."
+  },
+  "ui.94695a35ff5a95": {
+    "ru": "Вход отклонён на телефоне.",
+    "en": "Sign-in was rejected on your phone."
+  },
+  "ui.1a0517bfd5dcf6": {
+    "ru": "Новый код",
+    "en": "New code"
+  },
+  "ui.43b97df2068ea6": {
+    "ru": "Вход по паролю",
+    "en": "Sign in with a password"
+  },
+  "ui.2b170bdefc8f25": {
+    "ru": "Вход подтверждён",
+    "en": "Sign-in approved"
+  },
+  "ui.204de9f1253dfd": {
+    "ru": "Вход отклонён",
+    "en": "Sign-in rejected"
+  },
+  "ui.1db122d8c856d8": {
+    "ru": "На том устройстве откроется ваш аккаунт. Завершить сеанс можно в разделе «Безопасность».",
+    "en": "Your account will open on that device. You can end the session in Security settings."
+  },
+  "ui.61f5df34a28ec7": {
+    "ru": "Устройство не получило доступ.",
+    "en": "The device was not granted access."
+  },
+  "ui.b2070b1937981d": {
+    "ru": "В ленту",
+    "en": "Go to feed"
+  },
+  "ui.1a81ac7b9b5e57": {
+    "ru": "Код не действует",
+    "en": "Invalid code"
+  },
+  "ui.462fcf63a43df1": {
+    "ru": "Код устарел или уже использован. Обновите его на том устройстве и отсканируйте снова.",
+    "en": "This code has expired or was already used. Refresh it on that device and scan again."
+  },
+  "ui.81d1f259a9571a": {
+    "ru": "Войти на другом устройстве?",
+    "en": "Sign in on another device?"
+  },
+  "ui.dba20ab538018a": {
+    "ru": "Устройство",
+    "en": "Device"
+  },
+  "ui.3715febd9bfad4": {
+    "ru": "IP-адрес",
+    "en": "IP address"
+  },
+  "ui.09e1a07df65197": {
+    "ru": "Подтверждайте, только если этот код сейчас перед вами — на вашем компьютере или планшете. Если код прислали в сообщении или показали на чужом сайте — это попытка украсть аккаунт: нажмите «Отклонить».",
+    "en": "Approve only if this code is in front of you on your own computer or tablet. If someone sent it in a message or displayed it on another website, it is an attempt to steal your account: select Reject."
+  },
+  "ui.5e646490e4ae5a": {
+    "ru": "Подтвердить вход",
+    "en": "Confirm sign-in"
+  },
+  "ui.899c5d6de8917a": {
+    "ru": "Отклонить",
+    "en": "Reject"
+  },
+  "ui.ad94907f642380": {
+    "ru": "На главную",
+    "en": "Home"
+  },
+  "ui.9acea9f795fe1f": {
+    "ru": "Подтверждение почты",
+    "en": "Email verification"
+  },
+  "ui.d90c64810d43c8": {
+    "ru": "Почта подтверждена. Теперь доступны кошелёк и подписка.",
+    "en": "Email verified. Your wallet and subscription are now available."
+  },
+  "ui.361aeee06a8af7": {
+    "ru": "Ссылка устарела? Войдите и отправьте письмо ещё раз.",
+    "en": "Link expired? Sign in and send the email again."
+  },
+  "ui.f104cf99dcdb5d": {
+    "ru": "Новый пароль",
+    "en": "New password"
+  },
+  "ui.1640891a91cdba": {
+    "ru": "Пароль изменён, все сеансы завершены.",
+    "en": "Password changed. All sessions have ended."
+  },
+  "ui.39600182ecfcbf": {
+    "ru": "Войдите",
+    "en": "Sign in"
+  },
+  "ui.e99f5abfbf3a1f": {
+    "ru": "с новым паролем.",
+    "en": "with your new password."
+  },
+  "ui.167743fe123f16": {
+    "ru": "Восстановление пароля",
+    "en": "Password recovery"
+  },
+  "ui.04c776c7ba7645": {
+    "ru": "Если такой адрес зарегистрирован, мы отправили на него ссылку. Она действует ограниченное время.",
+    "en": "If this email address is registered, we have sent a link to it. The link expires after a limited time."
+  },
+  "ui.83e399bf3c592e": {
+    "ru": "Отправить ссылку",
+    "en": "Send link"
+  },
+  "ui.2e6cc50897bdc1": {
+    "ru": "Согласия",
+    "en": "Consents"
+  },
+  "ui.923dd7439b86ce": {
+    "ru": "Мне исполнилось 18 лет",
+    "en": "I am at least 18 years old"
+  },
+  "ui.c0a5d6e4e696d1": {
+    "ru": "Принимаю",
+    "en": "I accept the"
+  },
+  "ui.22c5f89d117ac1": {
+    "ru": "пользовательское соглашение",
+    "en": "terms of service"
+  },
+  "ui.15e634de96156d": {
+    "ru": "политику обработки персональных данных",
+    "en": "personal data policy"
+  },
+  "ui.8bc2e8f0276efa": {
+    "ru": "правила сообщества",
+    "en": "community rules"
+  },
+  "ui.eead37caf818d0": {
+    "ru": "и",
+    "en": "and"
+  },
+  "ui.6419287a0205e2": {
+    "ru": "порядок модерации и обжалования",
+    "en": "moderation and appeals procedure"
+  },
+  "ui.01abaa74b86451": {
+    "ru": "Даю",
+    "en": "I give my"
+  },
+  "ui.a5a9bd2f9c7680": {
+    "ru": "согласие на обработку персональных данных",
+    "en": "consent to personal data processing"
+  },
+  "ui.2d585fd62df244": {
+    "ru": "Мы обновили документы",
+    "en": "We have updated our documents"
+  },
+  "ui.1c6e674729ff47": {
+    "ru": "Чтобы продолжить, прочитайте новую редакцию и подтвердите согласие. Если не согласны, можно выйти или удалить аккаунт в разделе «Безопасность».",
+    "en": "To continue, read the updated documents and confirm your consent. If you disagree, you can sign out or delete your account in Security settings."
+  },
+  "ui.a42aee58d60a7d": {
+    "ru": "Продолжить",
+    "en": "Continue"
+  },
+  "ui.28720b0fab539e": {
+    "ru": "Удалить аккаунт",
+    "en": "Delete account"
+  },
+  "ui.06d86589a1bfb6": {
+    "ru": "Яндекс Браузер",
+    "en": "Yandex Browser"
+  },
+  "ui.4a3b61fd8130e4": {
+    "ru": "Браузер",
+    "en": "Browser"
+  },
+  "ui.a37ff421ca0256": {
+    "ru": "неизвестная система",
+    "en": "unknown operating system"
+  },
+  "auth.qrExpiry": {
+    "ru": "Код действует ещё {seconds} с.",
+    "en": "Code valid for {seconds} s"
   }
 }

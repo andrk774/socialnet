@@ -1,4 +1,4 @@
-import { tr } from "./i18n.js";
+import { tr, useLocale } from "./i18n.js";
 import { LanguagePicker } from "./localization.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
@@ -7,6 +7,7 @@ import { ConsentChecks, noConsents } from "./legal.js";
 import { ErrorLine } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
 export function AuthPage() {
+    useLocale();
     const [identity, setIdentity] = useState(null);
     useEffect(() => { fetch("/api/v1/auth/providers", { credentials: "same-origin" }).then(r => { if (!r.ok)
         throw new Error("Не удалось получить способы входа"); return r.json(); }).then(setIdentity).catch(setError); }, []);
@@ -45,22 +46,22 @@ export function AuthPage() {
             h(LanguagePicker, null),
             h("div", { class: "auth-brand" },
                 "socialnet",
-                h("span", null, "\u041D\u0430 \u0441\u0432\u044F\u0437\u0438 \u0441 \u0432\u0430\u0436\u043D\u044B\u043C")),
+                h("span", null, tr("На связи с важным"))),
             h("h1", { class: "auth-headline" },
-                "\u0412\u0430\u0448\u0438 \u043B\u044E\u0434\u0438.",
+                tr("Ваши люди."),
                 h("br", null),
-                "\u0412\u0430\u0448\u0438 \u0438\u0441\u0442\u043E\u0440\u0438\u0438."),
-            h("p", { class: "auth-lead" }, "\u041E\u0431\u0449\u0430\u0439\u0442\u0435\u0441\u044C, \u0434\u0435\u043B\u0438\u0442\u0435\u0441\u044C \u043C\u043E\u043C\u0435\u043D\u0442\u0430\u043C\u0438 \u0438 \u043D\u0430\u0445\u043E\u0434\u0438\u0442\u0435 \u0442\u043E, \u0447\u0442\u043E \u0432\u0430\u043C \u0431\u043B\u0438\u0437\u043A\u043E."),
+                tr("Ваши истории.")),
+            h("p", { class: "auth-lead" }, tr("Общайтесь, делитесь моментами и находите то, что вам близко.")),
             !identity && h("div", { class: "auth-pending", role: "status", "aria-live": "polite" },
                 h("span", { class: "auth-loading-mark", "aria-hidden": "true" }),
-                h("p", null, error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…"),
+                h("p", null, tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")),
                 h(ErrorLine, { error: error }),
-                error && h("button", { class: "ghost", onClick: () => location.reload() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C")),
+                error && h("button", { class: "ghost", onClick: () => location.reload() }, tr("Повторить"))),
             identity?.local && (qr ? h(QRLoginBox, { onCancel: () => setQr(false) }) : h("form", { class: "auth-form", onSubmit: submit },
                 mfa ? (h("label", null,
-                    "\u041A\u043E\u0434 \u0438\u0437 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u0438\u043B\u0438 \u0440\u0435\u0437\u0435\u0440\u0432\u043D\u044B\u0439 \u043A\u043E\u0434",
+                    tr("Код из приложения или резервный код"),
                     h("input", { ...field("code"), inputMode: "numeric", autoComplete: "one-time-code", autoFocus: true, required: true }))) : (h("fieldset", null,
-                    h("legend", { class: "sr-only" }, mode === "login" ? "Вход" : "Регистрация"),
+                    h("legend", { class: "sr-only" }, tr(mode === "login" ? "Вход" : "Регистрация")),
                     mode === "register" && (h("div", { class: "row" },
                         h("label", null,
                             tr("Имя"),
@@ -70,7 +71,7 @@ export function AuthPage() {
                             h("input", { ...field("last_name"), autoComplete: "family-name", maxLength: 64 })))),
                     mode === "register" && h("label", null,
                         tr("Имя пользователя"),
-                        h("input", { ...field("username"), autoComplete: "username", pattern: "[A-Za-z0-9_]{3,32}", required: true, title: "3\u201332 \u0441\u0438\u043C\u0432\u043E\u043B\u0430: \u043B\u0430\u0442\u0438\u043D\u0438\u0446\u0430, \u0446\u0438\u0444\u0440\u044B, _" })),
+                        h("input", { ...field("username"), autoComplete: "username", pattern: "[A-Za-z0-9_]{3,32}", required: true, title: tr("3–32 символа: латиница, цифры, _") })),
                     h("label", null,
                         tr("Почта"),
                         h("input", { ...field("email"), type: "email", autoComplete: "email", required: true })),
@@ -82,20 +83,21 @@ export function AuthPage() {
                 h("button", { class: "primary wide", disabled: busy }, tr(mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт")))),
             identity?.providers.map(p => h("a", { class: "primary wide", "data-external": true, style: p.id === "mango" ? "display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none" : "", href: p.url }, p.label)),
             identity?.local && !mfa && !qr && (h("p", { class: "auth-switch" },
-                mode === "login" ? "Ещё нет аккаунта? " : "Уже есть аккаунт? ",
+                tr(mode === "login" ? "Ещё нет аккаунта?" : "Уже есть аккаунт?"),
+                " ",
                 h("button", { class: "link", onClick: () => { setMode(mode === "login" ? "register" : "login"); setError(null); } }, tr(mode === "login" ? "Зарегистрироваться" : "Войти")))),
             identity?.local && mode === "login" && !mfa && !qr && h("p", { class: "auth-switch" },
-                h("button", { class: "link", onClick: () => setQr(true) }, "\u0412\u0445\u043E\u0434 \u043F\u043E QR-\u043A\u043E\u0434\u0443 \u0441 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0430")),
+                h("button", { class: "link", onClick: () => setQr(true) }, tr("Вход по QR-коду с телефона"))),
             identity?.local && mode === "login" && !mfa && !qr && h("p", { class: "auth-switch" },
                 h("a", { href: "/forgot-password" }, tr("Забыли пароль?"))),
             h("p", { class: "legal-links muted" },
-                h("a", { href: "/legal/terms" }, "\u0421\u043E\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435"),
+                h("a", { href: "/legal/terms" }, tr("Соглашение")),
                 " \u00B7 ",
-                h("a", { href: "/legal/privacy" }, "\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435"))),
+                h("a", { href: "/legal/privacy" }, tr("Персональные данные")))),
         h("aside", { class: "auth-art", "aria-hidden": "true" },
             h("img", { class: "auth-people", src: "/static/login-people.png", alt: "", width: "1254", height: "1254", fetchPriority: "high" }),
             h("p", null,
-                "\u0412\u0441\u0451 \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F",
+                tr("Всё начинается"),
                 h("br", null),
-                "\u0441 \u043E\u0431\u0449\u0435\u043D\u0438\u044F."))));
+                tr("с общения.")))));
 }
