@@ -1530,5 +1530,97 @@
   "ai.ui.082": {
     "ru": "Рисуйте мышью, пальцем или пером. Можно отменить последние 16 действий, включая очистку. Рисунок хранится до закрытия окна.",
     "en": "Draw with a mouse, finger or pen. You can undo the last 16 actions, including clearing. Your drawing stays until the window is closed."
+  },
+  "security.settings.1": {
+    "ru": "Повторить загрузку настроек защиты",
+    "en": "Reload security settings"
+  },
+  "security.settings.2": {
+    "ru": "Ваша защита — в Mango ID",
+    "en": "Your security settings are in Mango ID"
+  },
+  "security.settings.3": {
+    "ru": "Защита управляется сервисом входа",
+    "en": "Security is managed by your sign-in provider"
+  },
+  "security.settings.4": {
+    "ru": "Пароль, двухфакторный вход и ключи доступа настраиваются там, где вы входите в аккаунт. При необходимости Mango ID попросит ваш обычный пароль.",
+    "en": "Manage your password, two-factor authentication and passkeys with your sign-in provider. Mango ID may ask for your usual password."
+  },
+  "security.settings.5": {
+    "ru": "Настроить защиту в Mango ID ↗",
+    "en": "Manage security in Mango ID ↗"
+  },
+  "security.settings.6": {
+    "ru": "Откройте настройки безопасности вашего сервиса входа.",
+    "en": "Open your sign-in provider’s security settings."
+  },
+  "security.settings.7": {
+    "ru": "После настройки вернитесь в эту вкладку. Статус двухфакторной защиты Mango ID здесь автоматически не проверяется.",
+    "en": "Return to this tab after setup. The status of Mango ID two-factor authentication is not checked automatically here."
+  },
+  "security.settings.8": {
+    "ru": "Двухфакторная защита включена",
+    "en": "Two-factor authentication is enabled"
+  },
+  "security.settings.9": {
+    "ru": "Защиту можно усилить",
+    "en": "You can strengthen your account security"
+  },
+  "security.settings.10": {
+    "ru": "При входе требуется код из приложения-аутентификатора.",
+    "en": "Signing in requires a code from your authenticator app."
+  },
+  "security.settings.11": {
+    "ru": "Подключите подтверждение входа одноразовым кодом.",
+    "en": "Require a one-time code when signing in."
+  },
+  "security.settings.12": {
+    "ru": "Двухфакторная аутентификация",
+    "en": "Two-factor authentication"
+  },
+  "security.settings.13": {
+    "ru": "Отключить",
+    "en": "Disable"
+  },
+  "security.settings.14": {
+    "ru": "Настроить",
+    "en": "Set up"
+  },
+  "security.settings.15": {
+    "ru": "Сохраните резервные коды",
+    "en": "Save your backup codes"
+  },
+  "security.settings.16": {
+    "ru": "Каждый код можно использовать один раз. После закрытия окна коды больше не будут показаны.",
+    "en": "Each code can be used once. The codes will no longer be shown after you close this window."
+  },
+  "security.settings.17": {
+    "ru": "Я сохранил коды",
+    "en": "I have saved the codes"
+  },
+  "security.settings.18": {
+    "ru": "Отключить защиту",
+    "en": "Disable protection"
+  },
+  "security.settings.19": {
+    "ru": "Подключить защиту",
+    "en": "Set up protection"
+  },
+  "security.settings.20": {
+    "ru": "Текущий пароль",
+    "en": "Current password"
+  },
+  "security.settings.21": {
+    "ru": "Добавьте ключ в приложение-аутентификатор, затем введите полученный код.",
+    "en": "Add the key to your authenticator app, then enter the code it generates."
+  },
+  "security.settings.22": {
+    "ru": "Одноразовый код",
+    "en": "One-time code"
+  },
+  "security.settings.23": {
+    "ru": "Включить",
+    "en": "Enable"
   }
 }
