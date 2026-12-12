@@ -1,3 +1,4 @@
+import { Calendar } from "./calendar.js";
 import { tr } from "./i18n.js";
 import { LinkSecuritySetting } from "./link-check.js";
 import { FeedWelcome } from "./feedwelcome.js";
@@ -195,6 +196,7 @@ export function CommunityPage({ slug }) {
             h("a", { href: "#community-materials", "data-external": true }, "\u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
             h("a", { href: "#community-apps", "data-external": true }, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F")),
         h(CommunityFundraisers, { communityId: com.id, admin: ["admin", "owner"].includes(com.my_role) }),
+        h(Calendar, { community: com.id }),
         h("div", { id: "community-materials" },
             h(CommunitySections, { id: com.id, role: com.my_role })),
         h("div", { id: "community-apps" },

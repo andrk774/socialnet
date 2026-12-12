@@ -1,3 +1,4 @@
+import { Calendar, Reminder } from "./calendar.js";
 // Походы: список ближайших, страница похода с записью, листом ожидания и
 // заявками, форма организатора. Маршрут похода — карточка из routes.tsx.
 import { Fragment, h } from "../vendor/preact/index.js";
@@ -46,6 +47,7 @@ export function HikesPage() {
         h("div", { class: "page-head" },
             h("h1", null, "\u041F\u043E\u0445\u043E\u0434\u044B"),
             h("a", { class: "primary button-link", href: "/hikes/new" }, "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u043E\u0432\u0430\u0442\u044C \u043F\u043E\u0445\u043E\u0434")),
+        h(Calendar, null),
         h("label", { class: "inline-field" },
             "\u0421\u043B\u043E\u0436\u043D\u043E\u0441\u0442\u044C \u0434\u043E",
             h("select", { value: maxDiff, onChange: (e) => setMaxDiff(e.target.value) },
@@ -133,6 +135,7 @@ export function EventPage({ id }) {
             e.my_status && !isOrganizer && h("button", { class: "ghost", onClick: () => act(() => del(`/events/${id}/rsvp`)) }, e.my_status === "pending" ? "Отозвать заявку" : e.my_status === "waitlist" ? "Выйти из очереди" : "Не пойду"),
             h("a", { class: "ghost button-link", href: `/events/${id}/print` }, "\u041B\u0438\u0441\u0442 \u0434\u043B\u044F \u043F\u0435\u0447\u0430\u0442\u0438"),
             e.chat_id && h("a", { class: "primary button-link", href: `/im/${e.chat_id}` }, "\u0427\u0430\u0442 \u043F\u043E\u0445\u043E\u0434\u0430"),
+            h(Reminder, { key: id, id: id }),
             h("button", { class: "ghost", onClick: () => saveFile(`/api/v1/events/${id}/calendar.ics`, `${e.title}.ics`).catch(setError) }, "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C"),
             isOrganizer && me.plus && h("button", { class: "ghost", onClick: () => saveFile(`/api/v1/events/${id}/participants.csv`, `участники-${id}.csv`).catch(setError) }, "\u0421\u043F\u0438\u0441\u043E\u043A \u0433\u0440\u0443\u043F\u043F\u044B (CSV)"),
             isOrganizer && h("button", { class: "ghost", onClick: () => setEditing(true) }, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C"),

@@ -749,6 +749,10 @@ r("PUT",album+"/{aid}/members/{uid}","media","Открыть участнику 
 r("DELETE",album+"/{aid}/members/{uid}","media","Отозвать доступ и убрать вклад участника",code=204)
 r("PUT",album+"/{aid}/photos/{photo}","media","Добавить своё фото или изменить подпись",obj(caption=str_),code=204)
 r("DELETE",album+"/{aid}/photos/{photo}","media","Убрать фото без удаления оригинала",code=204)
+reminder=obj(minutes={"type":"integer","minimum":0,"maximum":10080})
+r("GET",A+"/events/due","events","Мои актуальные напоминания до начала встреч",resp=obj(items=arr(S("Event"))))
+r("GET",A+"/events/{id}/reminder","events","За сколько минут напомнить (0 — выключено)",resp=reminder)
+r("PUT",A+"/events/{id}/reminder","events","Изменить личное напоминание",reminder,reminder)
 section=A+"/communities/{cid}/sections/{section}"
 r("GET",section,"communities","Материалы и права раздела",resp="json")
 r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")

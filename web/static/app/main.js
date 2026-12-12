@@ -1,3 +1,4 @@
+import { Calendar } from "./calendar.js";
 import { tr, useLocale, loadLocale } from "./i18n.js";
 import { SessionScreen } from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
@@ -332,6 +333,7 @@ function Shell() {
                 h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
                 h(SidebarFooter, null))),
             h("main", { class: "content", id: "main", tabIndex: -1 },
+                h(Calendar, { key: user.id, due: true }),
                 !user.email_verified && h(VerifyBanner, { email: user.email }),
                 h("div", { hidden: !musicActive },
                     h(MusicPage, { key: user.id, userId: user.id, active: musicActive, onPlayerChange: setPlayer })),

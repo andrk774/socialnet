@@ -1,3 +1,4 @@
+import { Calendar, Reminder } from "./calendar.js";
 // Походы: список ближайших, страница похода с записью, листом ожидания и
 // заявками, форма организатора. Маршрут похода — карточка из routes.tsx.
 import { Fragment, h } from "../vendor/preact/index.js";
@@ -52,6 +53,7 @@ export function HikesPage() {
         <h1>Походы</h1>
         <a class="primary button-link" href="/hikes/new">Организовать поход</a>
       </div>
+      <Calendar/>
       <label class="inline-field">Сложность до
         <select value={maxDiff} onChange={(e) => setMaxDiff((e.target as HTMLSelectElement).value)}>
           <option value="">любой</option>
@@ -132,6 +134,7 @@ export function EventPage({ id }: { id: number }) {
         </button>}
         <a class="ghost button-link" href={`/events/${id}/print`}>Лист для печати</a>
         {e.chat_id && <a class="primary button-link" href={`/im/${e.chat_id}`}>Чат похода</a>}
+        <Reminder key={id} id={id}/>
         <button class="ghost" onClick={() => saveFile(`/api/v1/events/${id}/calendar.ics`, `${e.title}.ics`).catch(setError)}>В календарь</button>
         {isOrganizer && me.plus && <button class="ghost" onClick={() => saveFile(`/api/v1/events/${id}/participants.csv`, `участники-${id}.csv`).catch(setError)}>Список группы (CSV)</button>}
         {isOrganizer && <button class="ghost" onClick={() => setEditing(true)}>Изменить</button>}
