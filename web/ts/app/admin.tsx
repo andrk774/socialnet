@@ -72,6 +72,7 @@ export function AdminPage() {
   return (
     <section class="admin">
       <header class="admin-heading"><div><span class="admin-eyebrow">Управление socialnet</span><h1>{isAdmin ? "Администрирование" : "Модерация"}</h1></div><span class={`admin-role-badge role-${isAdmin?"admin":"moderator"}`}>{isAdmin?"Администратор":"Модератор"}</span></header>
+      {isAdmin && <p><a href="https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus" target="_blank" rel="noopener noreferrer">Управление ClamAV</a> · Общая служба проверки файлов Mango</p>}
       <div class="tabs admin-navigation" role="tablist" aria-label="Разделы администрирования">
         {available.map(([k, label],index) => (
           <button key={k} id={`admin-tab-${k}`} role="tab" aria-controls="admin-panel" tabIndex={tab===k?0:-1} aria-selected={tab === k} class={tab === k ? "tab on" : "tab"} onClick={() => navigate(`/admin?tab=${k}`)} onKeyDown={e=>{const offset=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!offset&&e.key!=="Home"&&e.key!=="End")return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?available.length-1:(index+offset+available.length)%available.length;const key=available[next][0];navigate(`/admin?tab=${key}`);document.getElementById(`admin-tab-${key}`)?.focus();}}>{label}</button>

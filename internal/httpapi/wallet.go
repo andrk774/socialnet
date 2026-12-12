@@ -89,6 +89,8 @@ func (s *Server) moneyError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, store.ErrWalletDebt):
 		writeError(w, http.StatusConflict, "wallet_debt", "a refunded purchase left a debt; spending is blocked until it is repaid")
+	case errors.Is(err, store.ErrInvalidAmount):
+		writeError(w, 422, "validation", "Сумма должна быть положительной")
 	case errors.Is(err, store.ErrInsufficientFunds):
 		writeError(w, http.StatusPaymentRequired, "insufficient_funds", "not enough coins")
 	case errors.Is(err, store.ErrIdempotencyReuse):
