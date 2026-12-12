@@ -59,6 +59,8 @@ jobs:
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: OpenAPI в актуальном состоянии
         run: python3 api/gen_openapi.py && git diff --exit-code api/openapi.json
+      - name: Таблица прав и аудит контрактов API актуальны
+        run: python3 scripts/audit_api_contracts.py --check
       - name: Словарь браузера соответствует серверу
         run: python3 scripts/generate_i18n.py && git diff --exit-code web/ts/app/i18n-catalog.ts
       - name: Полнота и актуальность сравнения с VK API
