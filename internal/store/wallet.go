@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrInvalidAmount     = errors.New("amount must be positive")
 	ErrInsufficientFunds = errors.New("insufficient funds")
 	ErrIdempotencyReuse  = errors.New("idempotency key reused with different parameters")
 	ErrAlreadyClaimed    = errors.New("already claimed")
@@ -98,6 +99,9 @@ func findByIdemKey(ctx context.Context, q interface {
 
 // transferTx переводит монеты внутри уже открытой транзакции.
 func transferTx(ctx context.Context, tx pgx.Tx, t Transfer) (*TxRecord, error) {
+	if t.Amount <= 0 {
+		return nil, ErrInvalidAmount
+	}
 	from, err := accountID(ctx, tx, t.From)
 	if err != nil {
 		return nil, err
@@ -261,6 +265,9 @@ func (s *Store) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
 // Transfer переводит монеты. Если параллельный запрос с тем же ключом
 // идемпотентности успел первым (unique violation), возвращается его результат.
 func (s *Store) Transfer(ctx context.Context, t Transfer) (*TxRecord, error) {
+	if t.Amount <= 0 {
+		return nil, ErrInvalidAmount
+	}
 	var rec *TxRecord
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		var err error

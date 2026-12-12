@@ -51,6 +51,9 @@ export function AdminPage() {
                 h("span", { class: "admin-eyebrow" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 socialnet"),
                 h("h1", null, isAdmin ? "Администрирование" : "Модерация")),
             h("span", { class: `admin-role-badge role-${isAdmin ? "admin" : "moderator"}` }, isAdmin ? "Администратор" : "Модератор")),
+        isAdmin && h("p", null,
+            h("a", { href: "https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus", target: "_blank", rel: "noopener noreferrer" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 ClamAV"),
+            " \u00B7 \u041E\u0431\u0449\u0430\u044F \u0441\u043B\u0443\u0436\u0431\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u0444\u0430\u0439\u043B\u043E\u0432 Mango"),
         h("div", { class: "tabs admin-navigation", role: "tablist", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F" }, available.map(([k, label], index) => (h("button", { key: k, id: `admin-tab-${k}`, role: "tab", "aria-controls": "admin-panel", tabIndex: tab === k ? 0 : -1, "aria-selected": tab === k, class: tab === k ? "tab on" : "tab", onClick: () => navigate(`/admin?tab=${k}`), onKeyDown: e => { const offset = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!offset && e.key !== "Home" && e.key !== "End")
                 return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? available.length - 1 : (index + offset + available.length) % available.length; const key = available[next][0]; navigate(`/admin?tab=${key}`); document.getElementById(`admin-tab-${key}`)?.focus(); } }, label)))),
         h("div", { class: "admin-content", id: "admin-panel", role: "tabpanel", "aria-labelledby": `admin-tab-${tab}` },

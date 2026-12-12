@@ -161,6 +161,12 @@ func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		if err = rows.Scan(&x.id, &x.seller, &x.title, &x.price, &x.qty, &x.stock, &x.active, &x.sellerOK, &x.unblocked); err != nil {
 			break
 		}
+		// Validate persisted values too, before multiplication or stock changes.
+		if x.price < 1 || x.price > 1_000_000 || x.qty < 1 || x.qty > 99 || len(items) >= 50 {
+			rows.Close()
+			writeError(w, 409, "cart_changed", "Корзина изменилась. Обновите её и подтвердите итог заново")
+			return
+		}
 		items = append(items, x)
 		total += x.price * int64(x.qty)
 	}
