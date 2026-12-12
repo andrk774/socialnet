@@ -1,3 +1,4 @@
+import { SharedAlbums } from "./shared-albums.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, patch, post, upload } from "./api.js";
@@ -166,6 +167,7 @@ export function PhotosPage() {
             h("p", { class: "muted" }, "JPEG, PNG \u0438\u043B\u0438 GIF \u0434\u043E 10 \u041C\u0411. \u041C\u043E\u0436\u043D\u043E \u0432\u044B\u0431\u0440\u0430\u0442\u044C \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0444\u0430\u0439\u043B\u043E\u0432."),
             h("p", { role: "status" }, progress),
             h(ErrorLine, { error: error || photos.error || albums.error })),
+        tab === "albums" && h(SharedAlbums, { photos: (photos.data ?? []).filter(p => !p.archived) }),
         selecting && h("div", { class: "library-panel library-toolbar" },
             h("strong", null,
                 "\u0412\u044B\u0431\u0440\u0430\u043D\u043E: ",
