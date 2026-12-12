@@ -21793,6 +21793,106 @@
     "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
    }
   },
+  "/api/v1/conversations/{id}/important": {
+   "get": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Личные важные сообщения: ID доступных неудалённых сообщений текущего пользователя",
+    "operationId": "get_api_v1_conversations_id_important",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "message_ids": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "format": "int64"
+           }
+          }
+         },
+         "required": [
+          "message_ids"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_token: токен истёк, отозван или неизвестен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "insufficient_scope, not_available, banned, bot_disabled либо запрет обработчика",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: ограничение частоты токена",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": true,
+     "scope": "messages",
+     "bot_allowed": true
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "oauth": [
+       "messages"
+      ]
+     }
+    ],
+    "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
   "/api/v1/conversations/{id}/members": {
    "get": {
     "tags": [
@@ -22553,6 +22653,182 @@
      "allowed": false
     },
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/conversations/{id}/messages/{mid}/important": {
+   "delete": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Убрать личную отметку; повтор идемпотентен",
+    "operationId": "delete_api_v1_conversations_id_messages_mid_important",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_token: токен истёк, отозван или неизвестен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "insufficient_scope, not_available, banned, bot_disabled либо запрет обработчика",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: ограничение частоты токена",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": true,
+     "scope": "messages",
+     "bot_allowed": true
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "oauth": [
+       "messages"
+      ]
+     }
+    ],
+    "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   },
+   "put": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Отметить сообщение как важное для текущего пользователя; повтор идемпотентен",
+    "operationId": "put_api_v1_conversations_id_messages_mid_important",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "invalid_token: токен истёк, отозван или неизвестен",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "insufficient_scope, not_available, banned, bot_disabled либо запрет обработчика",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: ограничение частоты токена",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": true,
+     "scope": "messages",
+     "bot_allowed": true
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "oauth": [
+       "messages"
+      ]
+     }
+    ],
+    "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
    }
   },
   "/api/v1/conversations/{id}/pin": {

@@ -59,6 +59,8 @@ jobs:
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: OpenAPI в актуальном состоянии
         run: python3 api/gen_openapi.py && git diff --exit-code api/openapi.json
+      - name: Таблица прав и аудит контрактов API актуальны
+        run: python3 scripts/audit_api_contracts.py --check
       - name: Словарь браузера соответствует серверу
         run: python3 scripts/generate_i18n.py && git diff --exit-code web/ts/app/i18n-catalog.ts
       - name: Полнота и актуальность сравнения с VK API
@@ -141,6 +143,8 @@ jobs:
         run: node web/tools/test-chat-files.cjs
       - name: Пересылка сообщений с вложениями и повтор после сбоя
         run: node web/tools/test-message-forward.cjs
+      - name: Важные сообщения на нескольких устройствах
+        run: node web/tools/test-message-stars.cjs
       - name: Меню уведомлений внутри ограниченной карточки
         run: node web/tools/test-notification-actions.cjs
       - name: Плеер, автоматические субтитры, реакции и корректировка просмотров
