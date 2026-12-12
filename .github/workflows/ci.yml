@@ -127,6 +127,7 @@ jobs:
       - name: Переводы входа, форм, поиска и уведомлений
         run: |
           node web/tools/test-account-localization.cjs
+          node web/tools/test-ai-localization.cjs
           node web/tools/test-content-localization.cjs
       - name: Геопоиск, даты, карта и мобильная вёрстка
         run: node web/tools/test-geo-search.cjs

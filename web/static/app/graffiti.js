@@ -1,3 +1,4 @@
+import { tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useRef, useState } from "../vendor/preact/hooks.js";
 import { Icon } from "./shellparts.js";
@@ -5,9 +6,10 @@ const SIZE = 640, HISTORY = 16;
 export function drawingFile(canvas) {
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob
         ? resolve(new File([blob], "drawing.png", { type: "image/png" }))
-        : reject(new Error("Не удалось сохранить рисунок. Попробуйте ещё раз.")), "image/png"));
+        : reject(new Error(tr("Не удалось сохранить рисунок. Попробуйте ещё раз."))), "image/png"));
 }
 export function Graffiti({ canvasRef, disabled, changed }) {
+    useLocale();
     const [color, setColor] = useState("#2878df"), [width, setWidth] = useState(10), [eraser, setEraser] = useState(false);
     const [history, setHistory] = useState({ undo: 0, redo: 0 }), [hasInk, setHasInk] = useState(false);
     const undo = useRef([]), redo = useRef([]);
@@ -76,36 +78,40 @@ export function Graffiti({ canvasRef, disabled, changed }) {
         notify();
     }
     return h("div", { class: "graffiti-editor" },
-        h("div", { class: "graffiti-tools", role: "group", "aria-label": "\u0418\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u044B \u0440\u0438\u0441\u043E\u0432\u0430\u043D\u0438\u044F" },
+        h("div", { class: "graffiti-tools", role: "group", "aria-label": tr("Инструменты рисования") },
             h("button", { type: "button", disabled: disabled, "aria-pressed": !eraser, onClick: () => setEraser(false) },
                 h(Icon, { name: "edit" }),
-                "\u041A\u0438\u0441\u0442\u044C"),
-            h("button", { type: "button", disabled: disabled, "aria-pressed": eraser, onClick: () => setEraser(true) }, "\u041B\u0430\u0441\u0442\u0438\u043A"),
+                tr("Кисть")),
+            h("button", { type: "button", disabled: disabled, "aria-pressed": eraser, onClick: () => setEraser(true) }, tr("Ластик")),
             h("label", { class: "graffiti-color" },
-                "\u0426\u0432\u0435\u0442",
+                tr("Цвет"),
                 h("input", { type: "color", value: color, disabled: disabled, onInput: e => { setColor(e.currentTarget.value); setEraser(false); } })),
             h("label", { class: "graffiti-width" },
-                "\u0422\u043E\u043B\u0449\u0438\u043D\u0430 ",
+                tr("Толщина"),
+                " ",
                 h("output", null, width),
                 h("input", { type: "range", min: "2", max: "48", value: width, disabled: disabled, onInput: e => setWidth(Number(e.currentTarget.value)) }))),
         h("div", { class: "graffiti-surface" },
-            h("canvas", { ref: canvasRef, width: SIZE, height: SIZE, tabIndex: disabled ? -1 : 0, "aria-label": "\u0425\u043E\u043B\u0441\u0442 \u0434\u043B\u044F \u0440\u0438\u0441\u0443\u043D\u043A\u0430", "aria-describedby": "graffiti-help", "aria-disabled": disabled, onKeyDown: e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+            h("canvas", { ref: canvasRef, width: SIZE, height: SIZE, tabIndex: disabled ? -1 : 0, "aria-label": tr("Холст для рисунка"), "aria-describedby": "graffiti-help", "aria-disabled": disabled, onKeyDown: e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
                     e.preventDefault();
                     restore(!e.shiftKey);
                 } }, onPointerDown: e => { if (disabled || stroke.current || e.button !== 0)
                     return; const ctx = context(); if (!ctx)
                     return; e.preventDefault(); e.currentTarget.focus({ preventScroll: true }); const p = point(e); stroke.current = { id: e.pointerId, before: ctx.getImageData(0, 0, SIZE, SIZE), point: p }; e.currentTarget.setPointerCapture(e.pointerId); paint(p, p); }, onPointerMove: e => { if (disabled || stroke.current?.id !== e.pointerId)
                     return; e.preventDefault(); const p = point(e); paint(stroke.current.point, p); stroke.current.point = p; }, onPointerUp: e => { if (stroke.current?.id === e.pointerId)
-                    finish(); }, onPointerCancel: finish, onLostPointerCapture: finish }, "\u041C\u043E\u0436\u043D\u043E \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u0432\u043C\u0435\u0441\u0442\u043E \u0440\u0438\u0441\u043E\u0432\u0430\u043D\u0438\u044F."),
+                    finish(); }, onPointerCancel: finish, onLostPointerCapture: finish },
+                " ",
+                tr("Можно загрузить картинку вместо рисования."),
+                " "),
             !hasInk && !history.undo && h("span", { class: "graffiti-hint", "aria-hidden": "true" },
                 h(Icon, { name: "edit" }),
-                "\u041D\u0430\u0440\u0438\u0441\u0443\u0439\u0442\u0435 \u0441\u0432\u043E\u044E \u0438\u0434\u0435\u044E")),
+                tr("Нарисуйте свою идею"))),
         h("div", { class: "graffiti-actions" },
-            h("button", { type: "button", disabled: disabled || !history.undo, onClick: () => restore(true) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0448\u0442\u0440\u0438\u0445"),
-            h("button", { type: "button", disabled: disabled || !history.redo, onClick: () => restore(false) }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0448\u0442\u0440\u0438\u0445"),
+            h("button", { type: "button", disabled: disabled || !history.undo, onClick: () => restore(true) }, tr("Отменить штрих")),
+            h("button", { type: "button", disabled: disabled || !history.redo, onClick: () => restore(false) }, tr("Повторить штрих")),
             h("button", { type: "button", disabled: disabled || !hasInk, onClick: () => { const ctx = context(); if (!ctx)
                     return; remember(ctx.getImageData(0, 0, SIZE, SIZE)); ctx.clearRect(0, 0, SIZE, SIZE); notify(); } },
                 h(Icon, { name: "trash" }),
-                "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C")),
-        h("p", { id: "graffiti-help", class: "muted" }, "\u0420\u0438\u0441\u0443\u0439\u0442\u0435 \u043C\u044B\u0448\u044C\u044E, \u043F\u0430\u043B\u044C\u0446\u0435\u043C \u0438\u043B\u0438 \u043F\u0435\u0440\u043E\u043C. \u041C\u043E\u0436\u043D\u043E \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 16 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u043E\u0447\u0438\u0441\u0442\u043A\u0443. \u0420\u0438\u0441\u0443\u043D\u043E\u043A \u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0434\u043E \u0437\u0430\u043A\u0440\u044B\u0442\u0438\u044F \u043E\u043A\u043D\u0430."));
+                tr("Очистить"))),
+        h("p", { id: "graffiti-help", class: "muted" }, tr("Рисуйте мышью, пальцем или пером. Можно отменить последние 16 действий, включая очистку. Рисунок хранится до закрытия окна.")));
 }

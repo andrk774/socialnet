@@ -1,3 +1,4 @@
+import { tr, useLocale } from "./i18n.js";
 import { h, RefObject } from "../vendor/preact/index.js";
 import { useRef, useState } from "../vendor/preact/hooks.js";
 import { Icon } from "./shellparts.js";
@@ -7,10 +8,11 @@ type Point = {x:number;y:number};
 export function drawingFile(canvas:HTMLCanvasElement):Promise<File> {
  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob
   ?resolve(new File([blob],"drawing.png",{type:"image/png"}))
-  :reject(new Error("Не удалось сохранить рисунок. Попробуйте ещё раз.")),"image/png"));
+  :reject(new Error(tr("Не удалось сохранить рисунок. Попробуйте ещё раз."))),"image/png"));
 }
 
 export function Graffiti({canvasRef,disabled,changed}:{canvasRef:RefObject<HTMLCanvasElement>;disabled:boolean;changed:(hasInk:boolean)=>void}) {
+ useLocale();
  const [color,setColor]=useState("#2878df"),[width,setWidth]=useState(10),[eraser,setEraser]=useState(false);
  const [history,setHistory]=useState({undo:0,redo:0}),[hasInk,setHasInk]=useState(false);
  const undo=useRef<ImageData[]>([]),redo=useRef<ImageData[]>([]);
@@ -45,28 +47,26 @@ export function Graffiti({canvasRef,disabled,changed}:{canvasRef:RefObject<HTMLC
   to.push(ctx.getImageData(0,0,SIZE,SIZE));ctx.putImageData(from.pop()!,0,0);notify();
  }
  return <div class="graffiti-editor">
-  <div class="graffiti-tools" role="group" aria-label="Инструменты рисования">
-   <button type="button" disabled={disabled} aria-pressed={!eraser} onClick={()=>setEraser(false)}><Icon name="edit"/>Кисть</button>
-   <button type="button" disabled={disabled} aria-pressed={eraser} onClick={()=>setEraser(true)}>Ластик</button>
-   <label class="graffiti-color">Цвет<input type="color" value={color} disabled={disabled} onInput={e=>{setColor(e.currentTarget.value);setEraser(false)}}/></label>
-   <label class="graffiti-width">Толщина <output>{width}</output><input type="range" min="2" max="48" value={width} disabled={disabled} onInput={e=>setWidth(Number(e.currentTarget.value))}/></label>
+  <div class="graffiti-tools" role="group" aria-label={tr("Инструменты рисования")}>
+   <button type="button" disabled={disabled} aria-pressed={!eraser} onClick={()=>setEraser(false)}><Icon name="edit"/>{tr("Кисть")}</button>
+   <button type="button" disabled={disabled} aria-pressed={eraser} onClick={()=>setEraser(true)}>{tr("Ластик")}</button>
+   <label class="graffiti-color">{tr("Цвет")}<input type="color" value={color} disabled={disabled} onInput={e=>{setColor(e.currentTarget.value);setEraser(false)}}/></label>
+   <label class="graffiti-width">{tr("Толщина")} <output>{width}</output><input type="range" min="2" max="48" value={width} disabled={disabled} onInput={e=>setWidth(Number(e.currentTarget.value))}/></label>
   </div>
   <div class="graffiti-surface">
-   <canvas ref={canvasRef} width={SIZE} height={SIZE} tabIndex={disabled?-1:0} aria-label="Холст для рисунка" aria-describedby="graffiti-help" aria-disabled={disabled}
+   <canvas ref={canvasRef} width={SIZE} height={SIZE} tabIndex={disabled?-1:0} aria-label={tr("Холст для рисунка")} aria-describedby="graffiti-help" aria-disabled={disabled}
     onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();restore(!e.shiftKey)}}}
     onPointerDown={e=>{if(disabled||stroke.current||e.button!==0)return;const ctx=context();if(!ctx)return;e.preventDefault();e.currentTarget.focus({preventScroll:true});const p=point(e);stroke.current={id:e.pointerId,before:ctx.getImageData(0,0,SIZE,SIZE),point:p};e.currentTarget.setPointerCapture(e.pointerId);paint(p,p)}}
     onPointerMove={e=>{if(disabled||stroke.current?.id!==e.pointerId)return;e.preventDefault();const p=point(e);paint(stroke.current.point,p);stroke.current.point=p}}
     onPointerUp={e=>{if(stroke.current?.id===e.pointerId)finish()}}
-    onPointerCancel={finish} onLostPointerCapture={finish}>
-    Можно загрузить картинку вместо рисования.
-   </canvas>
-   {!hasInk&&!history.undo&&<span class="graffiti-hint" aria-hidden="true"><Icon name="edit"/>Нарисуйте свою идею</span>}
+    onPointerCancel={finish} onLostPointerCapture={finish}> {tr("Можно загрузить картинку вместо рисования.")} </canvas>
+   {!hasInk&&!history.undo&&<span class="graffiti-hint" aria-hidden="true"><Icon name="edit"/>{tr("Нарисуйте свою идею")}</span>}
   </div>
   <div class="graffiti-actions">
-   <button type="button" disabled={disabled||!history.undo} onClick={()=>restore(true)}>Отменить штрих</button>
-   <button type="button" disabled={disabled||!history.redo} onClick={()=>restore(false)}>Повторить штрих</button>
-   <button type="button" disabled={disabled||!hasInk} onClick={()=>{const ctx=context();if(!ctx)return;remember(ctx.getImageData(0,0,SIZE,SIZE));ctx.clearRect(0,0,SIZE,SIZE);notify()}}><Icon name="trash"/>Очистить</button>
+   <button type="button" disabled={disabled||!history.undo} onClick={()=>restore(true)}>{tr("Отменить штрих")}</button>
+   <button type="button" disabled={disabled||!history.redo} onClick={()=>restore(false)}>{tr("Повторить штрих")}</button>
+   <button type="button" disabled={disabled||!hasInk} onClick={()=>{const ctx=context();if(!ctx)return;remember(ctx.getImageData(0,0,SIZE,SIZE));ctx.clearRect(0,0,SIZE,SIZE);notify()}}><Icon name="trash"/>{tr("Очистить")}</button>
   </div>
-  <p id="graffiti-help" class="muted">Рисуйте мышью, пальцем или пером. Можно отменить последние 16 действий, включая очистку. Рисунок хранится до закрытия окна.</p>
+  <p id="graffiti-help" class="muted">{tr("Рисуйте мышью, пальцем или пером. Можно отменить последние 16 действий, включая очистку. Рисунок хранится до закрытия окна.")}</p>
  </div>;
 }
