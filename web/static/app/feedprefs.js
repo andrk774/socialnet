@@ -1,21 +1,35 @@
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
+import { translate as t, useLocale } from "./i18n.js";
 import { get, put } from "./api.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
 const terms = (s) => s.split(",").map(x => x.trim()).filter(Boolean);
-export function FeedPreferences({ onSaved }) {
+export function FeedPreferences({ onSaved, source }) {
+    useLocale();
     const data = useLoad(() => get("/feed/preferences"), []);
     if (data.error)
         return h(ErrorLine, { error: data.error });
     if (!data.data)
         return h(Loading, null);
-    return h(PreferenceForm, { initial: data.data, onSaved: onSaved });
+    return h(PreferenceForm, { initial: data.data, source: source, onSaved: onSaved });
 }
-function PreferenceForm({ initial, onSaved }) {
+function PreferenceForm({ initial, onSaved, source }) {
     const [topics, setTopics] = useState(initial.topics.join(", "));
     const [hiddenTopics, setHiddenTopics] = useState(initial.hidden_topics.join(", "));
     const [words, setWords] = useState(initial.hidden_words.join(", "));
     const [authors, setAuthors] = useState(initial.hidden_authors.join(", "));
+    const tags = [...new Set(Array.from((source?.text ?? "").matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,64})(?![\p{L}\p{N}_])/gu), x => x[1].toLowerCase()))];
+    const without = (value, tag) => terms(value).filter(x => x.replace(/^#/, "").toLowerCase() !== tag).join(", ");
+    function toggle(tag, hide) {
+        const current = hide ? hiddenTopics : topics;
+        const filtered = without(current, tag);
+        const active = terms(filtered).length !== terms(current).length;
+        (hide ? setHiddenTopics : setTopics)(active ? filtered : [...terms(filtered), tag].join(", "));
+        if (!active)
+            (hide ? setTopics : setHiddenTopics)(without(hide ? topics : hiddenTopics, tag));
+    }
+    const author = String(source?.author.id);
+    const excluded = terms(authors).includes(author);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [saved, setSaved] = useState(false);
@@ -27,7 +41,7 @@ function PreferenceForm({ initial, onSaved }) {
         try {
             const ids = terms(authors).map(Number);
             if (ids.some(id => !Number.isSafeInteger(id) || id <= 0))
-                throw new Error("Укажите положительные числовые ID авторов");
+                throw new Error(t("feed.invalid"));
             await put("/feed/preferences", { topics: terms(topics), hidden_topics: terms(hiddenTopics), hidden_words: terms(words), hidden_authors: ids });
             setSaved(true);
             onSaved();
@@ -40,21 +54,40 @@ function PreferenceForm({ initial, onSaved }) {
         }
     }
     return h("form", { class: "stack feed-preferences-form", onSubmit: save },
-        h("p", { class: "hint" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442\u0441\u044F \u0432 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0435 \u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F \u043A\u043E \u0432\u0441\u0435\u043C \u0447\u0435\u0442\u044B\u0440\u0451\u043C \u043B\u0435\u043D\u0442\u0430\u043C. \u0412 \u043A\u0430\u0436\u0434\u043E\u043C \u043F\u043E\u043B\u0435 \u2014 \u0434\u043E 100 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0439 \u0447\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E."),
+        source && h("fieldset", { disabled: busy },
+            h("legend", null, t("feed.why")),
+            h("p", null, reasonText(source.recommendation_reason ?? "")),
+            h("button", { type: "button", class: "chip", "aria-pressed": excluded, onClick: () => setAuthors((excluded ? terms(authors).filter(x => x !== author) : [...terms(authors), author]).join(", ")) },
+                t(excluded ? "feed.restoreAuthor" : "feed.hideAuthor"),
+                " @",
+                source.author.username),
+            tags.map(tag => h("div", { class: "row", key: tag },
+                h("button", { type: "button", class: "chip", "aria-pressed": without(topics, tag) !== terms(topics).join(", "), onClick: () => toggle(tag, false) },
+                    t("feed.interest"),
+                    " #",
+                    tag),
+                h("button", { type: "button", class: "chip", "aria-pressed": without(hiddenTopics, tag) !== terms(hiddenTopics).join(", "), onClick: () => toggle(tag, true) },
+                    t("feed.exclude"),
+                    " #",
+                    tag)))),
+        h("p", { class: "hint" }, t("feed.hint")),
         h("label", null,
-            "\u0418\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u0438 \u0445\u0435\u0448\u0442\u0435\u0433\u0438",
-            h("input", { value: topics, onInput: e => setTopics(e.currentTarget.value), placeholder: "\u043C\u0443\u0437\u044B\u043A\u0430, \u043F\u0443\u0442\u0435\u0448\u0435\u0441\u0442\u0432\u0438\u044F" }),
-            h("span", { class: "hint" }, "\u041B\u0435\u043D\u0442\u0430 \u00AB\u041F\u043E \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0430\u043C\u00BB \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u0432\u0430\u043C \u0437\u0430\u043F\u0438\u0441\u0438 \u0441 \u044D\u0442\u0438\u043C\u0438 \u0445\u0435\u0448\u0442\u0435\u0433\u0430\u043C\u0438.")),
+            t("feed.topics"),
+            h("input", { disabled: busy, value: topics, onInput: e => setTopics(e.currentTarget.value) })),
         h("label", null,
-            "\u0421\u043A\u0440\u044B\u0442\u044B\u0435 \u0442\u0435\u043C\u044B",
-            h("input", { value: hiddenTopics, onInput: e => setHiddenTopics(e.currentTarget.value) })),
+            t("feed.hidden"),
+            h("input", { disabled: busy, value: hiddenTopics, onInput: e => setHiddenTopics(e.currentTarget.value) })),
         h("label", null,
-            "\u0421\u043A\u0440\u044B\u0442\u044B\u0435 \u0441\u043B\u043E\u0432\u0430 \u0438 \u0444\u0440\u0430\u0437\u044B",
-            h("input", { value: words, onInput: e => setWords(e.currentTarget.value) })),
+            t("feed.words"),
+            h("input", { disabled: busy, value: words, onInput: e => setWords(e.currentTarget.value) })),
         h("label", null,
-            "\u0421\u043A\u0440\u044B\u0442\u044B\u0435 \u0430\u0432\u0442\u043E\u0440\u044B (ID)",
-            h("input", { value: authors, onInput: e => setAuthors(e.currentTarget.value) })),
+            t("feed.authors"),
+            h("input", { disabled: busy, value: authors, onInput: e => setAuthors(e.currentTarget.value) })),
         h(ErrorLine, { error: error }),
-        h("button", { class: "primary", disabled: busy }, busy ? "Сохраняем…" : "Сохранить настройки"),
-        saved && h("p", { role: "status" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B"));
+        h("button", { class: "primary", disabled: busy }, t(busy ? "feed.saving" : "feed.save")),
+        saved && h("p", { role: "status" }, t("feed.saved")));
+}
+export function reasonText(reason) {
+    const keys = { "По вашим интересам": "feed.match", "Похоже на понравившееся": "feed.likes", "Новое и популярное": "feed.popular" };
+    return keys[reason] ? t(keys[reason]) : reason;
 }

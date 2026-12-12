@@ -1,3 +1,4 @@
+import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
@@ -363,7 +364,7 @@ function PollView({ postId, initial }: { postId: number; initial: Poll }) {
   );
 }
 
-export function PostView({ initial, onDelete, onHide }: { initial: Post; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
+export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post; onTune?:(p:Post)=>void; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
   const exposure=useRef<HTMLElement>(null);
   useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
@@ -429,7 +430,7 @@ export function PostView({ initial, onDelete, onHide }: { initial: Post; onDelet
       </header>
       {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
-      {p.recommendation_reason && <p class="muted post-text">{p.recommendation_reason}</p>}
+      {p.recommendation_reason && <p class="muted post-text"><span>{reasonText(p.recommendation_reason)}</span> {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (
@@ -710,6 +711,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 // Лента с подгрузкой по курсору.
 export function PostList({ path, empty, header }: { path: string; empty: string; header?: (add: (p: Post) => void) => h.JSX.Element | null }) {
   useWallLocale();
+  const [tuning,setTuning]=useState<Post|null>(null);
   const [pinned,setPinned]=useState<Post|null>(null);
   const [canPin,setCanPin]=useState(false);
   async function pinPost(id:number) {
@@ -756,7 +758,7 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   if (items === null && !busy && !error) load();
 
   const ordered=items&&pinned?[pinned,...items.filter(x=>x.id!==pinned.id)]:items;
-  const renderPost=(p:Post)=><PostView key={p.id} initial={p} onHide={recommendations?hide:undefined} onDelete={()=>{
+  const renderPost=(p:Post)=><PostView key={p.id} initial={p} onTune={recommendations?setTuning:undefined} onHide={recommendations?hide:undefined} onDelete={()=>{
     if(pinned?.id===p.id)setPinned(null);
     setItems(xs=>xs?.filter(x=>x.id!==p.id)??[]);
   }}/>;
@@ -764,6 +766,9 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   return (
     <div class="post-list">
       {header?.(add)}
+      {tuning&&<PreferenceDialog source={tuning} close={()=>setTuning(null)} saved={()=>{
+        setTuning(null);window.dispatchEvent(new Event("feed-preferences-updated"));void load();
+      }}/>}
       {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
       {ordered===null?<Loading/>:ordered.length===0?<Empty>{empty}</Empty>:
@@ -775,4 +780,13 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
       {cursor && <button class="ghost more" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}
     </div>
   );
+}
+
+function PreferenceDialog({source,close,saved}:{source:Post;close:()=>void;saved:()=>void}){
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const modal=ref.current;modal?.showModal();return()=>modal?.close();},[]);
+  return <dialog class="music-dialog" ref={ref} aria-label={wallText("feed.why")} onCancel={close}>
+    <button class="ghost" onClick={close}>{wallText("feed.close")}</button>
+    <FeedPreferences source={source} onSaved={saved}/>
+  </dialog>;
 }

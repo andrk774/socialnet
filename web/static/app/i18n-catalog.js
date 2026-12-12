@@ -2199,5 +2199,77 @@ export const catalog = {
     "answers.document": {
         "ru": "Скачать документ-источник",
         "en": "Download source document"
+    },
+    "feed.why": {
+        "ru": "Почему я это вижу?",
+        "en": "Why am I seeing this?"
+    },
+    "feed.hideAuthor": {
+        "ru": "Скрыть автора",
+        "en": "Hide author"
+    },
+    "feed.restoreAuthor": {
+        "ru": "Вернуть автора",
+        "en": "Show author"
+    },
+    "feed.interest": {
+        "ru": "Интересует",
+        "en": "Interested in"
+    },
+    "feed.exclude": {
+        "ru": "Скрыть тему",
+        "en": "Hide topic"
+    },
+    "feed.hint": {
+        "ru": "Изменения применяются к лентам после сохранения. В каждом поле до 100 значений через запятую.",
+        "en": "Changes apply to feeds after saving. Enter up to 100 comma-separated values per field."
+    },
+    "feed.topics": {
+        "ru": "Интересы и хештеги",
+        "en": "Interests and hashtags"
+    },
+    "feed.hidden": {
+        "ru": "Скрытые темы",
+        "en": "Hidden topics"
+    },
+    "feed.words": {
+        "ru": "Скрытые слова и фразы",
+        "en": "Hidden words and phrases"
+    },
+    "feed.authors": {
+        "ru": "Скрытые авторы (ID)",
+        "en": "Hidden author IDs"
+    },
+    "feed.invalid": {
+        "ru": "Укажите положительные числовые ID авторов",
+        "en": "Enter positive numeric author IDs"
+    },
+    "feed.saving": {
+        "ru": "Сохраняем…",
+        "en": "Saving…"
+    },
+    "feed.save": {
+        "ru": "Сохранить настройки",
+        "en": "Save settings"
+    },
+    "feed.saved": {
+        "ru": "Настройки сохранены",
+        "en": "Settings saved"
+    },
+    "feed.close": {
+        "ru": "Закрыть настройки",
+        "en": "Close settings"
+    },
+    "feed.match": {
+        "ru": "По вашим интересам",
+        "en": "Based on your interests"
+    },
+    "feed.likes": {
+        "ru": "Похоже на понравившееся",
+        "en": "Similar to posts you liked"
+    },
+    "feed.popular": {
+        "ru": "Новое и популярное",
+        "en": "New and popular"
     }
 };

@@ -52,3 +52,27 @@ func TestRecommendedFeed(t *testing.T) {
 		t.Fatal("already viewed item was not demoted")
 	}
 }
+
+func TestRecommendationControls(t *testing.T) {
+	ts := setup(t, 1000)
+	a, b, c := register(t, ts, "reada"), register(t, ts, "readb"), register(t, ts, "readc")
+	first := idOf(b.req("POST", p("/posts"), map[string]any{"text": "#hikes lake"}, 201))
+	second := idOf(c.req("POST", p("/posts"), map[string]any{"text": "#books island"}, 201))
+	check := func(prefs map[string]any, ids ...int64) {
+		t.Helper()
+		a.req("PUT", p("/feed/preferences"), prefs, 200)
+		posts := items(a.req("GET", p("/feed?mode=recommendations"), nil, 200))
+		if len(posts) != len(ids) {
+			t.Fatalf("got %d expected %d", len(posts), len(ids))
+		}
+		for i, id := range ids {
+			if idOf(posts[i].(map[string]any)) != id {
+				t.Fatal("order")
+			}
+		}
+	}
+	check(map[string]any{"topics": []string{"hikes"}}, first, second)
+	check(map[string]any{"hidden_topics": []string{"hikes"}}, second)
+	check(map[string]any{"hidden_authors": []int64{c.ID}}, first)
+	check(map[string]any{"topics": []string{"books"}}, second, first)
+}

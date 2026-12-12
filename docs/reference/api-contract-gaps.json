@@ -549,21 +549,6 @@
       "api_token_scope": null
     },
     {
-      "operation": "GET /api/v1/feed/preferences",
-      "sections": [
-        "responses"
-      ],
-      "api_token_scope": null
-    },
-    {
-      "operation": "PUT /api/v1/feed/preferences",
-      "sections": [
-        "requestBody",
-        "responses"
-      ],
-      "api_token_scope": null
-    },
-    {
       "operation": "GET /api/v1/forms",
       "sections": [
         "responses"
