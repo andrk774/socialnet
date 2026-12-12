@@ -1622,5 +1622,261 @@
   "security.settings.23": {
     "ru": "Включить",
     "en": "Enable"
+  },
+  "workflow.heading": {
+    "ru": "Сценарии и согласования",
+    "en": "Workflows and approvals"
+  },
+  "workflow.intro": {
+    "ru": "Соберите последовательность решений. Новая заявка проходит этапы по порядку и сохраняет историю согласования.",
+    "en": "Build a sequence of decisions. Each new request follows the steps in order and keeps an approval history."
+  },
+  "workflow.community": {
+    "ru": "Сообщество",
+    "en": "Community"
+  },
+  "workflow.select_community": {
+    "ru": "Выберите сообщество",
+    "en": "Select a community"
+  },
+  "workflow.event_connection": {
+    "ru": "Подключение события",
+    "en": "Event connection"
+  },
+  "workflow.token_hint": {
+    "ru": "Скопируйте ключ сейчас: повторно он не показывается. Он позволяет запускать только этот сценарий.",
+    "en": "Copy the key now. It will not be shown again. It can only start this workflow."
+  },
+  "workflow.post_address": {
+    "ru": "Адрес для POST-запроса",
+    "en": "POST request URL"
+  },
+  "workflow.trigger_key": {
+    "ru": "Ключ запуска",
+    "en": "Trigger key"
+  },
+  "workflow.copy_key": {
+    "ru": "Скопировать ключ",
+    "en": "Copy key"
+  },
+  "workflow.authorization_hint": {
+    "ru": "Передавайте ключ в Authorization: Bearer, а уникальный event_id — в JSON. Повтор того же события не создаёт новую заявку.",
+    "en": "Send the key in Authorization: Bearer and a unique event_id in JSON. Repeating the same event does not create another request."
+  },
+  "workflow.close": {
+    "ru": "Закрыть",
+    "en": "Close"
+  },
+  "workflow.create": {
+    "ru": "Создать сценарий",
+    "en": "Create workflow"
+  },
+  "workflow.flows": {
+    "ru": "Сценарии",
+    "en": "Workflows"
+  },
+  "workflow.empty_flows": {
+    "ru": "Администратор может создать первый сценарий.",
+    "en": "An administrator can create the first workflow."
+  },
+  "workflow.edit": {
+    "ru": "Изменить",
+    "en": "Edit"
+  },
+  "workflow.disabled": {
+    "ru": "Сценарий выключен",
+    "en": "Workflow is disabled"
+  },
+  "workflow.runs": {
+    "ru": "Заявки",
+    "en": "Requests"
+  },
+  "workflow.empty_runs": {
+    "ru": "Здесь появятся ваши заявки и назначенные вам согласования.",
+    "en": "Your requests and assigned approvals will appear here."
+  },
+  "workflow.comment": {
+    "ru": "Комментарий",
+    "en": "Comment"
+  },
+  "workflow.approve": {
+    "ru": "Согласовать",
+    "en": "Approve"
+  },
+  "workflow.cancel_run": {
+    "ru": "Отменить заявку",
+    "en": "Cancel request"
+  },
+  "workflow.request_title": {
+    "ru": "Тема заявки",
+    "en": "Request title"
+  },
+  "workflow.description": {
+    "ru": "Описание",
+    "en": "Description"
+  },
+  "workflow.launch": {
+    "ru": "Запустить согласование",
+    "en": "Start approval"
+  },
+  "workflow.name": {
+    "ru": "Название",
+    "en": "Name"
+  },
+  "workflow.start": {
+    "ru": "Начало",
+    "en": "Start"
+  },
+  "workflow.trigger": {
+    "ru": "Запуск",
+    "en": "Trigger"
+  },
+  "workflow.manual": {
+    "ru": "Вручную",
+    "en": "Manually"
+  },
+  "workflow.scheduled": {
+    "ru": "По расписанию",
+    "en": "On a schedule"
+  },
+  "workflow.webhook": {
+    "ru": "При входящем событии",
+    "en": "On an incoming event"
+  },
+  "workflow.minutes": {
+    "ru": "Интервал, минуты",
+    "en": "Interval, minutes"
+  },
+  "workflow.interval_hint": {
+    "ru": "Первый запуск — через указанный интервал после сохранения. Пропущенные интервалы объединяются в один запуск.",
+    "en": "The first run starts after the selected interval following save. Missed intervals are combined into one run."
+  },
+  "workflow.automatic_title": {
+    "ru": "Тема автоматической заявки",
+    "en": "Automatic request title"
+  },
+  "workflow.request_description": {
+    "ru": "Описание заявки",
+    "en": "Request description"
+  },
+  "workflow.automatic_hint": {
+    "ru": "Автозапуск выполняется от вашего имени и остановится при потере прав. Не больше 20 запусков в час на пользователя.",
+    "en": "Automatic runs use your permissions and stop if you lose access. Each user can start up to 20 runs per hour."
+  },
+  "workflow.webhook_hint": {
+    "ru": "После сохранения получите адрес события и ключ для подключения бота или сервиса.",
+    "en": "After saving, you will receive an event URL and a key to connect a bot or service."
+  },
+  "workflow.rotate_key": {
+    "ru": "Заменить ключ и отключить прежнее подключение",
+    "en": "Replace the key and disable the previous connection"
+  },
+  "workflow.step_name": {
+    "ru": "Название этапа",
+    "en": "Step name"
+  },
+  "workflow.approver": {
+    "ru": "Согласующий",
+    "en": "Approver"
+  },
+  "workflow.remove_step": {
+    "ru": "Удалить этап",
+    "en": "Remove step"
+  },
+  "workflow.result": {
+    "ru": "Результат · согласовано или отклонено",
+    "en": "Result · approved or rejected"
+  },
+  "workflow.add_step": {
+    "ru": "Добавить этап",
+    "en": "Add step"
+  },
+  "workflow.enabled": {
+    "ru": "Сценарий включён",
+    "en": "Workflow is enabled"
+  },
+  "workflow.changes_hint": {
+    "ru": "Изменения применяются к новым заявкам. Уже запущенные сохраняют свои этапы.",
+    "en": "Changes apply to new requests. Existing requests keep their original steps."
+  },
+  "workflow.saved": {
+    "ru": "Сохранено",
+    "en": "Saved"
+  },
+  "workflow.key_copied": {
+    "ru": "Ключ скопирован",
+    "en": "Key copied"
+  },
+  "workflow.pending": {
+    "ru": "Ожидает решения",
+    "en": "Awaiting a decision"
+  },
+  "workflow.approved": {
+    "ru": "Согласовано",
+    "en": "Approved"
+  },
+  "workflow.rejected": {
+    "ru": "Отклонено",
+    "en": "Rejected"
+  },
+  "workflow.cancelled": {
+    "ru": "Отменено",
+    "en": "Cancelled"
+  },
+  "workflow.editing": {
+    "ru": "Редактирование",
+    "en": "Editing"
+  },
+  "workflow.new": {
+    "ru": "Новый сценарий",
+    "en": "New workflow"
+  },
+  "workflow.automatic_event": {
+    "ru": "Автоматически · входящее событие",
+    "en": "Automatic · incoming event"
+  },
+  "workflow.manual_badge": {
+    "ru": "Ручной запуск",
+    "en": "Manual run"
+  },
+  "workflow.next_run": {
+    "ru": "Следующий запуск:",
+    "en": "Next run:"
+  },
+  "workflow.member": {
+    "ru": "Участник №{id}",
+    "en": "Member #{id}"
+  },
+  "workflow.interval_badge": {
+    "ru": "Автоматически · каждые {minutes} мин",
+    "en": "Automatic · every {minutes} min"
+  },
+  "workflow.run_step": {
+    "ru": "Этап {step}:",
+    "en": "Step {step}:"
+  },
+  "workflow.approval_step": {
+    "ru": "Этап {step} · согласование",
+    "en": "Step {step} · approval"
+  },
+  "workflow.drag_step": {
+    "ru": "Перетащить этап {step}",
+    "en": "Drag step {step}"
+  },
+  "workflow.raise_step": {
+    "ru": "Поднять этап {step}",
+    "en": "Move step {step} up"
+  },
+  "workflow.lower_step": {
+    "ru": "Опустить этап {step}",
+    "en": "Move step {step} down"
+  },
+  "workflow.approval": {
+    "ru": "Согласование",
+    "en": "Approval"
+  },
+  "workflow.new_request": {
+    "ru": "Новая заявка",
+    "en": "New request"
   }
 }
