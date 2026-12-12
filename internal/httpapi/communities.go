@@ -321,7 +321,7 @@ func (s *Server) handleCommunityWall(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
+	s.writeWall(w, r, c.ID, true, store.RoleAtLeast(c.MyRole, "admin"), posts, p.Limit)
 }
 
 func (s *Server) handleMyCommunities(w http.ResponseWriter, r *http.Request) {

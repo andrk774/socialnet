@@ -1,3 +1,4 @@
+import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
 import { ContentLocation } from "./api.js";
@@ -708,6 +709,18 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 
 // Лента с подгрузкой по курсору.
 export function PostList({ path, empty, header }: { path: string; empty: string; header?: (add: (p: Post) => void) => h.JSX.Element | null }) {
+  useWallLocale();
+  const [pinned,setPinned]=useState<Post|null>(null);
+  const [canPin,setCanPin]=useState(false);
+  async function pinPost(id:number) {
+    if(busy)return;
+    setBusy(true);setError(null);
+    try {
+      if(pinned?.id===id)await del(path+"/pin");
+      else await put(path+"/pin",{post_id:id});
+      await load();
+    }catch(e){setError(e);}finally{setBusy(false);}
+  }
   const [items, setItems] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -733,22 +746,32 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
     setBusy(true);
     try {
       const sep = path.includes("?") ? "&" : "?";
-      const r = await get<Page<Post>>(path + (before ? `${sep}before=${before}` : ""));
+      const r = await get<Page<Post> & {pinned_post?:Post;can_pin?:boolean}>(path + (before ? `${sep}before=${before}` : ""));
+      if(!before){setPinned(r.pinned_post??null);setCanPin(!!r.can_pin);}
       setItems((xs) => (before && xs ? [...xs, ...r.items] : r.items));
       setCursor(r.next_cursor);
     } catch (e) { setError(e); } finally { setBusy(false); }
   }
-  if (key !== path) { setKey(path); setItems(null); }
+  if (key !== path) { setKey(path); setItems(null); setPinned(null); setCanPin(false); }
   if (items === null && !busy && !error) load();
 
+  const ordered=items&&pinned?[pinned,...items.filter(x=>x.id!==pinned.id)]:items;
+  const renderPost=(p:Post)=><PostView key={p.id} initial={p} onHide={recommendations?hide:undefined} onDelete={()=>{
+    if(pinned?.id===p.id)setPinned(null);
+    setItems(xs=>xs?.filter(x=>x.id!==p.id)??[]);
+  }}/>;
   const add = (p: Post) => setItems((xs) => [p, ...(xs ?? [])]);
   return (
     <div class="post-list">
       {header?.(add)}
       {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
-      {items === null ? <Loading /> : items.length === 0 ? <Empty>{empty}</Empty> :
-        items.map((p) => <PostView key={p.id} initial={p} onHide={recommendations ? hide : undefined} onDelete={() => setItems(items.filter((x) => x.id !== p.id))} />)}
+      {ordered===null?<Loading/>:ordered.length===0?<Empty>{empty}</Empty>:
+        ordered.map(p=>canPin||pinned?.id===p.id?<section key={p.id}>
+          {pinned?.id===p.id&&<strong>📌 {wallText("wall.pinned")}</strong>}
+          {canPin&&<button disabled={busy} class="link" onClick={()=>void pinPost(p.id)}>{wallText(pinned?.id===p.id?"wall.remove":"wall.pin")}</button>}
+          {renderPost(p)}
+        </section>:renderPost(p))}
       {cursor && <button class="ghost more" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}
     </div>
   );

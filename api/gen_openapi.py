@@ -295,7 +295,7 @@ r("DELETE", A + "/comments/{id}", "posts", "Удалить комментари�
 r("GET", A + "/comments/{id}/reactions", "posts", "Comment reactions, after user ID cursor", resp=lst(obj(user=S("UserCard"),reaction=str_)))
 r("POST", A + "/comments/{id}/reactions", "posts", "Set comment reaction", obj(reaction=enum("like","love","haha","wow","sad","angry")), code=204)
 r("DELETE", A + "/comments/{id}/reactions", "posts", "Remove comment reaction", code=204)
-r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=lst(S("Post")))
+r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=obj(items=arr(S("Post")),next_cursor=nullable(int_),can_pin=bool_,**{"pinned_post?":S("Post")}))
 r("GET", A + "/feed", "posts", "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы", resp=lst(S("Post")))
 r("PUT", A + "/posts/{id}/recommendation-hide", "posts", "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен", resp=obj(hidden=bool_))
 r("DELETE", A + "/posts/{id}/recommendation-hide", "posts", "Отменить скрытие записи из своих рекомендаций", resp=obj(hidden=bool_))
@@ -380,7 +380,7 @@ r("POST", A + "/communities/{id}/leave", "communities", "Выйти", code=204)
 r("GET", A + "/communities/{id}/members", "communities", "Участники", resp=lst(S("Member")))
 r("PUT", A + "/communities/{id}/members/{userID}/role", "communities", "Роль участника", obj(role=enum("admin", "editor", "member")), obj(user_id=int_, role=str_))
 r("DELETE", A + "/communities/{id}/members/{userID}", "communities", "Исключить участника", code=204)
-r("GET", A + "/communities/{id}/posts", "communities", "Стена сообщества", resp=lst(S("Post")))
+r("GET", A + "/communities/{id}/posts", "communities", "Стена сообщества", resp=obj(items=arr(S("Post")),next_cursor=nullable(int_),can_pin=bool_,**{"pinned_post?":S("Post")}))
 r("GET", A + "/showcase", "service", "Витрина для гостей: ближайшие походы (без мест сбора и участников) и свежие маршруты каталога; без входа, кеш минута",
   resp=obj(hikes=arr(obj(id=int_, title=str_, place=str_, starts_at=dt, difficulty=nullable(int_), capacity=nullable(int_), going_count=int_)),
            routes=arr(obj(id=str_, title=str_, distance_m=int_, gain_m=int_, author=S("UserCard"), url=str_))), auth=False)
@@ -739,6 +739,9 @@ for suffix,item in [("",topic),("/{tid}/replies",topic_reply)]:
 r("POST",topics,"communities","Создать тему",obj(title=str_,body=str_),obj(id=int_),201)
 r("POST",topics+"/{tid}/replies","communities","Ответить в открытой теме",obj(body=str_),obj(id=int_),201)
 r("PUT",topics+"/{tid}","communities","Закрепить или закрыть тему",obj(**{"pinned?":bool_,"closed?":bool_}),code=204)
+for wall in ["/users/{id}/posts/pin","/communities/{id}/posts/pin"]:
+    r("PUT",A+wall,"posts","Закрепить доступную публикацию этой стены",obj(post_id=int_),code=204)
+    r("DELETE",A+wall,"posts","Снять закрепление",code=204)
 section=A+"/communities/{cid}/sections/{section}"
 r("GET",section,"communities","Материалы и права раздела",resp="json")
 r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")

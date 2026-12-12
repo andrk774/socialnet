@@ -439,7 +439,7 @@ func (s *Server) handleWall(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
+	s.writeWall(w, r, target.ID, false, target.ID == me, posts, p.Limit)
 }
 
 func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {

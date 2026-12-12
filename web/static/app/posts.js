@@ -1,3 +1,4 @@
+import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
 import { VideoControls } from "./videocontrols.js";
@@ -963,6 +964,28 @@ export function Comments({ post: p, onCount, onReport }) {
 }
 // Лента с подгрузкой по курсору.
 export function PostList({ path, empty, header }) {
+    useWallLocale();
+    const [pinned, setPinned] = useState(null);
+    const [canPin, setCanPin] = useState(false);
+    async function pinPost(id) {
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            if (pinned?.id === id)
+                await del(path + "/pin");
+            else
+                await put(path + "/pin", { post_id: id });
+            await load();
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
     const [items, setItems] = useState(null);
     const [cursor, setCursor] = useState(null);
     const [error, setError] = useState(null);
@@ -1006,6 +1029,10 @@ export function PostList({ path, empty, header }) {
         try {
             const sep = path.includes("?") ? "&" : "?";
             const r = await get(path + (before ? `${sep}before=${before}` : ""));
+            if (!before) {
+                setPinned(r.pinned_post ?? null);
+                setCanPin(!!r.can_pin);
+            }
             setItems((xs) => (before && xs ? [...xs, ...r.items] : r.items));
             setCursor(r.next_cursor);
         }
@@ -1019,9 +1046,17 @@ export function PostList({ path, empty, header }) {
     if (key !== path) {
         setKey(path);
         setItems(null);
+        setPinned(null);
+        setCanPin(false);
     }
     if (items === null && !busy && !error)
         load();
+    const ordered = items && pinned ? [pinned, ...items.filter(x => x.id !== pinned.id)] : items;
+    const renderPost = (p) => h(PostView, { key: p.id, initial: p, onHide: recommendations ? hide : undefined, onDelete: () => {
+            if (pinned?.id === p.id)
+                setPinned(null);
+            setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
+        } });
     const add = (p) => setItems((xs) => [p, ...(xs ?? [])]);
     return (h("div", { class: "post-list" },
         header?.(add),
@@ -1029,7 +1064,12 @@ export function PostList({ path, empty, header }) {
             "\u0417\u0430\u043F\u0438\u0441\u044C \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439. ",
             h("button", { class: "link", onClick: undoHide }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
         h(ErrorLine, { error: error }),
-        items === null ? h(Loading, null) : items.length === 0 ? h(Empty, null, empty) :
-            items.map((p) => h(PostView, { key: p.id, initial: p, onHide: recommendations ? hide : undefined, onDelete: () => setItems(items.filter((x) => x.id !== p.id)) })),
+        ordered === null ? h(Loading, null) : ordered.length === 0 ? h(Empty, null, empty) :
+            ordered.map(p => canPin || pinned?.id === p.id ? h("section", { key: p.id },
+                pinned?.id === p.id && h("strong", null,
+                    "\uD83D\uDCCC ",
+                    wallText("wall.pinned")),
+                canPin && h("button", { disabled: busy, class: "link", onClick: () => void pinPost(p.id) }, wallText(pinned?.id === p.id ? "wall.remove" : "wall.pin")),
+                renderPost(p)) : renderPost(p)),
         cursor && h("button", { class: "ghost more", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")));
 }
