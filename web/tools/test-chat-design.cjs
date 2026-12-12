@@ -68,7 +68,7 @@ const server=http.createServer(async(req,res)=>{
   assert((await page.locator('.chat-form textarea').inputValue()).includes('/music'));await page.locator('.chat-form textarea').fill('');assert.equal(writes.filter(x=>x.p==='/conversations/7/messages').length,0);
  }
  await page.setViewportSize({width:390,height:900});
- await page.getByRole('button',{name:'Прикрепить',exact:true}).click();const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Фото Из галереи устройства'}).click();assert.equal((await chooser).isMultiple(),false);await page.getByRole('dialog').waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Прикрепить',exact:true}).click();const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Фото Из галереи устройства'}).click();assert.equal((await chooser).isMultiple(),true);await page.getByRole('dialog').waitFor({state:'detached'});
  await page.getByRole('button',{name:'Записать голосовое сообщение'}).click();
  await page.getByRole('button',{name:'Закончить запись'}).waitFor();await page.waitForTimeout(350);await page.getByRole('button',{name:'Закончить запись'}).click();
  const voice=page.getByRole('group',{name:'Прикреплённое голосовое сообщение'});await voice.waitFor();
