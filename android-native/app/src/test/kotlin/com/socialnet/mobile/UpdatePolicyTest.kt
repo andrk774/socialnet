@@ -17,9 +17,10 @@ class UpdatePolicyTest {
             "https://social.mangoecosystem.ru/api/private.apk",url+"?redirect=elsewhere",
             base+"static/downloads/android/../private.apk").forEach{assertFalse(it,UpdatePolicy.trustedUrl(base,it))}
     }
-    @Test fun rejectsUnboundedOrIncompleteManifest(){
+    @Test fun acceptsLargeSignedReleaseMetadataButRejectsIncompleteManifest(){
         UpdatePolicy.validate(release,base)
-        listOf(release.copy(size=0),release.copy(size=UpdatePolicy.MAX_SIZE+1),release.copy(code=0),
+        UpdatePolicy.validate(release.copy(size=3L*1024*1024*1024),base)
+        listOf(release.copy(size=0),release.copy(size=-1),release.copy(code=0),
             release.copy(sha256="abc"),release.copy(name="")).forEach{candidate->
             assertTrue(runCatching{UpdatePolicy.validate(candidate,base)}.isFailure)
         }
