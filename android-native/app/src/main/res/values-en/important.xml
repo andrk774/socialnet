@@ -1,0 +1,14 @@
+<resources>
+    <string name="stars_title">Important messages</string>
+    <string name="stars_search">Search important messages</string>
+    <string name="stars_loading">Loading important messages…</string>
+    <string name="stars_empty">No important messages found</string>
+    <string name="stars_encrypted">Encrypted message</string>
+    <string name="stars_more">More messages</string>
+    <string name="stars_add">Mark as important</string>
+    <string name="stars_remove">Remove from important</string>
+    <string name="stars_back">Back</string>
+    <string name="stars_go">Go to message</string>
+    <string name="stars_find">Search</string>
+    <string name="stars_attachment">Attachment</string>
+</resources>

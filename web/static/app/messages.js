@@ -1,3 +1,4 @@
+import { ImportantMessages } from "./important-messages.js";
 import { ReactionBar, useReactions } from "./message-reactions.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
@@ -49,6 +50,7 @@ export function ConversationsPage() {
         return h(Loading, null);
     return (h("section", null,
         h("h1", null, "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F"),
+        h(ImportantMessages, null),
         h(AIChatEntry, null),
         list.data.items.length === 0 ? h(Empty, null, "\u0414\u0438\u0430\u043B\u043E\u0433\u043E\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043A\u043E\u043C\u0443-\u043D\u0438\u0431\u0443\u0434\u044C \u0438\u0437 \u0434\u0440\u0443\u0437\u0435\u0439.") : (h("ul", { class: "conv-list" }, list.data.items.map((c) => (h("li", { key: c.id },
             h("a", { href: `/im/${c.id}`, class: c.unread ? "conv unread" : "conv" },
@@ -276,7 +278,7 @@ export function ChatPage({ id }) {
         const important = !stars.ids.includes(mid);
         setMenu(null);
         if (await stars.change(mid, important))
-            setNotice(important ? "Отметка сохранена в аккаунте" : "Сообщение убрано из важного");
+            setNotice(important ? t("stars.saved") : t("stars.removed"));
     }
     async function copy(value) { try {
         await navigator.clipboard.writeText(value);
@@ -413,6 +415,11 @@ export function ChatPage({ id }) {
         }
     }
     const legacyStars = (msgs ?? []).filter(m => !m.deleted_at && m.kind !== "service" && stars.legacy.includes(m.id)).map(m => m.id);
+    useEffect(() => {
+        const target = Number(new URLSearchParams(location.search).get("message"));
+        if (msgs !== null && Number.isSafeInteger(target) && target > 0)
+            void jump(target);
+    }, [id, msgs === null]);
     const self = me()?.id;
     const visibleMessages = (msgs ?? []).filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return (h("section", { class: "chat" },
@@ -440,12 +447,13 @@ export function ChatPage({ id }) {
         reactions.failed && h("button", { class: "link", onClick: () => void reactions.refresh() }, t("chat.retryReactions")),
         stars.error && h("div", null,
             h(ErrorLine, { error: stars.error }),
-            h("button", { class: "link", onClick: () => void stars.refresh() }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0432\u0430\u0436\u043D\u044B\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F")),
+            h("button", { class: "link", onClick: () => void stars.refresh() }, t("stars.reload"))),
         legacyStars.length > 0 && h("p", null,
-            "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u043E\u0442\u043C\u0435\u0442\u043A\u0438 \u0432 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u043E\u0439 \u043F\u0435\u0440\u0435\u043F\u0438\u0441\u043A\u0435: ",
+            t("stars.local"),
+            ": ",
             legacyStars.length,
             ". ",
-            h("button", { disabled: !stars.ready || stars.migrating, onClick: () => void stars.migrate(legacyStars) }, stars.migrating ? "Переносим отметки…" : "Перенести отметки в аккаунт")),
+            h("button", { disabled: !stars.ready || stars.migrating, onClick: () => void stars.migrate(legacyStars) }, stars.migrating ? t("stars.moving") : t("stars.import"))),
         notice && h("p", { role: "status" },
             notice,
             " ",
@@ -522,7 +530,7 @@ export function ChatPage({ id }) {
                         (m.body || m.attachments.length > 0) && h("button", { onClick: () => { setMenu(null); setForward(m); } }, "\u2197 \u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
                         h("button", { disabled: !stars.ready || stars.pending.includes(m.id) || stars.migrating, onClick: () => void star(m.id) },
                             "\u2606 ",
-                            stars.ids.includes(m.id) ? "Убрать из важного" : "Отметить как важное"),
+                            stars.ids.includes(m.id) ? t("stars.remove") : t("stars.add")),
                         m.body && h("button", { onClick: () => copy(m.body) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
                         m.body && messageLinks(m.body).length > 0 && h("button", { onClick: () => chooseLink(m.body) },
                             "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443",

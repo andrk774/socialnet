@@ -17,9 +17,17 @@ type messageSearchResult struct {
 }
 
 func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
+	s.searchMessages(w, r, false)
+}
+
+func (s *Server) handleImportantMessages(w http.ResponseWriter, r *http.Request) {
+	s.searchMessages(w, r, true)
+}
+
+func (s *Server) searchMessages(w http.ResponseWriter, r *http.Request, important bool) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if utf8.RuneCountInString(query) < 2 || utf8.RuneCountInString(query) > 200 {
-		writeError(w, 422, "validation_failed", "Введите от 2 до 200 символов")
+	if (!important && utf8.RuneCountInString(query) < 2) || utf8.RuneCountInString(query) > 200 {
+		writeError(w, 422, "validation_failed", "Некорректная длина запроса")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -42,7 +50,7 @@ func (s *Server) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	page := pageParams(r)
-	found, err := s.store.SearchMessages(ctx, user, conversation, page.Before, query, page.Limit)
+	found, err := s.store.SearchMessages(ctx, user, conversation, page.Before, query, page.Limit, important)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

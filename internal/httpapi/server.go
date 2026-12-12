@@ -471,6 +471,7 @@ func (s *Server) Router() http.Handler {
 				// сообщения и реалтайм
 				r.Post("/users/{id}/messages", s.handleSendMessage)
 				r.Get("/conversations", s.handleConversations)
+				r.Get("/messages/important", s.handleImportantMessages)
 				r.Get("/messages/search", s.handleMessageSearch)
 				r.Get("/conversations/{id}/messages", s.handleMessages)
 				r.Get("/conversations/{id}/reactions", s.handleMessageReactions)

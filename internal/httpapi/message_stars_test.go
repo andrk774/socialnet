@@ -79,3 +79,31 @@ func TestMessageStars(t *testing.T) {
 		t.Fatalf("membership removal must clear marks: %d %v", count, err)
 	}
 }
+
+func TestImportantMessageSearch(t *testing.T) {
+	ts, _, _ := setupFull(t, 1000)
+	a, b, c := register(t, ts, "impa"), register(t, ts, "impb"), register(t, ts, "impc")
+	var ids []int64
+	for _, sender := range []*tuser{a, c} {
+		m := sender.req("POST", p("/users/%d/messages", b.ID), map[string]any{"body": "Find 100%"}, 201)
+		mid, cid := int64(m["id"].(float64)), int64(m["conversation_id"].(float64))
+		ids = append(ids, mid)
+		b.req("PUT", p("/conversations/%d/messages/%d/important", cid, mid), nil, 204)
+	}
+	path := p("/messages/important")
+	a.req("POST", p("/users/%d/messages", b.ID), map[string]any{"body": "Find 100% unmarked"}, 201)
+	if len(a.req("GET", path, nil, 200)["items"].([]any)) != 0 {
+		t.Fatal("privacy")
+	}
+	if len(b.req("GET", path+"?q=FIND", nil, 200)["items"].([]any)) != 2 {
+		t.Fatal("filter")
+	}
+	page := b.req("GET", path+"?limit=1", nil, 200)
+	if int64(page["next_cursor"].(float64)) != ids[1] {
+		t.Fatal(page)
+	}
+	rows := b.req("GET", p("/messages/important?before=%d", ids[1]), nil, 200)["items"].([]any)
+	if len(rows) != 1 || int64(rows[0].(map[string]any)["id"].(float64)) != ids[0] {
+		t.Fatal(rows)
+	}
+}

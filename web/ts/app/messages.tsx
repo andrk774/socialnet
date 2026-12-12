@@ -1,3 +1,4 @@
+import { ImportantMessages } from "./important-messages.js";
 import { ReactionBar, useReactions } from "./message-reactions.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
@@ -45,6 +46,7 @@ export function ConversationsPage() {
   return (
     <section>
       <h1>Сообщения</h1>
+      <ImportantMessages/>
       <AIChatEntry/>
       {list.data.items.length === 0 ? <Empty>Диалогов пока нет. Напишите кому-нибудь из друзей.</Empty> : (
         <ul class="conv-list">
@@ -205,7 +207,7 @@ export function ChatPage({ id }: { id: number }) {
   async function remove(m:Message){setMenu(null);if(!confirm("Удалить сообщение у всех участников?"))return;try{updateMessage(await del<Message>(`/conversations/${id}/messages/${m.id}`));if(editing?.id===m.id)cancelEdit();}catch(e){setError(e);}}
   async function star(mid:number){
     const important=!stars.ids.includes(mid);setMenu(null);
-    if(await stars.change(mid,important))setNotice(important?"Отметка сохранена в аккаунте":"Сообщение убрано из важного");
+    if(await stars.change(mid,important))setNotice(important?t("stars.saved"):t("stars.removed"));
   }
   async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice("Текст скопирован");setMenu(null);}catch(e){setError(e);}}
   async function copyLink(value:string){setMenu(null);try{await navigator.clipboard.writeText(value);setNotice("Ссылка скопирована");setLinksToCopy(null);setCopyManually(false);}catch{setLinksToCopy([value]);setCopyManually(true);}}
@@ -289,6 +291,10 @@ export function ChatPage({ id }: { id: number }) {
   }
 
   const legacyStars=(msgs??[]).filter(m=>!m.deleted_at&&m.kind!=="service"&&stars.legacy.includes(m.id)).map(m=>m.id);
+  useEffect(()=>{
+    const target=Number(new URLSearchParams(location.search).get("message"));
+    if(msgs!==null&&Number.isSafeInteger(target)&&target>0)void jump(target);
+  },[id,msgs===null]);
   const self = me()?.id;
   const visibleMessages=(msgs??[]).filter(m=>!showSearch||!search||m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
 
@@ -298,8 +304,8 @@ export function ChatPage({ id }: { id: number }) {
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
       {reactions.failed&&<button class="link" onClick={()=>void reactions.refresh()}>{t("chat.retryReactions")}</button>}
-      {stars.error&&<div><ErrorLine error={stars.error}/><button class="link" onClick={()=>void stars.refresh()}>Обновить важные сообщения</button></div>}
-      {legacyStars.length>0&&<p>Локальные отметки в загруженной переписке: {legacyStars.length}. <button disabled={!stars.ready||stars.migrating} onClick={()=>void stars.migrate(legacyStars)}>{stars.migrating?"Переносим отметки…":"Перенести отметки в аккаунт"}</button></p>}
+      {stars.error&&<div><ErrorLine error={stars.error}/><button class="link" onClick={()=>void stars.refresh()}>{t("stars.reload")}</button></div>}
+      {legacyStars.length>0&&<p>{t("stars.local")}: {legacyStars.length}. <button disabled={!stars.ready||stars.migrating} onClick={()=>void stars.migrate(legacyStars)}>{stars.migrating?t("stars.moving"):t("stars.import")}</button></p>}
       {notice&&<p role="status">{notice} <button class="link" onClick={()=>setNotice("")}>Закрыть</button></p>}
       {linksToCopy&&<ChatDialog title="Ссылки в сообщении" close={()=>setLinksToCopy(null)}>{copyManually?<><p>Браузер не разрешил копирование. Выделите ссылку и скопируйте её вручную.</p><input aria-label="Ссылка для копирования" readOnly value={linksToCopy[0]} onFocus={e=>e.currentTarget.select()}/></>:<div class="chat-choice-list">{linksToCopy.map(link=><button key={link} onClick={()=>void copyLink(link)} aria-label={`Копировать ссылку ${link}`} style="text-align:left;overflow-wrap:anywhere"><span>{link}</span></button>)}</div>}</ChatDialog>}
       {selected.length>0&&<div class="message-selection"><strong>Выбрано: {selected.length}</strong><button class="primary" onClick={()=>copy((msgs||[]).filter(m=>selected.includes(m.id)).map(m=>m.body||"").join("\n"))}>Копировать текст</button><button class="ghost" onClick={()=>setSelected([])}>Отменить выбор</button></div>}
@@ -336,7 +342,7 @@ export function ChatPage({ id }: { id: number }) {
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
                 <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ {t("chat.reply")}</button>
                 {(m.body||m.attachments.length>0)&&<button onClick={()=>{setMenu(null);setForward(m)}}>↗ Переслать сообщение</button>}
-                <button disabled={!stars.ready||stars.pending.includes(m.id)||stars.migrating} onClick={()=>void star(m.id)}>☆ {stars.ids.includes(m.id)?"Убрать из важного":"Отметить как важное"}</button>
+                <button disabled={!stars.ready||stars.pending.includes(m.id)||stars.migrating} onClick={()=>void star(m.id)}>☆ {stars.ids.includes(m.id)?t("stars.remove"):t("stars.add")}</button>
                 {m.body&&<button onClick={()=>copy(m.body!)}>Копировать текст</button>}
                 {m.body&&messageLinks(m.body).length>0&&<button onClick={()=>chooseLink(m.body!)}>Копировать ссылку{messageLinks(m.body).length>1?"…":""}</button>}
                 {m.sender_id===self&&<button onClick={()=>edit(m)}><Icon name="edit"/>Редактировать</button>}
