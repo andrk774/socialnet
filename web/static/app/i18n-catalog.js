@@ -1215,5 +1215,321 @@ export const catalog = {
     "auth.qrExpiry": {
         "ru": "Код действует ещё {seconds} с.",
         "en": "Code valid for {seconds} s"
+    },
+    "ai.ui.001": {
+        "ru": "Искусственный интеллект",
+        "en": "Artificial intelligence"
+    },
+    "ai.ui.002": {
+        "ru": "Режим подключения",
+        "en": "Connection mode"
+    },
+    "ai.ui.003": {
+        "ru": "Выключено",
+        "en": "Off"
+    },
+    "ai.ui.004": {
+        "ru": "Прямое подключение",
+        "en": "Direct connection"
+    },
+    "ai.ui.005": {
+        "ru": "Через Mango AI",
+        "en": "Through Mango AI"
+    },
+    "ai.ui.006": {
+        "ru": "Формат провайдера",
+        "en": "Provider format"
+    },
+    "ai.ui.007": {
+        "ru": "Совместимый API (Bearer)",
+        "en": "Compatible API (Bearer)"
+    },
+    "ai.ui.008": {
+        "ru": "Разрешить всем пользователям (иначе только администраторам)",
+        "en": "Allow all users (otherwise administrators only)"
+    },
+    "ai.ui.009": {
+        "ru": "Адрес API (прямое подключение — HTTPS)",
+        "en": "API address (HTTPS for direct connections)"
+    },
+    "ai.ui.010": {
+        "ru": "Модель текста",
+        "en": "Text model"
+    },
+    "ai.ui.011": {
+        "ru": "Идентификатор модели у провайдера",
+        "en": "Provider model ID"
+    },
+    "ai.ui.012": {
+        "ru": "Модель изображений",
+        "en": "Image model"
+    },
+    "ai.ui.013": {
+        "ru": "Оставьте пустым, чтобы отключить генерацию стикеров",
+        "en": "Leave empty to disable sticker generation"
+    },
+    "ai.ui.014": {
+        "ru": "Автоматически создавать субтитры новых видео",
+        "en": "Automatically caption new videos"
+    },
+    "ai.ui.015": {
+        "ru": "Модель распознавания с временными метками",
+        "en": "Transcription model with timestamps"
+    },
+    "ai.ui.016": {
+        "ru": "Модель с verbose_json и segments",
+        "en": "Model supporting verbose_json and segments"
+    },
+    "ai.ui.017": {
+        "ru": "Аудиодорожка новых видео передаётся настроенному провайдеру. Нужен совместимый audio/transcriptions API с временными метками. На каждые начатые 5 минут видео резервируется один запрос; максимум 6 резервов. Исправления автора сохраняются.",
+        "en": "Audio from new videos is sent to the configured provider. A compatible audio/transcriptions API with timestamps is required. One request is reserved for each started 5 minutes of video, up to 6 reservations. Author edits are preserved."
+    },
+    "ai.ui.018": {
+        "ru": "API-ключ",
+        "en": "API key"
+    },
+    "ai.ui.019": {
+        "ru": "Сохранён — пустое поле не меняет ключ",
+        "en": "Saved — leave empty to keep the key"
+    },
+    "ai.ui.020": {
+        "ru": "Введите ключ провайдера",
+        "en": "Enter the provider key"
+    },
+    "ai.ui.021": {
+        "ru": "Удалить ключ",
+        "en": "Delete key"
+    },
+    "ai.ui.022": {
+        "ru": "Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.",
+        "en": "Daily limit per user: 30 text requests (including AI chat) and 5 images, including failed attempts. The provider may charge for requests. Editing sends the selected text; AI chat sends your question and up to 10 recent message pairs from that AI conversation. Private messages with other users are not sent."
+    },
+    "ai.ui.023": {
+        "ru": "Месячный резерв, USD",
+        "en": "Monthly budget reservation, USD"
+    },
+    "ai.ui.024": {
+        "ru": "Резерв на запрос, USD",
+        "en": "Reservation per request, USD"
+    },
+    "ai.ui.025": {
+        "ru": "Резерв ограничивает попытки, но не является счётом провайдера. Ошибки также расходуют резерв. Для Mango AI оператор задаёт доверенный SOCIAL_AI_GATEWAY_URL; здесь укажите тот же адрес и отдельный ключ приложения. Пустая модель отключает соответствующую возможность. OCR здесь не подключается.",
+        "en": "Reservations limit attempts and do not represent provider billing. Failed attempts also consume the reservation. For Mango AI, the operator sets a trusted SOCIAL_AI_GATEWAY_URL; enter that address and a separate application key here. An empty model disables its feature. OCR is not configured here."
+    },
+    "ai.ui.027": {
+        "ru": "Сохранить настройки ИИ",
+        "en": "Save AI settings"
+    },
+    "ai.ui.028": {
+        "ru": "Проверить сохранённый текстовый API · возможен расход",
+        "en": "Test saved text API · charges may apply"
+    },
+    "ai.ui.029": {
+        "ru": "Сохранено. Запросы провайдеру при сохранении не отправляются.",
+        "en": "Saved. Saving settings does not send requests to the provider."
+    },
+    "ai.ui.030": {
+        "ru": "Помощь ИИ с текстом",
+        "en": "AI writing assistance"
+    },
+    "ai.ui.031": {
+        "ru": "ИИ получит только текст вашего черновика.",
+        "en": "The AI will receive only your draft text."
+    },
+    "ai.ui.032": {
+        "ru": "ИИ работает…",
+        "en": "AI is working…"
+    },
+    "ai.ui.033": {
+        "ru": "Улучшить текст с ИИ",
+        "en": "Improve text with AI"
+    },
+    "ai.ui.034": {
+        "ru": "Вставить в черновик",
+        "en": "Insert into draft"
+    },
+    "ai.ui.036": {
+        "ru": "Выберите PNG, JPEG или GIF до 10 МБ",
+        "en": "Choose a PNG, JPEG or GIF up to 10 MB"
+    },
+    "ai.ui.037": {
+        "ru": "Стикер с ИИ",
+        "en": "AI sticker"
+    },
+    "ai.ui.038": {
+        "ru": "Нарисуйте идею, опишите изменения и при желании добавьте картинку-пример.",
+        "en": "Draw your idea, describe changes and optionally add a reference image."
+    },
+    "ai.ui.039": {
+        "ru": "Основа стикера",
+        "en": "Sticker source"
+    },
+    "ai.ui.040": {
+        "ru": "Нарисовать",
+        "en": "Draw"
+    },
+    "ai.ui.041": {
+        "ru": "Загрузить картинку",
+        "en": "Upload image"
+    },
+    "ai.ui.042": {
+        "ru": "По описанию",
+        "en": "From description"
+    },
+    "ai.ui.043": {
+        "ru": "Исходная картинка",
+        "en": "Source image"
+    },
+    "ai.ui.044": {
+        "ru": "Изображение для изменения с ИИ",
+        "en": "Image to edit with AI"
+    },
+    "ai.ui.045": {
+        "ru": "Исходная картинка для ИИ",
+        "en": "Source image for AI"
+    },
+    "ai.ui.046": {
+        "ru": "Убрать исходную картинку",
+        "en": "Remove source image"
+    },
+    "ai.ui.047": {
+        "ru": "Стикер с ИИ: опишите картинку",
+        "en": "AI sticker: describe the image"
+    },
+    "ai.ui.048": {
+        "ru": "Что улучшить с ИИ?",
+        "en": "What should the AI improve?"
+    },
+    "ai.ui.049": {
+        "ru": "Например: весёлый кот машет лапой",
+        "en": "For example: a happy cat waving its paw"
+    },
+    "ai.ui.050": {
+        "ru": "Например: сохрани мой рисунок, сделай линии аккуратнее, а цвета — как на примере",
+        "en": "For example: preserve my drawing, clean up the lines and match the reference colors"
+    },
+    "ai.ui.051": {
+        "ru": "Картинка-пример",
+        "en": "Reference image"
+    },
+    "ai.ui.052": {
+        "ru": "· необязательно",
+        "en": "· optional"
+    },
+    "ai.ui.053": {
+        "ru": "Картинка-пример для ИИ",
+        "en": "Reference image for AI"
+    },
+    "ai.ui.054": {
+        "ru": "Пример задаёт стиль и детали, а основой остаётся ваш рисунок или исходная картинка.",
+        "en": "The reference guides style and details; your drawing or source image remains the basis."
+    },
+    "ai.ui.055": {
+        "ru": "Выбранная модель ИИ не поддерживает отдельный пример. Можно улучшить исходник по описанию.",
+        "en": "The selected AI model does not support a separate reference image. You can edit the source using a description."
+    },
+    "ai.ui.056": {
+        "ru": "Убрать пример",
+        "en": "Remove reference"
+    },
+    "ai.ui.057": {
+        "ru": "Исходник, описание и выбранный пример будут отправлены провайдеру ИИ.",
+        "en": "The source, description and selected reference will be sent to the AI provider."
+    },
+    "ai.ui.058": {
+        "ru": "Описание будет отправлено провайдеру ИИ.",
+        "en": "The description will be sent to the AI provider."
+    },
+    "ai.ui.059": {
+        "ru": "Результат сохранится в стикерах. Каждый новый вариант использует лимит ИИ.",
+        "en": "The result will be saved to your stickers. Each new variation uses your AI quota."
+    },
+    "ai.ui.060": {
+        "ru": "Создаём вариант…",
+        "en": "Creating variation…"
+    },
+    "ai.ui.061": {
+        "ru": "Улучшить с ИИ",
+        "en": "Improve with AI"
+    },
+    "ai.ui.062": {
+        "ru": "Создать ещё вариант",
+        "en": "Create another variation"
+    },
+    "ai.ui.063": {
+        "ru": "Создать с ИИ",
+        "en": "Create with AI"
+    },
+    "ai.ui.064": {
+        "ru": "Созданный стикер",
+        "en": "Generated sticker"
+    },
+    "ai.ui.065": {
+        "ru": "Результат ИИ",
+        "en": "AI result"
+    },
+    "ai.ui.066": {
+        "ru": "Сохранён в «Моих стикерах»",
+        "en": "Saved to My stickers"
+    },
+    "ai.ui.067": {
+        "ru": "Сохранить стикер",
+        "en": "Save sticker"
+    },
+    "ai.ui.068": {
+        "ru": "Изменить этот результат",
+        "en": "Edit this result"
+    },
+    "ai.ui.069": {
+        "ru": "Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.",
+        "en": "Your drawing stays in the Draw tab until this window is closed."
+    },
+    "ai.ui.070": {
+        "ru": "Не удалось сохранить рисунок. Попробуйте ещё раз.",
+        "en": "Could not save the drawing. Try again."
+    },
+    "ai.ui.071": {
+        "ru": "Инструменты рисования",
+        "en": "Drawing tools"
+    },
+    "ai.ui.072": {
+        "ru": "Кисть",
+        "en": "Brush"
+    },
+    "ai.ui.073": {
+        "ru": "Ластик",
+        "en": "Eraser"
+    },
+    "ai.ui.074": {
+        "ru": "Цвет",
+        "en": "Color"
+    },
+    "ai.ui.075": {
+        "ru": "Толщина",
+        "en": "Width"
+    },
+    "ai.ui.076": {
+        "ru": "Холст для рисунка",
+        "en": "Drawing canvas"
+    },
+    "ai.ui.077": {
+        "ru": "Можно загрузить картинку вместо рисования.",
+        "en": "You can upload an image instead of drawing."
+    },
+    "ai.ui.078": {
+        "ru": "Нарисуйте свою идею",
+        "en": "Draw your idea"
+    },
+    "ai.ui.079": {
+        "ru": "Отменить штрих",
+        "en": "Undo stroke"
+    },
+    "ai.ui.080": {
+        "ru": "Повторить штрих",
+        "en": "Redo stroke"
+    },
+    "ai.ui.082": {
+        "ru": "Рисуйте мышью, пальцем или пером. Можно отменить последние 16 действий, включая очистку. Рисунок хранится до закрытия окна.",
+        "en": "Draw with a mouse, finger or pen. You can undo the last 16 actions, including clearing. Your drawing stays until the window is closed."
     }
 };

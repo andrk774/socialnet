@@ -1,3 +1,4 @@
+import { tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, put, post, upload } from "./api.js";
@@ -6,6 +7,7 @@ import { Graffiti, drawingFile } from "./graffiti.js";
 import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
 export function AIPanel() {
+    useLocale();
     const [data, setData] = useState();
     const [key, setKey] = useState("");
     const [clear, setClear] = useState(false);
@@ -16,7 +18,7 @@ export function AIPanel() {
     function change(k, v) { if (data)
         setData({ ...data, [k]: v }); setSaved(false); }
     return h("section", { class: "music-panel" },
-        h("h2", null, "\u0418\u0441\u043A\u0443\u0441\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439 \u0438\u043D\u0442\u0435\u043B\u043B\u0435\u043A\u0442"),
+        h("h2", null, tr("Искусственный интеллект")),
         h(ErrorLine, { error: error }),
         data && h("form", { onSubmit: async (e) => { e.preventDefault(); if (busy)
                 return; setBusy(true); setError(null); setSaved(false); try {
@@ -34,51 +36,54 @@ export function AIPanel() {
             } } },
             h("fieldset", { disabled: busy, style: "display:grid;gap:14px;border:0;padding:0;min-width:0" },
                 h("label", null,
-                    "\u0420\u0435\u0436\u0438\u043C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F",
+                    tr("Режим подключения"),
                     h("select", { value: data.mode, onChange: e => change("mode", e.currentTarget.value) },
-                        h("option", { value: "off" }, "\u0412\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E"),
-                        h("option", { value: "direct" }, "\u041F\u0440\u044F\u043C\u043E\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435"),
-                        h("option", { value: "gateway" }, "\u0427\u0435\u0440\u0435\u0437 Mango AI"))),
+                        h("option", { value: "off" }, tr("Выключено")),
+                        h("option", { value: "direct" }, tr("Прямое подключение")),
+                        h("option", { value: "gateway" }, tr("Через Mango AI")))),
                 h("label", null,
-                    "\u0424\u043E\u0440\u043C\u0430\u0442 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430",
+                    tr("Формат провайдера"),
                     h("select", { value: data.provider, onChange: e => { const provider = e.currentTarget.value; setData({ ...data, provider, base_url: provider === "yandex" ? "https://ai.api.cloud.yandex.net/v1" : provider === "openai" ? "https://api.openai.com/v1" : data.base_url }); setSaved(false); } },
                         h("option", { value: "openai" }, "OpenAI"),
                         h("option", { value: "yandex" }, "Yandex AI Studio (Api-Key)"),
-                        h("option", { value: "compatible" }, "\u0421\u043E\u0432\u043C\u0435\u0441\u0442\u0438\u043C\u044B\u0439 API (Bearer)"))),
+                        h("option", { value: "compatible" }, tr("Совместимый API (Bearer)")))),
                 h("label", null,
                     h("input", { type: "checkbox", checked: data.allow_users, onChange: e => change("allow_users", e.currentTarget.checked) }),
-                    " \u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u0432\u0441\u0435\u043C \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C (\u0438\u043D\u0430\u0447\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430\u043C)"),
+                    " ",
+                    tr("Разрешить всем пользователям (иначе только администраторам)")),
                 h("label", null,
-                    "\u0410\u0434\u0440\u0435\u0441 API (\u043F\u0440\u044F\u043C\u043E\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u2014 HTTPS)",
+                    tr("Адрес API (прямое подключение — HTTPS)"),
                     h("input", { type: "url", required: true, maxLength: 512, value: data.base_url, onInput: e => change("base_url", e.currentTarget.value) })),
                 h("label", null,
-                    "\u041C\u043E\u0434\u0435\u043B\u044C \u0442\u0435\u043A\u0441\u0442\u0430",
-                    h("input", { maxLength: 128, value: data.text_model, placeholder: "\u0418\u0434\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440 \u043C\u043E\u0434\u0435\u043B\u0438 \u0443 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430", onInput: e => change("text_model", e.currentTarget.value) })),
+                    tr("Модель текста"),
+                    h("input", { maxLength: 128, value: data.text_model, placeholder: tr("Идентификатор модели у провайдера"), onInput: e => change("text_model", e.currentTarget.value) })),
                 h("label", null,
-                    "\u041C\u043E\u0434\u0435\u043B\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0439",
-                    h("input", { maxLength: 128, value: data.image_model, placeholder: "\u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u0443\u0441\u0442\u044B\u043C, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0433\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044E \u0441\u0442\u0438\u043A\u0435\u0440\u043E\u0432", onInput: e => change("image_model", e.currentTarget.value) })),
+                    tr("Модель изображений"),
+                    h("input", { maxLength: 128, value: data.image_model, placeholder: tr("Оставьте пустым, чтобы отключить генерацию стикеров"), onInput: e => change("image_model", e.currentTarget.value) })),
                 h("label", null,
                     h("input", { type: "checkbox", checked: data.auto_captions ?? false, onChange: e => change("auto_captions", e.currentTarget.checked) }),
-                    " \u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u0441\u043E\u0437\u0434\u0430\u0432\u0430\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u043D\u043E\u0432\u044B\u0445 \u0432\u0438\u0434\u0435\u043E"),
+                    " ",
+                    tr("Автоматически создавать субтитры новых видео")),
                 h("label", null,
-                    "\u041C\u043E\u0434\u0435\u043B\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u044F \u0441 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u043C\u0438 \u043C\u0435\u0442\u043A\u0430\u043C\u0438",
-                    h("input", { maxLength: 128, value: data.speech_model ?? "", placeholder: "\u041C\u043E\u0434\u0435\u043B\u044C \u0441 verbose_json \u0438 segments", onInput: e => change("speech_model", e.currentTarget.value) })),
-                h("p", { class: "muted" }, "\u0410\u0443\u0434\u0438\u043E\u0434\u043E\u0440\u043E\u0436\u043A\u0430 \u043D\u043E\u0432\u044B\u0445 \u0432\u0438\u0434\u0435\u043E \u043F\u0435\u0440\u0435\u0434\u0430\u0451\u0442\u0441\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C\u0443 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0443. \u041D\u0443\u0436\u0435\u043D \u0441\u043E\u0432\u043C\u0435\u0441\u0442\u0438\u043C\u044B\u0439 audio/transcriptions API \u0441 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u043C\u0438 \u043C\u0435\u0442\u043A\u0430\u043C\u0438. \u041D\u0430 \u043A\u0430\u0436\u0434\u044B\u0435 \u043D\u0430\u0447\u0430\u0442\u044B\u0435 5 \u043C\u0438\u043D\u0443\u0442 \u0432\u0438\u0434\u0435\u043E \u0440\u0435\u0437\u0435\u0440\u0432\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0437\u0430\u043F\u0440\u043E\u0441; \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C 6 \u0440\u0435\u0437\u0435\u0440\u0432\u043E\u0432. \u0418\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u0430\u0432\u0442\u043E\u0440\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442\u0441\u044F."),
+                    tr("Модель распознавания с временными метками"),
+                    h("input", { maxLength: 128, value: data.speech_model ?? "", placeholder: tr("Модель с verbose_json и segments"), onInput: e => change("speech_model", e.currentTarget.value) })),
+                h("p", { class: "muted" }, tr("Аудиодорожка новых видео передаётся настроенному провайдеру. Нужен совместимый audio/transcriptions API с временными метками. На каждые начатые 5 минут видео резервируется один запрос; максимум 6 резервов. Исправления автора сохраняются.")),
                 h("label", null,
-                    "API-\u043A\u043B\u044E\u0447",
-                    h("input", { type: "password", autoComplete: "new-password", maxLength: 4096, disabled: clear, value: key, placeholder: data.key_set ? "Сохранён — пустое поле не меняет ключ" : "Введите ключ провайдера", onInput: e => { setKey(e.currentTarget.value); setSaved(false); } })),
+                    tr("API-ключ"),
+                    h("input", { type: "password", autoComplete: "new-password", maxLength: 4096, disabled: clear, value: key, placeholder: data.key_set ? tr("Сохранён — пустое поле не меняет ключ") : tr("Введите ключ провайдера"), onInput: e => { setKey(e.currentTarget.value); setSaved(false); } })),
                 h("label", null,
                     h("input", { type: "checkbox", checked: clear, onChange: e => { setClear(e.currentTarget.checked); setSaved(false); } }),
-                    " \u0423\u0434\u0430\u043B\u0438\u0442\u044C \u043A\u043B\u044E\u0447"),
-                h("p", { class: "muted" }, "\u041B\u0438\u043C\u0438\u0442 \u043D\u0430 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0432 \u0441\u0443\u0442\u043A\u0438: 30 \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u0432 \u0442\u0435\u043A\u0441\u0442\u0430 (\u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0447\u0430\u0442 \u0441 \u0418\u0418) \u0438 5 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0439, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u043D\u0435\u0443\u0434\u0430\u0447\u043D\u044B\u0435 \u043F\u043E\u043F\u044B\u0442\u043A\u0438. \u041F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u043C\u043E\u0436\u0435\u0442 \u0441\u043F\u0438\u0441\u044B\u0432\u0430\u0442\u044C \u043E\u043F\u043B\u0430\u0442\u0443 \u0437\u0430 \u0437\u0430\u043F\u0440\u043E\u0441\u044B. \u041F\u0440\u0438 \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u0442\u0435\u043A\u0441\u0442; \u0432 \u0447\u0430\u0442\u0435 \u0441 \u0418\u0418 \u2014 \u0432\u043E\u043F\u0440\u043E\u0441 \u0438 \u0434\u043E 10 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 \u043F\u0430\u0440 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u044D\u0442\u043E\u0433\u043E \u0434\u0438\u0430\u043B\u043E\u0433\u0430. \u041B\u0438\u0447\u043D\u0430\u044F \u043F\u0435\u0440\u0435\u043F\u0438\u0441\u043A\u0430 \u0441 \u0434\u0440\u0443\u0433\u0438\u043C\u0438 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438 \u043D\u0435 \u043F\u0435\u0440\u0435\u0434\u0430\u0451\u0442\u0441\u044F."),
+                    " ",
+                    tr("Удалить ключ")),
+                h("p", { class: "muted" }, tr("Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.")),
                 h("label", null,
-                    "\u041C\u0435\u0441\u044F\u0447\u043D\u044B\u0439 \u0440\u0435\u0437\u0435\u0440\u0432, USD",
+                    tr("Месячный резерв, USD"),
                     h("input", { type: "number", min: "0.01", max: "1000", step: "0.01", value: data.monthly_microusd / 1000000, onInput: e => change("monthly_microusd", Math.round(Number(e.currentTarget.value) * 1000000)) })),
                 h("label", null,
-                    "\u0420\u0435\u0437\u0435\u0440\u0432 \u043D\u0430 \u0437\u0430\u043F\u0440\u043E\u0441, USD",
+                    tr("Резерв на запрос, USD"),
                     h("input", { type: "number", min: "0.000001", step: "0.000001", value: data.request_microusd / 1000000, onInput: e => change("request_microusd", Math.round(Number(e.currentTarget.value) * 1000000)) })),
-                h("p", { class: "muted" }, "\u0420\u0435\u0437\u0435\u0440\u0432 \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0438\u0432\u0430\u0435\u0442 \u043F\u043E\u043F\u044B\u0442\u043A\u0438, \u043D\u043E \u043D\u0435 \u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0441\u0447\u0451\u0442\u043E\u043C \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430. \u041E\u0448\u0438\u0431\u043A\u0438 \u0442\u0430\u043A\u0436\u0435 \u0440\u0430\u0441\u0445\u043E\u0434\u0443\u044E\u0442 \u0440\u0435\u0437\u0435\u0440\u0432. \u0414\u043B\u044F Mango AI \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440 \u0437\u0430\u0434\u0430\u0451\u0442 \u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u044B\u0439 SOCIAL_AI_GATEWAY_URL; \u0437\u0434\u0435\u0441\u044C \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u043E\u0442 \u0436\u0435 \u0430\u0434\u0440\u0435\u0441 \u0438 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F. \u041F\u0443\u0441\u0442\u0430\u044F \u043C\u043E\u0434\u0435\u043B\u044C \u043E\u0442\u043A\u043B\u044E\u0447\u0430\u0435\u0442 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044E\u0449\u0443\u044E \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E\u0441\u0442\u044C. OCR \u0437\u0434\u0435\u0441\u044C \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0430\u0435\u0442\u0441\u044F."),
-                h("button", { type: "submit", class: "primary", style: "justify-self:start" }, busy ? "Сохранение…" : "Сохранить настройки ИИ"),
+                h("p", { class: "muted" }, tr("Резерв ограничивает попытки, но не является счётом провайдера. Ошибки также расходуют резерв. Для Mango AI оператор задаёт доверенный SOCIAL_AI_GATEWAY_URL; здесь укажите тот же адрес и отдельный ключ приложения. Пустая модель отключает соответствующую возможность. OCR здесь не подключается.")),
+                h("button", { type: "submit", class: "primary", style: "justify-self:start" }, busy ? tr("Сохранение…") : tr("Сохранить настройки ИИ")),
                 h("button", { type: "button", onClick: async () => { setBusy(true); setError(null); try {
                         const r = await post("/admin/ai/test", { kind: "text" });
                         alert(r.message);
@@ -88,10 +93,11 @@ export function AIPanel() {
                     }
                     finally {
                         setBusy(false);
-                    } } }, "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0439 \u0442\u0435\u043A\u0441\u0442\u043E\u0432\u044B\u0439 API \u00B7 \u0432\u043E\u0437\u043C\u043E\u0436\u0435\u043D \u0440\u0430\u0441\u0445\u043E\u0434")),
-            saved && h("p", { role: "status" }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E. \u0417\u0430\u043F\u0440\u043E\u0441\u044B \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0443 \u043F\u0440\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0438 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u044E\u0442\u0441\u044F.")));
+                    } } }, tr("Проверить сохранённый текстовый API · возможен расход"))),
+            saved && h("p", { role: "status" }, tr("Сохранено. Запросы провайдеру при сохранении не отправляются."))));
 }
 export function AIText({ text, apply }) {
+    useLocale();
     const [enabled, setEnabled] = useState(false);
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState("");
@@ -101,8 +107,8 @@ export function AIText({ text, apply }) {
         return null;
     return h("aside", null,
         h("details", { class: "chat-ai-details" },
-            h("summary", null, "\u041F\u043E\u043C\u043E\u0449\u044C \u0418\u0418 \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C"),
-            h("p", { class: "muted" }, "\u0418\u0418 \u043F\u043E\u043B\u0443\u0447\u0438\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0442\u0435\u043A\u0441\u0442 \u0432\u0430\u0448\u0435\u0433\u043E \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430."),
+            h("summary", null, tr("Помощь ИИ с текстом")),
+            h("p", { class: "muted" }, tr("ИИ получит только текст вашего черновика.")),
             h("button", { type: "button", disabled: busy || !text.trim(), onClick: async () => { setBusy(true); setError(null); setResult(""); try {
                     setResult((await post("/ai/generate", { kind: "text", prompt: text })).text);
                 }
@@ -111,14 +117,15 @@ export function AIText({ text, apply }) {
                 }
                 finally {
                     setBusy(false);
-                } } }, busy ? "ИИ работает…" : "Улучшить текст с ИИ"),
+                } } }, busy ? tr("ИИ работает…") : tr("Улучшить текст с ИИ")),
             h(ErrorLine, { error: error }),
             result && h("div", null,
                 h("p", { style: "white-space:pre-wrap" }, result),
-                h("button", { type: "button", onClick: () => { apply(result); setResult(""); } }, "\u0412\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
-                h("button", { type: "button", onClick: () => setResult("") }, "\u041E\u0442\u043C\u0435\u043D\u0430"))));
+                h("button", { type: "button", onClick: () => { apply(result); setResult(""); } }, tr("Вставить в черновик")),
+                h("button", { type: "button", onClick: () => setResult("") }, tr("Отмена")))));
 }
 export function AISticker({ created }) {
+    useLocale();
     useChatDesign();
     const [enabled, setEnabled] = useState(false), [references, setReferences] = useState(false), [prompt, setPrompt] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(null);
     const [mode, setMode] = useState("draw"), [hasDrawing, setHasDrawing] = useState(false);
@@ -136,7 +143,7 @@ export function AISticker({ created }) {
     } const url = URL.createObjectURL(referenceFile); setReferencePreview(url); return () => URL.revokeObjectURL(url); }, [referenceFile]);
     const hasBase = mode === "draw" ? hasDrawing : mode === "upload" ? !!(file || source) : false;
     function validFile(selected) { if (!["image/png", "image/jpeg", "image/gif"].includes(selected.type) || selected.size > 10 * 1024 * 1024) {
-        setError(new Error("Выберите PNG, JPEG или GIF до 10 МБ"));
+        setError(new Error(tr("Выберите PNG, JPEG или GIF до 10 МБ")));
         return false;
     } setError(null); return true; }
     async function saveResult(photo) { await created(photo); setSaved(true); }
@@ -187,47 +194,51 @@ export function AISticker({ created }) {
     return h("div", { class: "ai-sticker-editor", "aria-busy": busy },
         h("h4", null,
             h(Icon, { name: "sticker" }),
-            " \u0421\u0442\u0438\u043A\u0435\u0440 \u0441 \u0418\u0418"),
-        h("p", { class: "muted" }, "\u041D\u0430\u0440\u0438\u0441\u0443\u0439\u0442\u0435 \u0438\u0434\u0435\u044E, \u043E\u043F\u0438\u0448\u0438\u0442\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0438 \u043F\u0440\u0438 \u0436\u0435\u043B\u0430\u043D\u0438\u0438 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443-\u043F\u0440\u0438\u043C\u0435\u0440."),
-        h("div", { class: "graffiti-modes", role: "group", "aria-label": "\u041E\u0441\u043D\u043E\u0432\u0430 \u0441\u0442\u0438\u043A\u0435\u0440\u0430" }, [['draw', 'Нарисовать'], ['upload', 'Загрузить картинку'], ['text', 'По описанию']].map(([value, label]) => h("button", { key: value, type: "button", "aria-pressed": mode === value, disabled: busy, onClick: () => { setMode(value); setError(null); } }, label))),
+            " ",
+            tr("Стикер с ИИ")),
+        h("p", { class: "muted" }, tr("Нарисуйте идею, опишите изменения и при желании добавьте картинку-пример.")),
+        h("div", { class: "graffiti-modes", role: "group", "aria-label": tr("Основа стикера") }, [['draw', tr("Нарисовать")], ['upload', tr("Загрузить картинку")], ['text', tr("По описанию")]].map(([value, label]) => h("button", { key: value, type: "button", "aria-pressed": mode === value, disabled: busy, onClick: () => { setMode(value); setError(null); } }, label))),
         h("div", { hidden: mode !== "draw" },
             h(Graffiti, { canvasRef: canvas, disabled: busy, changed: ink => { drawingSource.current = undefined; setHasDrawing(ink); } })),
         h("div", { hidden: mode !== "upload" },
             h("label", { class: "ai-sticker-file" },
-                "\u0418\u0441\u0445\u043E\u0434\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430",
-                h("input", { type: "file", accept: "image/png,image/jpeg,image/gif", disabled: busy, "aria-label": "\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u0434\u043B\u044F \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0441 \u0418\u0418", onChange: e => { const selected = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (selected && validFile(selected)) {
+                tr("Исходная картинка"),
+                h("input", { type: "file", accept: "image/png,image/jpeg,image/gif", disabled: busy, "aria-label": tr("Изображение для изменения с ИИ"), onChange: e => { const selected = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (selected && validFile(selected)) {
                         setFile(selected);
                         setSource(undefined);
                     } } })),
             (preview || source) && h("div", { class: "ai-sticker-source" },
-                h("img", { src: preview || source?.thumb_url || source?.url, alt: "\u0418\u0441\u0445\u043E\u0434\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0434\u043B\u044F \u0418\u0418" }),
-                h("button", { type: "button", class: "ghost", disabled: busy, onClick: () => { setFile(undefined); setSource(undefined); } }, "\u0423\u0431\u0440\u0430\u0442\u044C \u0438\u0441\u0445\u043E\u0434\u043D\u0443\u044E \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443"))),
+                h("img", { src: preview || source?.thumb_url || source?.url, alt: tr("Исходная картинка для ИИ") }),
+                h("button", { type: "button", class: "ghost", disabled: busy, onClick: () => { setFile(undefined); setSource(undefined); } }, tr("Убрать исходную картинку")))),
         h("label", { class: "graffiti-description" },
-            mode === "text" ? "Стикер с ИИ: опишите картинку" : "Что улучшить с ИИ?",
-            h("textarea", { maxLength: 1000, disabled: busy, value: prompt, placeholder: mode === "text" ? "Например: весёлый кот машет лапой" : "Например: сохрани мой рисунок, сделай линии аккуратнее, а цвета — как на примере", onInput: e => setPrompt(e.currentTarget.value) })),
+            mode === "text" ? tr("Стикер с ИИ: опишите картинку") : tr("Что улучшить с ИИ?"),
+            h("textarea", { maxLength: 1000, disabled: busy, value: prompt, placeholder: mode === "text" ? tr("Например: весёлый кот машет лапой") : tr("Например: сохрани мой рисунок, сделай линии аккуратнее, а цвета — как на примере"), onInput: e => setPrompt(e.currentTarget.value) })),
         mode !== "text" && h("div", { class: "graffiti-reference" },
             h("label", { class: "ai-sticker-file" },
                 h(Icon, { name: "photo" }),
-                " \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430-\u043F\u0440\u0438\u043C\u0435\u0440 ",
-                h("span", { class: "muted" }, "\u00B7 \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E"),
-                h("input", { type: "file", accept: "image/png,image/jpeg,image/gif", disabled: busy || !references, "aria-label": "\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430-\u043F\u0440\u0438\u043C\u0435\u0440 \u0434\u043B\u044F \u0418\u0418", onChange: e => { const selected = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (selected && validFile(selected)) {
+                " ",
+                tr("Картинка-пример"),
+                " ",
+                h("span", { class: "muted" }, tr("· необязательно")),
+                h("input", { type: "file", accept: "image/png,image/jpeg,image/gif", disabled: busy || !references, "aria-label": tr("Картинка-пример для ИИ"), onChange: e => { const selected = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (selected && validFile(selected)) {
                         setReferenceFile(selected);
                         setReference(undefined);
                     } } })),
-            references ? h("p", { class: "muted" }, "\u041F\u0440\u0438\u043C\u0435\u0440 \u0437\u0430\u0434\u0430\u0451\u0442 \u0441\u0442\u0438\u043B\u044C \u0438 \u0434\u0435\u0442\u0430\u043B\u0438, \u0430 \u043E\u0441\u043D\u043E\u0432\u043E\u0439 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432\u0430\u0448 \u0440\u0438\u0441\u0443\u043D\u043E\u043A \u0438\u043B\u0438 \u0438\u0441\u0445\u043E\u0434\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430.") : h("p", { class: "muted" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043D\u0430\u044F \u043C\u043E\u0434\u0435\u043B\u044C \u0418\u0418 \u043D\u0435 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u043F\u0440\u0438\u043C\u0435\u0440. \u041C\u043E\u0436\u043D\u043E \u0443\u043B\u0443\u0447\u0448\u0438\u0442\u044C \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u043F\u043E \u043E\u043F\u0438\u0441\u0430\u043D\u0438\u044E."),
+            references ? h("p", { class: "muted" }, tr("Пример задаёт стиль и детали, а основой остаётся ваш рисунок или исходная картинка.")) : h("p", { class: "muted" }, tr("Выбранная модель ИИ не поддерживает отдельный пример. Можно улучшить исходник по описанию.")),
             (referencePreview || reference) && h("div", { class: "ai-sticker-source" },
-                h("img", { src: referencePreview || reference?.thumb_url || reference?.url, alt: "\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430-\u043F\u0440\u0438\u043C\u0435\u0440 \u0434\u043B\u044F \u0418\u0418" }),
-                h("button", { type: "button", disabled: busy, onClick: () => { setReferenceFile(undefined); setReference(undefined); } }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043F\u0440\u0438\u043C\u0435\u0440"))),
+                h("img", { src: referencePreview || reference?.thumb_url || reference?.url, alt: tr("Картинка-пример для ИИ") }),
+                h("button", { type: "button", disabled: busy, onClick: () => { setReferenceFile(undefined); setReference(undefined); } }, tr("Убрать пример")))),
         h("p", { class: "muted" },
-            mode !== "text" ? "Исходник, описание и выбранный пример будут отправлены провайдеру ИИ." : "Описание будет отправлено провайдеру ИИ.",
-            " \u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0432 \u0441\u0442\u0438\u043A\u0435\u0440\u0430\u0445. \u041A\u0430\u0436\u0434\u044B\u0439 \u043D\u043E\u0432\u044B\u0439 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442 \u043B\u0438\u043C\u0438\u0442 \u0418\u0418."),
-        h("button", { class: "primary graffiti-generate", type: "button", disabled: busy || !prompt.trim() || (mode !== "text" && !hasBase), onClick: () => void generate() }, busy ? "Создаём вариант…" : mode !== "text" ? "Улучшить с ИИ" : result ? "Создать ещё вариант" : "Создать с ИИ"),
+            mode !== "text" ? tr("Исходник, описание и выбранный пример будут отправлены провайдеру ИИ.") : tr("Описание будет отправлено провайдеру ИИ."),
+            " ",
+            tr("Результат сохранится в стикерах. Каждый новый вариант использует лимит ИИ.")),
+        h("button", { class: "primary graffiti-generate", type: "button", disabled: busy || !prompt.trim() || (mode !== "text" && !hasBase), onClick: () => void generate() }, busy ? tr("Создаём вариант…") : mode !== "text" ? tr("Улучшить с ИИ") : result ? tr("Создать ещё вариант") : tr("Создать с ИИ")),
         h(ErrorLine, { error: error }),
         result && h("div", { class: "ai-sticker-result" },
-            h("img", { src: result.url, alt: "\u0421\u043E\u0437\u0434\u0430\u043D\u043D\u044B\u0439 \u0441\u0442\u0438\u043A\u0435\u0440" }),
+            h("img", { src: result.url, alt: tr("Созданный стикер") }),
             h("div", null,
-                h("h5", null, "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0418\u0418"),
-                saved ? h("p", { role: "status" }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u0432 \u00AB\u041C\u043E\u0438\u0445 \u0441\u0442\u0438\u043A\u0435\u0440\u0430\u0445\u00BB") : h("button", { type: "button", class: "ghost", disabled: busy, onClick: async () => { setBusy(true); setError(null); try {
+                h("h5", null, tr("Результат ИИ")),
+                saved ? h("p", { role: "status" }, tr("Сохранён в «Моих стикерах»")) : h("button", { type: "button", class: "ghost", disabled: busy, onClick: async () => { setBusy(true); setError(null); try {
                         await saveResult(result);
                     }
                     catch (e) {
@@ -235,7 +246,7 @@ export function AISticker({ created }) {
                     }
                     finally {
                         setBusy(false);
-                    } } }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0442\u0438\u043A\u0435\u0440"),
-                h("button", { class: "ghost", type: "button", disabled: busy, onClick: () => { setSource(result); setFile(undefined); setMode("upload"); setPrompt(""); } }, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u044D\u0442\u043E\u0442 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442"),
-                hasDrawing && h("p", { class: "muted" }, "\u0412\u0430\u0448 \u0440\u0438\u0441\u0443\u043D\u043E\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \u00AB\u041D\u0430\u0440\u0438\u0441\u043E\u0432\u0430\u0442\u044C\u00BB \u0434\u043E \u0437\u0430\u043A\u0440\u044B\u0442\u0438\u044F \u043E\u043A\u043D\u0430."))));
+                    } } }, tr("Сохранить стикер")),
+                h("button", { class: "ghost", type: "button", disabled: busy, onClick: () => { setSource(result); setFile(undefined); setMode("upload"); setPrompt(""); } }, tr("Изменить этот результат")),
+                hasDrawing && h("p", { class: "muted" }, tr("Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.")))));
 }
