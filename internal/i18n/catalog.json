@@ -1974,5 +1974,57 @@
   "stars.import": {
     "ru": "Перенести отметки в аккаунт",
     "en": "Import marks into account"
+  },
+  "forum.prev": {
+    "ru": "Предыдущая страница",
+    "en": "Previous page"
+  },
+  "forum.next": {
+    "ru": "Следующая страница",
+    "en": "Next page"
+  },
+  "forum.topics": {
+    "ru": "Темы обсуждений",
+    "en": "Discussion topics"
+  },
+  "forum.title": {
+    "ru": "Название темы",
+    "en": "Topic title"
+  },
+  "forum.text": {
+    "ru": "Текст темы",
+    "en": "Topic body"
+  },
+  "forum.create": {
+    "ru": "Создать тему",
+    "en": "Create topic"
+  },
+  "forum.closed": {
+    "ru": "Закрытая тема",
+    "en": "Closed topic"
+  },
+  "forum.pin": {
+    "ru": "Закрепить тему",
+    "en": "Pin topic"
+  },
+  "forum.unpin": {
+    "ru": "Открепить тему",
+    "en": "Unpin topic"
+  },
+  "forum.open": {
+    "ru": "Открыть тему",
+    "en": "Reopen topic"
+  },
+  "forum.close": {
+    "ru": "Закрыть тему",
+    "en": "Close topic"
+  },
+  "forum.replies": {
+    "ru": "Ответы в теме",
+    "en": "Topic replies"
+  },
+  "forum.reply": {
+    "ru": "Ответить в теме",
+    "en": "Post reply"
   }
 }
