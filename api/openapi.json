@@ -20037,11 +20037,18 @@
            "type": "integer",
            "format": "int64",
            "nullable": true
+          },
+          "can_pin": {
+           "type": "boolean"
+          },
+          "pinned_post": {
+           "$ref": "#/components/schemas/Post"
           }
          },
          "required": [
           "items",
-          "next_cursor"
+          "next_cursor",
+          "can_pin"
          ]
         }
        }
@@ -20104,6 +20111,101 @@
      }
     ],
     "description": "API-токен: нужен scope wall. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
+  "/api/v1/communities/{id}/posts/pin": {
+   "delete": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Снять закрепление",
+    "operationId": "delete_api_v1_communities_id_posts_pin",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Закрепить доступную публикацию этой стены",
+    "operationId": "put_api_v1_communities_id_posts_pin",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "post_id": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "post_id"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
   "/api/v1/communities/{id}/requests": {
@@ -48076,11 +48178,18 @@
            "type": "integer",
            "format": "int64",
            "nullable": true
+          },
+          "can_pin": {
+           "type": "boolean"
+          },
+          "pinned_post": {
+           "$ref": "#/components/schemas/Post"
           }
          },
          "required": [
           "items",
-          "next_cursor"
+          "next_cursor",
+          "can_pin"
          ]
         }
        }
@@ -48143,6 +48252,101 @@
      }
     ],
     "description": "API-токен: нужен scope wall. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
+  "/api/v1/users/{id}/posts/pin": {
+   "delete": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Снять закрепление",
+    "operationId": "delete_api_v1_users_id_posts_pin",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Закрепить доступную публикацию этой стены",
+    "operationId": "put_api_v1_users_id_posts_pin",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "post_id": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "post_id"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
   "/api/v1/users/{id}/profile-sections": {

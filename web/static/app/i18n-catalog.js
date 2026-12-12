@@ -2027,5 +2027,17 @@ export const catalog = {
     "forum.reply": {
         "ru": "Ответить в теме",
         "en": "Post reply"
+    },
+    "wall.pin": {
+        "ru": "Закрепить публикацию",
+        "en": "Pin post"
+    },
+    "wall.remove": {
+        "ru": "Открепить публикацию",
+        "en": "Unpin post"
+    },
+    "wall.pinned": {
+        "ru": "Закреплённая публикация",
+        "en": "Pinned post"
     }
 };
