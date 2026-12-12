@@ -13,6 +13,7 @@ func (s *Store) MediaAccess(ctx context.Context, viewer int64, id string) (bool,
 	var allowed bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media m WHERE m.id=$2::uuid AND (
  m.owner_id=$1
+ OR (NOT m.archived AND NOT m.is_sticker AND m.upload_purpose<>'message' AND EXISTS (SELECT 1 FROM album_contributions ac JOIN photo_albums al ON al.id=ac.album_id WHERE ac.media_id=m.id AND (al.owner_id=$1 OR EXISTS(SELECT 1 FROM album_members am WHERE am.album_id=al.id AND am.user_id=$1))))
  OR EXISTS (SELECT 1 FROM users a WHERE a.avatar_media_id=m.id AND `+authorVisible+`)
  OR EXISTS (SELECT 1 FROM profile_covers pc JOIN users a ON a.id=pc.user_id WHERE pc.media_id=m.id AND `+authorVisible+`)
  OR EXISTS (SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id JOIN users a ON a.id=p.author_id

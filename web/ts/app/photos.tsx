@@ -1,3 +1,4 @@
+import { SharedAlbums } from "./shared-albums.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ContentLocation, Photo, get, patch, post, upload } from "./api.js";
@@ -76,6 +77,7 @@ export function PhotosPage() {
       </div>
       <input ref={input} type="file" hidden multiple accept="image/jpeg,image/png,image/gif" onChange={e=>void files(Array.from((e.target as HTMLInputElement).files??[]))}/>
     </div><p class="muted">JPEG, PNG или GIF до 10 МБ. Можно выбрать несколько файлов.</p><p role="status">{progress}</p><ErrorLine error={error || photos.error || albums.error}/></header>
+    {tab==="albums"&&<SharedAlbums photos={(photos.data??[]).filter(p=>!p.archived)}/>}
     {selecting && <div class="library-panel library-toolbar"><strong>Выбрано: {selected.length} / 200</strong><button disabled={busy||!selected.length} onClick={()=>organize({archived:tab!=="archive"})}>{tab==="archive"?"Восстановить":"В архив"}</button><label>В альбом <select disabled={busy||!selected.length} value="" onChange={e=>{const value=(e.target as HTMLSelectElement).value;if(value!=="") void organize({album_id:+value});}}><option value="">Выберите альбом</option><option value="0">Без альбома</option>{albums.data?.items.map(a=><option value={a.id}>{a.title}</option>)}</select></label></div>}
     <div class="library-panel">
       {album!==null && <div class="library-toolbar"><button onClick={()=>switchTab("albums")}>← Альбомы</button><h2>{albums.data?.items.find(a=>a.id===album)?.title}</h2></div>}

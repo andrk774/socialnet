@@ -2039,5 +2039,53 @@ export const catalog = {
     "wall.pinned": {
         "ru": "Закреплённая публикация",
         "en": "Pinned post"
+    },
+    "album.shared": {
+        "ru": "Совместные альбомы",
+        "en": "Shared albums"
+    },
+    "album.choose": {
+        "ru": "Выберите альбом",
+        "en": "Select an album"
+    },
+    "album.choosePhoto": {
+        "ru": "Выбрать снимок",
+        "en": "Choose photo"
+    },
+    "album.user": {
+        "ru": "ID участника",
+        "en": "Member ID"
+    },
+    "album.invite": {
+        "ru": "Открыть доступ",
+        "en": "Grant access"
+    },
+    "album.revoke": {
+        "ru": "Отозвать доступ",
+        "en": "Revoke access"
+    },
+    "album.confirm": {
+        "ru": "Убрать доступ и снимки участника из общего альбома?",
+        "en": "Remove this member and their contributions?"
+    },
+    "album.caption": {
+        "ru": "Подпись к снимку",
+        "en": "Photo caption"
+    },
+    "album.save": {
+        "ru": "Сохранить в общем альбоме",
+        "en": "Save to shared album"
+    },
+    "album.remove": {
+        "ru": "Убрать из общего альбома",
+        "en": "Remove from shared album"
+    },
+    "album.history": {
+        "ru": "Действия в альбоме",
+        "en": "Album activity"
+    },
+    "album.notice": {
+        "ru": "Участникам видны только снимки, добавленные сюда отдельно.",
+        "en": "Members see only photos explicitly shared here."
     }
 };

@@ -742,6 +742,13 @@ r("PUT",topics+"/{tid}","communities","Закрепить или закрыть 
 for wall in ["/users/{id}/posts/pin","/communities/{id}/posts/pin"]:
     r("PUT",A+wall,"posts","Закрепить доступную публикацию этой стены",obj(post_id=int_),code=204)
     r("DELETE",A+wall,"posts","Снять закрепление",code=204)
+album=A+"/shared-albums"
+r("GET",album,"media","Личные и доступные совместные альбомы",resp=obj(items=arr(obj(id=int_,title=str_,owner_id=int_))))
+r("GET",album+"/{aid}","media","Участники, фотографии и последние действия",resp=obj(owner_id=int_,members=arr(int_),items=arr(obj(media_id=uuid,caption=str_,author_id=int_,url=str_,can_edit=bool_)),history=arr(obj(id=int_,actor_id=int_,action=str_,media_id=nullable(uuid),created_at=dt))))
+r("PUT",album+"/{aid}/members/{uid}","media","Открыть участнику доступ",code=204)
+r("DELETE",album+"/{aid}/members/{uid}","media","Отозвать доступ и убрать вклад участника",code=204)
+r("PUT",album+"/{aid}/photos/{photo}","media","Добавить своё фото или изменить подпись",obj(caption=str_),code=204)
+r("DELETE",album+"/{aid}/photos/{photo}","media","Убрать фото без удаления оригинала",code=204)
 section=A+"/communities/{cid}/sections/{section}"
 r("GET",section,"communities","Материалы и права раздела",resp="json")
 r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")
