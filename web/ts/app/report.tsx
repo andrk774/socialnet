@@ -1,3 +1,4 @@
+import {tr} from "./i18n.js";
 // Кнопка «Пожаловаться»: причина из готовых вариантов или своя, отправка в
 // очередь модераторов (POST /reports). Жалоба анонимна для автора.
 import { h } from "../vendor/preact/index.js";
@@ -17,7 +18,7 @@ export function ReportButton({ target, cls = "link" }: { target: ReportTarget; c
   const [other, setOther] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  if (sent) return <span class="muted" role="status">Жалоба отправлена модераторам.</span>;
+  if (sent) return <span class="muted" role="status">{tr("Жалоба отправлена модераторам.")}</span>;
   async function submit(e: Event) {
     e.preventDefault();
     setError(null);
@@ -29,19 +30,18 @@ export function ReportButton({ target, cls = "link" }: { target: ReportTarget; c
       setSent(true);
     } catch (err) { setError(err); }
   }
-  if (!open) return <button type="button" class={cls} onClick={() => setOpen(true)}>Пожаловаться</button>;
+  if (!open) return <button type="button" class={cls} onClick={() => setOpen(true)}>{tr("Пожаловаться")}</button>;
   return (
     <form class="report-form" onSubmit={submit}>
-      <label>Причина
-        <select value={reason} onChange={(e) => setReason((e.target as HTMLSelectElement).value)}>
-          {reasons.map((r) => <option key={r} value={r}>{r}</option>)}
-          <option value="">Другое…</option>
+      <label>{tr("Причина")}<select value={reason} onChange={(e) => setReason((e.target as HTMLSelectElement).value)}>
+          {reasons.map((r) => <option key={r} value={r}>{tr(r)}</option>)}
+          <option value="">{tr("Другое…")}</option>
         </select>
       </label>
-      {reason === "" && <label>Опишите<input required maxLength={1000} value={other} onInput={(e) => setOther((e.target as HTMLInputElement).value)} /></label>}
+      {reason === "" && <label>{tr("Опишите")}<input required maxLength={1000} value={other} onInput={(e) => setOther((e.target as HTMLInputElement).value)} /></label>}
       <span class="row tight">
-        <button class="primary">Отправить жалобу</button>
-        <button type="button" class="ghost" onClick={() => setOpen(false)}>Отмена</button>
+        <button class="primary">{tr("Отправить жалобу")}</button>
+        <button type="button" class="ghost" onClick={() => setOpen(false)}>{tr("Отмена")}</button>
       </span>
       <ErrorLine error={error} />
     </form>

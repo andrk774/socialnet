@@ -1,3 +1,4 @@
+import {tr} from "./i18n.js";
 import { LinkSecuritySetting } from "./link-check.js";
 import { FeedWelcome } from "./feedwelcome.js";
 import { NotificationActions } from "./notificationactions.js";
@@ -84,7 +85,7 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState<unknown>(null);
   async function clear() {
-    if (clearing || !confirm("Очистить все уведомления? Это действие нельзя отменить.")) return;
+    if (clearing || !confirm(tr("Очистить все уведомления? Это действие нельзя отменить."))) return;
     setClearing(true); setClearError(null);
     try { await del("/notifications"); list.reload(); onRead(); }
     catch (e) { setClearError(e); }
@@ -95,16 +96,16 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
   return (
     <section class="notifications-page">
       <header class="notifications-heading">
-        <div class="notifications-heading-main"><span class="notifications-heading-icon"><Icon name="bell" /></span><div><h1>Уведомления</h1><p>Реакции, ответы и важные события</p></div></div>
-        <button class="ghost notifications-clear" disabled={clearing || !list.data?.items.length} onClick={clear} title={!list.data?.items.length ? "Нет уведомлений для очистки" : "Очистить все уведомления"}><Icon name="trash" /><span>{clearing ? "Очистка…" : "Очистить"}</span></button>
+        <div class="notifications-heading-main"><span class="notifications-heading-icon"><Icon name="bell" /></span><div><h1>{tr("Уведомления")}</h1><p>{tr("Реакции, ответы и важные события")}</p></div></div>
+        <button class="ghost notifications-clear" disabled={clearing || !list.data?.items.length} onClick={clear} title={!list.data?.items.length ? tr("Нет уведомлений для очистки") : tr("Очистить все уведомления")}><Icon name="trash" /><span>{clearing ? tr("Очистка…") : tr("Очистить")}</span></button>
       </header>
       <ErrorLine error={clearError} />
       {list.error ? <ErrorLine error={list.error} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? (
         <div class="notifications-empty" role="status">
           <div class="notifications-empty-art" aria-hidden="true"><Icon name="bell" /><span>✓</span></div>
-          <h2>Пока нет уведомлений</h2>
-          <p>Здесь появятся реакции на ваши записи, ответы и другие события SocialNet.</p>
-          <a class="notifications-feed-link" href="/">Перейти в ленту <span aria-hidden="true">→</span></a>
+          <h2>{tr("Пока нет уведомлений")}</h2>
+          <p>{tr("Здесь появятся реакции на ваши записи, ответы и другие события SocialNet.")}</p>
+          <a class="notifications-feed-link" href="/">{tr("Перейти в ленту")}<span aria-hidden="true">→</span></a>
         </div>
       ) : (
         <ul class="notif-list">
@@ -112,12 +113,12 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
             <li key={n.id} class={n.read ? "" : "unread"}>
               {n.actor ? <Avatar user={n.actor} size={40} /> : <span class="notifications-event-icon"><Icon name="bell" /></span>}
               <span class="notifications-event-copy">
-                {n.actor && <UserLink user={n.actor} />} {n.post_id ? <a href={`/p/${n.post_id}`}>{notifText[n.type] ?? n.type}</a> : n.event_id ? <a href={`/events/${n.event_id}`}>{notifText[n.type] ?? n.type}</a>
-                  : n.ride_id ? <a href={`/rides#ride-${n.ride_id}`}>{notifText[n.type] ?? n.type}</a> : notifText[n.type] ?? n.type}
-                {n.body&&<p class="admin-notification-body">{n.body}</p>}{n.conversation_id&&<a class="notification-cta" href={`/im/${n.conversation_id}`}>Открыть сообщение →</a>}
-                {n.ticket_id&&<a class="notification-cta" href={n.ticket_staff?`/admin?tab=tickets&ticket=${n.ticket_id}`:`/support?ticket=${n.ticket_id}`}>Открыть обращение →</a>}<br /><Time iso={n.created_at} />
+                {n.actor && <UserLink user={n.actor} />} {n.post_id ? <a href={`/p/${n.post_id}`}>{tr(notifText[n.type] ?? n.type)}</a> : n.event_id ? <a href={`/events/${n.event_id}`}>{tr(notifText[n.type] ?? n.type)}</a>
+                  : n.ride_id ? <a href={`/rides#ride-${n.ride_id}`}>{tr(notifText[n.type] ?? n.type)}</a> : tr(notifText[n.type] ?? n.type)}
+                {n.body&&<p class="admin-notification-body">{n.body}</p>}{n.conversation_id&&<a class="notification-cta" href={`/im/${n.conversation_id}`}>{tr("Открыть сообщение →")}</a>}
+                {n.ticket_id&&<a class="notification-cta" href={n.ticket_staff?`/admin?tab=tickets&ticket=${n.ticket_id}`:`/support?ticket=${n.ticket_id}`}>{tr("Открыть обращение →")}</a>}<br /><Time iso={n.created_at} />
               </span>
-              <NotificationActions id={n.id} onChanged={()=>{list.reload();onRead()}}/>{!n.read && <span class="notifications-unread-dot" aria-label="Новое уведомление" />}
+              <NotificationActions id={n.id} onChanged={()=>{list.reload();onRead()}}/>{!n.read && <span class="notifications-unread-dot" aria-label={tr("Новое уведомление")} />}
             </li>
           ))}
         </ul>

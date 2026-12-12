@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useState, useRef, useEffect } from "../vendor/preact/hooks.js";
 import { del, post } from "./api.js";
@@ -59,17 +60,17 @@ export function NotificationActions({ id, onChanged }) {
     } }
     return h("div", { class: "notification-actions" },
         h("details", { ref: menu },
-            h("summary", { "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435\u043C" }, "\u2022\u2022\u2022"),
+            h("summary", { "aria-label": tr("Действия с уведомлением") }, "\u2022\u2022\u2022"),
             h("div", { ref: panel, class: "notification-action-list" },
                 h("a", { href: "/settings?tab=notifications" },
                     h(Icon, { name: "settings" }),
-                    "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F"),
+                    tr("Настроить уведомления")),
                 h("button", { disabled: busy, onClick: () => void act(false) },
                     h(Icon, { name: "bell" }),
-                    "\u041D\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u044F\u0442\u044C \u043E\u0431 \u044D\u0442\u043E\u043C \u0442\u0438\u043F\u0435"),
+                    tr("Не уведомлять об этом типе")),
                 h("button", { disabled: busy, onClick: () => void act(true) },
                     h(Icon, { name: "trash" }),
-                    "\u0423\u0431\u0440\u0430\u0442\u044C \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430"))),
+                    tr("Убрать из списка")))),
         h(ErrorLine, { error: error }),
-        note && h("small", { role: "status" }, note));
+        note && h("small", { role: "status" }, tr(note)));
 }
