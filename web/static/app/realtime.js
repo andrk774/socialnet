@@ -17,7 +17,7 @@ async function connect() {
         const { ticket } = await post("/ws/ticket");
         const proto = location.protocol === "https:" ? "wss:" : "ws:";
         ws = new WebSocket(`${proto}//${location.host}/api/v1/ws?ticket=${encodeURIComponent(ticket)}`);
-        ws.onopen = () => { retry = 1000; };
+        ws.onopen = () => { retry = 1000; handlers.get("realtime_connected")?.forEach(fn => fn({})); };
         ws.onmessage = (ev) => {
             try {
                 const { type, data } = JSON.parse(ev.data);

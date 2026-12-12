@@ -87,6 +87,8 @@ var scopeRoutes = map[string][]string{
 		"GET /api/v1/connections/events",
 		"POST /api/v1/users/{id}/messages", "GET /api/v1/conversations", "POST /api/v1/companions/{id}/reply",
 		"GET /api/v1/conversations/{id}/messages", "POST /api/v1/conversations/{id}/messages",
+		"GET /api/v1/conversations/{id}/important", "PUT /api/v1/conversations/{id}/messages/{mid}/important",
+		"DELETE /api/v1/conversations/{id}/messages/{mid}/important",
 		"POST /api/v1/conversations/{id}/read", "POST /api/v1/conversations/{id}/typing",
 		"POST /api/v1/chats", "PATCH /api/v1/conversations/{id}",
 		"GET /api/v1/conversations/{id}/members", "POST /api/v1/conversations/{id}/members",

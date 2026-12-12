@@ -5,6 +5,7 @@ const photos=[1,2].map(id=>({id:String(id),kind:'photo',url:`/media/original-${i
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost');
  if(u.pathname.startsWith('/api/v1/')){
+  if (u.pathname.endsWith('/important')) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message_ids:[]}));return;}
   const result=u.pathname==='/api/v1/conversations'?{items:[{id:7,kind:'direct',peer:{id:1,first_name:'Отправитель',username:'sender'}}]}:u.pathname==='/api/v1/conversations/7/messages'?{items:[{id:1,conversation_id:7,sender_id:1,attachments:photos,created_at:'2026-12-07T05:00:00Z'}]}:{items:[]};
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
  }

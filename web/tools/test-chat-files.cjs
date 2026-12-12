@@ -6,6 +6,7 @@ const json=(res,value,status=200)=>{res.writeHead(status,{'Content-Type':'applic
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost');
  if(u.pathname.startsWith('/api/v1/')){
+  if (u.pathname.endsWith('/important')) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message_ids:[]}));return;}
   if(req.method==='POST'&&['/api/v1/media','/api/v1/documents'].includes(u.pathname)){
    for await(const chunk of req){};
    uploads++;if(failUpload){failUpload=false;return json(res,{error:{code:'temporary',message:'Повторите загрузку'}},503)}

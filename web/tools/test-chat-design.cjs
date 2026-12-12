@@ -11,6 +11,7 @@ const server=http.createServer(async(req,res)=>{
   const p=url.pathname.slice(7);let result={items:[]};
   if(req.method!=='GET')writes.push({p,body,method:req.method});
   if(p==='/conversations')result={items:[{id:7,kind:'group',title:'Беседа с очень длинным названием для проверки интерфейса',members_count:2}]};
+  else if(p==='/conversations/7/important')result={message_ids:[]};
   else if(p==='/conversations/7/messages')result={items:messages};
   else if(p==='/conversations/7/topics'){if(req.method==='POST')topics.push({id:1,title:body.title,closed:false});result={items:topics}}
   else if(p==='/conversations/7/scheduled-messages'){if(req.method==='POST')scheduled.push({...body,id:1,status:'pending'});result={items:scheduled}}

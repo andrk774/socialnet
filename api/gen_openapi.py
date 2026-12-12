@@ -1031,6 +1031,9 @@ r("GET", A+"/account-labels", "users", "Официальные метки акк
   resp=obj(items=arr(obj(id=int_, kind=enum("", "team", "service"), is_bot=bool_, verified=bool_))))
 r("PUT", A+"/admin/users/{id}/account-label", "moderation", "Установить или снять метку аккаунта (кроме системных отправителей)",
   body=obj(kind=enum("", "team", "service")), code=204)
+r("GET", A+"/conversations/{id}/important", "messages", "Личные важные сообщения: ID доступных неудалённых сообщений текущего пользователя", resp=obj(message_ids=arr(int_)))
+r("PUT", A+"/conversations/{id}/messages/{mid}/important", "messages", "Отметить сообщение как важное для текущего пользователя; повтор идемпотентен", code=204)
+r("DELETE", A+"/conversations/{id}/messages/{mid}/important", "messages", "Убрать личную отметку; повтор идемпотентен", code=204)
 r("GET", A+"/messages/search", "messages", "Поиск по доступной переписке: q (2–200 символов), conversation_id, limit, before", resp="json")
 r("GET", A+"/forms", "discovery", "Свои заявки, их состояние и доступность приёма", resp="json")
 r("POST", A+"/forms/submissions", "discovery", "Отправить заявку; повтор с тем же id возвращает 200",

@@ -1,0 +1,80 @@
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const root=path.resolve(__dirname,'../static'),marks=new Set(),sockets=new Set(),writes=[];
+let failImport=true;
+const messages=[1,2,3].map(id=>({id,conversation_id:7,sender_id:1,kind:'text',body:`Сообщение ${id}`,attachments:[],created_at:'2026-12-12T10:00:00Z'}));
+const json=(res,data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
+const server=http.createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://localhost');
+ if(url.pathname.startsWith('/api/v1/')){
+  if(url.pathname==='/api/v1/auth/login')return json(res,{access_token:'fixture-user-2'});
+  if(url.pathname==='/api/v1/ws/ticket')return json(res,{ticket:'fixture-ticket'});
+  if(url.pathname==='/api/v1/conversations/7/important')return json(res,{message_ids:[...marks]});
+  const match=url.pathname.match(/^\/api\/v1\/conversations\/7\/messages\/(\d+)\/important$/);
+  if(match){
+   const id=Number(match[1]);writes.push({id,method:req.method});
+   if(id===2&&req.method==='PUT'&&failImport){failImport=false;return json(res,{error:{code:'temporary',message:'Не удалось перенести вторую отметку'}},503)}
+   if(req.method==='PUT')marks.add(id);else if(req.method==='DELETE')marks.delete(id);else return res.writeHead(405).end();
+   const event=JSON.stringify({type:'message_star',data:{conversation_id:7,message_id:id,important:req.method==='PUT'}});
+   for(const socket of sockets)socket.send(event);
+   return res.writeHead(204).end();
+  }
+  if(url.pathname==='/api/v1/conversations')return json(res,{items:[{id:7,kind:'group',title:'Общая беседа'}]});
+  return json(res,{items:url.pathname==='/api/v1/conversations/7/messages'?messages.slice().reverse():[]});
+ }
+ if(url.pathname==='/fixture'){res.setHeader('Content-Type','text/html');return res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><div id="mount"></div>')}
+ const file=path.resolve(root,'.'+url.pathname.replace(/^\/static/,''));
+ if(!file.startsWith(root+path.sep))return res.writeHead(403).end();
+ try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
+});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});
+  const errors=[];
+  async function device(width,legacy=[]){
+   const page=await browser.newPage({viewport:{width,height:844}});
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.routeWebSocket('**/api/v1/ws?ticket=*',socket=>{sockets.add(socket);socket.onClose(()=>sockets.delete(socket))});
+   await page.goto(`http://127.0.0.1:${server.address().port}/fixture`);
+   await page.evaluate(async legacy=>{
+    localStorage.setItem('sn-message-stars-2',JSON.stringify(legacy));
+    const {h,render}=await import('/static/vendor/preact/index.js');
+    const {login}=await import('/static/app/api.js');await login('fixture@example.test','fixture-only');
+    const {setMe}=await import('/static/app/session.js');setMe({id:2,first_name:'Получатель',username:'recipient'});
+    const {ChatPage}=await import('/static/app/messages.js');render(h(ChatPage,{id:7}),document.getElementById('mount'));
+    const {startRealtime}=await import('/static/app/realtime.js');startRealtime();
+   },legacy);
+   await page.locator('#message-3').waitFor();
+   return page;
+  }
+  const first=await device(1280,[1,2,999]),second=await device(390);
+  const hasStar=async(page,id,want)=>{try{await page.waitForFunction(({id,want})=>document.querySelector(`#message-${id} .message-author`)?.textContent.includes('★')===want,{id,want});}catch(err){throw new Error(JSON.stringify({id,want,marks:[...marks],writes,errors,authors:await page.locator('.message-author').allTextContents(),alerts:await page.getByRole('alert').allTextContents()})+'\n'+err.message)}};
+  const migrate=first.getByRole('button',{name:'Перенести отметки в аккаунт',exact:true});
+  await migrate.click();
+  await first.getByRole('alert').filter({hasText:'Не удалось перенести вторую отметку'}).waitFor();
+  await hasStar(first,1,true);await hasStar(second,1,true);
+  assert.deepEqual(await first.evaluate(()=>JSON.parse(localStorage.getItem('sn-message-stars-2'))),[2,999]);
+  assert.equal(marks.has(2),false);
+  await migrate.click();await migrate.waitFor({state:'detached'});
+  await hasStar(second,2,true);
+  assert.deepEqual(await first.evaluate(()=>JSON.parse(localStorage.getItem('sn-message-stars-2'))),[999],'unloaded old marks must be kept');
+  assert.deepEqual(await second.evaluate(()=>JSON.parse(localStorage.getItem('sn-message-stars-2'))),[],'other device has no local state');
+  await first.locator('#message-1').getByRole('button',{name:'Действия с сообщением'}).click();
+  await first.getByRole('button',{name:'☆ Убрать из важного',exact:true}).click();
+  await hasStar(first,1,false);await hasStar(second,1,false);
+  const third=await device(390);await hasStar(third,2,true);await hasStar(third,1,false);
+  // A reconnect must reload changes missed while the socket was unavailable.
+  marks.add(3);
+  for(const socket of [...sockets])socket.close({code:1000,reason:'fixture reconnect'});
+  await hasStar(first,3,true);await hasStar(second,3,true);
+  marks.delete(3); // Also recover missed updates when the tab regains focus.
+  await second.evaluate(()=>window.dispatchEvent(new Event('focus')));await hasStar(second,3,false);
+  await second.locator('#message-3').getByRole('button',{name:'Действия с сообщением'}).click();
+  await second.getByRole('button',{name:'☆ Отметить как важное',exact:true}).click();
+  await hasStar(first,3,true);await hasStar(second,3,true);
+  assert.deepEqual(writes.map(x=>[x.method,x.id]),[['PUT',1],['PUT',2],['PUT',2],['DELETE',1],['PUT',3]]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: independent browser devices, private server marks, add/remove realtime, fresh login, reconnect/focus refresh, partial legacy import and retry, unloaded local marks preserved; 1280/390px mocked API');
+ }finally{await browser?.close();server.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

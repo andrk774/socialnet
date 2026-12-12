@@ -8,6 +8,7 @@ import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
 import { MessageForward } from "./message-forward.js";
+import { useMessageStars } from "./message-stars.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -107,7 +108,7 @@ export function ChatPage({ id }: { id: number }) {
   const [reply,setReply]=useState<Message|null>(null);
   const [menu,setMenu]=useState<number|null>(null);
   const [selected,setSelected]=useState<number[]>([]);
-  const [stars,setStars]=useState<number[]>([]);
+  const stars=useMessageStars(id);
   const [notice,setNotice]=useState("");
   const [linksToCopy,setLinksToCopy]=useState<string[]|null>(null);
   const [copyManually,setCopyManually]=useState(false);
@@ -162,14 +163,17 @@ export function ChatPage({ id }: { id: number }) {
   }
   async function chooseMusic(){setAttachMenu(false);try{setMusicChoices((await get<{items:{id:string;title:string}[]}>(`/users/${me()?.id}/music?limit=50`)).items);}catch(e){setError(e);}}
   function attachLocation(){setAttachMenu(false);navigator.geolocation.getCurrentPosition(p=>{if(!alive.current||sending.current)return;setText(old=>`${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`)},e=>setError(new Error(e.message)),{timeout:15000});}
-  useEffect(()=>{setForward(null);setEditing(null);setReply(null);setMenu(null);setSelected([]);setVideo(null);setVideoPicker(false);setGiftPicker(false);setServicePicker(false);setShowStickers(false);setShowSearch(false);setSearch("");try{const stored=JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`)||"[]");setStars(Array.isArray(stored)?stored.filter(x=>Number.isSafeInteger(x)):[]);}catch{setStars([]);}},[id]);
+  useEffect(()=>{setForward(null);setEditing(null);setReply(null);setMenu(null);setSelected([]);setVideo(null);setVideoPicker(false);setGiftPicker(false);setServicePicker(false);setShowStickers(false);setShowSearch(false);setSearch("");},[id]);
   useEffect(()=>{const close=(e:Event)=>{if(!(e.target as Element)?.closest?.(".message-actions"))setMenu(null);};const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"){setMenu(null);}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",esc);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",esc);};},[]);
   function updateMessage(m:Message){setMsgs(xs=>xs?.map(x=>x.id===m.id?m:x)??null);setPinned(x=>x?.id===m.id?m:x);}
   useEffect(()=>on("message_updated",(m:Message)=>{if(m.conversation_id===id)updateMessage(m);}),[id]);
   function edit(m:Message){if(sending.current)return;draft.current=text;setText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
   function cancelEdit(){setEditing(null);setText(draft.current);}
   async function remove(m:Message){setMenu(null);if(!confirm("Удалить сообщение у всех участников?"))return;try{updateMessage(await del<Message>(`/conversations/${id}/messages/${m.id}`));if(editing?.id===m.id)cancelEdit();}catch(e){setError(e);}}
-  function star(mid:number){const next=stars.includes(mid)?stars.filter(x=>x!==mid):[...stars,mid];try{localStorage.setItem(`sn-message-stars-${me()?.id}`,JSON.stringify(next));setStars(next);setMenu(null);setNotice("Отметка сохранена на этом устройстве");}catch(e){setError(e);}}
+  async function star(mid:number){
+    const important=!stars.ids.includes(mid);setMenu(null);
+    if(await stars.change(mid,important))setNotice(important?"Отметка сохранена в аккаунте":"Сообщение убрано из важного");
+  }
   async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice("Текст скопирован");setMenu(null);}catch(e){setError(e);}}
   async function copyLink(value:string){setMenu(null);try{await navigator.clipboard.writeText(value);setNotice("Ссылка скопирована");setLinksToCopy(null);setCopyManually(false);}catch{setLinksToCopy([value]);setCopyManually(true);}}
   function chooseLink(body:string){const links=messageLinks(body);setMenu(null);setCopyManually(false);if(links.length===1)void copyLink(links[0]);else if(links.length>1)setLinksToCopy(links);}
@@ -242,6 +246,7 @@ export function ChatPage({ id }: { id: number }) {
     if (Date.now() - lastTyping.current > 3000) { lastTyping.current = Date.now(); sendTyping(id); }
   }
 
+  const legacyStars=(msgs??[]).filter(m=>!m.deleted_at&&m.kind!=="service"&&stars.legacy.includes(m.id)).map(m=>m.id);
   const self = me()?.id;
   const visibleMessages=(msgs??[]).filter(m=>!showSearch||!search||m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
 
@@ -250,6 +255,8 @@ export function ChatPage({ id }: { id: number }) {
       <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools key={id} id={id} group={conv.kind==="group"}/>}</header>
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
+      {stars.error&&<div><ErrorLine error={stars.error}/><button class="link" onClick={()=>void stars.refresh()}>Обновить важные сообщения</button></div>}
+      {legacyStars.length>0&&<p>Локальные отметки в загруженной переписке: {legacyStars.length}. <button disabled={!stars.ready||stars.migrating} onClick={()=>void stars.migrate(legacyStars)}>{stars.migrating?"Переносим отметки…":"Перенести отметки в аккаунт"}</button></p>}
       {notice&&<p role="status">{notice} <button class="link" onClick={()=>setNotice("")}>Закрыть</button></p>}
       {linksToCopy&&<ChatDialog title="Ссылки в сообщении" close={()=>setLinksToCopy(null)}>{copyManually?<><p>Браузер не разрешил копирование. Выделите ссылку и скопируйте её вручную.</p><input aria-label="Ссылка для копирования" readOnly value={linksToCopy[0]} onFocus={e=>e.currentTarget.select()}/></>:<div class="chat-choice-list">{linksToCopy.map(link=><button key={link} onClick={()=>void copyLink(link)} aria-label={`Копировать ссылку ${link}`} style="text-align:left;overflow-wrap:anywhere"><span>{link}</span></button>)}</div>}</ChatDialog>}
       {selected.length>0&&<div class="message-selection"><strong>Выбрано: {selected.length}</strong><button class="primary" onClick={()=>copy((msgs||[]).filter(m=>selected.includes(m.id)).map(m=>m.body||"").join("\n"))}>Копировать текст</button><button class="ghost" onClick={()=>setSelected([])}>Отменить выбор</button></div>}
@@ -266,7 +273,7 @@ export function ChatPage({ id }: { id: number }) {
           m.kind === "service" ? <p key={m.id} class="msg-service">{m.body}</p> : (
             <div id={`message-${m.id}`} key={m.id} class={m.sender_id === self ? "msg mine" : "msg"}>
               {(index===0||new Date(visibleMessages[index-1]?.created_at).toDateString()!==new Date(m.created_at).toDateString())&&<div class="chat-day">{new Date(m.created_at).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}</div>}
-              <div class="message-author">{m.sender_id===self?fullName(me()!):conv?.peer?.id===m.sender_id?fullName(conv.peer):`Участник #${m.sender_id}`}<AccountBadge id={m.sender_id} compact/>{stars.includes(m.id)&&" ★"}</div>
+              <div class="message-author">{m.sender_id===self?fullName(me()!):conv?.peer?.id===m.sender_id?fullName(conv.peer):`Участник #${m.sender_id}`}<AccountBadge id={m.sender_id} compact/>{stars.ids.includes(m.id)&&" ★"}</div>
               {(m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null)&&<div class="message-avatar"><Avatar user={(m.sender_id===self?me():conv!.peer)!}/></div>}
               {selected.includes(m.id)&&<span class="badge">Выбрано</span>}
               {m.encrypted ? <em>Зашифрованное сообщение</em> : m.body && <ServiceCard body={m.body}/>}
@@ -281,7 +288,7 @@ export function ChatPage({ id }: { id: number }) {
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
                 <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ Ответить</button>
                 {(m.body||m.attachments.length>0)&&<button onClick={()=>{setMenu(null);setForward(m)}}>↗ Переслать сообщение</button>}
-                <button onClick={()=>star(m.id)}>☆ {stars.includes(m.id)?"Убрать из важного":"Отметить как важное"}</button>
+                <button disabled={!stars.ready||stars.pending.includes(m.id)||stars.migrating} onClick={()=>void star(m.id)}>☆ {stars.ids.includes(m.id)?"Убрать из важного":"Отметить как важное"}</button>
                 {m.body&&<button onClick={()=>copy(m.body!)}>Копировать текст</button>}
                 {m.body&&messageLinks(m.body).length>0&&<button onClick={()=>chooseLink(m.body!)}>Копировать ссылку{messageLinks(m.body).length>1?"…":""}</button>}
                 {m.sender_id===self&&<button onClick={()=>edit(m)}><Icon name="edit"/>Редактировать</button>}

@@ -8,6 +8,7 @@ import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
 import { MessageForward } from "./message-forward.js";
+import { useMessageStars } from "./message-stars.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -102,7 +103,7 @@ export function ChatPage({ id }) {
     const [reply, setReply] = useState(null);
     const [menu, setMenu] = useState(null);
     const [selected, setSelected] = useState([]);
-    const [stars, setStars] = useState([]);
+    const stars = useMessageStars(id);
     const [notice, setNotice] = useState("");
     const [linksToCopy, setLinksToCopy] = useState(null);
     const [copyManually, setCopyManually] = useState(false);
@@ -209,13 +210,7 @@ export function ChatPage({ id }) {
     } }
     function attachLocation() { setAttachMenu(false); navigator.geolocation.getCurrentPosition(p => { if (!alive.current || sending.current)
         return; setText(old => `${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`); }, e => setError(new Error(e.message)), { timeout: 15000 }); }
-    useEffect(() => { setForward(null); setEditing(null); setReply(null); setMenu(null); setSelected([]); setVideo(null); setVideoPicker(false); setGiftPicker(false); setServicePicker(false); setShowStickers(false); setShowSearch(false); setSearch(""); try {
-        const stored = JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`) || "[]");
-        setStars(Array.isArray(stored) ? stored.filter(x => Number.isSafeInteger(x)) : []);
-    }
-    catch {
-        setStars([]);
-    } }, [id]);
+    useEffect(() => { setForward(null); setEditing(null); setReply(null); setMenu(null); setSelected([]); setVideo(null); setVideoPicker(false); setGiftPicker(false); setServicePicker(false); setShowStickers(false); setShowSearch(false); setSearch(""); }, [id]);
     useEffect(() => { const close = (e) => { if (!e.target?.closest?.(".message-actions"))
         setMenu(null); }; const esc = (e) => { if (e.key === "Escape") {
         setMenu(null);
@@ -235,15 +230,12 @@ export function ChatPage({ id }) {
     catch (e) {
         setError(e);
     } }
-    function star(mid) { const next = stars.includes(mid) ? stars.filter(x => x !== mid) : [...stars, mid]; try {
-        localStorage.setItem(`sn-message-stars-${me()?.id}`, JSON.stringify(next));
-        setStars(next);
+    async function star(mid) {
+        const important = !stars.ids.includes(mid);
         setMenu(null);
-        setNotice("Отметка сохранена на этом устройстве");
+        if (await stars.change(mid, important))
+            setNotice(important ? "Отметка сохранена в аккаунте" : "Сообщение убрано из важного");
     }
-    catch (e) {
-        setError(e);
-    } }
     async function copy(value) { try {
         await navigator.clipboard.writeText(value);
         setNotice("Текст скопирован");
@@ -368,6 +360,7 @@ export function ChatPage({ id }) {
             sendTyping(id);
         }
     }
+    const legacyStars = (msgs ?? []).filter(m => !m.deleted_at && m.kind !== "service" && stars.legacy.includes(m.id)).map(m => m.id);
     const self = me()?.id;
     const visibleMessages = (msgs ?? []).filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return (h("section", { class: "chat" },
@@ -392,6 +385,14 @@ export function ChatPage({ id }) {
             h("button", { class: "primary", onClick: () => { const video = nativeCall === "video"; setNativeCall(null); history.replaceState(null, "", location.pathname); startCall(conv.peer, video); } }, "\u041D\u0430\u0447\u0430\u0442\u044C \u0437\u0432\u043E\u043D\u043E\u043A"),
             h("button", { class: "ghost", onClick: () => { setNativeCall(null); history.replaceState(null, "", location.pathname); } }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
         showSearch && h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value) }),
+        stars.error && h("div", null,
+            h(ErrorLine, { error: stars.error }),
+            h("button", { class: "link", onClick: () => void stars.refresh() }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0432\u0430\u0436\u043D\u044B\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F")),
+        legacyStars.length > 0 && h("p", null,
+            "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u043E\u0442\u043C\u0435\u0442\u043A\u0438 \u0432 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u043E\u0439 \u043F\u0435\u0440\u0435\u043F\u0438\u0441\u043A\u0435: ",
+            legacyStars.length,
+            ". ",
+            h("button", { disabled: !stars.ready || stars.migrating, onClick: () => void stars.migrate(legacyStars) }, stars.migrating ? "Переносим отметки…" : "Перенести отметки в аккаунт")),
         notice && h("p", { role: "status" },
             notice,
             " ",
@@ -430,7 +431,7 @@ export function ChatPage({ id }) {
                 h("div", { class: "message-author" },
                     m.sender_id === self ? fullName(me()) : conv?.peer?.id === m.sender_id ? fullName(conv.peer) : `Участник #${m.sender_id}`,
                     h(AccountBadge, { id: m.sender_id, compact: true }),
-                    stars.includes(m.id) && " ★"),
+                    stars.ids.includes(m.id) && " ★"),
                 (m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null) && h("div", { class: "message-avatar" },
                     h(Avatar, { user: (m.sender_id === self ? me() : conv.peer) })),
                 selected.includes(m.id) && h("span", { class: "badge" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043E"),
@@ -458,9 +459,9 @@ export function ChatPage({ id }) {
                         h("button", { disabled: submitting, onClick: () => { setReply(m); setMenu(null); if (editing)
                                 cancelEdit(); } }, "\u21A9 \u041E\u0442\u0432\u0435\u0442\u0438\u0442\u044C"),
                         (m.body || m.attachments.length > 0) && h("button", { onClick: () => { setMenu(null); setForward(m); } }, "\u2197 \u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
-                        h("button", { onClick: () => star(m.id) },
+                        h("button", { disabled: !stars.ready || stars.pending.includes(m.id) || stars.migrating, onClick: () => void star(m.id) },
                             "\u2606 ",
-                            stars.includes(m.id) ? "Убрать из важного" : "Отметить как важное"),
+                            stars.ids.includes(m.id) ? "Убрать из важного" : "Отметить как важное"),
                         m.body && h("button", { onClick: () => copy(m.body) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
                         m.body && messageLinks(m.body).length > 0 && h("button", { onClick: () => chooseLink(m.body) },
                             "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443",
