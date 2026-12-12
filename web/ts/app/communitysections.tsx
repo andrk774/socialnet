@@ -1,3 +1,4 @@
+import { Discussions } from "./discussions.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del } from "./api.js";
@@ -8,7 +9,7 @@ const sections=[["wiki","Wiki"],["discussions","Обсуждения"],["photos"
 const roles=[["everyone","Все"],["member","Участник"],["editor","Редактор"],["moderator","Модератор"],["admin","Администратор"],["owner","Владелец"]];
 export function CommunitySections({id,role}:{id:number;role:string}) {
  const [section,setSection]=useState("wiki");
- return <section>{["owner","admin"].includes(role)&&<CommunityEditors id={id} role={role}/>}<div class="row">{sections.map(([key,title])=><button class={section===key?"chip active":"chip"} onClick={()=>setSection(key)}>{title}</button>)}</div><SectionContent key={`${id}:${section}`} id={id} section={section}/></section>;
+ return <section>{["owner","admin"].includes(role)&&<CommunityEditors id={id} role={role}/>}<div class="row">{sections.map(([key,title])=><button class={section===key?"chip active":"chip"} onClick={()=>setSection(key)}>{title}</button>)}</div>{section==="discussions"&&<Discussions key={id} id={id}/>}<SectionContent key={`${id}:${section}`} id={id} section={section}/></section>;
 }
 function CommunityEditors({id,role}:{id:number;role:string}){
  const [after,setAfter]=useState(0);const [error,setError]=useState<unknown>(null);const [busy,setBusy]=useState(false);

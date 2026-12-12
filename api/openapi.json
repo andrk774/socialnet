@@ -17093,6 +17093,463 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/communities/{cid}/topics": {
+   "get": {
+    "tags": [
+     "communities"
+    ],
+    "summary": "Темы или ответы по правам раздела",
+    "operationId": "get_api_v1_communities_cid_topics",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "author_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "body": {
+              "type": "string"
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "title": {
+              "type": "string"
+             },
+             "pinned": {
+              "type": "boolean"
+             },
+             "closed": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "id",
+             "author_id",
+             "body",
+             "created_at",
+             "title",
+             "pinned",
+             "closed"
+            ]
+           }
+          },
+          "next_offset": {
+           "type": "integer",
+           "format": "int64",
+           "nullable": true
+          },
+          "can_write": {
+           "type": "boolean"
+          },
+          "can_moderate": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "items",
+          "next_offset",
+          "can_write",
+          "can_moderate"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "post": {
+    "tags": [
+     "communities"
+    ],
+    "summary": "Создать тему",
+    "operationId": "post_api_v1_communities_cid_topics",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "body": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "title",
+         "body"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/communities/{cid}/topics/{tid}": {
+   "put": {
+    "tags": [
+     "communities"
+    ],
+    "summary": "Закрепить или закрыть тему",
+    "operationId": "put_api_v1_communities_cid_topics_tid",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "pinned": {
+          "type": "boolean"
+         },
+         "closed": {
+          "type": "boolean"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/communities/{cid}/topics/{tid}/replies": {
+   "get": {
+    "tags": [
+     "communities"
+    ],
+    "summary": "Темы или ответы по правам раздела",
+    "operationId": "get_api_v1_communities_cid_topics_tid_replies",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "author_id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "body": {
+              "type": "string"
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             }
+            },
+            "required": [
+             "id",
+             "author_id",
+             "body",
+             "created_at"
+            ]
+           }
+          },
+          "next_offset": {
+           "type": "integer",
+           "format": "int64",
+           "nullable": true
+          },
+          "can_write": {
+           "type": "boolean"
+          },
+          "can_moderate": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "items",
+          "next_offset",
+          "can_write",
+          "can_moderate"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "post": {
+    "tags": [
+     "communities"
+    ],
+    "summary": "Ответить в открытой теме",
+    "operationId": "post_api_v1_communities_cid_topics_tid_replies",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "body"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/communities/{id}": {
    "get": {
     "tags": [

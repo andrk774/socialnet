@@ -1,3 +1,4 @@
+import { Discussions } from "./discussions.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del } from "./api.js";
@@ -9,6 +10,7 @@ export function CommunitySections({ id, role }) {
     return h("section", null,
         ["owner", "admin"].includes(role) && h(CommunityEditors, { id: id, role: role }),
         h("div", { class: "row" }, sections.map(([key, title]) => h("button", { class: section === key ? "chip active" : "chip", onClick: () => setSection(key) }, title))),
+        section === "discussions" && h(Discussions, { key: id, id: id }),
         h(SectionContent, { key: `${id}:${section}`, id: id, section: section }));
 }
 function CommunityEditors({ id, role }) {

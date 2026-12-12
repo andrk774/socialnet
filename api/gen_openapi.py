@@ -731,6 +731,14 @@ r("PATCH", A+"/collections/{cid}", "bookmarks", "Название и прива�
 r("DELETE", A+"/collections/{cid}", "bookmarks", "Удалить свою коллекцию", code=204)
 r("POST", A+"/collections/{cid}/items", "bookmarks", "Добавить материал", obj(kind=enum("post","photo","video","link"),target=str_), "json")
 r("DELETE", A+"/collections/{cid}/items/{item}", "bookmarks", "Удалить материал", code=204)
+topics=A+"/communities/{cid}/topics"
+topic_reply=obj(id=int_,author_id=int_,body=str_,created_at=dt)
+topic=obj(**topic_reply["properties"],title=str_,pinned=bool_,closed=bool_)
+for suffix,item in [("",topic),("/{tid}/replies",topic_reply)]:
+    r("GET",topics+suffix,"communities","Темы или ответы по правам раздела",resp=obj(items=arr(item),next_offset=nullable(int_),can_write=bool_,can_moderate=bool_),parameters=[{"name":k,"in":"query","schema":int_} for k in ["offset","limit"]])
+r("POST",topics,"communities","Создать тему",obj(title=str_,body=str_),obj(id=int_),201)
+r("POST",topics+"/{tid}/replies","communities","Ответить в открытой теме",obj(body=str_),obj(id=int_),201)
+r("PUT",topics+"/{tid}","communities","Закрепить или закрыть тему",obj(**{"pinned?":bool_,"closed?":bool_}),code=204)
 section=A+"/communities/{cid}/sections/{section}"
 r("GET",section,"communities","Материалы и права раздела",resp="json")
 r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")
