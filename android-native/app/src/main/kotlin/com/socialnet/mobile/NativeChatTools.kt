@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,6 +87,7 @@ import java.time.format.DateTimeFormatter
  if(forwarding){Text("Текст и вложения будут доступны участникам выбранной беседы.");vm.chats.forEach{c->TextButton(onClick={vm.forwardMessage(c.id,line);onClose()}){Text(c.title)}};if(vm.chatCursor!=null)TextButton(onClick={vm.olderChats()},enabled=!vm.busy){Text("Ещё беседы")}}
  else{
  TextButton(onClick={onSelect();onClose()}){Text("Выбрать сообщение")}
+ vm.selected?.id?.let { ImportantAction(vm,it,line.id,onClose) }
  TextButton(onClick={vm.reply=line;vm.editing=null;onClose()}){Text("Ответить")}
  TextButton(onClick={(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Сообщение",line.body));onClose()}){Text("Копировать текст")}
  TextButton(onClick={forwarding=true},enabled=line.body.isNotBlank()||line.photos.isNotEmpty()||line.media.isNotEmpty()||line.files.isNotEmpty()){Text("Переслать")}
@@ -93,4 +95,37 @@ import java.time.format.DateTimeFormatter
  if(line.mine){TextButton(onClick={vm.beginEdit(line);onClose()}){Text("Редактировать")};TextButton(onClick={deleting=true}){Text("Удалить")}}
  }
  }},confirmButton={TextButton(onClick=onClose){Text("Закрыть")}})
+}
+
+@Composable private fun ImportantAction(vm:MobileModel, conversation:Long, mid:Long, close:()->Unit) {
+    val scope = rememberCoroutineScope()
+    var marked by remember(conversation,mid) { mutableStateOf<Boolean?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(conversation,mid) {
+        try {
+            val ids = vm.api.request("/conversations/$conversation/important",allowOffline=false).getJSONArray("message_ids")
+            marked = (0 until ids.length()).any { ids.getLong(it)==mid }
+        } catch(e:CancellationException) { throw e }
+          catch(e:Exception) { error=mobileOperationError(e) }
+    }
+    if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
+    TextButton(enabled=marked!=null && !busy,onClick={
+        busy=true
+        scope.launch {
+            try {
+                val method=if(marked==true) "DELETE" else "PUT"
+                vm.api.update("/conversations/$conversation/messages/$mid/important",JSONObject(),method)
+                close()
+            } catch(e:CancellationException) { throw e }
+              catch(e:Exception) { error=mobileOperationError(e) }
+              finally { busy=false }
+        }
+    }) {
+        Text(stringResource(when(marked) {
+            true -> R.string.stars_remove
+            false -> R.string.stars_add
+            null -> R.string.stars_loading
+        }))
+    }
 }

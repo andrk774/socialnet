@@ -1,0 +1,14 @@
+<resources>
+    <string name="stars_title">Важные сообщения</string>
+    <string name="stars_search">Поиск по важным сообщениям</string>
+    <string name="stars_loading">Загружаем отметки…</string>
+    <string name="stars_empty">Важные сообщения не найдены</string>
+    <string name="stars_encrypted">Сообщение зашифровано</string>
+    <string name="stars_more">Ещё сообщения</string>
+    <string name="stars_add">Отметить как важное</string>
+    <string name="stars_remove">Убрать из важного</string>
+    <string name="stars_back">Назад</string>
+    <string name="stars_go">Перейти к сообщению</string>
+    <string name="stars_find">Найти</string>
+    <string name="stars_attachment">Вложение</string>
+</resources>

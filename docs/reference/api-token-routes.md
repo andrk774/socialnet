@@ -2,7 +2,7 @@
 
 Сгенерировано из `internal/httpapi/scopes.go`: `python scripts/audit_api_contracts.py`.
 
-Разрешённых шаблонов: **173**. Scope не отменяет проверок владельца, приватности и дополнительных ограничений бота.
+Разрешённых шаблонов: **174**. Scope не отменяет проверок владельца, приватности и дополнительных ограничений бота.
 
 | Операция | Scope | Бот сообщества |
 | --- | --- | --- |
@@ -83,6 +83,7 @@
 | `GET /api/v1/fundraisers/{id}` | `communities` | Нет |
 | `GET /api/v1/hashtags/{tag}/posts` | `wall` | Да |
 | `GET /api/v1/hikes` | `events` | Нет |
+| `GET /api/v1/messages/important` | `messages` | Да |
 | `GET /api/v1/notices` | `routes` | Нет |
 | `GET /api/v1/notifications` | `notifications` | Нет |
 | `GET /api/v1/playlists/{id}` | `music` | Нет |

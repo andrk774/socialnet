@@ -8,6 +8,10 @@ const json=(res,data,status=200)=>{res.writeHead(status,{'Content-Type':'applica
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/v1/')){
+  if(url.pathname==='/api/v1/messages/important'){
+   const items=messages.filter(m=>marks.has(m.id)&&m.body.includes(url.searchParams.get('q'))).map(m=>({...m,conversation_title:'Чат'}));
+   return json(res,{items,next_cursor:null});
+  }
   if(url.pathname==='/api/v1/auth/login')return json(res,{access_token:'fixture-user-2'});
   if(url.pathname==='/api/v1/ws/ticket')return json(res,{ticket:'fixture-ticket'});
   if(url.pathname==='/api/v1/conversations/7/messages'&&req.method==='POST'){
@@ -122,7 +126,19 @@ const server=http.createServer(async(req,res)=>{
   await first.waitForFunction(()=>document.activeElement?.id==='message-4');
   for(const socket of sockets)socket.send(JSON.stringify({type:'message_updated',data:{...messages[1],body:'',deleted_at:new Date().toISOString()}}));
   await first.locator('#message-12').getByText('Исходное сообщение удалено').waitFor();
+  await second.evaluate(async()=>{
+   const {h,render}=await import('/static/vendor/preact/index.js');
+   const {ImportantMessages}=await import('/static/app/important-messages.js');
+   render(h(ImportantMessages,{}),document.getElementById('mount'));
+  });
+  await second.getByText('★ Важные сообщения').click();
+  await second.locator('a[href="/im/7?message=3"]').waitFor();
+  await second.getByRole('searchbox').fill('Сообщение 2');
+  await second.locator('a[href="/im/7?message=3"]').waitFor({state:'detached'});
+  await second.locator('a[href="/im/7?message=2"]').waitFor();
+  await second.evaluate(async()=>{const {setLocale}=await import('/static/app/i18n.js');await setLocale('en')});
+  assert.equal(await second.getByRole('searchbox',{name:'Search important messages'}).inputValue(),'Сообщение 2');
   assert.deepEqual(errors,[]);
-  console.log('PASS: reply draft, reference, around, deletion, reaction counts, participants, switch and remove, independent browser devices, private server marks, add/remove realtime, fresh login, reconnect/focus refresh, partial legacy import and retry, unloaded local marks preserved; 1280/390px mocked API');
+  console.log('PASS: important search ru/en, reply draft, reference, around, deletion, reaction counts, participants, switch and remove, independent browser devices, private server marks, add/remove realtime, fresh login, reconnect/focus refresh, partial legacy import and retry, unloaded local marks preserved; 1280/390px mocked API');
  }finally{await browser?.close();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1919,5 +1919,61 @@ export const catalog = {
   "chat.jump": {
     "ru": "Перейти к оригиналу",
     "en": "Go to original"
+  },
+  "stars.title": {
+    "ru": "Важные сообщения",
+    "en": "Important messages"
+  },
+  "stars.search": {
+    "ru": "Поиск по важным сообщениям",
+    "en": "Search important messages"
+  },
+  "stars.loading": {
+    "ru": "Загружаем отметки…",
+    "en": "Loading important messages…"
+  },
+  "stars.empty": {
+    "ru": "Важные сообщения не найдены",
+    "en": "No important messages found"
+  },
+  "stars.encrypted": {
+    "ru": "Сообщение зашифровано",
+    "en": "Encrypted message"
+  },
+  "stars.more": {
+    "ru": "Ещё сообщения",
+    "en": "More messages"
+  },
+  "stars.add": {
+    "ru": "Отметить как важное",
+    "en": "Mark as important"
+  },
+  "stars.remove": {
+    "ru": "Убрать из важного",
+    "en": "Remove from important"
+  },
+  "stars.saved": {
+    "ru": "Отметка сохранена в аккаунте",
+    "en": "Saved to your account"
+  },
+  "stars.removed": {
+    "ru": "Сообщение убрано из важного",
+    "en": "Removed from important messages"
+  },
+  "stars.reload": {
+    "ru": "Обновить важные сообщения",
+    "en": "Refresh important messages"
+  },
+  "stars.local": {
+    "ru": "Локальные отметки в загруженной переписке",
+    "en": "Local marks in loaded messages"
+  },
+  "stars.moving": {
+    "ru": "Переносим отметки…",
+    "en": "Importing marks…"
+  },
+  "stars.import": {
+    "ru": "Перенести отметки в аккаунт",
+    "en": "Import marks into account"
   }
 } as const;

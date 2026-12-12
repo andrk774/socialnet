@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,8 @@ internal fun filterChats(chats: List<Chat>, query: String, filter: Int): List<Ch
 }
 
 @Composable fun ColumnScope.ChatContent(vm: MobileModel, onAttach: () -> Unit) {
+    var important by remember { mutableStateOf(false) }
+    if (important) ChatMessageSearch(vm, onClose = { important = false }, important = true)
     var messageSearch by remember { mutableStateOf(false) }
     // These belong to the list, not the selected conversation: preserve them on Back.
     var query by rememberSaveable { mutableStateOf("") }
@@ -54,6 +57,7 @@ internal fun filterChats(chats: List<Chat>, query: String, filter: Int): List<Ch
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, "Действия со списком чатов") }
             SocialDropdownMenu(menu, { menu = false }) {
+                SocialDropdownMenuItem(text = { Text(stringResource(R.string.stars_title)) }, leadingIcon = { Icon(Icons.Outlined.Star, null) }, onClick = { menu = false; important = true })
                 SocialDropdownMenuItem(text = { Text("Поиск по всей переписке") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, onClick = { menu = false; messageSearch = true })
                 SocialDropdownMenuItem(text = { Text("Обновить") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, enabled = !vm.busy && !vm.syncing, onClick = { menu = false; vm.refresh() })
             }
