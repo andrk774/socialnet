@@ -26,9 +26,9 @@ func (s *Store) CommunitySources(ctx context.Context, viewer, cid int64) ([]Comm
  WHERE p.community_id=$2 AND `+postVisible+` ORDER BY p.id DESC LIMIT 200)
  SELECT 'post',id::text,left(text,12000),'' FROM visible
  UNION ALL
- (SELECT 'document',d.id::text,d.title||'.'||d.ext,CASE WHEN d.ext='txt' THEN d.id::text ELSE '' END
+ (SELECT 'document',d.id::text,d.title||'.'||d.ext,CASE WHEN d.ext IN ('txt','md','doc','docx','pdf') THEN d.id::text ELSE '' END
  FROM visible v JOIN post_documents pd ON pd.post_id=v.id JOIN documents d ON d.id=pd.document_id
- WHERE d.deleted_at IS NULL AND d.hidden_at IS NULL ORDER BY v.id DESC,pd.position LIMIT 30)`, viewer, cid)
+ WHERE d.deleted_at IS NULL AND d.hidden_at IS NULL ORDER BY v.id DESC,pd.position LIMIT 30) ORDER BY 1,2`, viewer, cid)
 	if err != nil {
 		return nil, err
 	}

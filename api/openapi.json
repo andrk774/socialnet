@@ -3664,6 +3664,25 @@
         "schema": {
          "type": "object",
          "properties": {
+          "rag_mode": {
+           "type": "string"
+          },
+          "rag_local": {
+           "type": "boolean"
+          },
+          "rag_no_files": {
+           "type": "boolean"
+          },
+          "rag_limit": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "rag_input_usd_million": {
+           "type": "number"
+          },
+          "rag_output_usd_million": {
+           "type": "number"
+          },
           "mode": {
            "type": "string",
            "enum": [
@@ -3712,9 +3731,21 @@
           },
           "key_set": {
            "type": "boolean"
+          },
+          "pdf_ready": {
+           "type": "boolean"
+          },
+          "doc_ready": {
+           "type": "boolean"
           }
          },
          "required": [
+          "rag_mode",
+          "rag_local",
+          "rag_no_files",
+          "rag_limit",
+          "rag_input_usd_million",
+          "rag_output_usd_million",
           "mode",
           "provider",
           "enabled",
@@ -3726,7 +3757,9 @@
           "request_microusd",
           "auto_captions",
           "speech_model",
-          "key_set"
+          "key_set",
+          "pdf_ready",
+          "doc_ready"
          ]
         }
        }
@@ -3761,6 +3794,25 @@
        "schema": {
         "type": "object",
         "properties": {
+         "rag_mode": {
+          "type": "string"
+         },
+         "rag_local": {
+          "type": "boolean"
+         },
+         "rag_no_files": {
+          "type": "boolean"
+         },
+         "rag_limit": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "rag_input_usd_million": {
+          "type": "number"
+         },
+         "rag_output_usd_million": {
+          "type": "number"
+         },
          "mode": {
           "type": "string",
           "enum": [
@@ -3815,6 +3867,12 @@
          }
         },
         "required": [
+         "rag_mode",
+         "rag_local",
+         "rag_no_files",
+         "rag_limit",
+         "rag_input_usd_million",
+         "rag_output_usd_million",
          "mode",
          "provider",
          "enabled",
@@ -9139,6 +9197,12 @@
         "schema": {
          "type": "object",
          "properties": {
+          "community_search": {
+           "type": "boolean"
+          },
+          "community_ai": {
+           "type": "boolean"
+          },
           "text": {
            "type": "boolean"
           },
@@ -9153,6 +9217,8 @@
           }
          },
          "required": [
+          "community_search",
+          "community_ai",
           "text",
           "images",
           "image_references",
@@ -16644,6 +16710,50 @@
           "answer": {
            "type": "string"
           },
+          "metrics": {
+           "type": "object",
+           "properties": {
+            "chunks": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "skipped": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "latency_ms": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "reserved_microusd": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "prompt_tokens": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "completion_tokens": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "quote_verified": {
+             "type": "boolean"
+            },
+            "estimated_usd": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "chunks",
+            "skipped",
+            "latency_ms",
+            "reserved_microusd",
+            "prompt_tokens",
+            "completion_tokens",
+            "quote_verified"
+           ]
+          },
           "sources": {
            "type": "array",
            "items": {
@@ -16675,6 +16785,7 @@
          },
          "required": [
           "answer",
+          "metrics",
           "sources"
          ]
         }

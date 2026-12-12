@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"socialnet/internal/media"
 	"strings"
 	"time"
@@ -20,21 +21,27 @@ import (
 )
 
 type aiSettings struct {
-	AutoCaptions    bool   `json:"auto_captions"`
-	SpeechModel     string `json:"speech_model"`
-	RequestID       string `json:"-"`
-	Mode            string `json:"mode"`
-	Provider        string `json:"provider"`
-	MonthlyMicroUSD int64  `json:"monthly_microusd"`
-	RequestMicroUSD int64  `json:"request_microusd"`
-	Enabled         bool   `json:"enabled"`
-	AllowUsers      bool   `json:"allow_users"`
-	BaseURL         string `json:"base_url"`
-	TextModel       string `json:"text_model"`
-	ImageModel      string `json:"image_model"`
-	APIKey          string `json:"api_key,omitempty"`
-	KeySet          bool   `json:"key_set"`
-	ClearKey        bool   `json:"clear_key,omitempty"`
+	RAGMode         string  `json:"rag_mode"`
+	RAGLimit        int     `json:"rag_limit"`
+	RAGNoFiles      bool    `json:"rag_no_files"`
+	RAGLocal        bool    `json:"rag_local"`
+	InputRate       float64 `json:"rag_input_usd_million"`
+	OutputRate      float64 `json:"rag_output_usd_million"`
+	AutoCaptions    bool    `json:"auto_captions"`
+	SpeechModel     string  `json:"speech_model"`
+	RequestID       string  `json:"-"`
+	Mode            string  `json:"mode"`
+	Provider        string  `json:"provider"`
+	MonthlyMicroUSD int64   `json:"monthly_microusd"`
+	RequestMicroUSD int64   `json:"request_microusd"`
+	Enabled         bool    `json:"enabled"`
+	AllowUsers      bool    `json:"allow_users"`
+	BaseURL         string  `json:"base_url"`
+	TextModel       string  `json:"text_model"`
+	ImageModel      string  `json:"image_model"`
+	APIKey          string  `json:"api_key,omitempty"`
+	KeySet          bool    `json:"key_set"`
+	ClearKey        bool    `json:"clear_key,omitempty"`
 }
 
 func (s *Server) loadAI(ctx context.Context) (aiSettings, error) {
@@ -76,12 +83,23 @@ func (s *Server) handleGetAI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.APIKey = ""
+	_, pdfErr := exec.LookPath("pdftotext")
+	_, docErr := exec.LookPath("antiword")
+
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, c)
+	writeJSON(w, 200, struct {
+		aiSettings
+		PDF bool `json:"pdf_ready"`
+		DOC bool `json:"doc_ready"`
+	}{c, pdfErr == nil, docErr == nil})
 }
 func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	var c aiSettings
 	if !decodeJSON(w, r, &c) {
+		return
+	}
+	if c.RAGLimit < 0 || c.RAGLimit > 10 || (c.RAGMode != "" && c.RAGMode != "off" && c.RAGMode != "hybrid" && c.RAGMode != "keyword") || c.InputRate < 0 || c.OutputRate < 0 || c.InputRate > 100000 || c.OutputRate > 100000 {
+		writeError(w, 422, "validation", "invalid retrieval settings")
 		return
 	}
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
@@ -163,7 +181,7 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	allowed := c.Enabled && c.KeySet && (c.AllowUsers || viewerFrom(r.Context()).Can("system.manage"))
 	images := allowed && c.ImageModel != "" && c.Mode != "gateway"
-	writeJSON(w, 200, map[string]any{"text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image"), "auto_captions": allowed && captionProviderReady(c)})
+	writeJSON(w, 200, map[string]any{"community_search": c.RAGMode != "off", "community_ai": c.RAGMode != "off" && !c.RAGLocal && allowed && c.TextModel != "", "text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image"), "auto_captions": allowed && captionProviderReady(c)})
 }
 func aiRequest(ctx context.Context, c aiSettings, path string, body any, out any) error {
 	raw, e := json.Marshal(body)

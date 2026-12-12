@@ -144,6 +144,8 @@ const [url, cid, eid, rid, photo, chat, bid] = process.argv.slice(2);
     await b.getByRole("searchbox").fill("Northcamp");
     await click(b, "Искать в сообществе");
     await b.locator("blockquote").nth(1).waitFor();
+    await click(b, "Собрать материалы похода");
+    await b.getByRole("heading", { name: "Снаряжение" }).waitFor();
     console.log("PASS post and wiki, no provider");
     await mount(b, "posts", "PostList", {
       path: "/feed?mode=recommendations",

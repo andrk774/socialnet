@@ -20,6 +20,10 @@ type aiTextRequest struct {
 }
 
 type aiTextResponse struct {
+	Usage *struct {
+		Prompt     int64 `json:"prompt_tokens"`
+		Completion int64 `json:"completion_tokens"`
+	} `json:"usage"`
 	Choices []struct {
 		FinishReason string `json:"finish_reason"`
 		Message      struct {

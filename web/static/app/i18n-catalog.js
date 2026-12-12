@@ -2164,6 +2164,102 @@ export const catalog = {
         "ru": "Вернуть в черновики",
         "en": "Return to drafts"
     },
+    "answers.formats": {
+        "ru": "Обработчики на сервере",
+        "en": "Server parsers"
+    },
+    "answers.wizard": {
+        "ru": "Мастер поиска сообщества",
+        "en": "Community search setup"
+    },
+    "answers.mode": {
+        "ru": "1. Поиск",
+        "en": "1. Search"
+    },
+    "answers.hybrid": {
+        "ru": "Слова и связанные понятия",
+        "en": "Keywords and related concepts"
+    },
+    "answers.keyword": {
+        "ru": "Точные слова",
+        "en": "Keywords"
+    },
+    "answers.off": {
+        "ru": "Отключить поиск",
+        "en": "Disable search"
+    },
+    "answers.docs": {
+        "ru": "2. Искать внутри документов",
+        "en": "2. Search inside documents"
+    },
+    "answers.count": {
+        "ru": "Источников на вопрос",
+        "en": "Sources per question"
+    },
+    "answers.local": {
+        "ru": "3. Только локальный поиск, без отправки модели",
+        "en": "3. Local only, never send excerpts to a model"
+    },
+    "answers.input": {
+        "ru": "USD за миллион входных токенов",
+        "en": "USD per million input tokens"
+    },
+    "answers.output": {
+        "ru": "USD за миллион выходных токенов",
+        "en": "USD per million output tokens"
+    },
+    "answers.ready": {
+        "ru": "Локальный поиск доступен без Mango",
+        "en": "Local search works without Mango"
+    },
+    "answers.provider": {
+        "ru": "Для генерации проверьте модель, ключ и лимиты ниже",
+        "en": "Check the model, key and budget below for generation"
+    },
+    "answers.quote": {
+        "ru": "Цитата найдена в источнике. Проверьте вывод.",
+        "en": "Quote found in source. Check the conclusion."
+    },
+    "answers.estimate": {
+        "ru": "Оценка стоимости, USD",
+        "en": "Estimated cost, USD"
+    },
+    "answers.budget": {
+        "ru": "Резерв, USD",
+        "en": "Reserved, USD"
+    },
+    "answers.timing": {
+        "ru": "Время, мс",
+        "en": "Time, ms"
+    },
+    "answers.chunks": {
+        "ru": "Фрагменты",
+        "en": "Chunks"
+    },
+    "answers.skipped": {
+        "ru": "Без текста, поиск по названию",
+        "en": "No text, filename only"
+    },
+    "answers.trip": {
+        "ru": "Собрать материалы похода",
+        "en": "Gather hiking notes"
+    },
+    "answers.route": {
+        "ru": "Маршрут и точки старта",
+        "en": "Route and start"
+    },
+    "answers.gear": {
+        "ru": "Снаряжение",
+        "en": "Equipment"
+    },
+    "answers.rules": {
+        "ru": "Правила и безопасность",
+        "en": "Rules and safety"
+    },
+    "answers.hint": {
+        "ru": "Подборка из источников сообщества. Проверьте актуальность перед выходом.",
+        "en": "Community sources. Verify current conditions before departure."
+    },
     "answers.title": {
         "ru": "Поиск по материалам сообщества",
         "en": "Search community materials"
