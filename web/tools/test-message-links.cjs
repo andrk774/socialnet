@@ -9,6 +9,7 @@ const messages=[
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/v1/')){
+  if (url.pathname.endsWith('/reactions')) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({items:[]}));return;}
   if (url.pathname.endsWith('/important')) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message_ids:[]}));return;}
   const result=url.pathname==='/api/v1/conversations'?{items:[{id:7,kind:'direct',peer:{id:1,first_name:'Отправитель',username:'sender'}}]}:url.pathname==='/api/v1/conversations/7/messages'?{items:messages}:{items:[]};
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;

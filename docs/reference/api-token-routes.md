@@ -2,7 +2,7 @@
 
 Сгенерировано из `internal/httpapi/scopes.go`: `python scripts/audit_api_contracts.py`.
 
-Разрешённых шаблонов: **170**. Scope не отменяет проверок владельца, приватности и дополнительных ограничений бота.
+Разрешённых шаблонов: **173**. Scope не отменяет проверок владельца, приватности и дополнительных ограничений бота.
 
 | Операция | Scope | Бот сообщества |
 | --- | --- | --- |
@@ -15,6 +15,7 @@
 | `DELETE /api/v1/companions/{id}` | `events` | Нет |
 | `DELETE /api/v1/conversations/{id}/members/{uid}` | `messages` | Да |
 | `DELETE /api/v1/conversations/{id}/messages/{mid}/important` | `messages` | Да |
+| `DELETE /api/v1/conversations/{id}/messages/{mid}/reaction` | `messages` | Да |
 | `DELETE /api/v1/documents/{did}` | `docs` | Да |
 | `DELETE /api/v1/events/{id}` | `events` | Нет |
 | `DELETE /api/v1/events/{id}/attendees/{uid}` | `events` | Нет |
@@ -64,6 +65,7 @@
 | `GET /api/v1/conversations/{id}/important` | `messages` | Да |
 | `GET /api/v1/conversations/{id}/members` | `messages` | Да |
 | `GET /api/v1/conversations/{id}/messages` | `messages` | Да |
+| `GET /api/v1/conversations/{id}/reactions` | `messages` | Да |
 | `GET /api/v1/documents` | `docs` | Да |
 | `GET /api/v1/documents/{did}/download` | `docs` | Да |
 | `GET /api/v1/events` | `events` | Нет |
@@ -176,3 +178,4 @@
 | `PUT /api/v1/bookmarks/{kind}/{target}` | `bookmarks` | Нет |
 | `PUT /api/v1/conversations/{id}/members/{uid}/role` | `messages` | Нет |
 | `PUT /api/v1/conversations/{id}/messages/{mid}/important` | `messages` | Да |
+| `PUT /api/v1/conversations/{id}/messages/{mid}/reaction` | `messages` | Да |

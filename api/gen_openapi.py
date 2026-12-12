@@ -1031,6 +1031,10 @@ r("GET", A+"/account-labels", "users", "Официальные метки акк
   resp=obj(items=arr(obj(id=int_, kind=enum("", "team", "service"), is_bot=bool_, verified=bool_))))
 r("PUT", A+"/admin/users/{id}/account-label", "moderation", "Установить или снять метку аккаунта (кроме системных отправителей)",
   body=obj(kind=enum("", "team", "service")), code=204)
+message_emoji=enum("👍","❤️","😂","😮","😢","🔥")
+r("GET", A+"/conversations/{id}/reactions", "messages", "Реакции участников на доступные сообщения беседы", resp=obj(items=arr(obj(message_id=int_, user_id=int_, name=str_, emoji=message_emoji))), parameters=[{"in":"query","name":"ids","required":True,"schema":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"integer","minimum":1}},"style":"form","explode":False}])
+r("PUT", A+"/conversations/{id}/messages/{mid}/reaction", "messages", "Установить или заменить собственную реакцию", body={**obj(emoji=message_emoji),"required":["emoji"]},code=204)
+r("DELETE", A+"/conversations/{id}/messages/{mid}/reaction", "messages", "Снять собственную реакцию",code=204)
 r("GET", A+"/conversations/{id}/important", "messages", "Личные важные сообщения: ID доступных неудалённых сообщений текущего пользователя", resp=obj(message_ids=arr(int_)))
 r("PUT", A+"/conversations/{id}/messages/{mid}/important", "messages", "Отметить сообщение как важное для текущего пользователя; повтор идемпотентен", code=204)
 r("DELETE", A+"/conversations/{id}/messages/{mid}/important", "messages", "Убрать личную отметку; повтор идемпотентен", code=204)

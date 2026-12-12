@@ -1,3 +1,5 @@
+import { ReactionBar, useReactions } from "./message-reactions.js";
+import { translate as t, useLocale } from "./i18n.js";
 import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
 import { ChatTools } from "./chattools.js";
 import { ChatPhoto } from "./chatphotos.js";
@@ -260,7 +262,9 @@ export function ChatPage({ id }) {
         setLinksToCopy(links); }
     useEffect(() => { setLinksToCopy(null); setCopyManually(false); }, [id]);
     const sending = useRef(false);
+    useLocale();
     const [msgs, setMsgs] = useState(null);
+    const reactions = useReactions(id, (msgs ?? []).filter(m => !m.deleted_at && m.kind === "text").map(m => m.id));
     const [conv, setConv] = useState(null);
     const [nativeCall, setNativeCall] = useState(() => { const value = new URLSearchParams(location.search).get("call"); return value === "audio" || value === "video" ? value : null; });
     const [text, setText] = useState("");
@@ -385,6 +389,7 @@ export function ChatPage({ id }) {
             h("button", { class: "primary", onClick: () => { const video = nativeCall === "video"; setNativeCall(null); history.replaceState(null, "", location.pathname); startCall(conv.peer, video); } }, "\u041D\u0430\u0447\u0430\u0442\u044C \u0437\u0432\u043E\u043D\u043E\u043A"),
             h("button", { class: "ghost", onClick: () => { setNativeCall(null); history.replaceState(null, "", location.pathname); } }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
         showSearch && h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value) }),
+        reactions.failed && h("button", { class: "link", onClick: () => void reactions.refresh() }, t("chat.retryReactions")),
         stars.error && h("div", null,
             h(ErrorLine, { error: stars.error }),
             h("button", { class: "link", onClick: () => void stars.refresh() }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0432\u0430\u0436\u043D\u044B\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F")),
@@ -448,6 +453,7 @@ export function ChatPage({ id }) {
                             h("audio", { controls: true, preload: "none", src: a.url })) :
                             a.kind === "document" ? h(DocList, { key: a.id, docs: [{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }] }) :
                                 h(VoiceNote, { key: a.id, url: a.url, seconds: a.duration_sec ?? 0 }))),
+                !m.deleted_at && h(ReactionBar, { state: reactions, self: self, mid: m.id }),
                 h("div", { class: "message-meta" },
                     h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
                         new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),

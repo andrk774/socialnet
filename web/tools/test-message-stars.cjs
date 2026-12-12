@@ -2,6 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'../static'),marks=new Set(),sockets=new Set(),writes=[];
 let failImport=true;
+let reactions=[{message_id:2,user_id:1,name:"Мария",emoji:"👍"}];
 const messages=[1,2,3].map(id=>({id,conversation_id:7,sender_id:1,kind:'text',body:`Сообщение ${id}`,attachments:[],created_at:'2026-12-12T10:00:00Z'}));
 const json=(res,data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
 const server=http.createServer(async(req,res)=>{
@@ -9,6 +10,16 @@ const server=http.createServer(async(req,res)=>{
  if(url.pathname.startsWith('/api/v1/')){
   if(url.pathname==='/api/v1/auth/login')return json(res,{access_token:'fixture-user-2'});
   if(url.pathname==='/api/v1/ws/ticket')return json(res,{ticket:'fixture-ticket'});
+  if(url.pathname==='/api/v1/conversations/7/reactions')return json(res,{items:reactions});
+  if(url.pathname==='/api/v1/conversations/7/messages/2/reaction'){
+   reactions=reactions.filter(item=>item.user_id!==2);
+   if(req.method==='PUT'){
+    let data='';for await(const chunk of req)data+=chunk;
+    reactions.push({message_id:2,user_id:2,name:"Иван",emoji:JSON.parse(data).emoji});
+   }else assert.equal(req.method,'DELETE');
+   for(const socket of sockets)socket.send(JSON.stringify({type:'message_reaction',data:{conversation_id:7,message_id:2}}));
+   return res.writeHead(204).end();
+  }
   if(url.pathname==='/api/v1/conversations/7/important')return json(res,{message_ids:[...marks]});
   const match=url.pathname.match(/^\/api\/v1\/conversations\/7\/messages\/(\d+)\/important$/);
   if(match){
@@ -77,7 +88,20 @@ const server=http.createServer(async(req,res)=>{
   await second.getByRole('button',{name:'☆ Отметить как важное',exact:true}).click();
   await hasStar(first,3,true);await hasStar(second,3,true);
   assert.deepEqual(writes.map(x=>[x.method,x.id]),[['PUT',1],['PUT',2],['PUT',2],['DELETE',1],['PUT',3]]);
+  const bar=page=>page.locator('#message-2 .reaction-bar');
+  const dialog=first.getByRole('dialog',{name:'Реакции на сообщение'});
+  await bar(first).getByText('👍 1').click();
+  await dialog.getByText(/Мария/).waitFor();
+  await dialog.getByText('👍',{exact:true}).click();
+  await bar(second).getByText('👍 2').waitFor();
+  await bar(first).getByText('👍 2').click();
+  await dialog.getByText('🔥',{exact:true}).click();
+  await bar(second).getByText('🔥 1').waitFor();
+  await bar(first).getByText('🔥 1').click();
+  await dialog.getByText('Снять реакцию').click();
+  await bar(second).getByText('🔥 1').waitFor({state:'detached'});
+  await bar(second).getByText('👍 1').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: independent browser devices, private server marks, add/remove realtime, fresh login, reconnect/focus refresh, partial legacy import and retry, unloaded local marks preserved; 1280/390px mocked API');
+  console.log('PASS: reaction counts, participants, switch and remove, independent browser devices, private server marks, add/remove realtime, fresh login, reconnect/focus refresh, partial legacy import and retry, unloaded local marks preserved; 1280/390px mocked API');
  }finally{await browser?.close();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

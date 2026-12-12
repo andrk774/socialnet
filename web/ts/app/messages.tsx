@@ -1,3 +1,5 @@
+import { ReactionBar, useReactions } from "./message-reactions.js";
+import { translate as t, useLocale } from "./i18n.js";
 import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
 import { ChatTools } from "./chattools.js";
 import { ChatPhoto } from "./chatphotos.js";
@@ -179,7 +181,9 @@ export function ChatPage({ id }: { id: number }) {
   function chooseLink(body:string){const links=messageLinks(body);setMenu(null);setCopyManually(false);if(links.length===1)void copyLink(links[0]);else if(links.length>1)setLinksToCopy(links);}
   useEffect(()=>{setLinksToCopy(null);setCopyManually(false);},[id]);
   const sending = useRef(false);
+  useLocale();
   const [msgs, setMsgs] = useState<Message[] | null>(null);
+  const reactions=useReactions(id,(msgs??[]).filter(m=>!m.deleted_at&&m.kind==="text").map(m=>m.id));
   const [conv, setConv] = useState<Conversation | null>(null);
   const [nativeCall,setNativeCall]=useState(()=>{const value=new URLSearchParams(location.search).get("call");return value==="audio"||value==="video"?value:null;});
   const [text, setText] = useState("");
@@ -255,6 +259,7 @@ export function ChatPage({ id }: { id: number }) {
       <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools key={id} id={id} group={conv.kind==="group"}/>}</header>
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
+      {reactions.failed&&<button class="link" onClick={()=>void reactions.refresh()}>{t("chat.retryReactions")}</button>}
       {stars.error&&<div><ErrorLine error={stars.error}/><button class="link" onClick={()=>void stars.refresh()}>Обновить важные сообщения</button></div>}
       {legacyStars.length>0&&<p>Локальные отметки в загруженной переписке: {legacyStars.length}. <button disabled={!stars.ready||stars.migrating} onClick={()=>void stars.migrate(legacyStars)}>{stars.migrating?"Переносим отметки…":"Перенести отметки в аккаунт"}</button></p>}
       {notice&&<p role="status">{notice} <button class="link" onClick={()=>setNotice("")}>Закрыть</button></p>}
@@ -284,6 +289,7 @@ export function ChatPage({ id }: { id: number }) {
                 a.kind === "document" ? <DocList key={a.id} docs={[{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }]} /> :
                 <VoiceNote key={a.id} url={a.url} seconds={a.duration_sec ?? 0} />
               ))}
+              {!m.deleted_at&&<ReactionBar state={reactions} self={self} mid={m.id}/>}
               <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport id={m.id}/>}</div>
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
                 <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ Ответить</button>
