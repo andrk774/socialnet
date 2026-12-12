@@ -27,6 +27,12 @@ import { Icon } from "./shellparts.js";
 export function FeedPage() {
     const [mode, setMode] = useState("recommendations");
     const [revision, setRevision] = useState(0);
+    const [settingsVersion, bumpSettings] = useState(0);
+    useEffect(() => {
+        const refresh = () => bumpSettings(v => v + 1);
+        window.addEventListener("feed-preferences-updated", refresh);
+        return () => window.removeEventListener("feed-preferences-updated", refresh);
+    }, []);
     return (h("section", { class: "feed-page" },
         h("div", { class: "feed-top-card" },
             h("header", { class: "feed-heading" },
@@ -49,7 +55,7 @@ export function FeedPage() {
                                 h("option", { value: "communities" }, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"))),
                         h("details", { class: "feed-preferences" },
                             h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u0438 \u0441\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
-                            h(FeedPreferences, { onSaved: () => setRevision(n => n + 1) }))))),
+                            h(FeedPreferences, { key: settingsVersion, onSaved: () => setRevision(n => n + 1) }))))),
             h(Stories, null)),
         h(PostList, { key: `${mode}:${revision}`, path: `/feed?mode=${mode}`, empty: mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров.", header: (add) => h(Fragment, null,
                 h(Composer, { compact: true, onPosted: add }),

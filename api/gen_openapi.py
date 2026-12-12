@@ -801,9 +801,15 @@ r("POST",A+"/live/{lid}/action","video","Управление эфиром, си
 r("GET",A+"/author-studio","posts","Статистика автора или community_id; format=csv для экспорта записей",resp="json")
 r("POST",A+"/posts/{id}/view","posts","Зафиксировать уникальный просмотр",code=204)
 
+feed_terms={"type":"array","items":{"type":"string","maxLength":64},"maxItems":100}
+feed_authors={"type":"array","items":{"type":"integer","minimum":1},"maxItems":100}
+feed_fields=dict(topics=feed_terms,hidden_topics=feed_terms,hidden_words=feed_terms,hidden_authors=feed_authors)
+feed_prefs=obj(**feed_fields,onboarding_done=bool_)
+r("GET",A+"/feed/preferences","posts","Настройки ленты",resp=feed_prefs)
+r("PUT",A+"/feed/preferences","posts","Заменить интересы и исключения, пропущенные списки очищаются",obj(**{k+"?":v for k,v in feed_fields.items()}),feed_prefs)
 # Routes introduced by the existing local feature work, previously undocumented.
 for method,path,tag,summary in [
- ("GET","/feed/preferences","posts","Настройки ленты"),("PUT","/feed/preferences","posts","Изменить настройки ленты"),
+
  ("GET","/post-drafts/{scope}","posts","Черновик публикации"),("PUT","/post-drafts/{scope}","posts","Сохранить версию черновика"),
  ("PUT","/conversations/{id}/messages/{mid}","messages","Редактировать сообщение"),("DELETE","/conversations/{id}/messages/{mid}","messages","Удалить сообщение"),
  ("GET","/nearby","users","Люди рядом"),("POST","/nearby","users","Обновить геопозицию"),("DELETE","/nearby","users","Удалить геопозицию"),

@@ -1,3 +1,4 @@
+import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
@@ -415,7 +416,7 @@ function PollView({ postId, initial }) {
             voted && !poll.closed && h("button", { class: "link", onClick: retract }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0433\u043E\u043B\u043E\u0441")),
         h(ErrorLine, { error: error })));
 }
-export function PostView({ initial, onDelete, onHide }) {
+export function PostView({ initial, onDelete, onHide, onTune }) {
     const exposure = useRef(null);
     useEffect(() => { const el = exposure.current; if (!el || !window.IntersectionObserver)
         return; const observer = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) {
@@ -491,7 +492,10 @@ export function PostView({ initial, onDelete, onHide }) {
             " ",
             mine && h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, p.location ? "Изменить место" : "Указать место")),
         placePicker && h(LocationPicker, { initial: p.location, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/posts/${p.id}/location`, { location: value }); setP({ ...p, location: value }); setPlacePicker(false); } }),
-        p.recommendation_reason && h("p", { class: "muted post-text" }, p.recommendation_reason),
+        p.recommendation_reason && h("p", { class: "muted post-text" },
+            h("span", null, reasonText(p.recommendation_reason)),
+            " ",
+            onTune && h("button", { class: "link", onClick: () => onTune(p) }, wallText("feed.why"))),
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: p.photos[0]?.url }),
@@ -965,6 +969,7 @@ export function Comments({ post: p, onCount, onReport }) {
 // Лента с подгрузкой по курсору.
 export function PostList({ path, empty, header }) {
     useWallLocale();
+    const [tuning, setTuning] = useState(null);
     const [pinned, setPinned] = useState(null);
     const [canPin, setCanPin] = useState(false);
     async function pinPost(id) {
@@ -1052,7 +1057,7 @@ export function PostList({ path, empty, header }) {
     if (items === null && !busy && !error)
         load();
     const ordered = items && pinned ? [pinned, ...items.filter(x => x.id !== pinned.id)] : items;
-    const renderPost = (p) => h(PostView, { key: p.id, initial: p, onHide: recommendations ? hide : undefined, onDelete: () => {
+    const renderPost = (p) => h(PostView, { key: p.id, initial: p, onTune: recommendations ? setTuning : undefined, onHide: recommendations ? hide : undefined, onDelete: () => {
             if (pinned?.id === p.id)
                 setPinned(null);
             setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
@@ -1060,6 +1065,11 @@ export function PostList({ path, empty, header }) {
     const add = (p) => setItems((xs) => [p, ...(xs ?? [])]);
     return (h("div", { class: "post-list" },
         header?.(add),
+        tuning && h(PreferenceDialog, { source: tuning, close: () => setTuning(null), saved: () => {
+                setTuning(null);
+                window.dispatchEvent(new Event("feed-preferences-updated"));
+                void load();
+            } }),
         hidden && h("div", { class: "feed-top-card", role: "status" },
             "\u0417\u0430\u043F\u0438\u0441\u044C \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439. ",
             h("button", { class: "link", onClick: undoHide }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
@@ -1072,4 +1082,11 @@ export function PostList({ path, empty, header }) {
                 canPin && h("button", { disabled: busy, class: "link", onClick: () => void pinPost(p.id) }, wallText(pinned?.id === p.id ? "wall.remove" : "wall.pin")),
                 renderPost(p)) : renderPost(p)),
         cursor && h("button", { class: "ghost more", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")));
+}
+function PreferenceDialog({ source, close, saved }) {
+    const ref = useRef(null);
+    useEffect(() => { const modal = ref.current; modal?.showModal(); return () => modal?.close(); }, []);
+    return h("dialog", { class: "music-dialog", ref: ref, "aria-label": wallText("feed.why"), onCancel: close },
+        h("button", { class: "ghost", onClick: close }, wallText("feed.close")),
+        h(FeedPreferences, { source: source, onSaved: saved }));
 }

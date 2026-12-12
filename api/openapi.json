@@ -28629,11 +28629,55 @@
     "operationId": "get_api_v1_feed_preferences",
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "topics": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "maxItems": 100
+          },
+          "hidden_topics": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "maxItems": 100
+          },
+          "hidden_words": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "maxItems": 100
+          },
+          "hidden_authors": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "minimum": 1
+           },
+           "maxItems": 100
+          },
+          "onboarding_done": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "topics",
+          "hidden_topics",
+          "hidden_words",
+          "hidden_authors",
+          "onboarding_done"
+         ]
         }
        }
       }
@@ -28658,25 +28702,103 @@
     "tags": [
      "posts"
     ],
-    "summary": "Изменить настройки ленты",
+    "summary": "Заменить интересы и исключения, пропущенные списки очищаются",
     "operationId": "put_api_v1_feed_preferences",
     "requestBody": {
      "required": true,
      "content": {
       "application/json": {
        "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "topics": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 64
+          },
+          "maxItems": 100
+         },
+         "hidden_topics": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 64
+          },
+          "maxItems": 100
+         },
+         "hidden_words": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 64
+          },
+          "maxItems": 100
+         },
+         "hidden_authors": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "maxItems": 100
+         }
+        }
        }
       }
      }
     },
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "topics": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "maxItems": 100
+          },
+          "hidden_topics": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "maxItems": 100
+          },
+          "hidden_words": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "maxItems": 100
+          },
+          "hidden_authors": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "minimum": 1
+           },
+           "maxItems": 100
+          },
+          "onboarding_done": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "topics",
+          "hidden_topics",
+          "hidden_words",
+          "hidden_authors",
+          "onboarding_done"
+         ]
         }
        }
       }

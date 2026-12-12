@@ -29,6 +29,12 @@ import { Icon } from "./shellparts.js";
 export function FeedPage() {
   const [mode, setMode] = useState("recommendations");
   const [revision, setRevision] = useState(0);
+  const [settingsVersion,bumpSettings]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>bumpSettings(v=>v+1);
+    window.addEventListener("feed-preferences-updated",refresh);
+    return ()=>window.removeEventListener("feed-preferences-updated",refresh);
+  },[]);
   return (
     <section class="feed-page">
       <div class="feed-top-card">
@@ -37,7 +43,7 @@ export function FeedPage() {
             <button class={mode === value ? "active" : ""} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
         </nav><details class="feed-options"><summary aria-label="Параметры ленты">{mode === "recommendations" ? "Умная лента" : "По времени"} <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">{mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"}</p>
           <label>Источник<select value={mode} onChange={e=>setMode(e.currentTarget.value)}><option value="recommendations">Рекомендации</option><option value="subscriptions">Подписки</option><option value="interests">По интересам</option><option value="friends">Друзья</option><option value="communities">Сообщества</option></select></label>
-          <details class="feed-preferences"><summary>Настроить интересы и скрытые записи</summary><FeedPreferences onSaved={() => setRevision(n => n + 1)} /></details>
+          <details class="feed-preferences"><summary>Настроить интересы и скрытые записи</summary><FeedPreferences key={settingsVersion} onSaved={() => setRevision(n => n + 1)} /></details>
         </div></details></header>
         <Stories />
       </div>

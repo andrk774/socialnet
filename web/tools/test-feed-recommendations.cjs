@@ -1,15 +1,20 @@
 ﻿const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../static');
-const sample = { id: 101, author: {id: 7, username: 'qa_author', first_name: 'Автор', last_name: 'проверки', avatar_url: null}, text: 'Запись для рекомендаций', photos: [], tracks: [], videos: [], documents: [], routes: [], poll: null, audience: 'everyone', bookmarked: false, likes_count: 0, comments_count: 0, my_reaction: null, reactions: {}, created_at: '2026-12-10T10:00:00Z', recommendation_reason: 'По вашим интересам' };
+const sample = { id: 101, author: {id: 7, username: 'qa_author', first_name: 'Автор', last_name: 'проверки', avatar_url: null}, text: 'Запись для рекомендаций #походы', photos: [], tracks: [], videos: [], documents: [], routes: [], poll: null, audience: 'everyone', bookmarked: false, likes_count: 0, comments_count: 0, my_reaction: null, reactions: {}, created_at: '2026-12-10T10:00:00Z', recommendation_reason: 'По вашим интересам' };
 let rejectHide = true;
+let prefs={topics:['спорт'],hidden_topics:['реклама'],hidden_words:['скидка'],hidden_authors:[10]};
 const calls = [];
-const server = http.createServer((req, res) => {
+const server = http.createServer(async(req, res) => {
   const p = new URL(req.url, 'http://localhost').pathname;
   if (p.startsWith('/api/v1/')) {
     res.setHeader('Content-Type', 'application/json'); calls.push(req.method + ' ' + p);
     if (p.endsWith('/recommendation-hide') && req.method === 'PUT' && rejectHide) { rejectHide = false; res.statusCode = 503; return res.end(JSON.stringify({error:{code:'qa_unavailable', message:'Сервис временно недоступен'}})); }
-    if (p === '/api/v1/feed') return res.end(JSON.stringify({items:[sample],next_cursor:null}));
+    if (p === '/api/v1/feed/preferences') {
+      if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;prefs=JSON.parse(body);}
+      return res.end(JSON.stringify(prefs));
+    }
+    if (p === '/api/v1/feed') return res.end(JSON.stringify({items:prefs.hidden_authors.includes(7)?[]:[sample],next_cursor:null}));
     if (p.endsWith('/view')) { res.statusCode = 204; return res.end(); }
     return res.end(JSON.stringify({items:[],next_cursor:null,hidden:req.method==='PUT'}));
   }
@@ -32,11 +37,19 @@ const server = http.createServer((req, res) => {
     await page.getByRole('button',{name:'Не интересно',exact:true}).click();
     await page.getByRole('status').waitFor(); assert.equal(await page.locator('article.post').count(),0);
     await page.getByRole('button',{name:'Отменить',exact:true}).click();
-    await page.getByText('Запись для рекомендаций',{exact:true}).waitFor();
+    await page.getByText('Запись для рекомендаций #походы',{exact:true}).waitFor();
     assert.equal(await page.locator('article.post').count(),1);
     assert.equal(calls.filter(x=>x==='PUT /api/v1/posts/101/recommendation-hide').length,2);
     assert.equal(calls.filter(x=>x==='DELETE /api/v1/posts/101/recommendation-hide').length,1);
+    await page.getByRole('button',{name:'Почему я это вижу?'}).click();
+    const modal=page.getByRole('dialog');
+    await modal.getByText('Интересует #походы').click();
+    await modal.getByText('Скрыть тему #походы').click();
+    await modal.getByText('Скрыть автора @qa_author').click();
+    await modal.getByText('Сохранить настройки').click();
+    await page.getByText('Нет записей').waitFor();
+    assert.deepEqual(prefs,{topics:['спорт'],hidden_topics:['реклама','походы'],hidden_words:['скидка'],hidden_authors:[10,7]});
     assert.deepEqual(errors,[]);
-    console.log('PASS recommendations: reason, failed hide keeps post, persisted hide, undo, no duplicate posts. Local fixtures only.');
+    console.log('PASS recommendations: reason, interests, author and topic settings, failed hide keeps post, persisted hide, undo, no duplicate posts. Local fixtures only.');
   } finally {await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});
