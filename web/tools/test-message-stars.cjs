@@ -56,7 +56,10 @@ const server=http.createServer(async(req,res)=>{
   await hasStar(first,1,true);await hasStar(second,1,true);
   assert.deepEqual(await first.evaluate(()=>JSON.parse(localStorage.getItem('sn-message-stars-2'))),[2,999]);
   assert.equal(marks.has(2),false);
-  await migrate.click();await migrate.waitFor({state:'detached'});
+  await migrate.click();
+  // The button changes its name while the PUT and subsequent refresh are pending.
+  await first.waitForFunction(()=>!JSON.parse(localStorage.getItem('sn-message-stars-2')).includes(2));
+  await migrate.waitFor({state:'detached'});
   await hasStar(second,2,true);
   assert.deepEqual(await first.evaluate(()=>JSON.parse(localStorage.getItem('sn-message-stars-2'))),[999],'unloaded old marks must be kept');
   assert.deepEqual(await second.evaluate(()=>JSON.parse(localStorage.getItem('sn-message-stars-2'))),[],'other device has no local state');
