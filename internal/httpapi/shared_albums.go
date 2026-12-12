@@ -39,7 +39,7 @@ func (s *Server) sharedAlbum(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var owner int64
 	err = tx.QueryRow(ctx, `SELECT owner_id FROM photo_albums WHERE id=$1 FOR UPDATE`, id).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
