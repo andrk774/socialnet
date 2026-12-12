@@ -202,5 +202,601 @@
   "support.ticket": {
     "ru": "Обращение #{id}",
     "en": "Ticket #{id}"
+  },
+  "ui.3bf2b98077c62a": {
+    "ru": ", набор",
+    "en": ", elevation gain"
+  },
+  "ui.a41f403e4797e8": {
+    "ru": "· идут",
+    "en": "· attending"
+  },
+  "ui.0928b8d4c7422f": {
+    "ru": "Альбом",
+    "en": "Album"
+  },
+  "ui.14c6adfe32c7a6": {
+    "ru": "В файл входят текст, дата, ID комментария и записи. Удалённые комментарии не восстанавливаются. Это выгрузка комментариев, а не полный архив аккаунта.",
+    "en": "The file contains the text, date, comment ID and post ID. Deleted comments cannot be recovered. This is a comment export, not a complete account archive."
+  },
+  "ui.5f6f6cacd4cb52": {
+    "ru": "В этой библиотеке пока ничего нет. Загрузите файл с устройства.",
+    "en": "This library is empty. Upload a file from your device."
+  },
+  "ui.60cca4cb200d56": {
+    "ru": "Ваш профиль и события",
+    "en": "Your profile and activity"
+  },
+  "ui.10d1de20962fa4": {
+    "ru": "Введите хотя бы две буквы: имя, название, исполнителя или тему публикации.",
+    "en": "Enter at least two characters: a name, title, artist or post topic."
+  },
+  "ui.dfe59e88e20943": {
+    "ru": "Вложения к комментарию",
+    "en": "Comment attachments"
+  },
+  "ui.47240ccb3d6bcd": {
+    "ru": "Все события",
+    "en": "All activity"
+  },
+  "ui.01a39f9f2ef5c4": {
+    "ru": "Все фотографии",
+    "en": "All photos"
+  },
+  "ui.5bba62777700f6": {
+    "ru": "Выбранное фото",
+    "en": "Selected photo"
+  },
+  "ui.9cf249e2a88146": {
+    "ru": "Выбрано",
+    "en": "Selected"
+  },
+  "ui.f7542487ec09b7": {
+    "ru": "Выбрать можно обработанные видео.",
+    "en": "Only processed videos can be selected."
+  },
+  "ui.ef05d57959cfde": {
+    "ru": "Готово",
+    "en": "Done"
+  },
+  "ui.f82516d86c90c8": {
+    "ru": "Действия с уведомлением",
+    "en": "Notification actions"
+  },
+  "ui.7f0d07fce540bc": {
+    "ru": "Дождитесь окончания выгрузки, не закрывая страницу.",
+    "en": "Keep this page open until the export finishes."
+  },
+  "ui.81a7fa91527940": {
+    "ru": "Другие источники",
+    "en": "Other sources"
+  },
+  "ui.2a28503b12ee1c": {
+    "ru": "Другое…",
+    "en": "Other…"
+  },
+  "ui.a3a18e2db906c7": {
+    "ru": "Жалоба отправлена модераторам.",
+    "en": "Your report has been sent to the moderators."
+  },
+  "ui.85aab841f75ade": {
+    "ru": "Загрузить с устройства",
+    "en": "Upload from device"
+  },
+  "ui.d3725b09f97f65": {
+    "ru": "Закрыть вложения",
+    "en": "Close attachments"
+  },
+  "ui.d0578b52b359ad": {
+    "ru": "Источники",
+    "en": "Sources"
+  },
+  "ui.e66090ef78e44b": {
+    "ru": "Источники уведомлений",
+    "en": "Notification sources"
+  },
+  "ui.311836bbfd3c93": {
+    "ru": "К мероприятию",
+    "en": "View event"
+  },
+  "ui.0ab2db4847a155": {
+    "ru": "К поездке",
+    "en": "View trip"
+  },
+  "ui.55c73b0fac93ab": {
+    "ru": "Как найти все мои комментарии?",
+    "en": "How do I find all my comments?"
+  },
+  "ui.3b98bbe208f187": {
+    "ru": "Комментарии к фотографии",
+    "en": "Photo comments"
+  },
+  "ui.750fcb03aa9d97": {
+    "ru": "Комментарий к фотографии",
+    "en": "Photo comment"
+  },
+  "ui.5ba17b6a05d9f5": {
+    "ru": "Нажмите «Скачать мои комментарии».",
+    "en": "Select ‘Download my comments’."
+  },
+  "ui.b4dcfa4a6d10a0": {
+    "ru": "Написать комментарий…",
+    "en": "Write a comment…"
+  },
+  "ui.6d3be74a1101d7": {
+    "ru": "Настроить уведомления",
+    "en": "Notification settings"
+  },
+  "ui.1035dab6d4c80e": {
+    "ru": "Не прочитано",
+    "en": "Unread"
+  },
+  "ui.76b9184bbfd153": {
+    "ru": "Не уведомлять об этом типе",
+    "en": "Mute this notification type"
+  },
+  "ui.b5239e935f868b": {
+    "ru": "Нет уведомлений по выбранному фильтру.",
+    "en": "No notifications match this filter."
+  },
+  "ui.2681b9ab73a325": {
+    "ru": "Ничего не нашлось. Попробуйте другое написание.",
+    "en": "No results. Try a different spelling."
+  },
+  "ui.ed7fbbad08f2f5": {
+    "ru": "Новое событие",
+    "en": "New activity"
+  },
+  "ui.32d5a2ea7ad3cf": {
+    "ru": "Новые",
+    "en": "New"
+  },
+  "ui.163a016f3df71a": {
+    "ru": "Обновить список",
+    "en": "Refresh list"
+  },
+  "ui.e9e49c6f5ce151": {
+    "ru": "Общение",
+    "en": "Social activity"
+  },
+  "ui.0d3d9c715cf1a4": {
+    "ru": "Опишите",
+    "en": "Describe the issue"
+  },
+  "ui.b7cef755aaa2c8": {
+    "ru": "Оставьте первый комментарий к этой фотографии",
+    "en": "Be the first to comment on this photo"
+  },
+  "ui.3746385210b86f": {
+    "ru": "Откройте файл и найдите нужную фразу поиском.",
+    "en": "Open the file and search for the phrase you need."
+  },
+  "ui.e06475e48803e3": {
+    "ru": "Открыть запись",
+    "en": "View post"
+  },
+  "ui.e25d5ba3ebe684": {
+    "ru": "Открыть обращение",
+    "en": "View support request"
+  },
+  "ui.9af83282c16cd8": {
+    "ru": "Открыть профиль",
+    "en": "View profile"
+  },
+  "ui.3facd1695c46f2": {
+    "ru": "Открыть сообщение",
+    "en": "View message"
+  },
+  "ui.9685debe968d8e": {
+    "ru": "Открыть уведомления",
+    "en": "Open notifications"
+  },
+  "ui.7c47f7292ba4f2": {
+    "ru": "Отменить",
+    "en": "Cancel"
+  },
+  "ui.ceb68a9287da00": {
+    "ru": "Отправить",
+    "en": "Send"
+  },
+  "ui.d28d52f888b61f": {
+    "ru": "Отправить жалобу",
+    "en": "Send report"
+  },
+  "ui.03e5304449b20f": {
+    "ru": "Отправить комментарий",
+    "en": "Send comment"
+  },
+  "ui.e0eec0ef2c4ab9": {
+    "ru": "Панель уведомлений",
+    "en": "Notifications panel"
+  },
+  "ui.59589fe2a5491f": {
+    "ru": "Подробнее",
+    "en": "Learn more"
+  },
+  "ui.466f3f2da364c3": {
+    "ru": "Пожаловаться",
+    "en": "Report"
+  },
+  "ui.293ae36cda6462": {
+    "ru": "Поиск вложений",
+    "en": "Search attachments"
+  },
+  "ui.c8b1dc2d783fc5": {
+    "ru": "Поиск по загруженным файлам",
+    "en": "Search uploaded files"
+  },
+  "ui.29beefeb2b7ef6": {
+    "ru": "Показать все",
+    "en": "Show all"
+  },
+  "ui.05774a05afcf02": {
+    "ru": "Показать все уведомления",
+    "en": "Show all notifications"
+  },
+  "ui.c6826c78379433": {
+    "ru": "Показать ещё",
+    "en": "Show more"
+  },
+  "ui.2dc8982c8208c7": {
+    "ru": "Показать следующие комментарии",
+    "en": "Show more comments"
+  },
+  "ui.29c2ff646709c7": {
+    "ru": "Прикрепить к комментарию",
+    "en": "Attach to comment"
+  },
+  "ui.442e7ad5479655": {
+    "ru": "Причина",
+    "en": "Reason"
+  },
+  "ui.cf6d47d8e3c86b": {
+    "ru": "Просмотренные",
+    "en": "Read"
+  },
+  "ui.cc5c6ab1830f0e": {
+    "ru": "Прочитать все",
+    "en": "Mark all as read"
+  },
+  "ui.da9031dc25bf4f": {
+    "ru": "Публикация с видео",
+    "en": "Video post"
+  },
+  "ui.4ae0882c130ffa": {
+    "ru": "Скачайте сохранённые комментарии своего аккаунта socialnet в CSV. Файл открывается в Excel и других табличных редакторах.",
+    "en": "Download your saved SocialNet comments as CSV. Open the file in Excel or another spreadsheet app."
+  },
+  "ui.6d50ddf621b927": {
+    "ru": "Скачать мои комментарии",
+    "en": "Download my comments"
+  },
+  "ui.800145dc9a2f75": {
+    "ru": "Смотреть видео",
+    "en": "Watch video"
+  },
+  "ui.bd97450c8556e5": {
+    "ru": "Сохранение…",
+    "en": "Saving…"
+  },
+  "ui.9482ffcb95752b": {
+    "ru": "Стикеры",
+    "en": "Stickers"
+  },
+  "ui.93efc39dfaf536": {
+    "ru": "Стикеры socialnet",
+    "en": "SocialNet stickers"
+  },
+  "ui.d1a8aae9f5ee7c": {
+    "ru": "Убрать вложение",
+    "en": "Remove attachment"
+  },
+  "ui.328e7466826e34": {
+    "ru": "Убрать из списка",
+    "en": "Remove from list"
+  },
+  "ui.97e821edae9760": {
+    "ru": "Убрать стикер",
+    "en": "Remove sticker"
+  },
+  "ui.f242456b227369": {
+    "ru": "Файл",
+    "en": "File"
+  },
+  "ui.ea8349791f599c": {
+    "ru": "Файл для комментария",
+    "en": "Comment file"
+  },
+  "ui.45c2f1fa658ef1": {
+    "ru": "Фото",
+    "en": "Photos"
+  },
+  "ui.f2564b53127c63": {
+    "ru": "Фото в комментарии",
+    "en": "Comment photo"
+  },
+  "ui.248eeaa19216cd": {
+    "ru": "Фотография",
+    "en": "Photo"
+  },
+  "ui.e9ed974dbc8b0e": {
+    "ru": "из 10",
+    "en": "of 10"
+  },
+  "ui.c7cf022e8349c2": {
+    "ru": "м ·",
+    "en": "m ·"
+  },
+  "ui.7f73c4aa637038": {
+    "ru": "уч.",
+    "en": "members"
+  },
+  "ui.08709bca4a8b79": {
+    "ru": "← Помощь",
+    "en": "← Help"
+  },
+  "ui.73e47a8ed19746": {
+    "ru": "⌖ Фото и записи на карте",
+    "en": "⌖ Photos and posts on the map"
+  },
+  "ui.71565e83152759": {
+    "ru": "Всё",
+    "en": "All"
+  },
+  "ui.96be79c9796e0d": {
+    "ru": "Публикации",
+    "en": "Posts"
+  },
+  "ui.6daecbeea4b602": {
+    "ru": "Клипы",
+    "en": "Clips"
+  },
+  "ui.0c0bea2dbf3e96": {
+    "ru": "Походы",
+    "en": "Hikes"
+  },
+  "ui.73d358432b42ea": {
+    "ru": "Маршруты",
+    "en": "Routes"
+  },
+  "ui.279e6b2bd1dcb4": {
+    "ru": "Статьи",
+    "en": "Articles"
+  },
+  "ui.44520c6a7782ce": {
+    "ru": "Люди",
+    "en": "People"
+  },
+  "ui.69547c1917e6d6": {
+    "ru": "Спам или реклама",
+    "en": "Spam or advertising"
+  },
+  "ui.9f7884dfa2428b": {
+    "ru": "Оскорбления",
+    "en": "Abuse"
+  },
+  "ui.80166b9e761514": {
+    "ru": "Ложные или опасные сведения",
+    "en": "False or dangerous information"
+  },
+  "ui.d00e96d086a71d": {
+    "ru": "Чужие личные данные",
+    "en": "Someone else's personal information"
+  },
+  "ui.c32cc47ef6bdb2": {
+    "ru": "Незаконный контент",
+    "en": "Illegal content"
+  },
+  "ui.cc20899781def5": {
+    "ru": "Уведомление убрано",
+    "en": "Notification removed"
+  },
+  "ui.6c90d32e8da4dd": {
+    "ru": "Уведомления этого типа отключены",
+    "en": "This notification type is muted"
+  },
+  "ui.c7557b58f1aad3": {
+    "ru": "Отправить сообщение",
+    "en": "Send message"
+  },
+  "ui.9260e2abae2aa1": {
+    "ru": "км",
+    "en": "km"
+  },
+  "search.attendance": {
+    "ru": "идут {count}",
+    "en": "{count} attending"
+  },
+  "search.attendanceCapacity": {
+    "ru": "идут {count} из {capacity}",
+    "en": "{count} of {capacity} attending"
+  },
+  "search.elevation": {
+    "ru": "набор {count} м",
+    "en": "elevation gain {count} m"
+  },
+  "comments.exportProgress": {
+    "ru": "Загружено комментариев: {count}",
+    "en": "Comments downloaded: {count}"
+  },
+  "comments.exportDone": {
+    "ru": "Файл подготовлен. Комментариев: {count}",
+    "en": "File ready. Comments: {count}"
+  },
+  "comments.selected": {
+    "ru": "Выбрано {count} из 10",
+    "en": "Selected {count} of 10"
+  },
+  "ui.0c77c197697c17": {
+    "ru": "Здесь появятся реакции на ваши записи, ответы и другие события SocialNet.",
+    "en": "Reactions to your posts, replies and other SocialNet activity will appear here."
+  },
+  "ui.601f2f18201a2c": {
+    "ru": "Нет уведомлений для очистки",
+    "en": "There are no notifications to clear"
+  },
+  "ui.4f2dc0a48b1f93": {
+    "ru": "Новое уведомление",
+    "en": "New notification"
+  },
+  "ui.e1fa46463e132e": {
+    "ru": "Открыть обращение →",
+    "en": "View support request →"
+  },
+  "ui.a6cab280016f00": {
+    "ru": "Открыть сообщение →",
+    "en": "View message →"
+  },
+  "ui.8965271d3c97c7": {
+    "ru": "Очистить",
+    "en": "Clear"
+  },
+  "ui.c97d7a6689a6aa": {
+    "ru": "Очистить все уведомления",
+    "en": "Clear all notifications"
+  },
+  "ui.8101fac2603ada": {
+    "ru": "Очистка…",
+    "en": "Clearing…"
+  },
+  "ui.f6eb1dde23ccdf": {
+    "ru": "Перейти в ленту",
+    "en": "Go to feed"
+  },
+  "ui.b6b83837fc6705": {
+    "ru": "Пока нет уведомлений",
+    "en": "No notifications yet"
+  },
+  "ui.9eb7d47a589602": {
+    "ru": "Реакции, ответы и важные события",
+    "en": "Reactions, replies and important activity"
+  },
+  "ui.3948cba41c7db9": {
+    "ru": "Очистить все уведомления? Это действие нельзя отменить.",
+    "en": "Clear all notifications? This cannot be undone."
+  },
+  "ui.d4f578f62b4de9": {
+    "ru": "Обновление обращения",
+    "en": "Support request updated"
+  },
+  "ui.470bd9e417373a": {
+    "ru": "Служебное уведомление",
+    "en": "Service notification"
+  },
+  "ui.95cb9a687790a4": {
+    "ru": "Личное сообщение от команды SocialNet",
+    "en": "Personal message from the SocialNet team"
+  },
+  "ui.b55ee7c0082290": {
+    "ru": "скоро начнёт эфир — откройте раздел «Эфиры»",
+    "en": "is going live soon — open Live streams"
+  },
+  "ui.d2a4e79b6134e1": {
+    "ru": "оценил(а) вашу запись",
+    "en": "liked your post"
+  },
+  "ui.9cc8b0b35e70f1": {
+    "ru": "прокомментировал(а) запись",
+    "en": "commented on a post"
+  },
+  "ui.b5892ee2396f29": {
+    "ru": "ответил(а) на комментарий",
+    "en": "replied to a comment"
+  },
+  "ui.28a2d266943de6": {
+    "ru": "упомянул(а) вас",
+    "en": "mentioned you"
+  },
+  "ui.1a43a3b01eb4b0": {
+    "ru": "хочет добавить вас в друзья",
+    "en": "sent you a friend request"
+  },
+  "ui.805900b5f9a845": {
+    "ru": "принял(а) заявку в друзья",
+    "en": "accepted your friend request"
+  },
+  "ui.b65ae37ad86a70": {
+    "ru": "отправил(а) вам сообщение",
+    "en": "sent you a message"
+  },
+  "ui.94c9472b363040": {
+    "ru": "отправил(а) вам подарок",
+    "en": "sent you a gift"
+  },
+  "ui.63d271ae39fa47": {
+    "ru": "перевёл(а) вам монеты",
+    "en": "sent you coins"
+  },
+  "ui.84b8c28f1bad83": {
+    "ru": "поддержал(а) сообщество",
+    "en": "supported the community"
+  },
+  "ui.392673df1f21ed": {
+    "ru": "просит вступить в сообщество",
+    "en": "requested to join the community"
+  },
+  "ui.0d8f64eec4023b": {
+    "ru": "Видео обработано и опубликовано",
+    "en": "Video processed and published"
+  },
+  "ui.efaa77daf8505b": {
+    "ru": "подал(а) заявку в поход",
+    "en": "applied to join a hike"
+  },
+  "ui.eba3daf12d20bb": {
+    "ru": "принял(а) вашу заявку в поход",
+    "en": "accepted your hike application"
+  },
+  "ui.faa3017946af60": {
+    "ru": "отклонил(а) заявку в поход",
+    "en": "declined your hike application"
+  },
+  "ui.59c3c289345710": {
+    "ru": "убрал(а) вас из похода",
+    "en": "removed you from a hike"
+  },
+  "ui.aa634f70391afa": {
+    "ru": "Освободилось место — вы в походе",
+    "en": "A place opened up — you are joining the hike"
+  },
+  "ui.2338ee01356a9c": {
+    "ru": "Через час контрольный срок похода — отметьте возвращение",
+    "en": "The hike check-in is due in an hour — confirm your return"
+  },
+  "ui.8a6f2a459ed8d1": {
+    "ru": "Контрольный срок прошёл: доверенным контактам отправлены письма",
+    "en": "The check-in deadline has passed: trusted contacts have been emailed"
+  },
+  "ui.1861a56a1a6a0f": {
+    "ru": "отметил(а), что группа вернулась",
+    "en": "confirmed the group's return"
+  },
+  "ui.9b56d8051e00bf": {
+    "ru": "Подписка «Плюс» продлена ещё на 30 дней",
+    "en": "Plus renewed for another 30 days"
+  },
+  "ui.73253632cf764c": {
+    "ru": "Не хватило монет на продление «Плюса» — автопродление выключено",
+    "en": "Not enough coins to renew Plus — automatic renewal is off"
+  },
+  "ui.079e6f665df398": {
+    "ru": "просится в вашу машину",
+    "en": "requested a seat in your car"
+  },
+  "ui.8044a73041f175": {
+    "ru": "берёт вас в поездку",
+    "en": "accepted you for the trip"
+  },
+  "ui.d4147966e45db2": {
+    "ru": "не сможет взять вас в поездку",
+    "en": "cannot take you on the trip"
+  },
+  "ui.1e9c2c6e9aab58": {
+    "ru": "передумал(а) ехать с вами",
+    "en": "is no longer joining your trip"
+  },
+  "ui.4a7b29e96247e5": {
+    "ru": "отменил(а) поездку",
+    "en": "cancelled the trip"
   }
 }

@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import { LinkSecuritySetting } from "./link-check.js";
 import { FeedWelcome } from "./feedwelcome.js";
 import { NotificationActions } from "./notificationactions.js";
@@ -88,7 +89,7 @@ export function NotificationsPage({ onRead }) {
     const [clearing, setClearing] = useState(false);
     const [clearError, setClearError] = useState(null);
     async function clear() {
-        if (clearing || !confirm("Очистить все уведомления? Это действие нельзя отменить."))
+        if (clearing || !confirm(tr("Очистить все уведомления? Это действие нельзя отменить.")))
             return;
         setClearing(true);
         setClearError(null);
@@ -113,35 +114,35 @@ export function NotificationsPage({ onRead }) {
                 h("span", { class: "notifications-heading-icon" },
                     h(Icon, { name: "bell" })),
                 h("div", null,
-                    h("h1", null, "\u0423\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F"),
-                    h("p", null, "\u0420\u0435\u0430\u043A\u0446\u0438\u0438, \u043E\u0442\u0432\u0435\u0442\u044B \u0438 \u0432\u0430\u0436\u043D\u044B\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F"))),
-            h("button", { class: "ghost notifications-clear", disabled: clearing || !list.data?.items.length, onClick: clear, title: !list.data?.items.length ? "Нет уведомлений для очистки" : "Очистить все уведомления" },
+                    h("h1", null, tr("Уведомления")),
+                    h("p", null, tr("Реакции, ответы и важные события")))),
+            h("button", { class: "ghost notifications-clear", disabled: clearing || !list.data?.items.length, onClick: clear, title: !list.data?.items.length ? tr("Нет уведомлений для очистки") : tr("Очистить все уведомления") },
                 h(Icon, { name: "trash" }),
-                h("span", null, clearing ? "Очистка…" : "Очистить"))),
+                h("span", null, clearing ? tr("Очистка…") : tr("Очистить")))),
         h(ErrorLine, { error: clearError }),
         list.error ? h(ErrorLine, { error: list.error }) : !list.data ? h(Loading, null) : list.data.items.length === 0 ? (h("div", { class: "notifications-empty", role: "status" },
             h("div", { class: "notifications-empty-art", "aria-hidden": "true" },
                 h(Icon, { name: "bell" }),
                 h("span", null, "\u2713")),
-            h("h2", null, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0439"),
-            h("p", null, "\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0440\u0435\u0430\u043A\u0446\u0438\u0438 \u043D\u0430 \u0432\u0430\u0448\u0438 \u0437\u0430\u043F\u0438\u0441\u0438, \u043E\u0442\u0432\u0435\u0442\u044B \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F SocialNet."),
+            h("h2", null, tr("Пока нет уведомлений")),
+            h("p", null, tr("Здесь появятся реакции на ваши записи, ответы и другие события SocialNet.")),
             h("a", { class: "notifications-feed-link", href: "/" },
-                "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u043B\u0435\u043D\u0442\u0443 ",
+                tr("Перейти в ленту"),
                 h("span", { "aria-hidden": "true" }, "\u2192")))) : (h("ul", { class: "notif-list" }, list.data.items.map((n) => (h("li", { key: n.id, class: n.read ? "" : "unread" },
             n.actor ? h(Avatar, { user: n.actor, size: 40 }) : h("span", { class: "notifications-event-icon" },
                 h(Icon, { name: "bell" })),
             h("span", { class: "notifications-event-copy" },
                 n.actor && h(UserLink, { user: n.actor }),
                 " ",
-                n.post_id ? h("a", { href: `/p/${n.post_id}` }, notifText[n.type] ?? n.type) : n.event_id ? h("a", { href: `/events/${n.event_id}` }, notifText[n.type] ?? n.type)
-                    : n.ride_id ? h("a", { href: `/rides#ride-${n.ride_id}` }, notifText[n.type] ?? n.type) : notifText[n.type] ?? n.type,
+                n.post_id ? h("a", { href: `/p/${n.post_id}` }, tr(notifText[n.type] ?? n.type)) : n.event_id ? h("a", { href: `/events/${n.event_id}` }, tr(notifText[n.type] ?? n.type))
+                    : n.ride_id ? h("a", { href: `/rides#ride-${n.ride_id}` }, tr(notifText[n.type] ?? n.type)) : tr(notifText[n.type] ?? n.type),
                 n.body && h("p", { class: "admin-notification-body" }, n.body),
-                n.conversation_id && h("a", { class: "notification-cta", href: `/im/${n.conversation_id}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u2192"),
-                n.ticket_id && h("a", { class: "notification-cta", href: n.ticket_staff ? `/admin?tab=tickets&ticket=${n.ticket_id}` : `/support?ticket=${n.ticket_id}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0431\u0440\u0430\u0449\u0435\u043D\u0438\u0435 \u2192"),
+                n.conversation_id && h("a", { class: "notification-cta", href: `/im/${n.conversation_id}` }, tr("Открыть сообщение →")),
+                n.ticket_id && h("a", { class: "notification-cta", href: n.ticket_staff ? `/admin?tab=tickets&ticket=${n.ticket_id}` : `/support?ticket=${n.ticket_id}` }, tr("Открыть обращение →")),
                 h("br", null),
                 h(Time, { iso: n.created_at })),
             h(NotificationActions, { id: n.id, onChanged: () => { list.reload(); onRead(); } }),
-            !n.read && h("span", { class: "notifications-unread-dot", "aria-label": "\u041D\u043E\u0432\u043E\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435" }))))))));
+            !n.read && h("span", { class: "notifications-unread-dot", "aria-label": tr("Новое уведомление") }))))))));
 }
 export function CommunityPage({ slug }) {
     const me = useMe();
