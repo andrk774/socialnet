@@ -1879,5 +1879,25 @@ export const catalog = {
   "workflow.new_request": {
     "ru": "Новая заявка",
     "en": "New request"
+  },
+  "chat.react": {
+    "ru": "Выбрать реакцию",
+    "en": "Choose reaction"
+  },
+  "chat.reactions": {
+    "ru": "Реакции на сообщение",
+    "en": "Message reactions"
+  },
+  "chat.unreact": {
+    "ru": "Снять реакцию",
+    "en": "Remove reaction"
+  },
+  "chat.reactionError": {
+    "ru": "Не удалось изменить реакцию",
+    "en": "Could not change reaction"
+  },
+  "chat.retryReactions": {
+    "ru": "Загрузить реакции повторно",
+    "en": "Retry loading reactions"
   }
 } as const;

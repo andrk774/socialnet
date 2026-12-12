@@ -11,6 +11,7 @@ const server=http.createServer(async(req,res)=>{
   const p=url.pathname.slice(7);let result={items:[]};
   if(req.method!=='GET')writes.push({p,body,method:req.method});
   if(p==='/conversations')result={items:[{id:7,kind:'group',title:'Беседа с очень длинным названием для проверки интерфейса',members_count:2}]};
+  else if(p==='/conversations/7/reactions')result={items:[]};
   else if(p==='/conversations/7/important')result={message_ids:[]};
   else if(p==='/conversations/7/messages')result={items:messages};
   else if(p==='/conversations/7/topics'){if(req.method==='POST')topics.push({id:1,title:body.title,closed:false});result={items:topics}}
@@ -29,7 +30,7 @@ const server=http.createServer(async(req,res)=>{
  try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
 });
 (async()=>{
- await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});const page=await browser.newPage({viewport:{width:1200,height:900}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});const page=await browser.newPage({viewport:{width:1200,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  async function checkDialog(){assert(await page.getByRole('dialog').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}), 'dialog inside viewport');assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'dialog no horizontal overflow')}
  try{

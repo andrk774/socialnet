@@ -12,6 +12,7 @@ const json = (res, data, status = 200) => {res.writeHead(status, {'Content-Type'
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname.startsWith('/api/v1/')) {
+  if (u.pathname.endsWith('/reactions')) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({items:[]}));return;}
   if (u.pathname.endsWith('/important')) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message_ids:[]}));return;}
     if (req.method === 'POST' && /\/conversations\/\d+\/messages$/.test(u.pathname)) {
       let body = ''; for await (const chunk of req) body += chunk;
