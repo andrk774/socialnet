@@ -104,3 +104,6 @@
 
 .reaction-bar { display:flex; gap:4px; flex-wrap:wrap; margin-block:4px }
 .reaction-bar .chip[aria-pressed=true] { box-shadow:inset 0 0 0 2px currentColor }
+.msg .reply-preview { display:block; max-width:100%; border:0; border-inline-start:3px solid currentColor; text-align:start; color:inherit; background:rgb(125 145 170 / 14%); padding:6px 10px; overflow-wrap:anywhere; cursor:pointer }
+.msg .reply-preview strong { display:block }
+.chat-log .msg:focus { outline:2px solid currentColor; outline-offset:2px }

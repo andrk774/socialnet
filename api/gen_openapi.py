@@ -127,7 +127,7 @@ schemas = {
     "AdminNotificationReceipt": obj(notification_id=int_, message_id=int_, conversation_id=int_, replayed=bool_),
     "AdminNotificationBatch": obj(request_id=uuid, total=int_, processed=int_, skipped=int_, status=enum("queued", "completed", "cancelled"), replayed=bool_),
     "Message": obj(id=int_, conversation_id=int_, sender_id=int_, kind=enum("text", "service"),
-                   **{"body?": str_, "ciphertext?": b64, "nonce?": b64},
+                   **{"body?": str_, "ciphertext?": b64, "nonce?": b64, "reply?":obj(id=int_,deleted=bool_,**{"author_id?":int_,"author?":str_,"snippet?":{"type":"string","maxLength":160}})},
                    encrypted=bool_, attachments=arr(S("Attachment")), created_at=dt),
     "Conversation": obj(id=int_, kind=enum("direct", "group"), **{"title?": str_, "members_count?": int_, "event_id?": int_, "peer?": S("UserCard")},
                         last_message=S("Message"), unread=int_, peer_delivered_id=int_, peer_read_id=int_),
@@ -321,9 +321,9 @@ r("POST", A + "/users/{id}/calls", "messages", "Start a personal call", obj(vide
 r("POST", A + "/calls/{id}/action", "messages", "Answer, decline, end or heartbeat a call", obj(action=str_,**{"answer?":str_}),code=204)
 r("DELETE", A + "/calls/history", "messages", "Clear own completed call history",code=204)
 message_attachments = {**arr(obj(kind=enum("photo", "track", "voice", "document", "video"), id=uuid)), "maxItems": 20}
-r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments}), S("Message"), 201)
+r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1}}), S("Message"), 201)
 r("GET", A + "/conversations", "messages", "Диалоги", resp=lst(S("Conversation")))
-r("GET", A + "/conversations/{id}/messages", "messages", "История диалога", resp=lst(S("Message")))
+r("GET", A + "/conversations/{id}/messages", "messages", "История диалога", resp=lst(S("Message")), parameters=[{"name":"around","in":"query","schema":{"type":"integer","minimum":1},"description":"ID доступного сообщения для перехода к оригиналу"}])
 r("POST", A + "/conversations/{id}/read", "messages", "Отметить прочитанным", obj(up_to=int_), obj(last_read_id=int_))
 r("POST", A + "/conversations/{id}/typing", "messages", "«Печатает…»", code=204)
 r("PUT", A + "/users/me/keys", "messages", "Публичный ключ X25519 для E2E", obj(identity_key=b64), code=204)
@@ -492,7 +492,7 @@ r("POST", A + "/posts/{id}/reactions", "posts", "Поставить или см�
   obj(reaction=enum("like", "love", "haha", "wow", "sad", "angry")), obj(likes_count=int_, my_reaction=str_))
 r("DELETE", A + "/posts/{id}/reactions", "posts", "Убрать реакцию", resp=obj(likes_count=int_, liked_by_me=bool_))
 # --- групповые чаты и голосовые ---
-msg_body = obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments})
+msg_body = obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1}})
 r("POST", A + "/conversations/{id}/messages", "messages", "Сообщение в диалог или беседу", msg_body, S("Message"), 201)
 r("POST", A + "/chats", "messages", "Создать беседу", obj(title=str_, member_ids=arr(int_)), obj(id=int_, title=str_, members_count=int_), 201)
 r("PATCH", A + "/conversations/{id}", "messages", "Переименовать беседу (админы)", obj(title=str_), code=204)

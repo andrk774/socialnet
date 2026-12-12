@@ -26,21 +26,30 @@ type Attachment struct {
 	Size        int64  `json:"size,omitempty"` // для документов
 }
 
+type ReplyPreview struct {
+	ID       int64  `json:"id"`
+	AuthorID int64  `json:"author_id,omitempty"`
+	Author   string `json:"author,omitempty"`
+	Snippet  string `json:"snippet,omitempty"`
+	Deleted  bool   `json:"deleted"`
+}
+
 type Message struct {
-	Replayed       bool         `json:"-"`
-	TopicID        *int64       `json:"topic_id,omitempty"`
-	ID             int64        `json:"id"`
-	ConversationID int64        `json:"conversation_id"`
-	SenderID       int64        `json:"sender_id"`
-	Kind           string       `json:"kind"` // text | service
-	Body           string       `json:"body,omitempty"`
-	Ciphertext     []byte       `json:"ciphertext,omitempty"` // base64 в JSON
-	Nonce          []byte       `json:"nonce,omitempty"`
-	Encrypted      bool         `json:"encrypted"`
-	Attachments    []Attachment `json:"attachments"`
-	CreatedAt      time.Time    `json:"created_at"`
-	EditedAt       *time.Time   `json:"edited_at,omitempty"`
-	DeletedAt      *time.Time   `json:"deleted_at,omitempty"`
+	Reply          *ReplyPreview `json:"reply,omitempty"`
+	Replayed       bool          `json:"-"`
+	TopicID        *int64        `json:"topic_id,omitempty"`
+	ID             int64         `json:"id"`
+	ConversationID int64         `json:"conversation_id"`
+	SenderID       int64         `json:"sender_id"`
+	Kind           string        `json:"kind"` // text | service
+	Body           string        `json:"body,omitempty"`
+	Ciphertext     []byte        `json:"ciphertext,omitempty"` // base64 в JSON
+	Nonce          []byte        `json:"nonce,omitempty"`
+	Encrypted      bool          `json:"encrypted"`
+	Attachments    []Attachment  `json:"attachments"`
+	CreatedAt      time.Time     `json:"created_at"`
+	EditedAt       *time.Time    `json:"edited_at,omitempty"`
+	DeletedAt      *time.Time    `json:"deleted_at,omitempty"`
 }
 
 func VoiceURL(id string) string { return "/api/v1/voice/" + id }
@@ -239,6 +248,7 @@ type AttachmentRef struct {
 }
 
 type NewMessage struct {
+	ReplyToID        int64 `json:",omitempty"`
 	ForwardMessageID int64 `json:",omitempty"`
 	ClientID         string
 	TopicID          *int64
@@ -296,6 +306,17 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 				return ErrNotFound
 			}
 		}
+		if m.ReplyToID != 0 {
+			var target int64
+			err := tx.QueryRow(ctx, `SELECT id FROM messages WHERE id=$1 AND conversation_id=$2
+            AND kind='text' AND deleted_at IS NULL AND ciphertext IS NULL FOR SHARE`, m.ReplyToID, m.ConversationID).Scan(&target)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+		}
 		if m.TopicID != nil {
 			var valid bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chat_topics WHERE id=$1 AND conversation_id=$2 AND NOT closed)`, *m.TopicID, m.ConversationID).Scan(&valid); err != nil {
@@ -333,9 +354,9 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 			}
 		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO messages (conversation_id, sender_id, kind, body, ciphertext, nonce,topic_id)
-			VALUES ($1, $2, $3, $4, $5, $6,$7) RETURNING id`,
-			m.ConversationID, m.SenderID, m.Kind, m.Body, m.Ciphertext, m.Nonce, m.TopicID).Scan(&id); err != nil {
+			INSERT INTO messages (conversation_id, sender_id, kind, body, ciphertext, nonce,topic_id,reply_to_id)
+			VALUES ($1, $2, $3, $4, $5, $6,$7,NULLIF($8::bigint,0)) RETURNING id`,
+			m.ConversationID, m.SenderID, m.Kind, m.Body, m.Ciphertext, m.Nonce, m.TopicID, m.ReplyToID).Scan(&id); err != nil {
 			return err
 		}
 		if m.ForwardMessageID != 0 {
@@ -422,6 +443,13 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 
 const messageSelect = `
 	SELECT m.id, m.conversation_id, m.sender_id, m.kind, m.body, m.ciphertext, m.nonce, m.created_at, m.edited_at, m.deleted_at,m.topic_id,
+           CASE WHEN m.deleted_at IS NULL AND m.reply_to_id IS NOT NULL THEN
+             COALESCE((SELECT json_build_object('id',o.id,'author_id',o.sender_id,
+                 'author',concat_ws(' ',u.first_name,u.last_name),'snippet',left(o.body,160),'deleted',false)
+               FROM messages o JOIN users u ON u.id=o.sender_id
+               WHERE o.id=m.reply_to_id AND o.conversation_id=m.conversation_id AND o.deleted_at IS NULL AND o.ciphertext IS NULL),
+               json_build_object('id',m.reply_to_id,'deleted',true))
+           END,
 	       COALESCE((SELECT json_agg(json_build_object(
 	                   'kind', a.kind, 'media_id', a.media_id, 'track_id', a.track_id, 'voice_id', a.voice_id,
 	                   'document_id', a.document_id,
@@ -456,7 +484,7 @@ func (s *Store) queryMessages(ctx context.Context, q string, args ...any) ([]Mes
 		var m Message
 		var att []byte
 		if err := rows.Scan(&m.ID, &m.ConversationID, &m.SenderID, &m.Kind, &m.Body, &m.Ciphertext, &m.Nonce,
-			&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &m.TopicID, &att); err != nil {
+			&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &m.TopicID, &m.Reply, &att); err != nil {
 			return nil, err
 		}
 		m.Encrypted = m.Ciphertext != nil

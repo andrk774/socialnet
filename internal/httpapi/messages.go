@@ -21,6 +21,7 @@ type attachmentReq struct {
 }
 
 type sendMessageRequest struct {
+	ReplyToID        int64           `json:"reply_to_id"`
 	ForwardMessageID int64           `json:"forward_message_id"`
 	ClientID         string          `json:"client_id"`
 	TopicID          *int64          `json:"topic_id"`
@@ -38,6 +39,9 @@ func (req *sendMessageRequest) validate(group bool) map[string]string {
 	}
 	req.ClientID = strings.ToLower(req.ClientID)
 	req.Body = strings.TrimSpace(req.Body)
+	if req.ReplyToID < 0 || req.ReplyToID != 0 && (req.ForwardMessageID != 0 || req.Ciphertext != nil) {
+		errs["reply_to_id"] = "reply needs a positive message ID and unencrypted content without forwarding"
+	}
 	if req.ForwardMessageID != 0 {
 		if req.ForwardMessageID < 0 || req.Body != "" || len(req.Attachments) > 0 || req.Ciphertext != nil || req.Nonce != nil {
 			errs["forward_message_id"] = "forward needs a positive source message id and no replacement content"
@@ -196,7 +200,7 @@ func (s *Server) deliver(w http.ResponseWriter, r *http.Request, conv *store.Con
 		atts[i] = store.AttachmentRef{Kind: a.Kind, ID: a.ID}
 	}
 	msg, err := s.store.SendMessage(r.Context(), store.NewMessage{ConversationID: conv.ID, SenderID: me,
-		ClientID: req.ClientID, Body: req.Body, Ciphertext: req.Ciphertext, Nonce: req.Nonce, Attachments: atts, TopicID: req.TopicID, ForwardMessageID: req.ForwardMessageID})
+		ClientID: req.ClientID, Body: req.Body, Ciphertext: req.Ciphertext, Nonce: req.Nonce, Attachments: atts, TopicID: req.TopicID, ReplyToID: req.ReplyToID, ForwardMessageID: req.ForwardMessageID})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, 404, "not_found", "message or topic unavailable")
 		return
