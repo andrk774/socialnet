@@ -29,6 +29,7 @@ const server=http.createServer(async(req,res)=>{
     reactions.push({message_id:2,user_id:2,name:"Иван",emoji:JSON.parse(data).emoji});
    }else assert.equal(req.method,'DELETE');
    for(const socket of sockets)socket.send(JSON.stringify({type:'message_reaction',data:{conversation_id:7,message_id:2}}));
+   if(req.method==="DELETE")await new Promise(resolve=>setTimeout(resolve,450));
    return res.writeHead(204).end();
   }
   if(url.pathname==='/api/v1/conversations/7/important')return json(res,{message_ids:[...marks]});
@@ -110,6 +111,8 @@ const server=http.createServer(async(req,res)=>{
   await bar(second).getByText('🔥 1').waitFor();
   await bar(first).getByText('🔥 1').click();
   await dialog.getByText('Снять реакцию').click();
+  // The other socket can update before the initiating page receives its HTTP response.
+  await dialog.waitFor({state:"detached"});
   await bar(second).getByText('🔥 1').waitFor({state:'detached'});
   await bar(second).getByText('👍 1').waitFor();
   const input=first.locator('.chat-form textarea');
