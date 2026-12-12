@@ -7,6 +7,7 @@ import { AIChatEntry } from "./ai-chat.js";
 import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
+import { MessageForward } from "./message-forward.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -112,7 +113,8 @@ export function ChatPage({ id }: { id: number }) {
   const [copyManually,setCopyManually]=useState(false);
   const [submitting,setSubmitting]=useState(false);
   const [forward,setForward]=useState<Message|null>(null);
-  const [targets,setTargets]=useState<Conversation[]>([]);
+  const currentConversation=useRef(id);
+  currentConversation.current=id;
   const [search,setSearch]=useState("");
   const [showSearch,setShowSearch]=useState(false);
   const draft=useRef("");
@@ -160,8 +162,8 @@ export function ChatPage({ id }: { id: number }) {
   }
   async function chooseMusic(){setAttachMenu(false);try{setMusicChoices((await get<{items:{id:string;title:string}[]}>(`/users/${me()?.id}/music?limit=50`)).items);}catch(e){setError(e);}}
   function attachLocation(){setAttachMenu(false);navigator.geolocation.getCurrentPosition(p=>{if(!alive.current||sending.current)return;setText(old=>`${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`)},e=>setError(new Error(e.message)),{timeout:15000});}
-  useEffect(()=>{setEditing(null);setReply(null);setMenu(null);setSelected([]);setVideo(null);setVideoPicker(false);setGiftPicker(false);setServicePicker(false);setShowStickers(false);setShowSearch(false);setSearch("");try{const stored=JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`)||"[]");setStars(Array.isArray(stored)?stored.filter(x=>Number.isSafeInteger(x)):[]);}catch{setStars([]);}},[id]);
-  useEffect(()=>{const close=(e:Event)=>{if(!(e.target as Element)?.closest?.(".message-actions"))setMenu(null);};const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"){setMenu(null);setForward(null);}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",esc);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",esc);};},[]);
+  useEffect(()=>{setForward(null);setEditing(null);setReply(null);setMenu(null);setSelected([]);setVideo(null);setVideoPicker(false);setGiftPicker(false);setServicePicker(false);setShowStickers(false);setShowSearch(false);setSearch("");try{const stored=JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`)||"[]");setStars(Array.isArray(stored)?stored.filter(x=>Number.isSafeInteger(x)):[]);}catch{setStars([]);}},[id]);
+  useEffect(()=>{const close=(e:Event)=>{if(!(e.target as Element)?.closest?.(".message-actions"))setMenu(null);};const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"){setMenu(null);}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",esc);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",esc);};},[]);
   function updateMessage(m:Message){setMsgs(xs=>xs?.map(x=>x.id===m.id?m:x)??null);setPinned(x=>x?.id===m.id?m:x);}
   useEffect(()=>on("message_updated",(m:Message)=>{if(m.conversation_id===id)updateMessage(m);}),[id]);
   function edit(m:Message){if(sending.current)return;draft.current=text;setText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
@@ -172,8 +174,6 @@ export function ChatPage({ id }: { id: number }) {
   async function copyLink(value:string){setMenu(null);try{await navigator.clipboard.writeText(value);setNotice("Ссылка скопирована");setLinksToCopy(null);setCopyManually(false);}catch{setLinksToCopy([value]);setCopyManually(true);}}
   function chooseLink(body:string){const links=messageLinks(body);setMenu(null);setCopyManually(false);if(links.length===1)void copyLink(links[0]);else if(links.length>1)setLinksToCopy(links);}
   useEffect(()=>{setLinksToCopy(null);setCopyManually(false);},[id]);
-  async function chooseForward(m:Message){setMenu(null);try{setTargets((await get<{items:Conversation[]}>("/conversations")).items);setForward(m);}catch(e){setError(e);}}
-  async function forwardTo(target:number){if(!forward||submitting)return;setSubmitting(true);try{await post(`/conversations/${target}/messages`,{body:`Пересланное сообщение:\n${forward.body}`});setForward(null);setNotice("Текст переслан");}catch(e){setError(e);}finally{setSubmitting(false);}}
   const sending = useRef(false);
   const [msgs, setMsgs] = useState<Message[] | null>(null);
   const [conv, setConv] = useState<Conversation | null>(null);
@@ -253,7 +253,11 @@ export function ChatPage({ id }: { id: number }) {
       {notice&&<p role="status">{notice} <button class="link" onClick={()=>setNotice("")}>Закрыть</button></p>}
       {linksToCopy&&<ChatDialog title="Ссылки в сообщении" close={()=>setLinksToCopy(null)}>{copyManually?<><p>Браузер не разрешил копирование. Выделите ссылку и скопируйте её вручную.</p><input aria-label="Ссылка для копирования" readOnly value={linksToCopy[0]} onFocus={e=>e.currentTarget.select()}/></>:<div class="chat-choice-list">{linksToCopy.map(link=><button key={link} onClick={()=>void copyLink(link)} aria-label={`Копировать ссылку ${link}`} style="text-align:left;overflow-wrap:anywhere"><span>{link}</span></button>)}</div>}</ChatDialog>}
       {selected.length>0&&<div class="message-selection"><strong>Выбрано: {selected.length}</strong><button class="primary" onClick={()=>copy((msgs||[]).filter(m=>selected.includes(m.id)).map(m=>m.body||"").join("\n"))}>Копировать текст</button><button class="ghost" onClick={()=>setSelected([])}>Отменить выбор</button></div>}
-      {forward&&<ChatDialog title="Переслать текст" close={()=>{if(!submitting)setForward(null)}}><p class="muted">Выберите беседу. Вложения не пересылаются.</p><div class="chat-choice-list">{targets.map(c=><button disabled={submitting} onClick={()=>forwardTo(c.id)}><Icon name="message"/><span>{title(c)}</span></button>)}</div></ChatDialog>}
+      {forward&&<MessageForward key={`${id}:${forward.id}`} message={forward} close={()=>setForward(null)} sent={m=>{
+        if(currentConversation.current!==id)return;
+        setForward(null);setNotice("Сообщение переслано");
+        if(m.conversation_id===id)setMsgs(xs=>xs&&!xs.some(x=>x.id===m.id)?[...xs,m]:xs);
+      }}/>}
       {conv?.event_id && <p class="muted">Чат похода: в нём все, кто идёт. <a href={`/events/${conv.event_id}`}>Страница похода</a></p>}
       <ErrorLine error={error} />
       {pinned&&<aside class="music-panel"><strong>Закреплённое сообщение</strong><p>{preview(pinned)}</p>{pinned.attachments.filter(a=>a.kind==="photo").map(a=><img src={a.thumb_url??a.url} alt="" style="max-height:100px"/>)}<button class="link" onClick={()=>document.getElementById(`message-${pinned.id}`)?.scrollIntoView({block:"center"})}>Перейти</button><button class="link" onClick={()=>pin(0)}>Открепить</button></aside>}
@@ -276,7 +280,7 @@ export function ChatPage({ id }: { id: number }) {
               <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport id={m.id}/>}</div>
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
                 <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ Ответить</button>
-                {m.body&&<button onClick={()=>chooseForward(m)}>↗ Переслать текст</button>}
+                {(m.body||m.attachments.length>0)&&<button onClick={()=>{setMenu(null);setForward(m)}}>↗ Переслать сообщение</button>}
                 <button onClick={()=>star(m.id)}>☆ {stars.includes(m.id)?"Убрать из важного":"Отметить как важное"}</button>
                 {m.body&&<button onClick={()=>copy(m.body!)}>Копировать текст</button>}
                 {m.body&&messageLinks(m.body).length>0&&<button onClick={()=>chooseLink(m.body!)}>Копировать ссылку{messageLinks(m.body).length>1?"…":""}</button>}
