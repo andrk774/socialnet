@@ -7,6 +7,7 @@ import { AIChatEntry } from "./ai-chat.js";
 import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
+import { MessageForward } from "./message-forward.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -107,7 +108,8 @@ export function ChatPage({ id }) {
     const [copyManually, setCopyManually] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [forward, setForward] = useState(null);
-    const [targets, setTargets] = useState([]);
+    const currentConversation = useRef(id);
+    currentConversation.current = id;
     const [search, setSearch] = useState("");
     const [showSearch, setShowSearch] = useState(false);
     const draft = useRef("");
@@ -207,7 +209,7 @@ export function ChatPage({ id }) {
     } }
     function attachLocation() { setAttachMenu(false); navigator.geolocation.getCurrentPosition(p => { if (!alive.current || sending.current)
         return; setText(old => `${old}\nhttps://www.openstreetmap.org/?mlat=${p.coords.latitude.toFixed(5)}&mlon=${p.coords.longitude.toFixed(5)}`); }, e => setError(new Error(e.message)), { timeout: 15000 }); }
-    useEffect(() => { setEditing(null); setReply(null); setMenu(null); setSelected([]); setVideo(null); setVideoPicker(false); setGiftPicker(false); setServicePicker(false); setShowStickers(false); setShowSearch(false); setSearch(""); try {
+    useEffect(() => { setForward(null); setEditing(null); setReply(null); setMenu(null); setSelected([]); setVideo(null); setVideoPicker(false); setGiftPicker(false); setServicePicker(false); setShowStickers(false); setShowSearch(false); setSearch(""); try {
         const stored = JSON.parse(localStorage.getItem(`sn-message-stars-${me()?.id}`) || "[]");
         setStars(Array.isArray(stored) ? stored.filter(x => Number.isSafeInteger(x)) : []);
     }
@@ -217,7 +219,6 @@ export function ChatPage({ id }) {
     useEffect(() => { const close = (e) => { if (!e.target?.closest?.(".message-actions"))
         setMenu(null); }; const esc = (e) => { if (e.key === "Escape") {
         setMenu(null);
-        setForward(null);
     } }; document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc); return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); }; }, []);
     function updateMessage(m) { setMsgs(xs => xs?.map(x => x.id === m.id ? m : x) ?? null); setPinned(x => x?.id === m.id ? m : x); }
     useEffect(() => on("message_updated", (m) => { if (m.conversation_id === id)
@@ -266,25 +267,6 @@ export function ChatPage({ id }) {
     else if (links.length > 1)
         setLinksToCopy(links); }
     useEffect(() => { setLinksToCopy(null); setCopyManually(false); }, [id]);
-    async function chooseForward(m) { setMenu(null); try {
-        setTargets((await get("/conversations")).items);
-        setForward(m);
-    }
-    catch (e) {
-        setError(e);
-    } }
-    async function forwardTo(target) { if (!forward || submitting)
-        return; setSubmitting(true); try {
-        await post(`/conversations/${target}/messages`, { body: `Пересланное сообщение:\n${forward.body}` });
-        setForward(null);
-        setNotice("Текст переслан");
-    }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        setSubmitting(false);
-    } }
     const sending = useRef(false);
     const [msgs, setMsgs] = useState(null);
     const [conv, setConv] = useState(null);
@@ -424,12 +406,14 @@ export function ChatPage({ id }) {
                 selected.length),
             h("button", { class: "primary", onClick: () => copy((msgs || []).filter(m => selected.includes(m.id)).map(m => m.body || "").join("\n")) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
             h("button", { class: "ghost", onClick: () => setSelected([]) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440")),
-        forward && h(ChatDialog, { title: "\u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442", close: () => { if (!submitting)
-                setForward(null); } },
-            h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0431\u0435\u0441\u0435\u0434\u0443. \u0412\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u043F\u0435\u0440\u0435\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F."),
-            h("div", { class: "chat-choice-list" }, targets.map(c => h("button", { disabled: submitting, onClick: () => forwardTo(c.id) },
-                h(Icon, { name: "message" }),
-                h("span", null, title(c)))))),
+        forward && h(MessageForward, { key: `${id}:${forward.id}`, message: forward, close: () => setForward(null), sent: m => {
+                if (currentConversation.current !== id)
+                    return;
+                setForward(null);
+                setNotice("Сообщение переслано");
+                if (m.conversation_id === id)
+                    setMsgs(xs => xs && !xs.some(x => x.id === m.id) ? [...xs, m] : xs);
+            } }),
         conv?.event_id && h("p", { class: "muted" },
             "\u0427\u0430\u0442 \u043F\u043E\u0445\u043E\u0434\u0430: \u0432 \u043D\u0451\u043C \u0432\u0441\u0435, \u043A\u0442\u043E \u0438\u0434\u0451\u0442. ",
             h("a", { href: `/events/${conv.event_id}` }, "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043F\u043E\u0445\u043E\u0434\u0430")),
@@ -473,7 +457,7 @@ export function ChatPage({ id }) {
                     menu === m.id && h("div", { class: "message-menu" },
                         h("button", { disabled: submitting, onClick: () => { setReply(m); setMenu(null); if (editing)
                                 cancelEdit(); } }, "\u21A9 \u041E\u0442\u0432\u0435\u0442\u0438\u0442\u044C"),
-                        m.body && h("button", { onClick: () => chooseForward(m) }, "\u2197 \u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
+                        (m.body || m.attachments.length > 0) && h("button", { onClick: () => { setMenu(null); setForward(m); } }, "\u2197 \u041F\u0435\u0440\u0435\u0441\u043B\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
                         h("button", { onClick: () => star(m.id) },
                             "\u2606 ",
                             stars.includes(m.id) ? "Убрать из важного" : "Отметить как важное"),

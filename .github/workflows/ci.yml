@@ -139,6 +139,8 @@ jobs:
         run: node web/tools/test-chat-photo-and-startup.cjs
       - name: Двадцать вложений и повтор отправки без дубликатов
         run: node web/tools/test-chat-files.cjs
+      - name: Пересылка сообщений с вложениями и повтор после сбоя
+        run: node web/tools/test-message-forward.cjs
       - name: Меню уведомлений внутри ограниченной карточки
         run: node web/tools/test-notification-actions.cjs
       - name: Плеер, автоматические субтитры, реакции и корректировка просмотров
