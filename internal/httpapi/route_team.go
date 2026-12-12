@@ -23,7 +23,7 @@ func (s *Server) routeTeam(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var role string
 	err = tx.QueryRow(ctx, `SELECT CASE WHEN owner_id=$2 THEN 'owner' ELSE coalesce((SELECT role FROM route_team WHERE route_id=$1 AND user_id=$2),'') END FROM routes WHERE id=$1 AND deleted_at IS NULL AND hidden_at IS NULL FOR UPDATE`, rid, uid).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && role == "" {
