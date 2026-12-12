@@ -1,12 +1,12 @@
 import { Discussions } from "./discussions.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del } from "./api.js";
 import { ErrorLine, RichText, useLoad } from "./ui.js";
 const sections = [["wiki", "Wiki"], ["discussions", "Обсуждения"], ["photos", "Фото"], ["videos", "Видео"], ["files", "Файлы"], ["events", "События"]];
 const roles = [["everyone", "Все"], ["member", "Участник"], ["editor", "Редактор"], ["moderator", "Модератор"], ["admin", "Администратор"], ["owner", "Владелец"]];
 export function CommunitySections({ id, role }) {
-    const [section, setSection] = useState("wiki");
+    const [section, setSection] = useState(() => new URLSearchParams(location.search).get("section") === "files" ? "files" : "wiki");
     return h("section", null,
         ["owner", "admin"].includes(role) && h(CommunityEditors, { id: id, role: role }),
         h("div", { class: "row" }, sections.map(([key, title]) => h("button", { class: section === key ? "chip active" : "chip", onClick: () => setSection(key) }, title))),
@@ -41,6 +41,11 @@ function CommunityEditors({ id, role }) {
 function SectionContent({ id, section }) {
     const path = `/communities/${id}/sections/${section}`;
     const data = useLoad(() => get(path), [path]);
+    useEffect(() => {
+        const page = Number(new URLSearchParams(location.search).get("page"));
+        if (page && data.data)
+            document.getElementById("page-" + page)?.scrollIntoView({ block: "center" });
+    }, [data.data]);
     const [edit, setEdit] = useState(null);
     const [history, setHistory] = useState([]);
     const [error, setError] = useState(null);
@@ -70,7 +75,7 @@ function SectionContent({ id, section }) {
             h("div", { class: "row" },
                 h("button", { disabled: busy }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C"),
                 h("button", { type: "button", onClick: () => setEdit(null) }, "\u041E\u0442\u043C\u0435\u043D\u0430"))),
-        data.data?.items.map(p => h("article", { class: "post", key: p.id },
+        data.data?.items.map(p => h("article", { class: "post", id: "page-" + p.id, key: p.id },
             h("h3", null, p.title),
             h("div", { class: "post-text" },
                 h(RichText, { text: p.body })),

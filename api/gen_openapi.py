@@ -763,6 +763,7 @@ r("POST",team,"routes","Предложение или часть отчёта",o
 r("PUT",team+"/members/{uid}","routes","Назначить роль",obj(role=team_role),code=204)
 r("DELETE",team+"/members/{uid}","routes","Отозвать доступ к команде",code=204)
 r("PUT",team+"/entries/{entry}","routes","Решение владельца",obj(state=decision),code=204)
+r("POST",A+"/communities/{cid}/answers","communities","Поиск по видимым материалам, ai=true отправляет фрагменты настроенной модели",obj(query={"type":"string","minLength":2,"maxLength":300},**{"ai?":bool_}),obj(answer=str_,sources=arr(obj(kind=enum("post","document","wiki","files"),url=str_,text=str_))))
 section=A+"/communities/{cid}/sections/{section}"
 r("GET",section,"communities","Материалы и права раздела",resp="json")
 r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")

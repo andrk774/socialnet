@@ -1,3 +1,4 @@
+import { CommunityAnswers } from "./community-answers.js";
 import { Calendar } from "./calendar.js";
 import {tr} from "./i18n.js";
 import { LinkSecuritySetting } from "./link-check.js";
@@ -168,6 +169,7 @@ export function CommunityPage({ slug }: { slug: string }) {
       </header>
       <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>
       <CommunityFundraisers communityId={com.id} admin={["admin", "owner"].includes(com.my_role)} />
+      <CommunityAnswers key={com.id} id={com.id}/>
       <Calendar community={com.id}/>
       <div id="community-materials"><CommunitySections id={com.id} role={com.my_role} /></div>
       <div id="community-apps"><CommunityApps id={com.id}/></div><h2 id="community-posts">Публикации</h2>

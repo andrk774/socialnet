@@ -2162,5 +2162,41 @@
   "team.todraft": {
     "ru": "Вернуть в черновики",
     "en": "Return to drafts"
+  },
+  "answers.title": {
+    "ru": "Поиск по материалам сообщества",
+    "en": "Search community materials"
+  },
+  "answers.question": {
+    "ru": "Вопрос или ключевые слова",
+    "en": "Question or keywords"
+  },
+  "answers.consent": {
+    "ru": "Отправить вопрос и найденные фрагменты настроенной модели ИИ для ответа. Расходует квоту.",
+    "en": "Send the question and matching excerpts to the configured AI model. Uses your quota."
+  },
+  "answers.find": {
+    "ru": "Искать в сообществе",
+    "en": "Search this community"
+  },
+  "answers.none": {
+    "ru": "Недостаточно данных для ответа",
+    "en": "Insufficient evidence to answer"
+  },
+  "answers.post": {
+    "ru": "Открыть публикацию",
+    "en": "Open post"
+  },
+  "answers.wiki": {
+    "ru": "Открыть страницу wiki",
+    "en": "Open wiki page"
+  },
+  "answers.files": {
+    "ru": "Открыть материал раздела файлов",
+    "en": "Open file section entry"
+  },
+  "answers.document": {
+    "ru": "Скачать документ-источник",
+    "en": "Download source document"
   }
 }
