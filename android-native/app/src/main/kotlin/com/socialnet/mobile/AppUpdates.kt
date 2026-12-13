@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -166,7 +167,7 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
             Text(model.status,style=MaterialTheme.typography.titleMedium)
             model.release?.let{release->Text("${"%.1f".format(release.size/1048576.0)} МБ");if(release.notes.isNotBlank())Text(release.notes)}
             if(model.busy){model.progress?.let{value->LinearProgressIndicator(progress={value},modifier=Modifier.fillMaxWidth());Text("${(value*100).toInt()} %") }?:LinearProgressIndicator(Modifier.fillMaxWidth())}
-            if(model.release!=null){Button(enabled=!model.busy,onClick={if(model.ready)model.install(context)else model.download()},modifier=Modifier.fillMaxWidth()){Text(when {model.ready->"Установить";model.resumable->context.getString(R.string.update_resume);else->"Скачать обновление"})}}
+            if(model.release!=null){Button(enabled=!model.busy,onClick={if(model.ready)model.install(context)else model.download()},modifier=Modifier.fillMaxWidth()){Text(when {model.ready->"Установить";model.resumable->stringResource(R.string.update_resume);else->"Скачать обновление"})}}
             if(model.busy&&model.progress!=null)TextButton(onClick=model::cancel){Text("Отменить скачивание")}
             OutlinedButton(enabled=!model.busy,onClick=model::checkUpdate,modifier=Modifier.fillMaxWidth()){Text("Проверить обновления")}
         }}
