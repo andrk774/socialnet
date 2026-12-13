@@ -80,7 +80,7 @@ func TestAdminNotificationConcurrencyAndRollback(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := srv.store.SendAdminNotification(context.Background(), admin.ID, anna.ID, key, "team", "Once")
+			_, err := srv.store.SendAdminNotification(context.Background(), admin.ID, anna.ID, key, "team", "Once", false)
 			errs <- err
 		}()
 	}
@@ -99,7 +99,7 @@ func TestAdminNotificationConcurrencyAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = srv.store.SendAdminNotification(t.Context(), admin.ID, anna.ID, "1ef912c8-d671-4997-a894-7f3c12bab012", "service", "Rollback")
+	_, err = srv.store.SendAdminNotification(t.Context(), admin.ID, anna.ID, "1ef912c8-d671-4997-a894-7f3c12bab012", "service", "Rollback", false)
 	if err == nil {
 		t.Fatal("expected injected failure")
 	}
@@ -221,5 +221,48 @@ func TestAdminNotificationBatchRevocationAndWorkers(t *testing.T) {
 				t.Fatal("cancelled message delivered")
 			}
 		}
+	}
+}
+
+func TestAdminNotificationEmail(t *testing.T) {
+	srv, admin, anna, bob, _ := setupWallet(t)
+	ctx := t.Context()
+	if _, err := srv.store.Pool().Exec(ctx, `UPDATE users SET email_verified_at=NULL WHERE id=$1`, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	path := p("/admin/users/%d/notifications", anna.ID)
+	req := map[string]any{"request_id": "1ef912c8-d671-4997-a894-7f3c12bab088", "kind": "team", "body": "Test notice"}
+	if admin.req("POST", path, req, 201)["email_queued"] != false {
+		t.Fatal("email must be opt in")
+	}
+	req["send_email"] = true
+	admin.req("POST", path, req, 409)
+	req["request_id"] = "1ef912c8-d671-4997-a894-7f3c12bab089"
+	anna.req("POST", path, req, 403)
+	for _, status := range []int{201, 200} {
+		if admin.req("POST", path, req, status)["email_queued"] != true {
+			t.Fatal("receipt")
+		}
+	}
+	if n, e := srv.DeliverMail(ctx); e != nil || n != 1 {
+		t.Fatalf("expected one message: %d %v", n, e)
+	}
+	req["user_ids"] = []int64{anna.ID, bob.ID, anna.ID}
+	req["request_id"] = "1ef912c8-d671-4997-a894-7f3c12bab090"
+	admin.req("POST", p("/admin/notifications"), req, 202)
+	if ds, e := srv.store.ProcessAdminNotificationBatch(ctx); e != nil || len(ds) != 2 {
+		t.Fatalf("delivery %d %v", len(ds), e)
+	}
+	b := admin.req("GET", p("/admin/notifications/%s", req["request_id"]), nil, 200)
+	if b["email_queued"] != float64(1) || b["processed"] != float64(2) || b["send_email"] != true {
+		t.Fatal(b)
+	}
+	req["send_email"] = false
+	admin.req("POST", p("/admin/notifications"), req, 409)
+	if _, e := srv.store.Pool().Exec(ctx, `UPDATE users SET email_verified_at=NULL WHERE id=$1`, anna.ID); e != nil {
+		t.Fatal(e)
+	}
+	if n, e := srv.DeliverMail(ctx); e != nil || n != 0 {
+		t.Fatalf("stale address: %d %v", n, e)
 	}
 }

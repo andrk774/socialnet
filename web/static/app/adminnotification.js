@@ -1,3 +1,4 @@
+import { translate as t } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fullName, post, get } from "./api.js";
@@ -7,6 +8,7 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
     const dialog = useRef(null);
     const sending = useRef(false);
     const request = useRef(null);
+    const [sendEmail, setSendEmail] = useState(false);
     const [kind, setKind] = useState("service");
     const [body, setBody] = useState("");
     const [busy, setBusy] = useState(false);
@@ -46,10 +48,10 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
         setBusy(true);
         setError(null);
         try {
-            const payload = JSON.stringify({ kind, body: body.trim(), ...selection });
+            const payload = JSON.stringify({ kind, send_email: sendEmail, body: body.trim(), ...selection });
             if (request.current?.payload !== payload)
                 request.current = { payload, id: crypto.randomUUID() };
-            const batch = await post("/admin/notifications", { kind, body: body.trim(), user_ids: selection.user_ids, all: selection.all, request_id: request.current.id });
+            const batch = await post("/admin/notifications", { kind, send_email: sendEmail, body: body.trim(), user_ids: selection.user_ids, all: selection.all, request_id: request.current.id });
             onSent(batch.request_id);
         }
         catch (e) {
@@ -88,6 +90,10 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
                 h("div", { class: "admin-notify-counter" },
                     Array.from(body).length,
                     " / 4000"),
+                h("label", { class: "row" },
+                    h("input", { type: "checkbox", checked: sendEmail, disabled: busy, onChange: e => setSendEmail(e.currentTarget.checked), "aria-describedby": "admin-email-help" }),
+                    t("notice.email")),
+                h("small", { class: "muted", id: "admin-email-help" }, t("notice.emailHint")),
                 h("div", { class: "admin-notify-preview" },
                     h(Icon, { name: "bell" }),
                     h("div", null,
@@ -126,6 +132,7 @@ export function AdminNotificationProgress({ requestId, onDismiss }) {
     return h("section", { class: "admin-batch-progress", "aria-label": "\u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0439" },
         h("strong", null, batch?.status === "completed" ? "Рассылка завершена" : batch?.status === "cancelled" ? "Рассылка остановлена: права отправителя изменились" : "Отправка уведомлений"),
         h("p", { role: "status" }, batch ? `Сохранено в уведомлениях и сообщениях: ${batch.processed - batch.skipped} из ${batch.total}. Пропущено недоступных аккаунтов: ${batch.skipped}.` : "Загрузка состояния…"),
+        batch?.send_email && h("p", null, t("notice.emailStatus", { count: batch.email_queued })),
         batch && h("progress", { value: batch.processed, max: batch.total }),
         h("p", { class: "muted" }, "\u0420\u0430\u0441\u0441\u044B\u043B\u043A\u0430 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u0441\u044F \u043D\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u043F\u043E\u0441\u043B\u0435 \u0437\u0430\u043A\u0440\u044B\u0442\u0438\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u041F\u043E\u043B\u0443\u0447\u0435\u043D\u0438\u0435 push \u0437\u0430\u0432\u0438\u0441\u0438\u0442 \u043E\u0442 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430."),
         h(ErrorLine, { error: error }),

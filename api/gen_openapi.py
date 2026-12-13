@@ -124,8 +124,8 @@ schemas = {
     "Application": obj(user=S("UserCard"), note=str_, created_at=dt),
     "Notification": obj(id=int_, type=str_, **{"actor?": S("UserCard"), "post_id?": int_, "comment_id?": int_, "event_id?": int_, "ride_id?": int_, "body?": str_, "conversation_id?": int_, "ticket_id?": int_, "ticket_staff?": bool_},
                         created_at=dt, read=bool_),
-    "AdminNotificationReceipt": obj(notification_id=int_, message_id=int_, conversation_id=int_, replayed=bool_),
-    "AdminNotificationBatch": obj(request_id=uuid, total=int_, processed=int_, skipped=int_, status=enum("queued", "completed", "cancelled"), replayed=bool_),
+    "AdminNotificationReceipt": obj(email_queued=bool_, notification_id=int_, message_id=int_, conversation_id=int_, replayed=bool_),
+    "AdminNotificationBatch": obj(send_email=bool_, email_queued=int_, request_id=uuid, total=int_, processed=int_, skipped=int_, status=enum("queued", "completed", "cancelled"), replayed=bool_),
     "Message": obj(id=int_, conversation_id=int_, sender_id=int_, kind=enum("text", "service"),
                    **{"body?": str_, "ciphertext?": b64, "nonce?": b64, "reply?":obj(id=int_,deleted=bool_,**{"author_id?":int_,"author?":str_,"snippet?":{"type":"string","maxLength":160}})},
                    encrypted=bool_, attachments=arr(S("Attachment")), created_at=dt),
@@ -630,10 +630,10 @@ r("GET", A + "/admin/stats", "moderation", "Сводка: пользовател
 r("GET", A + "/admin/users", "moderation", "Поиск пользователей: ?q= (id, email, username, имя)&filter=all|banned|staff|unverified", resp=lst(admin_user))
 r("GET", A + "/admin/notification-recipients", "admin", "Количество доступных получателей рассылки (админ)", resp=obj(total=int_))
 r("POST", A + "/admin/notifications", "admin", "Поставить рассылку выбранным или всем пользователям в очередь; request_id защищает от повторов (админ)",
-  obj(request_id=uuid, kind=enum("service", "team"), body={"type":"string", "minLength":1, "maxLength":4000}, **{"user_ids?": arr(int_), "all?": bool_}), S("AdminNotificationBatch"), 202)
+  obj(**{"send_email?":bool_}, request_id=uuid, kind=enum("service", "team"), body={"type":"string", "minLength":1, "maxLength":4000}, **{"user_ids?": arr(int_), "all?": bool_}), S("AdminNotificationBatch"), 202)
 r("GET", A + "/admin/notifications/{request}", "admin", "Состояние собственной рассылки (админ)", resp=S("AdminNotificationBatch"))
 r("POST", A + "/admin/users/{id}/notifications", "admin", "Уведомление и сообщение одному пользователю (админ); повтор request_id возвращает прежний результат",
-  obj(request_id=uuid, kind=enum("service", "team"), body={"type":"string", "minLength":1, "maxLength":4000}), S("AdminNotificationReceipt"), 201)
+  obj(**{"send_email?":bool_}, request_id=uuid, kind=enum("service", "team"), body={"type":"string", "minLength":1, "maxLength":4000}), S("AdminNotificationReceipt"), 201)
 r("GET", A + "/admin/users/{id}", "moderation", "Карточка пользователя (без пароля и секретов — их нет в открытом виде)",
   resp={"allOf": [admin_user, obj(two_factor_enabled=bool_, active_sessions=int_, posts=int_, comments=int_, friends=int_,
                                   open_reports_against=int_, reports_filed=int_, balance=int_, debt=int_,
