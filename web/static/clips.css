@@ -1,0 +1,71 @@
+/* Keep the action rail anchored to the player, independent of author details. */
+.clips-viewer { position:relative; isolation:isolate; min-width:0 }
+.clips-viewer .clips-feed { position:relative }
+.clips-page .clips-publish, .clips-tabs a {
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  min-height:40px; border-radius:12px; text-decoration:none;
+  font-size:14px; font-weight:600; line-height:1.25;
+}
+.clips-page .clips-publish { background:#1969bb; color:white; padding:0 12px }
+.clips-page .clips-publish svg { color:inherit; width:18px }
+.clips-tabs { display:flex; flex-wrap:wrap; gap:4px; padding:4px; background:var(--surface); border-radius:15px; margin-bottom:10px }
+.clips-tabs a { flex:1 0 auto; color:var(--ink); padding:0 5px }
+.clips-tabs a[aria-current], .clips-tabs a:hover { background:var(--paper); color:var(--malachite-2) }
+.clips-search { display:flex; align-items:center; gap:6px; margin-bottom:8px }
+.clips-search input { flex:1; min-width:0 }
+.clips-side-nav { display:none }
+.clips-page .clip-actions { inset:10px 10px 36px; display:block; pointer-events:none }
+.clips-page .clip-actions :is(button,a) {
+  pointer-events:auto; color:white; background:#10141ecc; border-radius:16px;
+  min-height:44px; width:44px; min-width:44px; padding:4px; gap:1px; line-height:1.1;
+}
+.clips-page .clip-actions :is(span,svg) { display:block; color:inherit }
+.clips-page .clip-actions button[aria-pressed=true] { color:#ff91aa }
+.clips-page .clip-actions button:hover { background:#172e48 }
+.clip-social-actions { position:absolute; right:0; bottom:0; display:grid; gap:6px }
+.clips-page .clips-navigation { position:absolute; right:0; top:0; margin:0; gap:6px }
+.clips-page .clips-navigation button:disabled { opacity:.55 }
+.clip-menu-panel {
+  position:absolute; right:51px; bottom:0; width:min(226px,calc(100vw - 104px));
+  padding:5px; border-radius:16px; background:#10141ef5; pointer-events:auto;
+}
+.clips-page .clip-actions .clip-menu-panel :is(a,button) {
+  display:flex; width:100%; flex-direction:row; justify-content:flex-start;
+  text-align:left; gap:8px; padding:6px; font-size:14px; background:transparent;
+}
+.clips-page .clip-actions .clip-menu-panel :is(a,button):hover { background:#ffffff24 }
+.clip-timeline { position:absolute; bottom:2px; left:12px; right:12px; z-index:3; display:flex; align-items:center; gap:10px; color:white; font:12px system-ui }
+.clip-timeline input[type=range] { min-width:0; padding:0; margin:0; flex:1; height:30px; min-height:0; accent-color:white; background:none; border:none }
+.clip-card .clip-caption { bottom:36px; right:66px; color:white; overflow-wrap:anywhere }
+.clip-caption::before { bottom:-36px }
+.clip-caption .clip-mobile-author { text-decoration:none }
+.clip-caption strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.clip-sound-label { display:flex; align-items:center; gap:6px; font-size:13px }
+.clip-card :is(.clip-sound-label,.clip-play) svg { color:white }
+.clip-card .clip-play:not(.is-paused) span { opacity:0 }
+.clip-card .clip-play.is-paused span { display:inline-grid; place-items:center; border-radius:50%; background:#1119; width:60px; height:60px }
+@media (max-width:980px) {
+  body:has(.clips-page) .quick-chats { display:none }
+  .clips-header .clips-eyebrow { display:none }
+  .clips-page .clips-header { margin-bottom:8px }
+  .clips-page { display:flex; flex-direction:column; height:calc(100dvh - 154px - env(safe-area-inset-bottom)); min-height:412px }
+  .clips-workspace { flex:1; min-height:306px; position:relative }
+  .clips-viewer { height:100% }
+  .clips-viewer .clips-feed { height:100%; min-height:0 }
+  .clips-side { padding:14px 0 100px }
+  .clips-tabs a { font-size:clamp(12px,3.4vw,14px); padding:0 3px }
+  .clips-mobile-nav .clips-tabs { display:grid; grid-template-columns:auto auto auto auto }
+  .clips-page:has(.clips-search) { min-height:458px }
+}
+@media (max-width:980px) and (max-height:650px) {
+  .clip-social-actions { gap:2px }
+  .clip-caption p { -webkit-line-clamp:2 }
+}
+@media (max-width:760px) and (max-height:610px) {
+  .clips-page .clips-header { margin-bottom:3px }
+  .clips-tabs { margin-bottom:4px }
+  .clip-social-actions { grid-template-columns:repeat(5,44px); gap:4px }
+  .clip-card .clip-caption { bottom:92px; right:12px }
+  .clip-caption::before { bottom:-92px; height:calc(100% + 130px) }
+  .clip-menu-panel { bottom:52px; right:0 }
+}
