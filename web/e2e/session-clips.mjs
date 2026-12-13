@@ -7,10 +7,11 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const root=path.resolve(fileURLToPath(new URL('../static/',import.meta.url)));
+const shell=(await readFile(path.join(root,'index.html'),'utf8')).replace('</body>','<script type="module" src="/static/app/bundle.js"></script></body>');
 const sample=process.argv[2];
 if(!sample)throw new Error('Pass a local sample MP4 as first argument');
 const user={id:1,username:'test',first_name:'Тест',last_name:'',email:'test@example.com',email_verified:true,role:'user',consent_required:false};
-const clip=id=>({id,author:user,text:`Ролик ${id}`,videos:[{id:String(id),title:`Клип ${id}`,duration_sec:3,mp4_url:'/sample.mp4',hls_url:'',poster_url:''}],likes_count:0,comments_count:0,my_reaction:null});
+const clip=id=>({id,created_at:new Date().toISOString(),author:user,text:`Ролик ${id}`,videos:[{id:String(id),title:`Клип ${id}`,duration_sec:3,mp4_url:'/sample.mp4',hls_url:'',poster_url:''}],likes_count:0,comments_count:0,my_reaction:null});
 let refreshStatus=200,meStatus=200,logoutStatus=200,inFlight=0,maxInFlight=0,likes=0;
 const requests=[];
 const server=createServer(async(req,res)=>{
@@ -38,7 +39,7 @@ const server=createServer(async(req,res)=>{
    if(!f.startsWith(root+path.sep)){res.writeHead(403);return res.end()}
    res.writeHead(200,{'Content-Type':f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':f.endsWith('.svg')?'image/svg+xml':'application/octet-stream'});return res.end(await readFile(f));
   }
-  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><div id="app"></div><script type="module" src="/static/app/main.js"></script>');
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(shell);
  }catch(e){res.writeHead(500);res.end(String(e))}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -63,6 +64,26 @@ try{
  await page.goto(base+'/clips');
  await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
  await page.waitForFunction(()=>document.querySelector('video')&&!document.querySelector('video').paused);
+ for(const [width,height] of [[320,568],[360,640],[394,754],[390,844]]) {
+  await page.setViewportSize({width,height});
+  await page.locator('.clip-social-actions').waitFor();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const layout=await page.evaluate(()=>{
+   const rect=sel=>document.querySelector(sel).getBoundingClientRect();
+   const tabs=[...document.querySelectorAll('.clips-mobile-nav a')].map(a=>a.getBoundingClientRect());
+   const player=rect('.clips-feed');
+   return {
+    separated:tabs.length===4 && tabs.every((t,i)=>t.height>=40 && (!i||t.left>tabs[i-1].right)),
+    aboveBar:player.bottom<=rect('.tabbar').top,
+    reachable:[...document.querySelectorAll('.clip-actions button:not(:disabled)')].every(button=>{
+     const r=button.getBoundingClientRect();
+     return r.top>=player.top && r.bottom<=player.bottom && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),
+    fits:document.documentElement.scrollWidth<=innerWidth
+   };
+  });
+  assert.deepEqual(layout,{separated:true,aboveBar:true,reachable:true,fits:true},JSON.stringify({width,height,layout}));
+ }
  assert(await page.locator('video').first().evaluate(v=>v.muted));
  await page.locator('.clip-actions').first().getByRole('button',{name:'Нравится',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[aria-label="Нравится"]').getAttribute('aria-pressed')==='true');assert.equal(likes,1);
@@ -70,17 +91,19 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('video')[1]&&!document.querySelectorAll('video')[1].paused&&document.querySelectorAll('video')[0].paused);
  await page.waitForFunction(()=>document.querySelectorAll('.clip-card').length===3);
  assert(requests.some(q=>q.includes('before=2')));
- assert(await page.locator('.clip-caption a').nth(1).getAttribute('href')==='/p/3');
+ await page.getByRole('button',{name:'Ещё действия с клипом'}).click();
+ assert.equal(await page.locator('.clip-menu-panel a').getAttribute('href'),'/p/2');
+ await page.getByRole('button',{name:'Ещё действия с клипом'}).click();
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.locator('.clip-actions').nth(1).getByRole('button',{name:'Включить звук'}).click();
+ await page.locator('.clip-actions').getByRole('button',{name:'Включить звук'}).click();
  assert.equal(await page.locator('video').nth(1).evaluate(v=>v.muted),false);
  await page.screenshot({path:'.qa/clips-mobile.png'});
  // A temporary server failure is not a logout; explicit retry restores access.
- refreshStatus=503;await page.reload();await page.getByRole('heading',{name:'Восстановление входа'}).waitFor();
+ refreshStatus=503;await page.reload();await page.getByRole('heading',{name:'Не удалось восстановить соединение'}).waitFor();
  assert.equal(await page.getByLabel('Пароль',{exact:true}).count(),0);
- refreshStatus=200;await page.getByRole('button',{name:'Повторить вход'}).click();await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
+ refreshStatus=200;await page.getByRole('button',{name:'Повторить подключение'}).click();await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
  // Failed profile loading must not leave a permanent spinner.
- meStatus=503;await page.reload();await page.getByRole('heading',{name:'Восстановление входа'}).waitFor();
+ meStatus=503;await page.reload();await page.getByRole('heading',{name:'Не удалось восстановить соединение'}).waitFor();
  meStatus=200;await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
  // Simultaneous tabs serialize cookie rotation.
  maxInFlight=0;const second=await context.newPage();
