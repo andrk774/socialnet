@@ -1,4 +1,4 @@
-import { tr, useLocale } from "./i18n.js";
+import { translate as t, tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, put, post, upload, Photo } from "./api.js";
@@ -6,13 +6,22 @@ import { ErrorLine } from "./ui.js";
 import { Graffiti, drawingFile } from "./graffiti.js";
 import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
-interface Settings{auto_captions:boolean;speech_model:string;mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
+interface Settings{pdf_ready?:boolean;doc_ready?:boolean;rag_local:boolean;rag_limit:number;rag_mode:string;rag_no_files:boolean;rag_input_usd_million:number;rag_output_usd_million:number;auto_captions:boolean;speech_model:string;mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
 export function AIPanel(){
  useLocale();
  const [data,setData]=useState<Settings>();const [key,setKey]=useState("");const [clear,setClear]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState<unknown>(null);const [saved,setSaved]=useState(false);
  useEffect(()=>{void get<Settings>("/admin/ai").then(setData).catch(setError)},[]);
  function change(k:keyof Settings,v:string|boolean|number){if(data)setData({...data,[k]:v});setSaved(false)}
- return <section class="music-panel"><h2>{tr("Искусственный интеллект")}</h2><ErrorLine error={error}/>{data&&<form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError(null);setSaved(false);try{await put("/admin/ai",{...data,api_key:key,clear_key:clear});setKey("");setClear(false);setData(await get<Settings>("/admin/ai"));setSaved(true)}catch(e){setError(e)}finally{setBusy(false)}}}><fieldset disabled={busy} style="display:grid;gap:14px;border:0;padding:0;min-width:0">
+ return <section class="music-panel"><h2>{tr("Искусственный интеллект")}</h2><ErrorLine error={error}/>{data&&<form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError(null);setSaved(false);try{await put("/admin/ai",{...data,pdf_ready:undefined,doc_ready:undefined,api_key:key,clear_key:clear});setKey("");setClear(false);setData(await get<Settings>("/admin/ai"));setSaved(true)}catch(e){setError(e)}finally{setBusy(false)}}}><fieldset disabled={busy} style="display:grid;gap:14px;border:0;padding:0;min-width:0">
+ <details class="card"><summary>{t("answers.wizard")}</summary><div class="stack">
+ <label>{t("answers.mode")}<select value={data.rag_mode||"hybrid"} onChange={e=>change("rag_mode",e.currentTarget.value)}>{["hybrid","keyword","off"].map(m=><option value={m}>{t("answers."+m)}</option>)}</select></label>
+ <label><input type="checkbox" checked={!data.rag_no_files} onChange={e=>change("rag_no_files",!e.currentTarget.checked)}/>{t("answers.docs")}</label>
+ {!data.rag_no_files&&<p>{t("answers.formats")} TXT, MD, DOCX{data.pdf_ready?", PDF":""}{data.doc_ready?", DOC":""}</p>}
+ <label>{t("answers.count")}<input type="number" min={1} max={10} value={data.rag_limit||6} onInput={e=>change("rag_limit",Number(e.currentTarget.value))}/></label>
+ <label><input type="checkbox" checked={data.rag_local} onChange={e=>change("rag_local",e.currentTarget.checked)}/>{t("answers.local")}</label>
+ {!data.rag_local&&(["input","output"] as const).map(side=>{const name=`rag_${side}_usd_million` as const;return <label>{t("answers."+side)}<input type="number" min={0} max={100000} step="any" value={data[name]||0} onInput={e=>change(name,Number(e.currentTarget.value))}/></label>})}
+ <p role="status">{t(data.rag_mode==="off"?"answers.off":"answers.ready")} {!data.rag_local&&data.rag_mode!=="off"&&(!data.text_model||data.mode==="off"||!data.key_set||clear)&&t("answers.provider")}</p>
+ </div></details>
  <label>{tr("Режим подключения")}<select value={data.mode} onChange={e=>change("mode",e.currentTarget.value)}><option value="off">{tr("Выключено")}</option><option value="direct">{tr("Прямое подключение")}</option><option value="gateway">{tr("Через Mango AI")}</option></select></label>
  <label>{tr("Формат провайдера")}<select value={data.provider} onChange={e=>{const provider=e.currentTarget.value;setData({...data,provider,base_url:provider==="yandex"?"https://ai.api.cloud.yandex.net/v1":provider==="openai"?"https://api.openai.com/v1":data.base_url});setSaved(false)}}><option value="openai">OpenAI</option><option value="yandex">Yandex AI Studio (Api-Key)</option><option value="compatible">{tr("Совместимый API (Bearer)")}</option></select></label>
  <label><input type="checkbox" checked={data.allow_users} onChange={e=>change("allow_users",e.currentTarget.checked)}/> {tr("Разрешить всем пользователям (иначе только администраторам)")}</label>

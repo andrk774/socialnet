@@ -418,8 +418,8 @@ r("PUT", A + "/admin/site", "admin", "Save site URL and HTTPS deployment setting
 view_counter = obj(kind=enum("post","video","clip"),target=str_,actual=int_,adjustment={**int_,"minimum":-1000000000,"maximum":1000000000},displayed={**int_,"minimum":0},revision={**int_,"minimum":0})
 r("GET",A+"/admin/view-counts/{kind}/{target}","admin","Счётчик доступного материала; требуется system.manage",resp=view_counter)
 r("PUT",A+"/admin/view-counts/{kind}/{target}","admin","Абсолютная корректировка отображения с аудитом; конфликт revision возвращает 409. Реальная аналитика не меняется",obj(adjustment={**int_,"minimum":-1000000000,"maximum":1000000000},revision={**int_,"minimum":0},reason={**str_,"minLength":10,"maxLength":1000}),view_counter)
-ai_config = obj(mode=enum("off","direct","gateway"),provider=enum("openai","compatible","yandex"),enabled=bool_,allow_users=bool_,base_url=str_,text_model=str_,image_model=str_,monthly_microusd=int_,request_microusd=int_,**{"auto_captions?":bool_,"speech_model?":{**str_,"maxLength":128}})
-r("GET", A + "/admin/ai", "admin", "AI provider settings without API key", resp=obj(**ai_config['properties'],key_set=bool_))
+ai_config = obj(**{"rag_mode?":str_,"rag_local?":bool_,"rag_no_files?":bool_,"rag_limit?":int_,"rag_input_usd_million?":num,"rag_output_usd_million?":num},mode=enum("off","direct","gateway"),provider=enum("openai","compatible","yandex"),enabled=bool_,allow_users=bool_,base_url=str_,text_model=str_,image_model=str_,monthly_microusd=int_,request_microusd=int_,**{"auto_captions?":bool_,"speech_model?":{**str_,"maxLength":128}})
+r("GET", A + "/admin/ai", "admin", "AI provider settings without API key", resp=obj(**ai_config['properties'],key_set=bool_,pdf_ready=bool_,doc_ready=bool_))
 r("PUT", A + "/admin/ai", "admin", "Save encrypted AI provider settings; automatic captions require a direct OpenAI-compatible timestamps model", obj(**ai_config['properties'],**{"api_key?":str_,"clear_key?":bool_}), None, 204)
 # Advertising is strictly a sandbox: no wallet/payment mutations.
 ad_input=obj(title=str_,body=str_,target_url=str_,advertiser=str_,budget_kopecks=int_,starts_at=dt,ends_at=dt)
@@ -436,7 +436,7 @@ r("GET", A+"/mod/ads/campaigns", "moderation", "Staff campaign review and statis
 r("POST", A+"/mod/ads/campaigns/{id}/action", "moderation", "Approve another advertiser or reject/stop campaign",body=obj(action=enum('approve','reject'),note=str_),code=204)
 r("GET", A+"/admin/ads/settings", "moderation", "Read test advertising settings",resp=ad_settings)
 r("PUT", A+"/admin/ads/settings", "moderation", "Configure test-only CPM and enablement",body=obj(enabled=bool_,cpm_kopecks=int_),resp=ad_settings)
-r("GET", A + "/ai/status", "messages", "AI feature availability", resp=obj(text=bool_,images=bool_,image_references=bool_,auto_captions=bool_))
+r("GET", A + "/ai/status", "messages", "AI feature availability", resp=obj(community_search=bool_,community_ai=bool_,text=bool_,images=bool_,image_references=bool_,auto_captions=bool_))
 r("POST", A + "/ai/generate", "messages", "Generate text, sticker, contextual chat or grounded news answer; chat/news share text quota", obj(kind=enum("text","image","chat","news"),prompt=str_,**{"source_text?":str_,"source_media_id?":uuid,"history?":arr(obj(role=enum("user","assistant"),content=str_))}), {"type":"object"})
 news_preferences=obj(enabled=bool_,collapsed=bool_,shared=bool_,career=bool_,sources={"type":"array","maxItems":6,"items":str_})
 r("GET",A+"/feed/news/preferences","posts","Personal news sources and shared technology/career selections",resp=news_preferences)
@@ -763,7 +763,7 @@ r("POST",team,"routes","Предложение или часть отчёта",o
 r("PUT",team+"/members/{uid}","routes","Назначить роль",obj(role=team_role),code=204)
 r("DELETE",team+"/members/{uid}","routes","Отозвать доступ к команде",code=204)
 r("PUT",team+"/entries/{entry}","routes","Решение владельца",obj(state=decision),code=204)
-r("POST",A+"/communities/{cid}/answers","communities","Поиск по видимым материалам, ai=true отправляет фрагменты настроенной модели",obj(query={"type":"string","minLength":2,"maxLength":300},**{"ai?":bool_}),obj(answer=str_,sources=arr(obj(kind=enum("post","document","wiki","files"),url=str_,text=str_))))
+r("POST",A+"/communities/{cid}/answers","communities","Поиск по видимым материалам, ai=true отправляет фрагменты настроенной модели",obj(query={"type":"string","minLength":2,"maxLength":300},**{"ai?":bool_}),obj(answer=str_,metrics=obj(chunks=int_,skipped=int_,latency_ms=int_,reserved_microusd=int_,prompt_tokens=int_,completion_tokens=int_,quote_verified=bool_,**{"estimated_usd?":num}),sources=arr(obj(kind=enum("post","document","wiki","files"),url=str_,text=str_))))
 section=A+"/communities/{cid}/sections/{section}"
 r("GET",section,"communities","Материалы и права раздела",resp="json")
 r("POST",section,"communities","Создать материал раздела",obj(title=str_,body=str_),"json")

@@ -1,4 +1,4 @@
-import { tr, useLocale } from "./i18n.js";
+import { translate as t, tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, put, post, upload } from "./api.js";
@@ -22,7 +22,7 @@ export function AIPanel() {
         h(ErrorLine, { error: error }),
         data && h("form", { onSubmit: async (e) => { e.preventDefault(); if (busy)
                 return; setBusy(true); setError(null); setSaved(false); try {
-                await put("/admin/ai", { ...data, api_key: key, clear_key: clear });
+                await put("/admin/ai", { ...data, pdf_ready: undefined, doc_ready: undefined, api_key: key, clear_key: clear });
                 setKey("");
                 setClear(false);
                 setData(await get("/admin/ai"));
@@ -35,6 +35,33 @@ export function AIPanel() {
                 setBusy(false);
             } } },
             h("fieldset", { disabled: busy, style: "display:grid;gap:14px;border:0;padding:0;min-width:0" },
+                h("details", { class: "card" },
+                    h("summary", null, t("answers.wizard")),
+                    h("div", { class: "stack" },
+                        h("label", null,
+                            t("answers.mode"),
+                            h("select", { value: data.rag_mode || "hybrid", onChange: e => change("rag_mode", e.currentTarget.value) }, ["hybrid", "keyword", "off"].map(m => h("option", { value: m }, t("answers." + m))))),
+                        h("label", null,
+                            h("input", { type: "checkbox", checked: !data.rag_no_files, onChange: e => change("rag_no_files", !e.currentTarget.checked) }),
+                            t("answers.docs")),
+                        !data.rag_no_files && h("p", null,
+                            t("answers.formats"),
+                            " TXT, MD, DOCX",
+                            data.pdf_ready ? ", PDF" : "",
+                            data.doc_ready ? ", DOC" : ""),
+                        h("label", null,
+                            t("answers.count"),
+                            h("input", { type: "number", min: 1, max: 10, value: data.rag_limit || 6, onInput: e => change("rag_limit", Number(e.currentTarget.value)) })),
+                        h("label", null,
+                            h("input", { type: "checkbox", checked: data.rag_local, onChange: e => change("rag_local", e.currentTarget.checked) }),
+                            t("answers.local")),
+                        !data.rag_local && ["input", "output"].map(side => { const name = `rag_${side}_usd_million`; return h("label", null,
+                            t("answers." + side),
+                            h("input", { type: "number", min: 0, max: 100000, step: "any", value: data[name] || 0, onInput: e => change(name, Number(e.currentTarget.value)) })); }),
+                        h("p", { role: "status" },
+                            t(data.rag_mode === "off" ? "answers.off" : "answers.ready"),
+                            " ",
+                            !data.rag_local && data.rag_mode !== "off" && (!data.text_model || data.mode === "off" || !data.key_set || clear) && t("answers.provider")))),
                 h("label", null,
                     tr("Режим подключения"),
                     h("select", { value: data.mode, onChange: e => change("mode", e.currentTarget.value) },

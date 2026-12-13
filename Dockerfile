@@ -13,7 +13,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
 FROM alpine:3.25
 # apk upgrade: исправления безопасности, вышедшие после сборки базового образа
 RUN apk upgrade --no-cache \
-    && apk add --no-cache ffmpeg ca-certificates postgresql17-client \
+    && apk add --no-cache poppler-utils ffmpeg ca-certificates postgresql17-client \
     && adduser -D -H -u 65532 app \
     && mkdir -p /data/media /backups \
     && chown -R 65532:65532 /data /backups

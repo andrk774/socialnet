@@ -50,7 +50,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: ffmpeg (музыка и видео)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils antiword
       - name: pg_dump/pg_restore 17 (резервные копии; версия не ниже сервера)
         run: |
           sudo apt-get install -y --no-install-recommends postgresql-common

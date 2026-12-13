@@ -18,6 +18,7 @@ import (
 	"socialnet/internal/lyrics"
 	"socialnet/internal/mailer"
 	"socialnet/internal/media"
+	"socialnet/internal/rag"
 	"socialnet/internal/realtime"
 	"socialnet/internal/redisx"
 	"socialnet/internal/safehttp"
@@ -28,13 +29,14 @@ import (
 )
 
 type Server struct {
-	links  *linksafety.Checker
-	cfg    config.Config
-	store  *store.Store
-	tokens *auth.TokenIssuer
-	lyrics *lyrics.Client
-	hub    *realtime.Hub
-	log    *slog.Logger
+	ragIndex rag.Index
+	links    *linksafety.Checker
+	cfg      config.Config
+	store    *store.Store
+	tokens   *auth.TokenIssuer
+	lyrics   *lyrics.Client
+	hub      *realtime.Hub
+	log      *slog.Logger
 
 	msgLimiter    limiter // лимит сообщений на пользователя (антиспам)
 	uploadLimiter limiter
