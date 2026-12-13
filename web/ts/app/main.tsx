@@ -1,3 +1,4 @@
+import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, useLocale, loadLocale } from "./i18n.js";
@@ -219,7 +220,7 @@ function Shell() {
       <CallManager />
       <header class="topbar"><div class="topbar-in">
         <a href="/" class="wordmark" aria-label="socialnet — лента"><span class="brand-mark" aria-hidden="true">s</span>socialnet</a>
-        <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
+        <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
           <label class="sr-only" for="q">Поиск</label>
           <Icon name="search" /><input id="q" type="search" placeholder="Люди, публикации, музыка и видео" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         </form>

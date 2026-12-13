@@ -23,10 +23,16 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	var enabled bool
+	if err := s.store.Pool().QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM search_history_preferences WHERE user_id=$1)", user.ID).Scan(&enabled); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		selfView
-		Permissions []string `json:"permissions"`
-	}{v, viewerFrom(r.Context()).Permissions})
+		SearchHistoryEnabled bool     `json:"search_history_enabled"`
+		Permissions          []string `json:"permissions"`
+	}{v, enabled, viewerFrom(r.Context()).Permissions})
 }
 
 type profileRequest struct {

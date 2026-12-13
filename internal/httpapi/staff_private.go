@@ -36,7 +36,7 @@ func (s *Server) handleCreateStaffReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	req.Reason = strings.TrimSpace(req.Reason)
-	if req.SubjectID <= 0 || (req.Scope != "messages" && req.Scope != "photos") || utf8.RuneCountInString(req.Reason) < 10 || utf8.RuneCountInString(req.Reason) > 1000 {
+	if req.SubjectID <= 0 || (req.Scope != "messages" && req.Scope != "photos" && req.Scope != "search") || utf8.RuneCountInString(req.Reason) < 10 || utf8.RuneCountInString(req.Reason) > 1000 {
 		writeError(w, 422, "validation", "Выберите пользователя, раздел и укажите основание (10–1000 символов)")
 		return
 	}
@@ -72,7 +72,9 @@ func (s *Server) handleCreateStaffReview(w http.ResponseWriter, r *http.Request)
 func (s *Server) lockPrivatePermission(w http.ResponseWriter, r *http.Request, tx pgx.Tx, scope string) bool {
 	var id int64
 	// Serialize with grant revocation. Recheck the account inside the transaction.
-	err := tx.QueryRow(r.Context(), `SELECT a.user_id FROM staff_access a JOIN users u ON u.id=a.user_id WHERE a.user_id=$1 AND $2=ANY(a.permissions) AND u.banned_at IS NULL FOR SHARE OF a,u`, userIDFrom(r.Context()), "private."+scope+".read").Scan(&id)
+	err := tx.QueryRow(r.Context(), `SELECT a.user_id FROM staff_access a JOIN users u ON u.id=a.user_id WHERE a.user_id=$1 AND $2=ANY(a.permissions) AND u.banned_at IS NULL
+ AND ($3 <> 'search' OR (u.role='admin' AND 'users.read'=ANY(a.permissions)))
+ FOR SHARE OF a,u`, userIDFrom(r.Context()), "private."+scope+".read", scope).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) || viewerFrom(r.Context()).API {
 		writeError(w, 403, "permission_denied", "Нет отдельного разрешения на этот раздел приватных данных")
 		return false

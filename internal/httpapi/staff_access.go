@@ -112,7 +112,7 @@ func (s *Server) handleStaffAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	details, _ := json.Marshal(map[string]any{"previous": previous, "permissions": req.Permissions, "reason": req.Reason})
-	if _, err = tx.Exec(ctx, `UPDATE staff_access_reviews SET revoked_at=now() WHERE actor_id=$1 AND revoked_at IS NULL AND NOT ('private.'||scope||'.read'=ANY($2::text[]))`, id, req.Permissions); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE staff_access_reviews SET revoked_at=now() WHERE actor_id=$1 AND revoked_at IS NULL AND (NOT ('private.'||scope||'.read'=ANY($2::text[])) OR (scope='search' AND NOT ('users.read'=ANY($2::text[]))))`, id, req.Permissions); err != nil {
 		s.internalError(w, r, err)
 		return
 	}

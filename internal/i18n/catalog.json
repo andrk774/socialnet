@@ -3254,5 +3254,53 @@
   "comment_stickers.disabled": {
     "ru": "Генерация с ИИ недоступна. В разделе «Создать стикер» можно добавить текст и эмодзи.",
     "en": "AI generation is unavailable. Use Create sticker to combine text and emoji."
+  },
+  "history.title": {
+    "ru": "История поиска",
+    "en": "Search history"
+  },
+  "history.on": {
+    "ru": "включена",
+    "en": "on"
+  },
+  "history.off": {
+    "ru": "выключена",
+    "en": "off"
+  },
+  "history.notice": {
+    "ru": "Можно сохранить до 100 отправленных запросов общего поиска за 30 дней. Администраторы с отдельным разрешением могут просматривать их по основанию. Каждый просмотр записывается в журнал.",
+    "en": "Save up to 100 submitted global searches for 30 days. Administrators with specific permission can review them for a stated reason. Every review is logged."
+  },
+  "history.start": {
+    "ru": "Включить историю",
+    "en": "Enable history"
+  },
+  "history.stop": {
+    "ru": "Отключить и удалить историю",
+    "en": "Turn off and delete history"
+  },
+  "history.confirm": {
+    "ru": "Удалить все сохранённые запросы и отключить историю на всех устройствах?",
+    "en": "Delete all saved searches and turn off history across your devices?"
+  },
+  "history.empty": {
+    "ru": "Сохранённых запросов за последние 30 дней нет.",
+    "en": "No searches saved in the last 30 days."
+  },
+  "history.reason": {
+    "ru": "Основание просмотра (10–1000 символов)",
+    "en": "Reason for access (10–1000 characters)"
+  },
+  "history.view": {
+    "ru": "Показать историю",
+    "en": "Show history"
+  },
+  "history.close": {
+    "ru": "Завершить просмотр",
+    "en": "End review"
+  },
+  "history.audit": {
+    "ru": "Доступ на 30 минут. Основание и каждый просмотр попадут в журнал. Доступны только запросы общего поиска, сохранённые с согласия пользователя.",
+    "en": "Access lasts 30 minutes. The reason and every view are logged. Only global searches saved with the user’s consent are available."
   }
 }

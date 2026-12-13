@@ -1,3 +1,4 @@
+import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, useLocale, loadLocale } from "./i18n.js";
@@ -299,7 +300,7 @@ function Shell() {
                 h("a", { href: "/", class: "wordmark", "aria-label": "socialnet \u2014 \u043B\u0435\u043D\u0442\u0430" },
                     h("span", { class: "brand-mark", "aria-hidden": "true" }, "s"),
                     "socialnet"),
-                h("form", { class: "search", role: "search", onSubmit: (e) => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(q)}`); } },
+                h("form", { class: "search", role: "search", onSubmit: (e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); } },
                     h("label", { class: "sr-only", for: "q" }, "\u041F\u043E\u0438\u0441\u043A"),
                     h(Icon, { name: "search" }),
                     h("input", { id: "q", type: "search", placeholder: "\u041B\u044E\u0434\u0438, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u043C\u0443\u0437\u044B\u043A\u0430 \u0438 \u0432\u0438\u0434\u0435\u043E", value: q, onInput: (e) => setQ(e.target.value) })),

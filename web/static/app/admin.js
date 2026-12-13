@@ -1,3 +1,4 @@
+import { AdminSearchHistory } from "./searchhistory.js";
 import { translate as t } from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -72,7 +73,7 @@ export function AdminPage() {
             tab === "errors" && h(ErrorTrackerPage, null),
             tab === "roles" && h(StaffAccessPanel, null),
             tab === "private" && h(PrivateReviewPanel, null),
-            tab === "users" && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),
+            tab === "users" && (user ? h(UserCardView, { key: user, id: +user }) : h(UsersTab, null)),
             tab === "reports" && h(ReportsTab, null),
             tab === "notices" && h(NoticesTab, null),
             tab === "alerts" && h(AlertsTab, null),
@@ -280,6 +281,7 @@ function UserEditDialog({ id, onClose, onSaved }) {
                         h("div", null,
                             h("strong", null, u.open_reports_against),
                             h("span", null, "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0436\u0430\u043B\u043E\u0431"))),
+                    h(AdminSearchHistory, { key: id, id: id }),
                     h(AdminSubscription, { subscription: u.subscription }),
                     h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
                     h(AdminProfileEditor, { user: u, onSaved: () => card.reload() }),
