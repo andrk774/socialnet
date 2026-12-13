@@ -1,0 +1,113 @@
+import { h } from "../vendor/preact/index.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { get, post, upload, Photo } from "./api.js";
+import { AISticker } from "./ai.js";
+import { ErrorLine, Loading } from "./ui.js";
+import { tr, useLocale } from "./i18n.js";
+
+type Saved = Photo & {title:string};
+type Props = {
+  busy:boolean; working:(state:boolean)=>void;
+  full:boolean; attach:(photo:Photo)=>void; children?:import("../vendor/preact/index.js").ComponentChildren;
+};
+const palettes=[
+  ["#fff1bb","#ffb0c4","#492340"],["#dbd4ff","#a8edff","#193b61"],
+  ["#bfffe6","#f1fbb4","#154432"],["#603da8","#172858","#fff"]
+];
+const icons=["👋","😍","🔥","❤️","🤗","😂","🥳","😎","🐱","🚀","🌟","🌧️"];
+
+function preview(canvas:HTMLCanvasElement,emoji:string,caption:string,palette:number){
+  const ctx=canvas.getContext("2d");
+  if(!ctx)return;
+  const [from,to,ink]=palettes[palette];
+  ctx.clearRect(0,0,512,512);
+  const fill=ctx.createLinearGradient(0,0,430,510);
+  fill.addColorStop(0,from);fill.addColorStop(1,to);
+  ctx.fillStyle=fill;
+  ctx.beginPath();ctx.roundRect(12,12,488,488,100);ctx.fill();
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle=ink;
+  ctx.font='220px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  ctx.fillText(emoji,256,caption?184:256,366);
+  if(!caption)return;
+  const words=caption.split(/\s+/);
+  let lines=[caption];
+  for(let size=64;size>=32;size-=2){
+    ctx.font="800 "+size+"px system-ui,sans-serif";
+    lines=[""];
+    for(const word of words){
+      const i=lines.length-1, next=(lines[i]+" "+word).trim();
+      if(lines[i]&&ctx.measureText(next).width>430)lines.push(word);
+      else lines[i]=next;
+    }
+    if(lines.length<=2&&lines.every(s=>ctx.measureText(s).width<=430))break;
+  }
+  lines.forEach((line,i)=>ctx.fillText(line,256,386+(i-(lines.length-1)/2)*58,430));
+}
+function image(canvas:HTMLCanvasElement){
+  return new Promise<File>((ok,fail)=>canvas.toBlob(blob=>blob?
+    ok(new File([blob],"sticker.png",{type:"image/png"})):fail(Error(tr("Не удалось создать стикер"))),"image/png"));
+}
+
+export function CommentStickers({busy,working,full,attach,children}:Props){
+  useLocale();
+  const [tab,setTab]=useState<"ready"|"mine"|"make"|"ai">("ready");
+  const [caption,setCaption]=useState(""),[emoji,setEmoji]=useState("😍"),[theme,setTheme]=useState(0);
+  const [created,setCreated]=useState<Saved>(),[items,setItems]=useState<Saved[]>(),[error,setError]=useState<unknown>();
+  const canvas=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{
+    if(tab==="make"&&canvas.current)preview(canvas.current,emoji,caption.trim(),theme);
+  },[emoji,caption,theme,tab]);
+  useEffect(()=>{
+    if(tab!=="mine")return;
+    let active=true;
+    setItems(undefined);
+    void get<{items:Saved[]}>("/stickers").then(data=>{if(active)setItems(data.items??[])},e=>{if(active)setError(e)});
+    return ()=>{active=false;};
+  },[tab]);
+  async function save(photo:Photo,title:string){
+    await post("/stickers",{id:photo.id,title});
+    setCreated({...photo,title});
+  }
+  async function create(){
+    if(busy||!canvas.current)return;
+    working(true);setError(null);
+    try{
+      const photo=await upload<Photo>("/media",await image(canvas.current),{purpose:"sticker"});
+      await save(photo,caption.trim()||emoji);
+    }catch(e){setError(e)}finally{working(false)}
+  }
+  const tabs=[["ready",tr("Готовые")],["mine",tr("Мои стикеры")],["make",tr("Создать стикер")],["ai",tr("Стикер с ИИ")]] as const;
+  return <div class="comment-sticker-panel">
+    <div class="comment-sticker-tabs" role="group" aria-label={tr("Стикеры")}>
+      {tabs.map(([id,label])=><button type="button" key={id} disabled={busy} aria-pressed={tab===id}
+        onClick={()=>{if(tab!==id){setTab(id);setCreated(undefined);setError(null)}}}>{label}</button>)}
+    </div>
+    <ErrorLine error={error}/>
+    {full&&<p role="status">{tr("Чтобы добавить свой стикер, уберите одно вложение.")}</p>}
+    {created&&<div class="sticker-created" role="status">
+      <img src={created.thumb_url||created.url} alt={created.title}/>
+      <div><strong>{tr("Сохранён в «Моих стикерах»")}</strong>
+        <button class="primary" type="button" disabled={busy||full} onClick={()=>attach(created)}>{tr("Прикрепить к комментарию")}</button></div>
+    </div>}
+    {tab==="ready"&&children}
+    {tab==="mine"&&(items?.length?<div class="comment-sticker-grid">
+      {items.map(item=><button type="button" key={item.id} disabled={full||busy} onClick={()=>attach(item)}>
+        <img loading="lazy" src={item.thumb_url||item.url} alt=""/><span>{item.title}</span></button>)}
+    </div>:items?<p>{tr("Здесь появятся созданные вами стикеры.")}</p>:!error&&<Loading/>)}
+    {tab==="make"&&<div class="comment-maker">
+      <canvas width="512" height="512" ref={canvas} aria-label={tr("Предпросмотр стикера")}/>
+      <div>
+        <label>{tr("Подпись стикера")}<input maxLength={36} value={caption} placeholder={tr("Ваш текст")}
+          disabled={busy} onInput={e=>{setCaption(e.currentTarget.value);setCreated(undefined)}}/></label>
+        <div class="maker-emoji">{icons.map(icon=><button type="button" key={icon} disabled={busy} aria-pressed={emoji===icon}
+          onClick={()=>{setEmoji(icon);setCreated(undefined)}}>{icon}</button>)}</div>
+        <div class="maker-palette">{[tr("Персиковый"),tr("Голубой"),tr("Мятный"),tr("Ночной")].map((name,i)=>
+          <button type="button" key={i} disabled={busy} aria-label={name} aria-pressed={i===theme}
+            onClick={()=>{setTheme(i);setCreated(undefined)}}/>)}</div>
+        <button type="button" class="primary" disabled={busy||!!created} onClick={()=>void create()}>{busy?tr("Сохраняем…"):tr("Добавить в мои стикеры")}</button>
+      </div>
+    </div>}
+    {tab==="ai"&&<AISticker onWorking={b=>{working(b);if(b)setCreated(undefined)}} created={photo=>save(photo,tr("Стикер с ИИ"))}/>}
+    {tab!=="ready"&&<small>{tr("Комментарий отправится только после нажатия «Отправить».")}</small>}
+  </div>;
+}

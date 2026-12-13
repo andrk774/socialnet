@@ -67,3 +67,30 @@ func TestStickerMediaAlbumSeparation(t *testing.T) {
 	}
 	a.req("PATCH", p("/photos"), map[string]any{"ids": []string{id}, "archived": true}, 404)
 }
+
+func TestStickerInComment(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	author, reader, other := register(t, ts, "sticker_comment"), register(t, ts, "sticker_friend"), register(t, ts, "sticker_outside")
+	befriend(t, author, reader)
+	pid := idOf(author.req("POST", p("/posts"), map[string]any{"text": "Clip", "audience": "friends"}, 201))
+	id, err := srv.store.CreateStickerMedia(t.Context(), author.ID, "image/png", 512, 512, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author.req("POST", p("/stickers"), map[string]any{"id": id, "title": "Travel"}, 204)
+	check := func(user int64, want bool) {
+		t.Helper()
+		ok, err := srv.store.MediaAccess(t.Context(), user, id)
+		if err != nil || ok != want {
+			t.Fatalf("unexpected sticker visibility: got %v, want %v, error %v", ok, want, err)
+		}
+	}
+	check(reader.ID, false)
+	author.req("POST", p("/posts/%d/comments", pid), map[string]any{"text": "", "photo_ids": []string{id}}, 201)
+	check(reader.ID, true)
+	check(other.ID, false)
+	comments := items(reader.req("GET", p("/posts/%d/comments", pid), nil, 200))
+	if len(comments) != 1 || comments[0].(map[string]any)["photos"].([]any)[0].(map[string]any)["id"] != id {
+		t.Fatal("sticker missing from comment")
+	}
+}

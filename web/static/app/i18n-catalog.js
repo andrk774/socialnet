@@ -3183,5 +3183,77 @@ export const catalog = {
     "apk.scan_unavailable": {
         "ru": "Антивирус временно недоступен. Файл не опубликован.",
         "en": "The antivirus scanner is unavailable. Nothing was published."
+    },
+    "comment_stickers.failed": {
+        "ru": "Не удалось создать стикер",
+        "en": "Could not create the sticker"
+    },
+    "comment_stickers.ready": {
+        "ru": "Готовые",
+        "en": "Presets"
+    },
+    "comment_stickers.mine": {
+        "ru": "Мои стикеры",
+        "en": "My stickers"
+    },
+    "comment_stickers.create": {
+        "ru": "Создать стикер",
+        "en": "Create sticker"
+    },
+    "comment_stickers.full": {
+        "ru": "Чтобы добавить свой стикер, уберите одно вложение.",
+        "en": "Remove one attachment to add a custom sticker."
+    },
+    "comment_stickers.empty": {
+        "ru": "Здесь появятся созданные вами стикеры.",
+        "en": "Your custom stickers will appear here."
+    },
+    "comment_stickers.caption": {
+        "ru": "Подпись стикера",
+        "en": "Sticker caption"
+    },
+    "comment_stickers.text": {
+        "ru": "Ваш текст",
+        "en": "Your text"
+    },
+    "comment_stickers.peach": {
+        "ru": "Персиковый",
+        "en": "Peach"
+    },
+    "comment_stickers.blue": {
+        "ru": "Голубой",
+        "en": "Sky blue"
+    },
+    "comment_stickers.mint": {
+        "ru": "Мятный",
+        "en": "Mint"
+    },
+    "comment_stickers.night": {
+        "ru": "Ночной",
+        "en": "Night"
+    },
+    "comment_stickers.save": {
+        "ru": "Добавить в мои стикеры",
+        "en": "Save to my stickers"
+    },
+    "comment_stickers.preview": {
+        "ru": "Предпросмотр стикера",
+        "en": "Sticker preview"
+    },
+    "comment_stickers.send": {
+        "ru": "Комментарий отправится только после нажатия «Отправить».",
+        "en": "Your comment will only be posted when you press Send."
+    },
+    "comment_stickers.duplicate": {
+        "ru": "Это вложение уже выбрано",
+        "en": "This attachment is already selected"
+    },
+    "comment_stickers.status": {
+        "ru": "Проверяем доступность ИИ…",
+        "en": "Checking AI availability…"
+    },
+    "comment_stickers.disabled": {
+        "ru": "Генерация с ИИ недоступна. В разделе «Создать стикер» можно добавить текст и эмодзи.",
+        "en": "AI generation is unavailable. Use Create sticker to combine text and emoji."
     }
 };

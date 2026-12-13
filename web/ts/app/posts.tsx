@@ -707,7 +707,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
     setSending(true);
     setError(null);
     try {
-      await post(`/posts/${p.id}/comments`, { text, photo_ids:draft.photos.map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+      await post(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
       setText("");
       setDraft(emptyDraft());
       const root = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
@@ -759,7 +759,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
         {replyTo && <p class="muted">Ответ для {replyTo.author.first_name} <button type="button" class="link" onClick={() => setReplyTo(null)}>отменить</button></p>}
         <label class="sr-only" for={`c-${p.id}`}>Комментарий</label>
         <input id={`c-${p.id}`} value={text} maxLength={2000} placeholder="Написать комментарий" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
-        <button class="primary" disabled={sending||(!text.trim()&&!draft.sticker&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
+        <button class="primary" disabled={sending||(!text.trim()&&!draft.sticker&&!draft.personal&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
       </form>
       <ErrorLine error={error} />
     </section>

@@ -1,3 +1,4 @@
+import { CommentStickers } from "./commentstickers.js";
 import { tr, translate } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -36,7 +37,7 @@ export function CommentMedia({ c }) {
 export function CommentExtras({ value, onChange, disabled = false }) {
     const [kind, setKind] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [query, setQuery] = useState(""), [album, setAlbum] = useState("");
     const dialog = useRef(null);
-    const total = value.photos.length + value.tracks.length + value.videos.length + value.documents.length;
+    const total = value.photos.length + value.tracks.length + value.videos.length + value.documents.length + (value.personal ? 1 : 0);
     const urls = { photos: "/photos?limit=50", tracks: `/users/${me()?.id}/music?limit=50`, videos: `/users/${me()?.id}/videos?limit=50`, documents: "/documents?limit=50" };
     const library = useLoad(async () => { if (!kind || kind === "stickers")
         return { items: [], next_cursor: null }; const page = await get(urls[kind]); return { ...page, items: page.items ?? [] }; }, [kind]);
@@ -49,7 +50,7 @@ export function CommentExtras({ value, onChange, disabled = false }) {
     const close = () => { if (busy)
         return; dialog.current?.close(); setKind(null); setError(null); };
     function select(item) { if (!kind || kind === "stickers" || total >= 10)
-        return; const current = value[kind]; if (current.some(x => x.id === item.id))
+        return; const current = value[kind]; if ((kind === "photos" && item.id === value.personal?.id) || current.some(x => x.id === item.id))
         return; onChange({ ...value, [kind]: [...current, item] }); }
     async function more() { if (!kind || kind === "stickers" || !library.data?.next_cursor || busy)
         return; setBusy(true); try {
@@ -83,6 +84,9 @@ export function CommentExtras({ value, onChange, disabled = false }) {
             ["photos", "tracks", "videos", "documents"].flatMap(k => value[k].map(x => h("span", { class: "chip", key: x.id },
                 "thumb_url" in x ? h("img", { src: x.thumb_url, alt: tr("Выбранное фото") }) : "title" in x ? x.title : k,
                 h("button", { type: "button", disabled: disabled, "aria-label": tr("Убрать вложение"), onClick: () => onChange({ ...value, [k]: value[k].filter(y => y.id !== x.id) }) }, "\u00D7")))),
+            value.personal && h("span", { class: "chip" },
+                h("img", { src: value.personal.thumb_url || value.personal.url, alt: tr("Предпросмотр стикера") }),
+                h("button", { type: "button", disabled: disabled, "aria-label": tr("Убрать стикер"), onClick: () => onChange({ ...value, personal: undefined }) }, "\u00D7")),
             value.sticker && h("span", null,
                 h(Sticker, { id: value.sticker }),
                 h("button", { type: "button", disabled: disabled, onClick: () => onChange({ ...value, sticker: "" }) }, tr("Убрать стикер")))),
@@ -91,8 +95,16 @@ export function CommentExtras({ value, onChange, disabled = false }) {
                 h("h2", null, kind === "stickers" ? tr("Стикеры socialnet") : tr("Прикрепить к комментарию")),
                 h("button", { type: "button", disabled: busy, "aria-label": tr("Закрыть вложения"), onClick: close }, "\u00D7")),
             h(ErrorLine, { error: error || library.error }),
-            kind === "stickers" ? h("div", { class: "comment-sticker-grid" }, stickers.map(([id, , label]) => h("button", { type: "button", key: id, "aria-label": label, onClick: () => { onChange({ ...value, sticker: id }); close(); } },
-                h(Sticker, { id: id })))) : h(Fragment, null,
+            kind === "stickers" ? h(CommentStickers, { busy: busy, working: setBusy, full: total >= 10 && !value.personal, attach: photo => {
+                    if (value.photos.some(p => p.id === photo.id)) {
+                        setError(new Error(tr("Это вложение уже выбрано")));
+                        return;
+                    }
+                    onChange({ ...value, personal: photo, sticker: "" });
+                    close();
+                } },
+                h("div", { class: "comment-sticker-grid" }, stickers.map(([id, , label]) => h("button", { type: "button", key: id, "aria-label": label, onClick: () => { onChange({ ...value, sticker: id, personal: undefined }); close(); } },
+                    h(Sticker, { id: id }))))) : h(Fragment, null,
                 h("input", { type: "search", "aria-label": tr("Поиск вложений"), placeholder: tr("Поиск по загруженным файлам"), value: query, onInput: e => setQuery(e.currentTarget.value) }),
                 kind === "photos" && h("label", null,
                     tr("Альбом"),
