@@ -1,3 +1,4 @@
+import { AdminSearchHistory } from "./searchhistory.js";
 import {translate as t} from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -96,7 +97,7 @@ export function AdminPage() {
       {tab === "errors" && <ErrorTrackerPage />}
       {tab === "roles" && <StaffAccessPanel/>}
       {tab === "private" && <PrivateReviewPanel/>}
-      {tab === "users" && (user ? <UserCardView id={+user} /> : <UsersTab />)}
+      {tab === "users" && (user ? <UserCardView key={user} id={+user} /> : <UsersTab />)}
       {tab === "reports" && <ReportsTab />}
       {tab === "notices" && <NoticesTab />}
       {tab === "alerts" && <AlertsTab />}
@@ -314,6 +315,7 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Подал жалоб</dt><dd>{u.reports_filed}</dd></div>
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
+      <AdminSearchHistory key={id} id={id}/>
       <AdminSubscription subscription={u.subscription}/>
       {can("finance.manage") && <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>}
       {can("users.manage") && <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>}

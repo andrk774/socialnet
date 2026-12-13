@@ -6,7 +6,7 @@ globalThis.VKTrackLookup=(()=>{
     let text=value.trim();
     if(/^https:\/\//i.test(text)){
       let u;try{u=new URL(text);}catch{throw Error('Некорректная ссылка источника.');}
-      if(!SocialnetVK.vkPage(u.href)||u.username||u.password||u.port)throw Error('Нужна ссылка на трек vk.ru или vk.com.');
+      if(!SocialnetVK.vkPage(u.href)||u.username||u.password||u.port)throw Error('Нужна ссылка на трек в исходном сервисе.');
       text=u.pathname.replace(/^\//,'').replace(/\/$/,'');
     }
     const m=/^(?:audio)?(-?[1-9]\d{0,18})_([1-9]\d{0,18})$/.exec(text);

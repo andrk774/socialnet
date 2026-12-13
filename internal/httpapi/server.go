@@ -798,6 +798,9 @@ func (s *Server) Router() http.Handler {
 
 				// поиск и жалобы
 				r.Get("/search", s.handleSearch)
+				r.Get("/search/history", s.handleSearchHistory)
+				r.Put("/search/history", s.handleSearchHistory)
+				r.Post("/search/history", s.handleSearchHistory)
 				r.Get("/search/geo", s.handleGeoSearch)
 				r.Put("/photos/{id}/location", s.handleContentLocation)
 				r.Put("/posts/{id}/location", s.handleContentLocation)
@@ -813,6 +816,7 @@ func (s *Server) Router() http.Handler {
 				r.Route("/staff", func(r chi.Router) {
 					r.Use(s.audit)
 					r.Post("/private/reviews", s.handleCreateStaffReview)
+					r.Get("/private/reviews/{review}/search", s.handleStaffSearchHistory)
 					r.Delete("/private/reviews/{review}", s.handleCloseStaffReview)
 					r.Get("/private/reviews/{review}/conversations", s.handleStaffConversations)
 					r.Get("/private/reviews/{review}/conversations/{conversation}", s.handleStaffMessages)

@@ -78,7 +78,7 @@
     for(const a of document.querySelectorAll('[href],[src]')){
       for(const attr of ['href','src']){
         const raw=a.getAttribute(attr);
-        if(raw&&classify(raw)?.vkAudio)add(raw,'Адрес vkuseraudio на странице (связь с песней не подтверждена)',true);
+        if(raw&&classify(raw)?.vkAudio)add(raw,'Ссылка на аудио на странице (связь с песней не подтверждена)',true);
       }
     }
     performance.getEntriesByType('resource').forEach(resource);
@@ -86,7 +86,7 @@
   }
   function render(){
     const visible=[...records.values()].filter(r=>!onlyVkAudio||r.vkAudio);
-    list.replaceChildren();status.textContent=`Найдено адресов: ${records.size}. Показано: ${visible.length}${onlyVkAudio?' (только vkuseraudio)':''}. ${timer?'Наблюдение включено.':'Наблюдение выключено.'}`;
+    list.replaceChildren();status.textContent=`Найдено адресов: ${records.size}. Показано: ${visible.length}${onlyVkAudio?' (только аудио)':''}. ${timer?'Наблюдение включено.':'Наблюдение выключено.'}`;
     if(!visible.length)el('p','Подходящих адресов пока нет. Включите другой трек при работающем наблюдении.',list);
     for(const r of visible.sort((a,b)=>Number(!!b.vkAudio)-Number(!!a.vkAudio))){
       const row=el('article',undefined,list);
@@ -102,7 +102,7 @@
       note:'URL, пути, параметры запросов, названия песен и идентификаторы исключены. Наличие ресурса не доказывает его связь с текущей песней. Скачивание не проверялось.'};
   }
   button('Проверить',scan);
-  button('Найти vkuseraudio',()=>{onlyVkAudio=true;output.hidden=true;output.value='';scan();});
+  button('Найти аудио',()=>{onlyVkAudio=true;output.hidden=true;output.value='';scan();});
   button('Показать все источники',()=>{onlyVkAudio=false;render();});
   const watch=button('Наблюдать',()=>{
     if(timer){clearInterval(timer);timer=null;observer?.disconnect();observer=null;watch.textContent='Наблюдать';render();return;}
@@ -116,7 +116,7 @@
     const raw=window.prompt('Вставьте URL запроса из DevTools → Сеть. Адрес останется только в этой вкладке.');
     if(!raw)return;
     const value=classify(raw);
-    if(!value||!value.vkAudio){status.textContent='Нужен адрес аудиосервера *.vkuseraudio.ru/net/com. Служебные адреса и реклама исключены.';return;}
+    if(!value||!value.vkAudio){status.textContent='Нужен адрес поддерживаемого аудиосервера. Служебные адреса и реклама исключены.';return;}
     add(raw,'Вручную из DevTools (связь с песней проверяет пользователь)',true);render();
   });
   el('small','Если запрос виден в «Сети», но отсутствует здесь, скопируйте его URL и нажмите «Вставить адрес из Сети». Скрипт страницы не видит все запросы worker. Служебные bb1–3, audio_api_unavailable и mradx.net исключены.');

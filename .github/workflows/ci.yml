@@ -133,6 +133,7 @@ jobs:
           node web/tools/test-account-localization.cjs
           node web/tools/test-ai-localization.cjs
           node web/tools/test-comment-stickers.cjs
+          node web/tools/test-search-history.cjs
           node web/tools/test-security-localization.cjs
           node web/tools/test-workflow-localization.cjs
           node web/tools/test-content-localization.cjs

@@ -1,3 +1,4 @@
+import { SearchHistorySettings } from "./searchhistory.js";
 import {tr,translate,useLocale} from "./i18n.js";
 // /search?q= — общий поиск: походы, маршруты каталога, статьи, люди,
 // сообщества, музыка. «Всё» — по несколько из каждого раздела.
@@ -39,6 +40,7 @@ export function SearchPage() {
   return (
     <section class="search-page">
       <h1>{tr("Поиск")}{q && `: ${q}`}</h1><a class="geo-entry" href="/search/geo">{tr("⌖ Фото и записи на карте")}</a>
+      <SearchHistorySettings/>
       <div class="tabs" role="tablist">
         {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={type === k} class={type === k ? "tab on" : "tab"} onClick={() => setType(k)}>{tr(label)}</button>)}
       </div>

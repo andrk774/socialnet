@@ -112,7 +112,7 @@ document.getElementById("playing").onclick=()=>action(async()=>{
 });
 async function action(fn){document.querySelectorAll("button").forEach(b=>b.disabled=true);try{status.textContent=await fn();}catch(e){status.textContent=e.message;}finally{document.querySelectorAll("button").forEach(b=>b.disabled=false);}}
 document.getElementById("collect").onclick=()=>action(async()=>{
-  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!SocialnetVK.vkPage(tab?.url))throw Error("Откройте свою музыку или плейлист на vk.ru.");
+  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!SocialnetVK.vkPage(tab?.url))throw Error("Откройте свою музыку или плейлист в исходном сервисе.");
   await chrome.scripting.executeScript({target:{tabId:tab.id},files:["core.js"]});
   const [scan]=await chrome.scripting.executeScript({target:{tabId:tab.id},files:["collect.js"]});
   if(!scan?.result?.items?.length)throw Error("Записи не найдены. Откройте список треков и прокрутите его. Если список виден, формат страницы пока не поддерживается.");

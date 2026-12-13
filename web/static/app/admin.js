@@ -1,3 +1,4 @@
+import { AdminSearchHistory } from "./searchhistory.js";
 import { translate as t } from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -72,7 +73,7 @@ export function AdminPage() {
             tab === "errors" && h(ErrorTrackerPage, null),
             tab === "roles" && h(StaffAccessPanel, null),
             tab === "private" && h(PrivateReviewPanel, null),
-            tab === "users" && (user ? h(UserCardView, { id: +user }) : h(UsersTab, null)),
+            tab === "users" && (user ? h(UserCardView, { key: user, id: +user }) : h(UsersTab, null)),
             tab === "reports" && h(ReportsTab, null),
             tab === "notices" && h(NoticesTab, null),
             tab === "alerts" && h(AlertsTab, null),
@@ -506,6 +507,7 @@ function UserCardView({ id }) {
                     u.balance,
                     " \u043C\u043E\u043D\u0435\u0442",
                     u.debt > 0 && `, долг ${u.debt}`))),
+        h(AdminSearchHistory, { key: id, id: id }),
         h(AdminSubscription, { subscription: u.subscription }),
         can("finance.manage") && h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
         can("users.manage") && h(AdminProfileEditor, { key: id, user: u, onSaved: () => card.reload() }),
