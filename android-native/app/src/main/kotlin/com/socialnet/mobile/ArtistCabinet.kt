@@ -3,6 +3,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +58,11 @@ suspend fun load(){val data=api.request("/artist/me");name=data.optString("name"
  }
  deleting?.let{t->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить трек?")},text={Text(t.optString("title"))},confirmButton={TextButton(onClick={scope.launch{busy=true;try{api.update("/tracks/${t.getString("id")}",JSONObject(),"DELETE");deleting=null;load()}catch(e:Exception){error=e.message.orEmpty();deleting=null}finally{busy=false}}}){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
  LaunchedEffect(Unit){try{load()}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}
- AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(if(registered)"Кабинет артиста"else "Стать исполнителем")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+ AlertDialog(
+  onDismissRequest={if(!busy)onClose()},
+  properties=DialogProperties(usePlatformDefaultWidth=false),
+  modifier=Modifier.padding(horizontal=16.dp,vertical=24.dp).widthIn(max=560.dp).fillMaxWidth(),
+  title={Text(if(registered)"Кабинет артиста"else "Стать исполнителем")},text={Column(Modifier.verticalScroll(rememberScrollState())){
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  Text("Профиль артиста без отметки верификации")
  SocialTextField(name,{name=it.take(100)},label={Text("Имя артиста")},enabled=!busy)

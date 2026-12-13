@@ -118,13 +118,13 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   check(find("Моя музыка")==null)
   val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"мОрЕ")}
   check(searchBox(i.uiAutomation.rootInActiveWindow)!!.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
-  await("artist filter"){find("Лето")!=null&&find("Ночь")!=null}
-  click("Выбрать");click("Все видимые");check(find("Выбрано: 2")!=null)
+  await("artist filter"){find("Действия: Лето")!=null}
+  click(context.getString(R.string.library_select));click("Все видимые");check(find("Выбрано: 2")!=null)
   val downloadsBefore=calls.mapValues{it.value.get()}
   click("Скачать выбранные")
   await("duplicate status"){find(context.getString(R.string.library_existing,2))!=null}
   check(calls.mapValues{it.value.get()}==downloadsBefore)
-  click("Закрыть загрузки");click("Готово");click("Загрузки")
+  click("Закрыть загрузки");click(context.getString(R.string.library_done));click(context.getString(R.string.library_downloads))
   check(find("Центр загрузок")!=null)
   passed+="library search, selection, duplicate count and download center"
   render(false);click("Дорога домой");shot("playlist-light")
