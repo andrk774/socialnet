@@ -1,0 +1,9 @@
+<resources>
+    <string name="post_row_like">Like</string>
+    <string name="post_row_likes">People who liked this</string>
+    <string name="post_row_comments">Comments</string>
+    <string name="post_row_share">Share</string>
+    <string name="post_row_copy">Copy link</string>
+    <string name="post_row_bookmark">Bookmark</string>
+    <string name="post_row_open">Open post</string>
+</resources>

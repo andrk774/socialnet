@@ -34,7 +34,7 @@ export interface Mark {
   photo_url: string | null; thumb_url: string | null; verified_on: string; checks: number; my_check: boolean; created_at: string;
 }
 export interface ContentLocation { lat:number; lon:number; name:string }
-export interface Post { views?: number;
+export interface Post { views?: number; shares_count?: number;
  recommendation_reason?: string;
  location?: ContentLocation | null;
   id: number; author: UserCard; community?: { id: number; slug: string; name: string }; text: string;

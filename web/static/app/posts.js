@@ -34,8 +34,29 @@ function ReactionIcon({ r, custom }) {
     return e ? h("img", { class: "emoji", src: e.url, alt: `:${e.shortcode}:`, title: `:${e.shortcode}:`, width: 20, height: 20 }) : h(Fragment, null, "\uD83D\uDC4D");
 }
 function Heart({ filled = false }) {
-    return h("svg", { class: filled ? "heart-icon heart-active" : "heart-icon", width: "22", height: "22", viewBox: "0 0 24 24", "aria-hidden": "true", fill: filled ? "currentColor" : "none", stroke: "currentColor", "stroke-width": "1.8" },
-        h("path", { d: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" }));
+    return h("svg", { class: filled ? "heart-icon heart-active" : "heart-icon", width: "22", height: "22", viewBox: "0 0 24 24", "aria-hidden": "true", fill: filled ? "currentColor" : "none", stroke: "currentColor", "stroke-width": "2.15", "stroke-linejoin": "round" },
+        h("path", { d: "M12 21.5C9.4 19.9 1.7 14.5 1.7 8.2C1.7 2.7 8.2 0.6 12 5.5C15.8 0.6 22.3 2.7 22.3 8.2C22.3 14.5 14.6 19.9 12 21.5Z" }));
+}
+function ActionIcon({ kind }) {
+    const path = kind === "comment" ? "M3 6.7C3 4.4 4.6 3 7 3H17C19.4 3 21 4.6 21 7V14C21 16.4 19.4 18 17 18H8.6L4.5 21.4C3.9 21.9 3 21.5 3 20.7Z" : "M12 3.5C12 2.5 13 2.1 13.8 2.8L22 10.4Q23 11.4 22 12.4L13.8 21.1C13 21.9 12 21.4 12 20.5V16.2C7.6 15.8 5.1 16.3 2.5 18.7C2 19.1 1.4 18.9 1.5 18.2C2.4 12.1 6 8.8 12 8Z";
+    return h("svg", { width: "22", height: "22", viewBox: "0 0 24 24", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2.15", "stroke-linejoin": "round", "stroke-linecap": "round" },
+        h("path", { d: path }));
+}
+function postCounter(n) {
+    if (n >= 1e9)
+        return Math.floor(n / 1e9) + "B";
+    if (n >= 1e6)
+        return Math.floor(n / 1e6) + "M";
+    return n >= 10000 ? Math.floor(n / 1000) + "K" : String(n);
+}
+function PostDate({ post }) {
+    const locale = useWallLocale();
+    const date = new Date(post.created_at);
+    if (isNaN(date.getTime()))
+        return null;
+    const stamp = date.toLocaleDateString(locale, { day: "numeric", month: "short" }).replace(/\.$/, "");
+    return h("a", { class: "post-footer-time", href: `/p/${post.id}`, title: date.toLocaleString(locale) },
+        h("time", { dateTime: post.created_at }, stamp));
 }
 const audienceLabel = { everyone: "Все", friends: "Друзья", only_me: "Только я", list: "Выбранные друзья" };
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
@@ -426,7 +447,9 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
     const [p, setP] = useState(initial);
     const [placePicker, setPlacePicker] = useState(false);
     const [open, setOpen] = useState(false);
-    const [picking, setPicking] = useState(false);
+    useWallLocale();
+    const [picking, setPicking] = useState(null);
+    const [extras, setExtras] = useState(false);
     const [photoIndex, setPhotoIndex] = useState(null);
     const mine = me()?.id === p.author.id;
     const [error, setError] = useState(null);
@@ -445,7 +468,7 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
     useEffect(() => { if (p.community)
         communityEmoji(p.community.id).then(setCustom); }, [p.community?.id]);
     const react = (r) => act(async () => {
-        setPicking(false);
+        setPicking(null);
         const res = r === null || r === p.my_reaction
             ? await api("DELETE", `/posts/${p.id}/reactions`)
             : await post(`/posts/${p.id}/reactions`, { reaction: r });
@@ -462,7 +485,7 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
             await del(`/bookmarks/post/${p.id}`);
         else
             await put(`/bookmarks/post/${p.id}`);
-        setP({ ...p, bookmarked: !p.bookmarked });
+        setP(prev => ({ ...prev, bookmarked: !p.bookmarked }));
     });
     const changeAudience = (a, select) => act(async () => {
         select.value = p.audience; // пока сервер не подтвердил, показываем сохранённое значение
@@ -475,8 +498,18 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
     const top = Object.entries(p.reactions).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const mineR = reactions.find(([r]) => r === p.my_reaction);
     const mineCustom = custom.find((e) => e.reaction === p.my_reaction);
+    const picker = h("div", { class: "react-picker", role: "menu" },
+        reactions.map(([r, emoji, label]) => h("button", { role: "menuitem", key: r, title: label, "aria-label": label, onClick: () => react(r) }, emoji)),
+        custom.map((e) => h("button", { role: "menuitem", key: e.id, title: `:${e.shortcode}:`, "aria-label": e.shortcode, onClick: () => react(e.reaction) },
+            h("img", { class: "emoji", src: e.url, alt: "", width: 22, height: 22 }))),
+        h("div", { class: "reaction-picker-footer" },
+            top.length > 1 && h("span", { class: "react-top" }, top.map(([r]) => h(ReactionIcon, { key: r, r: r, custom: custom }))),
+            h(ReactionUsers, { postId: p.id, count: p.likes_count, custom: custom, panel: true })));
     const liveId = livePostId(p.text, location.origin);
-    return (h("article", { ref: exposure, class: "post", "aria-labelledby": `post-${p.id}-author` },
+    return (h("article", { ref: exposure, class: "post", onKeyDown: e => { if (e.key === "Escape") {
+            setExtras(false);
+            setPicking(null);
+        } }, "aria-labelledby": `post-${p.id}-author` },
         h("header", { class: "post-head" },
             h(Avatar, { user: p.author }),
             h("div", null,
@@ -486,14 +519,29 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
                 !p.community && p.audience !== "everyone" && h("span", { class: "muted" },
                     " \u00B7 \u0432\u0438\u0434\u044F\u0442: ",
                     audienceLabel[p.audience].toLowerCase())),
-            mine && h("button", { class: "icon-btn post-menu", "aria-label": "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C", onClick: remove }, "\u00D7")),
+            h("div", { class: "post-tools" },
+                h("button", { class: "icon-btn", "aria-label": wallText("chat.react"), "aria-expanded": picking === "head", onClick: () => { setExtras(false); setPicking(picking === "head" ? null : "head"); } },
+                    h(Icon, { name: "smile" })),
+                h("button", { class: "icon-btn post-bookmark", "aria-label": wallText(p.bookmarked ? "post.unsave" : "post.save"), "aria-pressed": p.bookmarked, onClick: bookmark },
+                    h(Icon, { name: "bookmark" })),
+                h("button", { class: "icon-btn", "aria-label": wallText("post.actions"), "aria-expanded": extras, onClick: () => { setPicking(null); setExtras(!extras); } }, "\u2022\u2022\u2022"))),
+        picking === "head" && h("div", { class: "post-palette" }, picker),
+        extras && h("div", { class: "post-extras" },
+            mine && !p.community && (h("select", { class: "chip-select", "aria-label": wallText("post.audience"), value: p.audience, onChange: (e) => changeAudience(e.currentTarget.value, e.currentTarget) }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
+            mine ? h("button", { class: "chip", onClick: remove }, wallText("post.remove")) : h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
+            h("span", { class: "muted" },
+                wallText("post.views"),
+                " \u00B7 ",
+                p.views ?? 0)),
         (p.location || mine) && h("div", { class: "geo-attached" },
             p.location && h(LocationLink, { place: p.location }),
             " ",
             mine && h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, p.location ? "Изменить место" : "Указать место")),
         placePicker && h(LocationPicker, { initial: p.location, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { await put(`/posts/${p.id}/location`, { location: value }); setP({ ...p, location: value }); setPlacePicker(false); } }),
-        p.recommendation_reason && h("p", { class: "muted post-text" },
-            h("span", null, reasonText(p.recommendation_reason)),
+        (p.recommendation_reason || (onHide && !mine)) && h("p", { class: "muted post-text" },
+            p.recommendation_reason && h("span", null, reasonText(p.recommendation_reason)),
+            " ",
+            onHide && !mine && h("button", { class: "link", onClick: () => act(() => onHide(p)) }, wallText("post.hide")),
             " ",
             onTune && h("button", { class: "link", onClick: () => onTune(p) }, wallText("feed.why"))),
         p.text && h("p", { class: "post-text" },
@@ -515,35 +563,18 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
         p.poll && h(PollView, { postId: p.id, initial: p.poll }),
         h("footer", { class: "post-actions" },
             h("div", { class: "react-wrap" },
-                h("button", { class: p.my_reaction ? "chip active" : "chip", "aria-pressed": !!p.my_reaction, title: p.my_reaction ? "Убрать реакцию" : "Нравится", onClick: () => (p.my_reaction ? react(null) : react("like")), onContextMenu: (e) => { e.preventDefault(); setPicking(!picking); } },
+                h("button", { class: p.my_reaction ? "chip active" : "chip", "aria-pressed": !!p.my_reaction, title: wallText(p.my_reaction ? "post.unlike" : "post.like"), onClick: () => (p.my_reaction ? react(null) : react("like")), onContextMenu: (e) => { e.preventDefault(); setPicking(picking === "foot" ? null : "foot"); } },
                     p.my_reaction ? h(ReactionIcon, { r: p.my_reaction, custom: custom }) : h(Heart, null),
-                    h("span", { class: "sr-only" }, mineR ? `Ваша реакция: ${mineR[2]}. Убрать` : mineCustom ? `Ваша реакция: ${mineCustom.shortcode}. Убрать` : "Нравится")),
-                h("button", { class: "chip", "aria-expanded": picking, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0440\u0435\u0430\u043A\u0446\u0438\u044E", onClick: () => setPicking(!picking) }, "\u2026"),
-                picking && (h("div", { class: "react-picker", role: "menu" },
-                    reactions.map(([r, emoji, label]) => h("button", { role: "menuitem", key: r, title: label, "aria-label": label, onClick: () => react(r) }, emoji)),
-                    custom.map((e) => h("button", { role: "menuitem", key: e.id, title: `:${e.shortcode}:`, "aria-label": e.shortcode, onClick: () => react(e.reaction) },
-                        h("img", { class: "emoji", src: e.url, alt: "", width: 22, height: 22 }))),
-                    h("div", { class: "reaction-picker-footer" },
-                        h(ReactionUsers, { postId: p.id, count: p.likes_count, custom: custom, panel: true })))),
-                h(ReactionUsers, { postId: p.id, count: p.likes_count, custom: custom }),
-                top.length > 1 && h("span", { class: "muted react-top" }, top.map(([r]) => h(ReactionIcon, { key: r, r: r, custom: custom })))),
-            h("button", { class: "chip post-comment-action", title: "\u041E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", "aria-label": `Комментарии${p.comments_count > 0 ? ` ${p.comments_count}` : ""}`, "aria-expanded": open, onClick: () => setOpen(!open) },
-                h(Icon, { name: "message" }),
-                h("span", null, p.comments_count)),
-            h(SharePost, { postId: p.id }),
-            h("button", { class: `chip post-bookmark${p.bookmarked ? " active" : ""}`, "aria-label": p.bookmarked ? "Убрать из закладок" : "В закладки", title: p.bookmarked ? "Убрать из закладок" : "В закладки", "aria-pressed": p.bookmarked, onClick: bookmark },
-                h(Icon, { name: "bookmark" }),
-                h("span", { class: "bookmark-label" }, p.bookmarked ? "В закладках" : "В закладки")),
-            mine && !p.community && (h("select", { class: "chip-select", "aria-label": "\u041A\u0442\u043E \u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: p.audience, onChange: (e) => { const el = e.target; changeAudience(el.value, el); } }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
-            onHide && !mine && h("button", { class: "chip", onClick: () => act(() => onHide(p)) }, "\u041D\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u043D\u043E"),
-            !mine && h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
-            h("span", { class: "muted", title: "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u044B" },
-                "\u25C9 ",
-                (p.views ?? 0).toLocaleString("ru")),
-            h("a", { class: "post-footer-time", href: `/p/${p.id}` },
-                h(Time, { iso: p.created_at }))),
+                    h("span", { class: "sr-only" }, mineR ? `Ваша реакция: ${mineR[2]}. Убрать` : mineCustom ? `Ваша реакция: ${mineCustom.shortcode}. Убрать` : wallText("post.like"))),
+                picking === "foot" && picker,
+                h(ReactionUsers, { postId: p.id, count: p.likes_count, custom: custom })),
+            h("button", { class: "chip post-comment-action", "aria-label": wallText("post.comments") + " " + p.comments_count, "aria-expanded": open, onClick: () => setOpen(!open) },
+                h(ActionIcon, { kind: "comment" }),
+                h("span", null, postCounter(p.comments_count))),
+            h(SharePost, { postId: p.id, count: p.shares_count ?? 0, onCount: count => setP(prev => ({ ...prev, shares_count: count })) }),
+            h(PostDate, { post: p })),
         h(ErrorLine, { error: error }),
-        open && photoIndex === null && h(Comments, { post: p, onCount: (n) => setP({ ...p, comments_count: n }) }),
+        open && photoIndex === null && h(Comments, { post: p, onCount: (n) => setP(prev => ({ ...prev, comments_count: n })) }),
         photoIndex !== null && h(PhotoViewer, { p: p, initialIndex: photoIndex, close: () => setPhotoIndex(null), react: () => react(p.my_reaction ? null : "like"), bookmark: bookmark, onCount: (n) => setP((current) => ({ ...current, comments_count: n })), error: error })));
 }
 export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }) {
@@ -578,7 +609,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
     };
     return h(Fragment, null,
         h("span", { class: panel ? "reaction-summary reaction-summary-panel" : "reaction-summary", onMouseEnter: previewUsers, onFocus: previewUsers },
-            !panel && h("button", { class: "chip reaction-count", title: "\u041F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u0430\u043A\u0446\u0438\u0438", "aria-label": `Кто поставил реакцию: ${count}`, onClick: openList }, count),
+            !panel && h("button", { class: "chip reaction-count", title: "\u041F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u0430\u043A\u0446\u0438\u0438", "aria-label": wallText("post.likes", { count }), onClick: openList }, comment ? count : postCounter(count)),
             h("span", { class: "reaction-preview" },
                 h("span", { class: "reaction-preview-avatars" }, preview.map(user => h(Avatar, { key: user.id, user: user, size: 30 }))),
                 h("button", { class: "link", onClick: openList }, count === 0 ? "Пока нет реакций" : `Реакции: ${count}`))),
@@ -595,36 +626,46 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
             h(ErrorLine, { error: error }),
             busy ? h(Loading, null) : error ? h("button", { class: "chip", onClick: () => load(cursor ?? 0) }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C") : cursor !== null && h("button", { class: "chip", onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")));
 }
-function SharePost({ postId }) {
+function SharePost({ postId, count, onCount }) {
     const dialog = useRef(null);
     const input = useRef(null);
     const [copied, setCopied] = useState(false);
-    const [error, setError] = useState(null);
+    const [manual, setManual] = useState(false);
     const url = new URL(`/p/${postId}`, location.origin).href;
+    async function copy() {
+        setManual(false);
+        setCopied(false);
+        try {
+            await navigator.clipboard.writeText(url);
+        }
+        catch {
+            input.current?.focus();
+            input.current?.select();
+            setManual(true);
+            return;
+        }
+        setCopied(true);
+        // A successful clipboard operation is independent of the optional counter.
+        try {
+            const result = await put(`/posts/${postId}/share`);
+            onCount(result.shares_count);
+        }
+        catch { /* Keep the previous count until the next post refresh. */ }
+    }
     return h(Fragment, null,
-        h("button", { class: "chip post-share-action", title: "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F", "aria-label": "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F", onClick: () => { setCopied(false); setError(null); dialog.current?.showModal(); } },
-            h("svg", { class: "nav-icon", width: "22", height: "22", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linejoin": "round", "aria-hidden": "true" },
-                h("path", { d: "M14 3l8 7-8 7v-5C7 12 4 15 2 20c0-10 5-14 12-14z" }))),
-        h("dialog", { class: "music-dialog share-post-dialog", ref: dialog, "aria-label": "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0437\u0430\u043F\u0438\u0441\u044C\u044E" },
-            h("h2", null, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0437\u0430\u043F\u0438\u0441\u044C\u044E"),
-            h("p", null, "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044C \u0441\u043C\u043E\u0436\u0435\u0442 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C, \u0435\u0441\u043B\u0438 \u0435\u043C\u0443 \u0440\u0430\u0437\u0440\u0435\u0448\u0451\u043D \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043D\u0435\u0439."),
+        h("button", { class: "chip post-share-action", title: wallText("post.shared", { count }), "aria-label": wallText("post.share"), onClick: () => { setCopied(false); setManual(false); dialog.current?.showModal(); } },
+            h(ActionIcon, { kind: "share" }),
+            h("span", null, postCounter(count))),
+        h("dialog", { class: "music-dialog share-post-dialog", ref: dialog, "aria-label": wallText("post.shareTitle") },
+            h("h2", null, wallText("post.shareTitle")),
+            h("p", null, wallText("post.shareHint")),
             h("label", null,
-                "\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C",
+                wallText("post.link"),
                 h("input", { ref: input, readOnly: true, value: url, onFocus: e => e.currentTarget.select() })),
-            h(ErrorLine, { error: error }),
-            h("p", { role: "status" }, copied ? "Ссылка скопирована" : ""),
+            h("p", { role: "status" }, copied ? wallText("post.copied") : manual ? wallText("post.manual") : ""),
             h("div", { class: "library-actions" },
-                h("button", { class: "primary", onClick: async () => { try {
-                        await navigator.clipboard.writeText(url);
-                        setCopied(true);
-                        setError(null);
-                    }
-                    catch {
-                        input.current?.focus();
-                        input.current?.select();
-                        setError(new Error("Выделите и скопируйте ссылку вручную."));
-                    } } }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443"),
-                h("button", { class: "ghost", onClick: () => dialog.current?.close() }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C"))));
+                h("button", { class: "primary", onClick: copy }, wallText("post.copy")),
+                h("button", { class: "ghost", onClick: () => dialog.current?.close() }, wallText("workflow.close")))));
 }
 function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }) {
     const dialog = useRef(null);

@@ -39,7 +39,26 @@ function ReactionIcon({ r, custom }: { r: string; custom: Emoji[] }) {
 }
 
 function Heart({ filled = false }: { filled?: boolean }) {
-  return <svg class={filled ? "heart-icon heart-active" : "heart-icon"} width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.8"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" /></svg>;
+  return <svg class={filled ? "heart-icon heart-active" : "heart-icon"} width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width="2.15" stroke-linejoin="round"><path d="M12 21.5C9.4 19.9 1.7 14.5 1.7 8.2C1.7 2.7 8.2 0.6 12 5.5C15.8 0.6 22.3 2.7 22.3 8.2C22.3 14.5 14.6 19.9 12 21.5Z"/></svg>;
+}
+
+function ActionIcon({kind}:{kind:"comment"|"share"}) {
+  const path = kind === "comment" ? "M3 6.7C3 4.4 4.6 3 7 3H17C19.4 3 21 4.6 21 7V14C21 16.4 19.4 18 17 18H8.6L4.5 21.4C3.9 21.9 3 21.5 3 20.7Z" : "M12 3.5C12 2.5 13 2.1 13.8 2.8L22 10.4Q23 11.4 22 12.4L13.8 21.1C13 21.9 12 21.4 12 20.5V16.2C7.6 15.8 5.1 16.3 2.5 18.7C2 19.1 1.4 18.9 1.5 18.2C2.4 12.1 6 8.8 12 8Z";
+  return <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round"><path d={path}/></svg>;
+}
+
+function postCounter(n: number) {
+  if (n >= 1e9) return Math.floor(n / 1e9) + "B";
+  if (n >= 1e6) return Math.floor(n / 1e6) + "M";
+  return n >= 10000 ? Math.floor(n / 1000) + "K" : String(n);
+}
+
+function PostDate({post}: {post:Post}) {
+  const locale=useWallLocale();
+  const date=new Date(post.created_at);
+  if (isNaN(date.getTime())) return null;
+  const stamp=date.toLocaleDateString(locale,{day:"numeric",month:"short"}).replace(/\.$/,"");
+  return <a class="post-footer-time" href={`/p/${post.id}`} title={date.toLocaleString(locale)}><time dateTime={post.created_at}>{stamp}</time></a>;
 }
 
 const audienceLabel: Record<Audience, string> = { everyone: "Все", friends: "Друзья", only_me: "Только я", list: "Выбранные друзья" };
@@ -370,7 +389,9 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
   const [p, setP] = useState(initial);
   const [placePicker,setPlacePicker] = useState(false);
   const [open, setOpen] = useState(false);
-  const [picking, setPicking] = useState(false);
+  useWallLocale();
+  const [picking, setPicking] = useState<"head"|"foot"|null>(null);
+  const [extras, setExtras] = useState(false);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const mine = me()?.id === p.author.id;
 
@@ -386,7 +407,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
   useEffect(() => { if (p.community) communityEmoji(p.community.id).then(setCustom); }, [p.community?.id]);
 
   const react = (r: Reaction | string | null) => act(async () => {
-    setPicking(false);
+    setPicking(null);
     const res = r === null || r === p.my_reaction
       ? await api<{ likes_count: number }>("DELETE", `/posts/${p.id}/reactions`)
       : await post<{ likes_count: number }>(`/posts/${p.id}/reactions`, { reaction: r });
@@ -402,7 +423,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
   const bookmark = () => act(async () => {
     if (p.bookmarked) await del(`/bookmarks/post/${p.id}`);
     else await put(`/bookmarks/post/${p.id}`);
-    setP({ ...p, bookmarked: !p.bookmarked });
+    setP(prev => ({ ...prev, bookmarked: !p.bookmarked }));
   });
 
   const changeAudience = (a: Audience, select: HTMLSelectElement) => act(async () => {
@@ -414,9 +435,14 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
   const top = (Object.entries(p.reactions) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const mineR = reactions.find(([r]) => r === p.my_reaction);
   const mineCustom = custom.find((e) => e.reaction === p.my_reaction);
+  const picker = <div class="react-picker" role="menu">
+              {reactions.map(([r, emoji, label]) => <button role="menuitem" key={r} title={label} aria-label={label} onClick={() => react(r)}>{emoji}</button>)}
+              {custom.map((e) => <button role="menuitem" key={e.id} title={`:${e.shortcode}:`} aria-label={e.shortcode} onClick={() => react(e.reaction)}><img class="emoji" src={e.url} alt="" width={22} height={22} /></button>)}
+              <div class="reaction-picker-footer">{top.length>1 && <span class="react-top">{top.map(([r])=><ReactionIcon key={r} r={r} custom={custom}/>)}</span>}<ReactionUsers postId={p.id} count={p.likes_count} custom={custom} panel /></div>
+            </div>;
   const liveId = livePostId(p.text, location.origin);
   return (
-    <article ref={exposure} class="post" aria-labelledby={`post-${p.id}-author`}>
+    <article ref={exposure} class="post" onKeyDown={e=>{if(e.key==="Escape"){setExtras(false);setPicking(null);}}} aria-labelledby={`post-${p.id}-author`}>
       <header class="post-head">
         <Avatar user={p.author} />
         <div>
@@ -426,11 +452,25 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
           <a class="muted" href={`/p/${p.id}`}><Time iso={p.created_at} /></a>
           {!p.community && p.audience !== "everyone" && <span class="muted"> · видят: {audienceLabel[p.audience].toLowerCase()}</span>}
         </div>
-        {mine && <button class="icon-btn post-menu" aria-label="Удалить запись" onClick={remove}>×</button>}
+        <div class="post-tools">
+          <button class="icon-btn" aria-label={wallText("chat.react")} aria-expanded={picking==="head"} onClick={()=>{setExtras(false);setPicking(picking==="head" ? null : "head");}}><Icon name="smile"/></button>
+          <button class="icon-btn post-bookmark" aria-label={wallText(p.bookmarked?"post.unsave":"post.save")} aria-pressed={p.bookmarked} onClick={bookmark}><Icon name="bookmark"/></button>
+          <button class="icon-btn" aria-label={wallText("post.actions")} aria-expanded={extras} onClick={()=>{setPicking(null);setExtras(!extras);}}>•••</button>
+        </div>
       </header>
+      {picking==="head" && <div class="post-palette">{picker}</div>}
+      {extras && <div class="post-extras">
+        {mine && !p.community && (
+          <select class="chip-select" aria-label={wallText("post.audience")} value={p.audience} onChange={(e) => changeAudience(e.currentTarget.value as Audience,e.currentTarget)}>
+            {(Object.keys(audienceLabel) as Audience[]).filter((a) => a !== "list" || p.audience === "list").map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
+          </select>
+        )}
+        {mine ? <button class="chip" onClick={remove}>{wallText("post.remove")}</button> : <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
+        <span class="muted">{wallText("post.views")} · {p.views??0}</span>
+      </div>}
       {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
-      {p.recommendation_reason && <p class="muted post-text"><span>{reasonText(p.recommendation_reason)}</span> {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
+      {(p.recommendation_reason || (onHide && !mine)) && <p class="muted post-text">{p.recommendation_reason && <span>{reasonText(p.recommendation_reason)}</span>} {onHide && !mine && <button class="link" onClick={() => act(() => onHide(p))}>{wallText("post.hide")}</button>} {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (
@@ -448,42 +488,23 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
       <footer class="post-actions">
         <div class="react-wrap">
           <button class={p.my_reaction ? "chip active" : "chip"} aria-pressed={!!p.my_reaction}
-            title={p.my_reaction ? "Убрать реакцию" : "Нравится"}
+            title={wallText(p.my_reaction ? "post.unlike" : "post.like")}
             onClick={() => (p.my_reaction ? react(null) : react("like"))}
-            onContextMenu={(e) => { e.preventDefault(); setPicking(!picking); }}>
+            onContextMenu={(e) => { e.preventDefault(); setPicking(picking==="foot"?null:"foot"); }}>
             {p.my_reaction ? <ReactionIcon r={p.my_reaction} custom={custom} /> : <Heart />}
-            <span class="sr-only">{mineR ? `Ваша реакция: ${mineR[2]}. Убрать` : mineCustom ? `Ваша реакция: ${mineCustom.shortcode}. Убрать` : "Нравится"}</span>
+            <span class="sr-only">{mineR ? `Ваша реакция: ${mineR[2]}. Убрать` : mineCustom ? `Ваша реакция: ${mineCustom.shortcode}. Убрать` : wallText("post.like")}</span>
           </button>
-          <button class="chip" aria-expanded={picking} aria-label="Выбрать реакцию" onClick={() => setPicking(!picking)}>…</button>
-          {picking && (
-            <div class="react-picker" role="menu">
-              {reactions.map(([r, emoji, label]) => <button role="menuitem" key={r} title={label} aria-label={label} onClick={() => react(r)}>{emoji}</button>)}
-              {custom.map((e) => <button role="menuitem" key={e.id} title={`:${e.shortcode}:`} aria-label={e.shortcode} onClick={() => react(e.reaction)}><img class="emoji" src={e.url} alt="" width={22} height={22} /></button>)}
-              <div class="reaction-picker-footer"><ReactionUsers postId={p.id} count={p.likes_count} custom={custom} panel /></div>
-            </div>
-          )}
+          {picking==="foot" && picker}
           <ReactionUsers postId={p.id} count={p.likes_count} custom={custom} />
-          {top.length > 1 && <span class="muted react-top">{top.map(([r]) => <ReactionIcon key={r} r={r} custom={custom} />)}</span>}
         </div>
-        <button class="chip post-comment-action" title="Оставить комментарий" aria-label={`Комментарии${p.comments_count>0?` ${p.comments_count}`:""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name="message"/><span>{p.comments_count}</span>
+        <button class="chip post-comment-action" aria-label={wallText("post.comments")+" "+p.comments_count} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ActionIcon kind="comment"/><span>{postCounter(p.comments_count)}</span>
         </button>
-        <SharePost postId={p.id}/>
-        <button class={`chip post-bookmark${p.bookmarked ? " active" : ""}`} aria-label={p.bookmarked ? "Убрать из закладок" : "В закладки"} title={p.bookmarked ? "Убрать из закладок" : "В закладки"} aria-pressed={p.bookmarked} onClick={bookmark}>
-          <Icon name="bookmark"/><span class="bookmark-label">{p.bookmarked ? "В закладках" : "В закладки"}</span>
-        </button>
-        {mine && !p.community && (
-          <select class="chip-select" aria-label="Кто видит запись" value={p.audience} onChange={(e) => { const el = e.target as HTMLSelectElement; changeAudience(el.value as Audience, el); }}>
-            {(Object.keys(audienceLabel) as Audience[]).filter((a) => a !== "list" || p.audience === "list").map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
-          </select>
-        )}
-        {onHide && !mine && <button class="chip" onClick={() => act(() => onHide(p))}>Не интересно</button>}
-        {!mine && <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
-        <span class="muted" title="Просмотры">◉ {(p.views??0).toLocaleString("ru")}</span>
-        <a class="post-footer-time" href={`/p/${p.id}`}><Time iso={p.created_at}/></a>
+        <SharePost postId={p.id} count={p.shares_count??0} onCount={count=>setP(prev=>({...prev,shares_count:count}))}/>
+        <PostDate post={p}/>
       </footer>
       <ErrorLine error={error} />
-      {open && photoIndex === null && <Comments post={p} onCount={(n) => setP({ ...p, comments_count: n })} />}
+      {open && photoIndex === null && <Comments post={p} onCount={(n) => setP(prev => ({ ...prev, comments_count: n }))} />}
       {photoIndex !== null && <PhotoViewer p={p} initialIndex={photoIndex} close={() => setPhotoIndex(null)} react={() => react(p.my_reaction ? null : "like")} bookmark={bookmark} onCount={(n) => setP((current) => ({ ...current, comments_count: n }))} error={error} />}
     </article>
   );
@@ -510,7 +531,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
       setCursor(result.next_cursor);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  return <><span class={panel?"reaction-summary reaction-summary-panel":"reaction-summary"} onMouseEnter={previewUsers} onFocus={previewUsers}>{!panel&&<button class="chip reaction-count" title="Посмотреть реакции" aria-label={`Кто поставил реакцию: ${count}`} onClick={openList}>{count}</button>}<span class="reaction-preview"><span class="reaction-preview-avatars">{preview.map(user=><Avatar key={user.id} user={user} size={30}/>)}</span><button class="link" onClick={openList}>{count===0?"Пока нет реакций":`Реакции: ${count}`}</button></span></span>
+  return <><span class={panel?"reaction-summary reaction-summary-panel":"reaction-summary"} onMouseEnter={previewUsers} onFocus={previewUsers}>{!panel&&<button class="chip reaction-count" title="Посмотреть реакции" aria-label={wallText("post.likes",{count})} onClick={openList}>{comment?count:postCounter(count)}</button>}<span class="reaction-preview"><span class="reaction-preview-avatars">{preview.map(user=><Avatar key={user.id} user={user} size={30}/>)}</span><button class="link" onClick={openList}>{count===0?"Пока нет реакций":`Реакции: ${count}`}</button></span></span>
     <dialog class="reaction-dialog" ref={dialog} aria-label={comment?"Реакции на комментарий":"Реакции на публикацию"} onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }} onKeyDown={(e) => e.stopPropagation()}>
       <header><h2>{comment?"Оценили комментарий":"Оценили публикацию"}</h2><button class="icon-btn" aria-label="Закрыть список" onClick={() => dialog.current?.close()}>×</button></header>
       <ul>{items.map((item) => <li key={item.user.id}><Avatar user={item.user} /><UserLink user={item.user} /><ReactionIcon r={item.reaction} custom={custom} /></li>)}</ul>
@@ -520,9 +541,46 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
     </dialog></>;
 }
 
-function SharePost({postId}:{postId:number}){
-  const dialog=useRef<HTMLDialogElement>(null);const input=useRef<HTMLInputElement>(null);const [copied,setCopied]=useState(false);const [error,setError]=useState<unknown>(null);const url=new URL(`/p/${postId}`,location.origin).href;
-  return <><button class="chip post-share-action" title="Поделиться" aria-label="Поделиться" onClick={()=>{setCopied(false);setError(null);dialog.current?.showModal();}}><svg class="nav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M14 3l8 7-8 7v-5C7 12 4 15 2 20c0-10 5-14 12-14z"/></svg></button><dialog class="music-dialog share-post-dialog" ref={dialog} aria-label="Поделиться записью"><h2>Поделиться записью</h2><p>Получатель сможет открыть запись, если ему разрешён доступ к ней.</p><label>Ссылка на запись<input ref={input} readOnly value={url} onFocus={e=>e.currentTarget.select()}/></label><ErrorLine error={error}/><p role="status">{copied?"Ссылка скопирована":""}</p><div class="library-actions"><button class="primary" onClick={async()=>{try{await navigator.clipboard.writeText(url);setCopied(true);setError(null);}catch{input.current?.focus();input.current?.select();setError(new Error("Выделите и скопируйте ссылку вручную."));}}}>Копировать ссылку</button><button class="ghost" onClick={()=>dialog.current?.close()}>Закрыть</button></div></dialog></>;
+function SharePost({postId,count,onCount}:{postId:number;count:number;onCount:(count:number)=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const input=useRef<HTMLInputElement>(null);
+  const [copied,setCopied]=useState(false);
+  const [manual,setManual]=useState(false);
+  const url=new URL(`/p/${postId}`, location.origin).href;
+  async function copy() {
+    setManual(false);
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      input.current?.focus();
+      input.current?.select();
+      setManual(true);
+      return;
+    }
+    setCopied(true);
+    // A successful clipboard operation is independent of the optional counter.
+    try {
+      const result=await put<{shares_count:number}>(`/posts/${postId}/share`);
+      onCount(result.shares_count);
+    } catch { /* Keep the previous count until the next post refresh. */ }
+  }
+  return <>
+    <button class="chip post-share-action" title={wallText("post.shared",{count})} aria-label={wallText("post.share")}
+      onClick={()=>{setCopied(false);setManual(false);dialog.current?.showModal();}}>
+      <ActionIcon kind="share"/><span>{postCounter(count)}</span>
+    </button>
+    <dialog class="music-dialog share-post-dialog" ref={dialog} aria-label={wallText("post.shareTitle")}>
+      <h2>{wallText("post.shareTitle")}</h2>
+      <p>{wallText("post.shareHint")}</p>
+      <label>{wallText("post.link")}<input ref={input} readOnly value={url} onFocus={e=>e.currentTarget.select()}/></label>
+      <p role="status">{copied?wallText("post.copied"):manual?wallText("post.manual"):""}</p>
+      <div class="library-actions">
+        <button class="primary" onClick={copy}>{wallText("post.copy")}</button>
+        <button class="ghost" onClick={()=>dialog.current?.close()}>{wallText("workflow.close")}</button>
+      </div>
+    </dialog>
+  </>;
 }
 
 function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }: {

@@ -90,6 +90,7 @@ type Post struct {
 	Bookmarked           bool             `json:"bookmarked"`
 	LikesCount           int              `json:"likes_count"`
 	CommentsCount        int              `json:"comments_count"`
+	SharesCount          int              `json:"shares_count"`
 	LikedByMe            bool             `json:"liked_by_me"`
 	MyReaction           *string          `json:"my_reaction"`
 	Reactions            map[string]int   `json:"reactions"`
@@ -133,7 +134,8 @@ const postVisible = `
 const postSelect = `
 	SELECT p.id, a.id, a.username, a.first_name, a.last_name, a.avatar_media_id::text,
 	       c.id, c.slug, c.name,
-	       p.text, p.likes_count, p.comments_count, p.created_at, p.edited_at,
+	       p.text, p.likes_count, p.comments_count,
+	       (SELECT count(*) FROM post_shares ps WHERE ps.post_id = p.id), p.created_at, p.edited_at,
 	       (SELECT l.reaction FROM post_likes l WHERE l.post_id = p.id AND l.user_id = $1),
 	       COALESCE((SELECT json_object_agg(reaction, n) FROM
 	                   (SELECT reaction, count(*) AS n FROM post_likes WHERE post_id = p.id GROUP BY reaction) r), '{}'),
@@ -203,7 +205,7 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 		)
 		if err := rows.Scan(&p.ID, &p.Author.ID, &p.Author.Username, &p.Author.FirstName, &p.Author.LastName, &avatar,
 			&cID, &cSlug, &cName,
-			&p.Text, &p.LikesCount, &p.CommentsCount, &p.CreatedAt, &p.EditedAt, &p.MyReaction, &reactions, &mediaIDs,
+			&p.Text, &p.LikesCount, &p.CommentsCount, &p.SharesCount, &p.CreatedAt, &p.EditedAt, &p.MyReaction, &reactions, &mediaIDs,
 			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Location, &p.Bookmarked, &p.Views); err != nil {
 			return nil, err
 		}
@@ -761,4 +763,17 @@ func nonNil(ids []string) []string {
 		return []string{}
 	}
 	return ids
+}
+
+// RecordPostShare counts a member once, even when two devices share concurrently.
+// The caller checks post visibility. A fresh snapshot after the insert includes
+// the winning row if this insert waited for a conflicting transaction.
+func (s *Store) RecordPostShare(ctx context.Context, postID, userID int64) (int, error) {
+	_, err := s.pool.Exec(ctx, `INSERT INTO post_shares(post_id,user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, postID, userID)
+	if err != nil {
+		return 0, err
+	}
+	var count int
+	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM post_shares WHERE post_id=$1`, postID).Scan(&count)
+	return count, err
 }

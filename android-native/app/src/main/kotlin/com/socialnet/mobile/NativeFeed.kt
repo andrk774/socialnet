@@ -13,7 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
@@ -32,6 +32,18 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var dialog by remember{mutableStateOf("")};var comments by remember{mutableStateOf<JSONObject?>(null)}
  var likesPost by remember{mutableStateOf<JSONObject?>(null)}
  val scope=rememberCoroutineScope()
+ fun recordShare(postId:Long) {
+  scope.launch {
+   try {
+    val count=api.update("/posts/$postId/share",JSONObject()).getInt("shares_count")
+    posts=posts.map { row ->
+     if(row.optLong("id")==postId) JSONObject(row.toString()).put("shares_count",count) else row
+    }
+   } catch(e:CancellationException){throw e}
+   catch(_:Exception){ /* Link sharing succeeded. A future refresh restores the server count. */ }
+  }
+ }
+ val sharePost=rememberPostShare(::recordShare)
  var loadGeneration by remember{mutableIntStateOf(0)}
  var refreshing by remember{mutableStateOf(false)}
  var lastLoadWasReset by remember{mutableStateOf(true)}
@@ -104,29 +116,42 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(posts.isEmpty()&&!busy&&error.isBlank())item{Text(if(clips)"Клипов пока нет"else "В этой ленте пока нет записей",Modifier.padding(16.dp))}
  items(posts,key={it.optLong("id")}){p->
  var pending by remember(p){mutableStateOf(false)};var menu by remember{mutableStateOf(false)}
- fun mutate(block:suspend()->JSONObject){if(pending)return;pending=true;scope.launch{try{val updated=block();posts=posts.map{if(it.optLong("id")==p.optLong("id"))updated else it}}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте на сайте socialnet."else e.message.orEmpty()}finally{pending=false}}}
+ fun mutate(block:suspend()->JSONObject){if(pending)return;pending=true;scope.launch{try{val updated=block();posts=posts.map{if(it.optLong("id")==p.optLong("id"))updated.put("shares_count",it.optInt("shares_count")) else it}}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте на сайте socialnet."else e.message.orEmpty()}finally{pending=false}}}
  Surface(color=MaterialTheme.colorScheme.surface){Column{
+ val id=p.getLong("id")
  val author=p.optJSONObject("author")?:JSONObject();val community=p.optJSONObject("community")
  val name=community?.optString("name")?:"${author.optString("first_name")} ${author.optString("last_name")}"
  Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
  Row(Modifier.weight(1f).clickable{open(if(community!=null)"c/${community.optString("slug")}"else "u/${author.optString("username")}")},verticalAlignment=Alignment.CenterVertically){if((community?:author).optString("avatar_url").isNotBlank()&&!(community?:author).isNull("avatar_url"))RemoteArtwork(api,(community?:author).optString("avatar_url"),Modifier.size(42.dp).clip(CircleShape))else Icon(Icons.Outlined.AccountCircle,null,Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant);Column(Modifier.weight(1f).padding(start=10.dp)){Text(name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Text(feedDate(p.optString("created_at")),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+ IconButton(enabled=!pending,onClick={mutate{val saved=p.optBoolean("bookmarked");api.update("/bookmarks/post/${p.getLong("id")}",JSONObject(),if(saved)"DELETE"else "PUT");JSONObject(p.toString()).put("bookmarked",!saved)}}){Icon(if(p.optBoolean("bookmarked"))Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,stringResource(R.string.post_row_bookmark))}
  Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Действия записи")};SocialDropdownMenu(menu,{menu=false}){
  if(mode=="recommendations")SocialDropdownMenuItem(text={Text("Не интересно")},leadingIcon={Icon(Icons.Outlined.NotInterested,null)},enabled=!pending&&!feedbackBusy,onClick={
   menu=false;feedbackBusy=true;scope.launch{try{api.update("/posts/${p.getLong("id")}/recommendation-hide",JSONObject());posts=posts.filter{it.optLong("id")!=p.optLong("id")};hiddenRecommendation=p}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{feedbackBusy=false}}
  })
- SocialDropdownMenuItem(text={Text("Открыть запись")},onClick={menu=false;open("p/${p.getLong("id")}")})
- SocialDropdownMenuItem(text={Text("Скопировать ссылку")},onClick={menu=false;(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Запись",BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"))})
- SocialDropdownMenuItem(text={Text("Поделиться")},onClick={menu=false;context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,BuildConfig.SERVER_URL.trimEnd('/')+"/p/${p.getLong("id")}"),"Поделиться"))})
+ SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_open))},onClick={menu=false;open("p/$id")})
+ SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_copy))},onClick={
+  menu=false
+  context.getSystemService(android.content.ClipboardManager::class.java)
+   .setPrimaryClip(android.content.ClipData.newPlainText("SocialNet",postLink(id)))
+  recordShare(id)
+ })
+ SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_share))},onClick={menu=false;sharePost(id)})
  }}}
  if(mode=="recommendations"&&p.optString("recommendation_reason").isNotBlank())Text(p.getString("recommendation_reason"),Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
  p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}}
  p.rows("videos").forEachIndexed{index,video->val key="${p.optLong("id")}:$index";FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})}
- Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
- IconButton(enabled=!pending,onClick={if(p.optBoolean("liked_by_me"))likesPost=p else mutate{val response=api.request("/posts/${p.getLong("id")}/like",JSONObject());JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))}}){Icon(if(p.optBoolean("liked_by_me"))Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,if(p.optBoolean("liked_by_me"))"Кому понравилось"else "Нравится",tint=if(p.optBoolean("liked_by_me"))Color(0xFFE64646)else MaterialTheme.colorScheme.onSurface)}
- TextButton(onClick={likesPost=p},contentPadding=PaddingValues(horizontal=4.dp)){Text("${p.optInt("likes_count")}")};IconButton(onClick={comments=p}){Icon(Icons.Outlined.ChatBubbleOutline,"Комментарии")};Text("${p.optInt("comments_count")}");Spacer(Modifier.weight(1f))
- IconButton(enabled=!pending,onClick={mutate{val saved=p.optBoolean("bookmarked");api.update("/bookmarks/post/${p.getLong("id")}",JSONObject(),if(saved)"DELETE"else "PUT");JSONObject(p.toString()).put("bookmarked",!saved)}}){Icon(if(p.optBoolean("bookmarked"))Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,"Закладка")}
- }
+ PostActions(
+  date=p.optString("created_at"),liked=p.optBoolean("liked_by_me"),likes=p.optInt("likes_count"),
+  comments=p.optInt("comments_count"),shares=p.optInt("shares_count"),pending=pending,
+  onLike={
+   if(p.optBoolean("liked_by_me")) likesPost=p else mutate {
+    val response=api.request("/posts/$id/like",JSONObject())
+    JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))
+   }
+  },
+  onLikes={likesPost=p},onComments={comments=p},onShare={sharePost(id)},onOpen={open("p/$id")}
+ )
  HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
  }}
  }
@@ -135,7 +160,7 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  }
  if(dialog.isNotBlank())FeedEditor(api,dialog,onClose={dialog=""},onSaved={dialog="";revision++})
  comments?.let{FeedComments(api,it,onClose={comments=null},onAdded={revision++})}
- likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated else p}})}
+ likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated.put("shares_count",p.optInt("shares_count")) else p}})}
 }
 @Composable private fun NativePhoto(api:SocialnetApi,photos:List<JSONObject>,index:Int){
  val url=photos[index].optString("url")

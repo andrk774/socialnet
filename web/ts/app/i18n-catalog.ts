@@ -2296,6 +2296,82 @@ export const catalog = {
     "ru": "Скачать документ-источник",
     "en": "Download source document"
   },
+  "post.actions": {
+    "ru": "Действия записи",
+    "en": "Post actions"
+  },
+  "post.views": {
+    "ru": "Просмотры",
+    "en": "Views"
+  },
+  "post.like": {
+    "ru": "Нравится",
+    "en": "Like"
+  },
+  "post.unlike": {
+    "ru": "Убрать реакцию",
+    "en": "Remove reaction"
+  },
+  "post.likes": {
+    "ru": "Кто поставил реакцию: {count}",
+    "en": "People who reacted: {count}"
+  },
+  "post.comments": {
+    "ru": "Комментарии",
+    "en": "Comments"
+  },
+  "post.share": {
+    "ru": "Поделиться",
+    "en": "Share"
+  },
+  "post.shared": {
+    "ru": "Поделились: {count}",
+    "en": "Shared by {count}"
+  },
+  "post.shareTitle": {
+    "ru": "Поделиться записью",
+    "en": "Share post"
+  },
+  "post.shareHint": {
+    "ru": "Получатель сможет открыть запись, если ему разрешён доступ к ней.",
+    "en": "Only people with access can open this post."
+  },
+  "post.link": {
+    "ru": "Ссылка на запись",
+    "en": "Post link"
+  },
+  "post.copy": {
+    "ru": "Копировать ссылку",
+    "en": "Copy link"
+  },
+  "post.copied": {
+    "ru": "Ссылка скопирована",
+    "en": "Link copied"
+  },
+  "post.manual": {
+    "ru": "Выделите и скопируйте ссылку вручную.",
+    "en": "Select and copy the link manually."
+  },
+  "post.save": {
+    "ru": "В закладки",
+    "en": "Bookmark"
+  },
+  "post.unsave": {
+    "ru": "Убрать из закладок",
+    "en": "Remove bookmark"
+  },
+  "post.remove": {
+    "ru": "Удалить запись",
+    "en": "Delete post"
+  },
+  "post.audience": {
+    "ru": "Кто видит запись",
+    "en": "Who can see this post"
+  },
+  "post.hide": {
+    "ru": "Не интересно",
+    "en": "Not interested"
+  },
   "feed.why": {
     "ru": "Почему я это вижу?",
     "en": "Why am I seeing this?"
