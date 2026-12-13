@@ -21,6 +21,9 @@ import org.json.JSONObject
 @Composable fun ArtistCabinet(api:SocialnetApi,onClose:()->Unit){
  var name by remember{mutableStateOf("")};var bio by remember{mutableStateOf("")};var registered by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(true)};var error by remember{mutableStateOf("")};var tracks by remember{mutableStateOf(emptyList<JSONObject>())};val scope=rememberCoroutineScope()
  val context=LocalContext.current
+ val readError = stringResource(R.string.library_read_error)
+ val fileTooLarge = stringResource(R.string.library_file_large)
+ val uploadError = stringResource(R.string.library_upload_error)
  var deleting by remember{mutableStateOf<JSONObject?>(null)}
 suspend fun load(){val data=api.request("/artist/me");name=data.optString("name");bio=data.optString("bio");registered=data.optBoolean("registered");tracks=data.objectItems("tracks")}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
@@ -37,13 +40,13 @@ suspend fun load(){val data=api.request("/artist/me");name=data.optString("name"
       }
      }catch(_:IllegalArgumentException){null}
      val filename=musicUploadName(displayName,MimeTypeMap.getSingleton().getExtensionFromMimeType(type))
-     val bytes=checkNotNull(resolver.openInputStream(uri)){context.getString(R.string.library_read_error)}.use{input->
+     val bytes=checkNotNull(resolver.openInputStream(uri)){readError}.use{input->
       val out=java.io.ByteArrayOutputStream()
       val buffer=ByteArray(8192)
       while(true){
        val n=input.read(buffer)
        if(n<0)break
-       check(out.size()+n<=50*1024*1024){context.getString(R.string.library_file_large)}
+       check(out.size()+n<=50*1024*1024){fileTooLarge}
        out.write(buffer,0,n)
       }
       out.toByteArray()
@@ -52,7 +55,7 @@ suspend fun load(){val data=api.request("/artist/me");name=data.optString("name"
     }
     load()
    }catch(e:CancellationException){throw e}
-   catch(e:Exception){error=e.message?.takeIf{it.isNotBlank()} ?: context.getString(R.string.library_upload_error)}
+   catch(e:Exception){error=e.message?.takeIf{it.isNotBlank()} ?: uploadError}
    finally{busy=false}
   }
  }

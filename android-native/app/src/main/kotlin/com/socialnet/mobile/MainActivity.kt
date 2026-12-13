@@ -215,7 +215,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
  suspend fun syncOnce(){if(!ready||busy||syncing)return;syncing=true
  try{sync.flush();loadChats();if(selected!=null){loadMessages();reactionRevision++};error="";syncProblem=""}catch(e:Exception){
   if(e is kotlinx.coroutines.CancellationException)throw e
-  syncProblem=mobileOperationError(e)
+  syncProblem=if(e is java.io.InterruptedIOException)getApplication<Application>().getString(R.string.chat_sync_timeout) else mobileOperationError(e)
   if(e is ApiFailure&&e.status==401&&!api.hasSession()){
    ready=false;chats=emptyList();lines=emptyList();selected=null
   }
@@ -281,6 +281,7 @@ class MainActivity:ComponentActivity(){
  private fun readConversationIntent(intent:android.content.Intent){if(intent.action==OPEN_CONVERSATION){val owner=intent.getLongExtra("owner",0);val chat=intent.getLongExtra("conversation",0);conversationRequest=if(owner>0&&chat>0)owner to chat else null}}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
+  if(savedInstanceState==null)UpdateAlerts.schedule(applicationContext)
   destinationRequest=savedInstanceState?.getString("destinationRequest")
   if(savedInstanceState==null)readDestinationIntent(intent)
   if(savedInstanceState==null)readConversationIntent(intent)else{val owner=savedInstanceState.getLong("notificationOwner");val chat=savedInstanceState.getLong("notificationChat");if(owner>0&&chat>0)conversationRequest=owner to chat}
@@ -362,7 +363,8 @@ class MainActivity:ComponentActivity(){
  }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos","assistant"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
  if(vm.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(vm.error.isNotBlank())Text(vm.error,Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.error)
- if(vm.syncProblem.isNotBlank())SyncNotice(vm.syncProblem,vm.syncing||vm.busy){vm.refresh()}
+ if(tab=="Главная" && directory.isBlank() && vm.selected==null && !settings && !searching)UpdateBanner()
+ if(vm.syncProblem.isNotBlank() && (vm.selected!=null || (tab=="Чаты" && directory.isBlank() && !settings && !searching)))SyncNotice(vm.syncProblem,vm.syncing||vm.busy){vm.refresh()}
 
  if(directory=="nearby"){
   Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){

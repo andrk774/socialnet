@@ -23,6 +23,7 @@ internal fun Modifier.chatDialogSize() =
 
 @Composable internal fun SelectionHeader(vm:MobileModel, chat:Long, picked:List<Line>) {
     val context=LocalContext.current
+    val copyLabel = stringResource(R.string.chat_copy)
     val line=picked.singleOrNull()
     val colors=chatColors()
     var menu by remember(chat,line?.id){mutableStateOf(false)}
@@ -45,9 +46,9 @@ internal fun Modifier.chatDialogSize() =
             }
             IconButton(enabled=text.isNotBlank()&&!vm.busy,onClick={
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                    ClipData.newPlainText(context.getString(R.string.chat_copy),text))
+                    ClipData.newPlainText(copyLabel,text))
                 vm.clearSelection()
-            }) { Icon(Icons.Default.ContentCopy,stringResource(R.string.chat_copy)) }
+            }) { Icon(Icons.Default.ContentCopy,copyLabel) }
             if(line!=null) Box {
                 IconButton(enabled=!vm.busy,onClick={menu=true}) {
                     Icon(Icons.Default.MoreHoriz,stringResource(R.string.chat_more))

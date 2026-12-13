@@ -1,0 +1,12 @@
+<resources>
+    <string name="update_channel">Обновление приложения</string>
+    <string name="update_available">Вышла новая версия SocialNet %1$s</string>
+    <string name="update_open">Посмотреть изменения и скачать обновление</string>
+    <string name="update_alert_setting">Уведомлять о новых версиях</string>
+    <string name="update_dismiss">Скрыть уведомление</string>
+    <string name="update_back">Назад</string>
+    <string name="update_resume">Продолжить скачивание</string>
+    <string name="update_interrupted">Загрузка прервалась. Можно продолжить с сохранённого места.</string>
+    <string name="chat_sync_timeout">Чаты не синхронизированы. Сервер долго не отвечает.</string>
+    <string name="update_notification_settings">Разрешить уведомления в Android</string>
+</resources>

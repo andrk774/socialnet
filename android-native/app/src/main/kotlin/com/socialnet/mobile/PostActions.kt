@@ -44,6 +44,7 @@ internal fun postCounter(count: Int): String = when {
 @Composable
 internal fun rememberPostShare(onShared: (Long) -> Unit): (Long) -> Unit {
     val context = LocalContext.current
+    val shareTitle = stringResource(R.string.post_row_share)
     val callback by rememberUpdatedState(onShared)
     val action = remember { "${context.packageName}.SHARE.${UUID.randomUUID()}" }
     DisposableEffect(context, action) {
@@ -61,7 +62,7 @@ internal fun rememberPostShare(onShared: (Long) -> Unit): (Long) -> Unit {
         val sender = PendingIntent.getBroadcast(context, 0, notice, flags).intentSender
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, postLink(id))
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.post_row_share), sender))
+        context.startActivity(Intent.createChooser(send, shareTitle, sender))
     }
 }
 
