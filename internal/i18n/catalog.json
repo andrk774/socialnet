@@ -2588,8 +2588,8 @@
     "en": "Assign a temporary password"
   },
   "reset.explain": {
-    "ru": "От 8 до 128 символов. После смены все сеансы завершатся. Владелец должен запросить ссылку через «Забыли пароль?».",
-    "en": "Use 8 to 128 characters. This ends all sessions. The owner must request a link using Forgot password."
+    "ru": "Текущий пароль посмотреть нельзя. От 8 до 128 символов. После смены все сеансы завершатся. Владелец должен запросить ссылку через «Забыли пароль?».",
+    "en": "The current password cannot be viewed. Use 8 to 128 characters. This ends all sessions. The owner must request a link using Forgot password."
   },
   "reset.assigned": {
     "ru": "Сеансы завершены. Владелец должен задать свой пароль через «Забыли пароль?».",
