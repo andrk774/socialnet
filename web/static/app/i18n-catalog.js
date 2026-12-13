@@ -2595,5 +2595,17 @@ export const catalog = {
     "reset.assigned": {
         "ru": "Сеансы завершены. Владелец должен задать свой пароль через «Забыли пароль?».",
         "en": "Sessions revoked. The owner must use Forgot password to set their own password."
+    },
+    "notice.email": {
+        "ru": "Также отправить по почте",
+        "en": "Also send by email"
+    },
+    "notice.emailHint": {
+        "ru": "Копию текста получат только пользователи с подтверждённой почтой. Не включайте пароли и личные данные.",
+        "en": "Only users with verified email addresses can receive a copy. Leave out passwords and personal information."
+    },
+    "notice.emailStatus": {
+        "ru": "Писем поставлено в очередь: {count}. Доставка зависит от почтового сервера.",
+        "en": "Emails queued: {count}. Delivery depends on the mail server."
     }
 };

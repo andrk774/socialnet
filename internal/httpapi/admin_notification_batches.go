@@ -21,6 +21,7 @@ func (s *Server) handleAdminNotificationCount(w http.ResponseWriter, r *http.Req
 }
 func (s *Server) handleAdminNotificationBatch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		SendEmail bool    `json:"send_email"`
 		RequestID string  `json:"request_id"`
 		Kind      string  `json:"kind"`
 		Body      string  `json:"body"`
@@ -42,7 +43,7 @@ func (s *Server) handleAdminNotificationBatch(w http.ResponseWriter, r *http.Req
 		writeError(w, 422, "validation_failed", "Выберите получателей, тип и текст уведомления (1–4000 символов).")
 		return
 	}
-	b, err := s.store.QueueAdminNotifications(r.Context(), userIDFrom(r.Context()), req.RequestID, req.Kind, req.Body, req.UserIDs, req.All)
+	b, err := s.store.QueueAdminNotifications(r.Context(), userIDFrom(r.Context()), req.RequestID, req.Kind, req.Body, req.UserIDs, req.All, req.SendEmail)
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, 409, "conflict", "Запрос уже принят с другим текстом или получателями.")
 		return

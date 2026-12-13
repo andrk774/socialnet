@@ -16,12 +16,13 @@ type OutboxMail struct {
 
 // QueuedMail — письмо, взятое из очереди на отправку.
 type QueuedMail struct {
-	ID        int64
-	To        string
-	Subject   string
-	Body      string
-	Attempts  int // включая текущую попытку
-	CreatedAt time.Time
+	NoticeUserID int64
+	ID           int64
+	To           string
+	Subject      string
+	Body         string
+	Attempts     int // включая текущую попытку
+	CreatedAt    time.Time
 }
 
 // MailLease — на сколько письмо закрепляется за одной попыткой: столько
@@ -49,13 +50,13 @@ func (s *Store) ClaimMails(ctx context.Context, limit int) ([]QueuedMail, error)
 			SELECT id FROM mail_outbox
 			WHERE sent_at IS NULL AND failed_at IS NULL AND next_attempt_at <= now()
 			ORDER BY next_attempt_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, to_addr, subject, body, attempts, created_at`, limit, MailLease.String())
+		RETURNING id, to_addr, subject, body, attempts, created_at, COALESCE(notice_user_id,0)`, limit, MailLease.String())
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (QueuedMail, error) {
 		var m QueuedMail
-		return m, r.Scan(&m.ID, &m.To, &m.Subject, &m.Body, &m.Attempts, &m.CreatedAt)
+		return m, r.Scan(&m.ID, &m.To, &m.Subject, &m.Body, &m.Attempts, &m.CreatedAt, &m.NoticeUserID)
 	})
 }
 

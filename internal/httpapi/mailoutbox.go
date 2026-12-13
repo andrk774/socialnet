@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"socialnet/internal/mailer"
@@ -51,9 +52,34 @@ func (s *Server) DeliverMail(ctx context.Context) (int, error) {
 	}
 }
 
+func (s *Server) sendQueuedMail(ctx context.Context, m store.QueuedMail) error {
+	if m.NoticeUserID != 0 {
+		var valid bool
+		err := s.store.Pool().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND email=$2 AND email_verified_at IS NOT NULL AND banned_at IS NULL AND deleted_at IS NULL AND system_identity IS NULL AND bot_community_id IS NULL)`, m.NoticeUserID, m.To).Scan(&valid)
+		if err != nil {
+			return err
+		}
+		if !valid {
+			return errNoticeRecipient
+		}
+		if _, ok := s.mailer.(*mailer.Log); ok {
+			cfg, e := s.loadSMTP(ctx)
+			if e != nil {
+				return e
+			}
+			if cfg.Source == "environment" {
+				return errors.New("SMTP not configured")
+			}
+		}
+	}
+	return s.sendConfiguredMail(ctx, mailer.Message{To: m.To, Subject: m.Subject, Body: m.Body})
+}
+
+var errNoticeRecipient = errors.New("notice recipient no longer eligible")
+
 func (s *Server) deliverOne(ctx context.Context, m store.QueuedMail) bool {
 	sendCtx, cancel := context.WithTimeout(ctx, mailSendTimeout)
-	err := s.sendConfiguredMail(sendCtx, mailer.Message{To: m.To, Subject: m.Subject, Body: m.Body})
+	err := s.sendQueuedMail(sendCtx, m)
 	cancel()
 	if err == nil {
 		if err := s.store.MailSent(ctx, m.ID); err != nil {
@@ -62,6 +88,12 @@ func (s *Server) deliverOne(ctx context.Context, m store.QueuedMail) bool {
 			s.log.Error("mail outbox: mark sent", "err", err, "id", m.ID)
 		}
 		return true
+	}
+	if errors.Is(err, errNoticeRecipient) {
+		if e := s.store.MailFailed(ctx, m.ID, err.Error(), 0, true); e != nil {
+			s.log.Error("cancel notice mail", "err", e)
+		}
+		return false
 	}
 	giveUp := time.Since(m.CreatedAt) > mailGiveUpAge
 	if ferr := s.store.MailFailed(ctx, m.ID, err.Error(), mailRetryIn(m.Attempts), giveUp); ferr != nil {

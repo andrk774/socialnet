@@ -1,16 +1,18 @@
+import {translate as t} from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { UserCard, fullName, post, get } from "./api.js";
 import { Avatar, ErrorLine } from "./ui.js";
 import { Icon } from "./shellparts.js";
 
-interface Batch {request_id:string;total:number;processed:number;skipped:number;status:string}
+interface Batch {send_email:boolean;email_queued:number;request_id:string;total:number;processed:number;skipped:number;status:string}
 export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
   users: UserCard[]; selection:{user_ids:number[];all:boolean;total:number}; onClose: () => void; onSent: (id:string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
   const request = useRef<{ payload: string; id: string } | null>(null);
+  const [sendEmail,setSendEmail]=useState(false);
   const [kind, setKind] = useState("service");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,9 +43,9 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
     if (sending.current || !body.trim()) return;
     sending.current = true; setBusy(true); setError(null);
     try {
-      const payload = JSON.stringify({ kind, body: body.trim(), ...selection });
+      const payload = JSON.stringify({ kind, send_email:sendEmail, body: body.trim(), ...selection });
       if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
-      const batch=await post<Batch>("/admin/notifications", { kind, body: body.trim(), user_ids:selection.user_ids, all:selection.all, request_id: request.current.id });
+      const batch=await post<Batch>("/admin/notifications", { kind, send_email:sendEmail, body: body.trim(), user_ids:selection.user_ids, all:selection.all, request_id: request.current.id });
       onSent(batch.request_id);
     } catch (e) { setError(e); }
     finally { sending.current = false; setBusy(false); }
@@ -56,6 +58,8 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
         <label>Тип уведомления<select aria-label="Тип уведомления" value={kind} disabled={busy} onChange={e => setKind(e.currentTarget.value)}><option value="service">Служебное уведомление</option><option value="team">Личное от команды SocialNet</option></select></label>
         <label>Текст уведомления<textarea rows={6} maxLength={4000} required disabled={busy} value={body} placeholder="Напишите сообщение пользователю…" onInput={e => setBody(e.currentTarget.value)} aria-describedby="admin-notify-help"/></label>
         <div class="admin-notify-counter">{Array.from(body).length} / 4000</div>
+        <label class="row"><input type="checkbox" checked={sendEmail} disabled={busy} onChange={e=>setSendEmail(e.currentTarget.checked)} aria-describedby="admin-email-help"/>{t("notice.email")}</label>
+        <small class="muted" id="admin-email-help">{t("notice.emailHint")}</small>
         <div class="admin-notify-preview"><Icon name="bell"/><div><strong>{sender}</strong><p class="admin-notification-body">{body.trim() || "Здесь появится текст уведомления"}</p></div></div>
         <p class="muted" id="admin-notify-help">Текст появится в уведомлениях и в диалоге с отправителем на сайте и Android. Push придёт, если пользователь разрешил уведомления.</p>
         <ErrorLine error={error}/>
@@ -72,5 +76,5 @@ export function AdminNotificationProgress({requestId,onDismiss}:{requestId:strin
   async function poll(){try{const b=await get<Batch>(`/admin/notifications/${requestId}`);if(!live)return;setBatch(b);setError(null);if(b.status!=="queued")return;}catch(e){if(live)setError(e);}if(live)timer=setTimeout(poll,2000);}
   void poll();return()=>{live=false;clearTimeout(timer);};
  },[requestId]);
- return <section class="admin-batch-progress" aria-label="Рассылка уведомлений"><strong>{batch?.status==="completed"?"Рассылка завершена":batch?.status==="cancelled"?"Рассылка остановлена: права отправителя изменились":"Отправка уведомлений"}</strong><p role="status">{batch?`Сохранено в уведомлениях и сообщениях: ${batch.processed-batch.skipped} из ${batch.total}. Пропущено недоступных аккаунтов: ${batch.skipped}.`:"Загрузка состояния…"}</p>{batch&&<progress value={batch.processed} max={batch.total}/>}<p class="muted">Рассылка продолжится на сервере после закрытия страницы. Получение push зависит от настроек устройства.</p><ErrorLine error={error}/>{batch?.status!=="queued"&&batch&&<button class="ghost" onClick={onDismiss}>Закрыть результат</button>}</section>;
+ return <section class="admin-batch-progress" aria-label="Рассылка уведомлений"><strong>{batch?.status==="completed"?"Рассылка завершена":batch?.status==="cancelled"?"Рассылка остановлена: права отправителя изменились":"Отправка уведомлений"}</strong><p role="status">{batch?`Сохранено в уведомлениях и сообщениях: ${batch.processed-batch.skipped} из ${batch.total}. Пропущено недоступных аккаунтов: ${batch.skipped}.`:"Загрузка состояния…"}</p>{batch?.send_email&&<p>{t("notice.emailStatus",{count:batch.email_queued})}</p>}{batch&&<progress value={batch.processed} max={batch.total}/>}<p class="muted">Рассылка продолжится на сервере после закрытия страницы. Получение push зависит от настроек устройства.</p><ErrorLine error={error}/>{batch?.status!=="queued"&&batch&&<button class="ghost" onClick={onDismiss}>Закрыть результат</button>}</section>;
 }

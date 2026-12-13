@@ -1959,6 +1959,9 @@
    "AdminNotificationReceipt": {
     "type": "object",
     "properties": {
+     "email_queued": {
+      "type": "boolean"
+     },
      "notification_id": {
       "type": "integer",
       "format": "int64"
@@ -1976,6 +1979,7 @@
      }
     },
     "required": [
+     "email_queued",
      "notification_id",
      "message_id",
      "conversation_id",
@@ -1985,6 +1989,13 @@
    "AdminNotificationBatch": {
     "type": "object",
     "properties": {
+     "send_email": {
+      "type": "boolean"
+     },
+     "email_queued": {
+      "type": "integer",
+      "format": "int64"
+     },
      "request_id": {
       "type": "string",
       "format": "uuid"
@@ -2014,6 +2025,8 @@
      }
     },
     "required": [
+     "send_email",
+     "email_queued",
      "request_id",
      "total",
      "processed",
@@ -5758,6 +5771,9 @@
        "schema": {
         "type": "object",
         "properties": {
+         "send_email": {
+          "type": "boolean"
+         },
          "request_id": {
           "type": "string",
           "format": "uuid"
@@ -7647,6 +7663,9 @@
        "schema": {
         "type": "object",
         "properties": {
+         "send_email": {
+          "type": "boolean"
+         },
          "request_id": {
           "type": "string",
           "format": "uuid"

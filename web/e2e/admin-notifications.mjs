@@ -27,11 +27,15 @@ try{
  await admin.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
  assert(await bell.evaluate(el=>el===document.activeElement),'focus returns to the bell');
  await bell.press('Enter');
+ const email=dialog.getByRole('checkbox',{name:'Также отправить по почте'});
+ assert.equal(await email.isChecked(),false);
+ await email.check();
  const single='Проверка уведомления\n<script>window.unexpectedScript=true</script>';
  await dialog.getByLabel('Текст уведомления',{exact:true}).fill(single);
  await admin.screenshot({path:output+'/single-desktop.png',fullPage:true});
  await dialog.getByRole('button',{name:'Отправить (1)',exact:true}).click();
  await completed(admin);
+ await admin.getByText(/Писем поставлено в очередь/).waitFor();
  await anna.locator('.notif-list .admin-notification-body').getByText(single,{exact:true}).waitFor();
  assert.equal((await inbox(anna)).length,1);assert.equal((await inbox(bob)).length,0);
  assert.equal(await anna.evaluate(()=>window.unexpectedScript),undefined);

@@ -14,6 +14,7 @@ func (s *Server) handleAdminNotification(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var req struct {
+		SendEmail bool   `json:"send_email"`
 		Kind      string `json:"kind"`
 		Body      string `json:"body"`
 		RequestID string `json:"request_id"`
@@ -27,7 +28,7 @@ func (s *Server) handleAdminNotification(w http.ResponseWriter, r *http.Request)
 		writeError(w, 422, "validation_failed", "Выберите тип уведомления и введите от 1 до 4000 символов.")
 		return
 	}
-	receipt, err := s.store.SendAdminNotification(r.Context(), userIDFrom(r.Context()), id, req.RequestID, req.Kind, req.Body)
+	receipt, err := s.store.SendAdminNotification(r.Context(), userIDFrom(r.Context()), id, req.RequestID, req.Kind, req.Body, req.SendEmail)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, 404, "not_found", "Пользователь недоступен для уведомлений.")
