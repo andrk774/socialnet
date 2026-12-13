@@ -1,3 +1,6 @@
+import { Setup } from "./setup.js";
+import { can } from "./session.js";
+import { translate as t } from "./i18n.js";
 import { SiteSettingsPanel } from "./site-settings.js";
 import { AndroidRuntimePanel } from "./android-runtime-settings.js";
 import { AIPanel } from "./ai.js";
@@ -57,6 +60,7 @@ export function SystemTab() {
         h(ErrorLine, { error: error }),
         error && h("p", { class: "error" }, "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435."),
         h("p", { class: "muted" }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0438 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0430 API. \u0421\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u043E\u0431\u043D\u0443\u043B\u044F\u044E\u0442\u0441\u044F \u043F\u0440\u0438 \u0435\u0433\u043E \u043F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u043A\u0435."),
+        can("system.manage") && h(Setup, null),
         h("ul", { class: "tiles" }, tiles.map(([name, value]) => h("li", { class: "tile", key: name },
             h("strong", { class: "tile-value" }, value),
             h("span", null, name)))),
@@ -82,10 +86,18 @@ export function SystemTab() {
             h("h2", null, "\u0420\u0435\u0437\u0435\u0440\u0432\u043D\u043E\u0435 \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435"),
             h("p", null, data.backup?.last_run_timestamp ? `Последний запуск: ${new Date(data.backup.last_run_timestamp * 1000).toLocaleString("ru")}` : "Нет данных о запусках."),
             h("p", null, data.backup?.last_success_timestamp ? `Последняя копия с успешной проверкой восстановления: ${new Date(data.backup.last_success_timestamp * 1000).toLocaleString("ru")}` : "Нет подтверждённой проверкой восстановления копии.")),
-        h(SiteSettingsPanel, null),
+        h("div", { id: "config-site", tabIndex: -1 },
+            h(SiteSettingsPanel, null),
+            can("system.manage") && h("button", { class: "ghost", type: "button", onClick: () => document.getElementById("quick-setup")?.scrollIntoView() }, t("setup.return"))),
         h(AndroidRuntimePanel, null),
-        h(AIPanel, null),
-        h(SMTPPanel, null),
-        h(TURNPanel, null),
+        h("div", { id: "config-search", tabIndex: -1 },
+            h(AIPanel, null),
+            can("system.manage") && h("button", { class: "ghost", type: "button", onClick: () => document.getElementById("quick-setup")?.scrollIntoView() }, t("setup.return"))),
+        h("div", { id: "config-mail", tabIndex: -1 },
+            h(SMTPPanel, null),
+            can("system.manage") && h("button", { class: "ghost", type: "button", onClick: () => document.getElementById("quick-setup")?.scrollIntoView() }, t("setup.return"))),
+        h("div", { id: "config-calls", tabIndex: -1 },
+            h(TURNPanel, null),
+            can("system.manage") && h("button", { class: "ghost", type: "button", onClick: () => document.getElementById("quick-setup")?.scrollIntoView() }, t("setup.return"))),
         h(KubernetesPanel, null));
 }

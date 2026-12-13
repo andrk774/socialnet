@@ -2367,5 +2367,137 @@ export const catalog = {
     "feed.popular": {
         "ru": "Новое и популярное",
         "en": "New and popular"
+    },
+    "setup.title": {
+        "ru": "Быстрая настройка SocialNet",
+        "en": "SocialNet quick setup"
+    },
+    "setup.description": {
+        "ru": "Выберите сценарий и проверьте сохранённые параметры. Изменения сохраняются в каждой форме отдельно. Проверка не отправляет письма, не совершает звонки и не вызывает модель.",
+        "en": "Choose a checklist and review saved settings. Save changes in each form separately. This check sends no email, makes no calls and does not invoke a model."
+    },
+    "setup.plan": {
+        "ru": "Сценарий проверки",
+        "en": "Setup checklist"
+    },
+    "setup.standalone": {
+        "ru": "Без Mango",
+        "en": "Standalone"
+    },
+    "setup.joined": {
+        "ru": "С Mango",
+        "en": "With Mango"
+    },
+    "setup.localHelp": {
+        "ru": "Для поиска без передачи материалов модели включите локальный режим. Выбор сценария не отключает существующие подключения.",
+        "en": "Use local search to avoid sending content to a model. Choosing this checklist keeps existing connections intact."
+    },
+    "setup.mangoHelp": {
+        "ru": "Дополнительно проверим наличие Mango ID в списке способов входа. Подключение настраивается на сервере.",
+        "en": "Also check whether Mango ID is listed as a sign-in option. Configure the integration on the server."
+    },
+    "setup.start": {
+        "ru": "Начать проверку",
+        "en": "Start check"
+    },
+    "setup.refresh": {
+        "ru": "Проверить заново",
+        "en": "Check again"
+    },
+    "setup.loading": {
+        "ru": "Читаем настройки…",
+        "en": "Reading settings…"
+    },
+    "setup.summary": {
+        "ru": "Сводка настроек",
+        "en": "Settings summary"
+    },
+    "setup.progress": {
+        "ru": "Шаг {step} из {total}",
+        "en": "Step {step} of {total}"
+    },
+    "setup.site": {
+        "ru": "Адрес сайта",
+        "en": "Site address"
+    },
+    "setup.https": {
+        "ru": "Указан HTTPS и включены защищённые cookie. Доступность домена не проверялась.",
+        "en": "HTTPS and secure cookies are configured. Domain availability has not been tested."
+    },
+    "setup.siteCheck": {
+        "ru": "Для публичного сайта проверьте HTTPS и защищённые cookie.",
+        "en": "Check HTTPS and secure cookies for a public site."
+    },
+    "setup.mail": {
+        "ru": "Почта для восстановления доступа",
+        "en": "Account recovery email"
+    },
+    "setup.calls": {
+        "ru": "Ретранслятор звонков TURN",
+        "en": "TURN call relay"
+    },
+    "setup.search": {
+        "ru": "Поиск сообщества",
+        "en": "Community search"
+    },
+    "setup.login": {
+        "ru": "Вход через Mango ID",
+        "en": "Mango ID sign-in"
+    },
+    "setup.configured": {
+        "ru": "Основные параметры заполнены. Соединение не проверялось.",
+        "en": "Basic settings are present. Connectivity has not been tested."
+    },
+    "setup.missing": {
+        "ru": "Проверьте включение и обязательные параметры.",
+        "en": "Check whether the feature is enabled and required fields are set."
+    },
+    "setup.unknown": {
+        "ru": "Не удалось прочитать настройки. Проверьте права и повторите попытку.",
+        "en": "Could not read settings. Check permissions and retry."
+    },
+    "setup.off": {
+        "ru": "Поиск отключён.",
+        "en": "Search is disabled."
+    },
+    "setup.local": {
+        "ru": "Для поиска выбран локальный режим без вызова модели.",
+        "en": "Search uses local mode without a model call."
+    },
+    "setup.noModel": {
+        "ru": "Для ответов модели не хватает настроек. Можно выбрать локальный поиск.",
+        "en": "Model answers need additional settings. Local search is available."
+    },
+    "setup.gateway": {
+        "ru": "Для ответов модели выбран шлюз Mango AI.",
+        "en": "Model answers use the Mango AI gateway."
+    },
+    "setup.direct": {
+        "ru": "Настроено прямое подключение к провайдеру модели.",
+        "en": "A direct model provider is configured."
+    },
+    "setup.listed": {
+        "ru": "Mango ID есть в списке входа. Вход не выполнялся.",
+        "en": "Mango ID is listed. Sign-in has not been tested."
+    },
+    "setup.noLogin": {
+        "ru": "Mango ID отсутствует в списке. Проверьте настройки OIDC на сервере.",
+        "en": "Mango ID is not listed. Check server OIDC settings."
+    },
+    "setup.edit": {
+        "ru": "Открыть настройки",
+        "en": "Open settings"
+    },
+    "setup.return": {
+        "ru": "Вернуться к мастеру",
+        "en": "Return to setup"
+    },
+    "setup.back": {
+        "ru": "Предыдущий шаг",
+        "en": "Previous step"
+    },
+    "setup.next": {
+        "ru": "Следующий шаг",
+        "en": "Next step"
     }
 };
