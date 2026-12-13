@@ -23,6 +23,7 @@ import { NoticesTab } from "./notices.js";
 import { AdminNotificationProgress } from "./adminnotification.js";
 import { AdminNotificationDialog } from "./adminnotification.js";
 import { Icon } from "./shellparts.js";
+import { AndroidReleases } from "./androidreleases.js";
 import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
 
@@ -58,7 +59,7 @@ const tabs = [
  ["ads","Реклама","ads.read"], ["video-analytics","Видеоаналитика","analytics.read"],
  ["audio-analytics","Аудиоаналитика","analytics.read"], ["live","Эфиры","system.read"],
  ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"],
- ["system","Система","system.read|system.manage"], ["errors","Ошибки приложения","system.read"], ["security","Журнал безопасности","security.read"],
+ ["system","Система","system.read|system.manage"], ["android-releases","Обновления APK","releases.manage"], ["errors","Ошибки приложения","system.read"], ["security","Журнал безопасности","security.read"],
  ["alerts","Тревоги","security.read"], ["audit","Журнал","audit.read"],
 ] as const;
 type Tab = typeof tabs[number][0];
@@ -75,7 +76,7 @@ export function AdminPage() {
       <header class="admin-heading"><div><span class="admin-eyebrow">Управление socialnet</span><h1>{isAdmin ? "Администрирование" : "Модерация"}</h1></div><span class={`admin-role-badge role-${isAdmin?"admin":"moderator"}`}>{isAdmin?"Администратор":"Модератор"}</span></header>
       <div class="tabs admin-navigation" role="tablist" aria-label="Разделы администрирования">
         {available.map(([k, label],index) => (
-          <button key={k} id={`admin-tab-${k}`} role="tab" aria-controls="admin-panel" tabIndex={tab===k?0:-1} aria-selected={tab === k} class={tab === k ? "tab on" : "tab"} onClick={() => navigate(`/admin?tab=${k}`)} onKeyDown={e=>{const offset=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!offset&&e.key!=="Home"&&e.key!=="End")return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?available.length-1:(index+offset+available.length)%available.length;const key=available[next][0];navigate(`/admin?tab=${key}`);document.getElementById(`admin-tab-${key}`)?.focus();}}>{label}</button>
+          <button key={k} id={`admin-tab-${k}`} role="tab" aria-controls="admin-panel" tabIndex={tab===k?0:-1} aria-selected={tab === k} class={tab === k ? "tab on" : "tab"} onClick={() => navigate(`/admin?tab=${k}`)} onKeyDown={e=>{const offset=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(!offset&&e.key!=="Home"&&e.key!=="End")return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?available.length-1:(index+offset+available.length)%available.length;const key=available[next][0];navigate(`/admin?tab=${key}`);document.getElementById(`admin-tab-${key}`)?.focus();}}>{k==="android-releases"?t("apk.tab"):label}</button>
         ))}
       </div>
       <div class="admin-content" id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
@@ -91,6 +92,7 @@ export function AdminPage() {
       {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
       {tab === "audio-analytics" && <MediaAnalytics key="audio" kind="audio"/>}
       {tab === "system" && <SystemTab />}
+      {tab === "android-releases" && <AndroidReleases/>}
       {tab === "errors" && <ErrorTrackerPage />}
       {tab === "roles" && <StaffAccessPanel/>}
       {tab === "private" && <PrivateReviewPanel/>}

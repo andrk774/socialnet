@@ -861,6 +861,8 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("analytics.read")).Get("/stats", s.handleAdminStats)
 					r.With(requirePermission("analytics.read")).Get("/media-analytics", s.handleMediaAnalytics)
 					r.With(requirePermission("system.read")).Get("/live/health", s.handleLiveHealth)
+					r.With(requirePermission("releases.manage")).Get("/android-releases/{channel}", s.androidStatus)
+					r.With(requirePermission("releases.manage")).Post("/android-releases/{channel}/publish", s.androidCommit)
 					r.With(requirePermission("system.read")).Get("/communication-limits", s.handleCommunicationLimits)
 					r.With(requirePermission("system.manage")).Put("/communication-limits", s.handleCommunicationLimits)
 					r.With(requirePermission("system.read")).Get("/maps", s.handleMapSettings)
@@ -937,6 +939,9 @@ func (s *Server) Router() http.Handler {
 	r.With(deadlines(90*time.Second), s.requireAuth).Post("/api/v1/tracks/{tid}/cover", s.handleUploadTrackCover)
 	r.Get("/audio-covers/{file}", s.handleServeTrackCover)
 	// Загрузка видео: до 1 ГБ потоком на диск, обработка — в фоне.
+	r.With(deadlines(60*time.Minute), s.requireAuth, requirePermission("releases.manage"), s.audit).Post("/api/v1/admin/android-releases/{channel}/draft", s.androidStage)
+	r.With(deadlines(60*time.Minute)).Get("/static/downloads/android/{file}", s.androidDownload)
+	r.With(deadlines(60*time.Minute)).Head("/static/downloads/android/{file}", s.androidDownload)
 	r.With(deadlines(60*time.Minute), s.requireAuth).Post("/api/v1/videos", s.handleUploadVideo)
 	// HLS: плейлисты, сегменты, превью.
 	r.With(deadlines(10*time.Minute), s.videoMediaAuth).Get("/video/{vid}/{file}", s.handleServeVideo)

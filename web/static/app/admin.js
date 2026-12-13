@@ -23,6 +23,7 @@ import { NoticesTab } from "./notices.js";
 import { AdminNotificationProgress } from "./adminnotification.js";
 import { AdminNotificationDialog } from "./adminnotification.js";
 import { Icon } from "./shellparts.js";
+import { AndroidReleases } from "./androidreleases.js";
 import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
 import { ViewCountsAdmin } from "./viewcounts.js";
@@ -34,7 +35,7 @@ const tabs = [
     ["ads", "Реклама", "ads.read"], ["video-analytics", "Видеоаналитика", "analytics.read"],
     ["audio-analytics", "Аудиоаналитика", "analytics.read"], ["live", "Эфиры", "system.read"],
     ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"],
-    ["system", "Система", "system.read|system.manage"], ["errors", "Ошибки приложения", "system.read"], ["security", "Журнал безопасности", "security.read"],
+    ["system", "Система", "system.read|system.manage"], ["android-releases", "Обновления APK", "releases.manage"], ["errors", "Ошибки приложения", "system.read"], ["security", "Журнал безопасности", "security.read"],
     ["alerts", "Тревоги", "security.read"], ["audit", "Журнал", "audit.read"],
 ];
 export function AdminPage() {
@@ -53,7 +54,7 @@ export function AdminPage() {
                 h("h1", null, isAdmin ? "Администрирование" : "Модерация")),
             h("span", { class: `admin-role-badge role-${isAdmin ? "admin" : "moderator"}` }, isAdmin ? "Администратор" : "Модератор")),
         h("div", { class: "tabs admin-navigation", role: "tablist", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F" }, available.map(([k, label], index) => (h("button", { key: k, id: `admin-tab-${k}`, role: "tab", "aria-controls": "admin-panel", tabIndex: tab === k ? 0 : -1, "aria-selected": tab === k, class: tab === k ? "tab on" : "tab", onClick: () => navigate(`/admin?tab=${k}`), onKeyDown: e => { const offset = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!offset && e.key !== "Home" && e.key !== "End")
-                return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? available.length - 1 : (index + offset + available.length) % available.length; const key = available[next][0]; navigate(`/admin?tab=${key}`); document.getElementById(`admin-tab-${key}`)?.focus(); } }, label)))),
+                return; e.preventDefault(); const next = e.key === "Home" ? 0 : e.key === "End" ? available.length - 1 : (index + offset + available.length) % available.length; const key = available[next][0]; navigate(`/admin?tab=${key}`); document.getElementById(`admin-tab-${key}`)?.focus(); } }, k === "android-releases" ? t("apk.tab") : label)))),
         h("div", { class: "admin-content", id: "admin-panel", role: "tabpanel", "aria-labelledby": `admin-tab-${tab}` },
             tab === "verification" && h(VerificationAdmin, null),
             tab === "ads" && h(AdvertisingPage, { staff: true }),
@@ -67,6 +68,7 @@ export function AdminPage() {
             tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
             tab === "audio-analytics" && h(MediaAnalytics, { key: "audio", kind: "audio" }),
             tab === "system" && h(SystemTab, null),
+            tab === "android-releases" && h(AndroidReleases, null),
             tab === "errors" && h(ErrorTrackerPage, null),
             tab === "roles" && h(StaffAccessPanel, null),
             tab === "private" && h(PrivateReviewPanel, null),

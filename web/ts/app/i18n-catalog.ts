@@ -3007,5 +3007,181 @@ export const catalog = {
   "booking.invalid": {
     "ru": "Проверьте дату и время встречи.",
     "en": "Check the meeting date and time."
+  },
+  "apk.tab": {
+    "ru": "Обновления APK",
+    "en": "APK updates"
+  },
+  "apk.title": {
+    "ru": "Обновления SocialNet для Android",
+    "en": "SocialNet updates for Android"
+  },
+  "apk.channel": {
+    "ru": "Канал обновлений",
+    "en": "Update channel"
+  },
+  "apk.release": {
+    "ru": "Основной канал",
+    "en": "Release channel"
+  },
+  "apk.debug": {
+    "ru": "Тестовый канал",
+    "en": "Test channel"
+  },
+  "apk.refresh": {
+    "ru": "Обновить данные",
+    "en": "Refresh"
+  },
+  "apk.live": {
+    "ru": "Опубликованная версия",
+    "en": "Published version"
+  },
+  "apk.mango": {
+    "ru": "Выпуск доступен в SocialNet и каталоге Mango. Вход в Mango ID для загрузки не требуется.",
+    "en": "Updates are shared with the Mango catalog. Uploads do not require Mango ID."
+  },
+  "apk.standalone": {
+    "ru": "Автономный режим. Приложение получает обновления с этого сервера SocialNet.",
+    "en": "Standalone mode. The app receives updates from this SocialNet server."
+  },
+  "apk.mb": {
+    "ru": "МБ",
+    "en": "MB"
+  },
+  "apk.hashes": {
+    "ru": "Контрольная сумма и подпись",
+    "en": "Checksum and signature"
+  },
+  "apk.cert": {
+    "ru": "SHA-256 сертификата канала",
+    "en": "Channel certificate SHA-256"
+  },
+  "apk.none": {
+    "ru": "В этом канале ещё нет обновлений.",
+    "en": "No updates in this channel yet."
+  },
+  "apk.new": {
+    "ru": "Новый выпуск",
+    "en": "New release"
+  },
+  "apk.same": {
+    "ru": "Выберите полный APK с прежней подписью канала и бо́льшим кодом версии. Файл пройдёт проверку ClamAV до публикации.",
+    "en": "Select a full APK with the same signing key and a higher version code. ClamAV will check the file before publication."
+  },
+  "apk.first": {
+    "ru": "Выберите полный подписанный APK SocialNet. При первой публикации сервер запомнит сертификат этого канала.",
+    "en": "Select a signed full SocialNet APK. The first publication pins the certificate for this channel."
+  },
+  "apk.file": {
+    "ru": "Выбрать APK",
+    "en": "Select APK"
+  },
+  "apk.verify": {
+    "ru": "Загрузить и проверить",
+    "en": "Upload and verify"
+  },
+  "apk.draft": {
+    "ru": "Проверено · черновик",
+    "en": "Verified draft"
+  },
+  "apk.notes": {
+    "ru": "Что изменилось в этой версии",
+    "en": "What’s new in this version"
+  },
+  "apk.publish": {
+    "ru": "Опубликовать обновление",
+    "en": "Publish update"
+  },
+  "apk.discard": {
+    "ru": "Удалить черновик",
+    "en": "Delete draft"
+  },
+  "apk.confirmDiscard": {
+    "ru": "Удалить черновик {version} ({code})? Опубликованная версия сохранится.",
+    "en": "Delete the {version} ({code}) draft? The active version will stay available."
+  },
+  "apk.confirmPublish": {
+    "ru": "Опубликовать SocialNet {version} ({code})? Канал «{channel}».",
+    "en": "Publish SocialNet {version} ({code}) to {channel}?"
+  },
+  "apk.loading": {
+    "ru": "Проверяем версии…",
+    "en": "Checking versions…"
+  },
+  "apk.checking": {
+    "ru": "Загружаем APK и проверяем файл, подпись и версию…",
+    "en": "Uploading and checking the file, signature and version…"
+  },
+  "apk.saving": {
+    "ru": "Сохраняем изменения…",
+    "en": "Saving changes…"
+  },
+  "apk.published": {
+    "ru": "Обновление опубликовано. Приложение увидит его при следующей проверке.",
+    "en": "Update published. Devices will see it on their next check."
+  },
+  "apk.discarded": {
+    "ru": "Черновик удалён.",
+    "en": "Draft deleted."
+  },
+  "apk.network": {
+    "ru": "Связь прервалась. Обновите данные, чтобы проверить результат.",
+    "en": "Connection lost. Refresh to check the result."
+  },
+  "apk.apk_invalid": {
+    "ru": "Нужен полный APK com.socialnet.mobile с номером и названием версии.",
+    "en": "Select a complete com.socialnet.mobile APK with a version code and name."
+  },
+  "apk.apk_signer": {
+    "ru": "Подпись не прошла проверку. Используйте исходный ключ этого канала.",
+    "en": "Signature verification failed. Use the original key for this channel."
+  },
+  "apk.apk_channel": {
+    "ru": "APK предназначен для другого канала.",
+    "en": "This APK is for another channel."
+  },
+  "apk.apk_version": {
+    "ru": "Код версии должен быть выше опубликованного.",
+    "en": "The version code must exceed the published code."
+  },
+  "apk.apk_stale": {
+    "ru": "Черновик изменился. Обновите данные.",
+    "en": "Draft changed. Refresh before continuing."
+  },
+  "apk.apk_notes": {
+    "ru": "Укажите описание до 280 символов.",
+    "en": "Enter release notes of up to 280 characters."
+  },
+  "apk.apk_busy": {
+    "ru": "Уже выполняется операция с APK. Повторите позже.",
+    "en": "Another APK operation is in progress. Try again later."
+  },
+  "apk.apk_catalog": {
+    "ru": "Не удалось сверить версию с каталогом Mango. Повторите позже.",
+    "en": "Could not check the Mango catalog. Try again later."
+  },
+  "apk.apk_storage": {
+    "ru": "Не удалось сохранить или прочитать APK.",
+    "en": "Unable to store or read the APK."
+  },
+  "apk.apk_space": {
+    "ru": "На сервере недостаточно места.",
+    "en": "Insufficient server disk space."
+  },
+  "apk.apk_file": {
+    "ru": "Выберите файл APK.",
+    "en": "Choose an APK file."
+  },
+  "apk.scan_limit": {
+    "ru": "Файл превышает возможности антивирусной проверки.",
+    "en": "File exceeds the antivirus scan limit."
+  },
+  "apk.unsafe_file": {
+    "ru": "Файл не прошёл антивирусную проверку.",
+    "en": "File rejected by the antivirus scanner."
+  },
+  "apk.scan_unavailable": {
+    "ru": "Антивирус временно недоступен. Файл не опубликован.",
+    "en": "The antivirus scanner is unavailable. Nothing was published."
   }
 } as const;
