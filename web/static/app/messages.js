@@ -225,7 +225,7 @@ export function ChatPage({ id }) {
                 return m;
             if (x.reply?.id !== m.id)
                 return x;
-            return { ...x, reply: m.deleted_at ? { id: m.id, deleted: true } : { ...x.reply, snippet: Array.from(m.body || "").slice(0, 160).join("") } };
+            return { ...x, reply: m.deleted_at ? { id: m.id, deleted: true } : { ...x.reply, deleted: false, author_id: m.sender_id, snippet: Array.from(m.body || "").slice(0, 160).join("") } };
         }) ?? null);
         setReply(x => x?.id === m.id ? (m.deleted_at ? null : m) : x);
         setPinned(x => x?.id === m.id ? m : x);
@@ -265,7 +265,7 @@ export function ChatPage({ id }) {
     function edit(m) { if (sending.current)
         return; draft.current = text; setText(m.body || ""); setEditing(m); setReply(null); setMenu(null); }
     function cancelEdit() { setEditing(null); setText(draft.current); }
-    async function remove(m) { setMenu(null); if (!confirm("Удалить сообщение у всех участников?"))
+    async function remove(m) { setMenu(null); if (!confirm(t("trash.remove")))
         return; try {
         updateMessage(await del(`/conversations/${id}/messages/${m.id}`));
         if (editing?.id === m.id)
@@ -435,7 +435,7 @@ export function ChatPage({ id }) {
                 h(Icon, { name: "phone" })),
             h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", onClick: () => setShowSearch(!showSearch) },
                 h(Icon, { name: "search" })),
-            conv && h(ChatTools, { key: id, id: id, group: conv.kind === "group" })),
+            conv && h(ChatTools, { restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
         nativeCall && conv?.peer && h("div", { class: "music-panel" },
             h("p", null,
                 nativeCall === "video" ? "Видеозвонок" : "Аудиозвонок",
@@ -519,7 +519,8 @@ export function ChatPage({ id }) {
                     h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
                         new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
                         m.edited_at && !m.deleted_at && " · изменено"),
-                    m.sender_id !== self && !m.deleted_at && h(MessageReport, { id: m.id })),
+                    m.sender_id !== self && !m.deleted_at && h(MessageReport, { key: m.id, id: m.id, encrypted: m.encrypted })),
+                !m.deleted_at && m.encrypted && m.sender_id === self && h("button", { class: "ghost", onClick: () => void remove(m) }, t("trash.delete")),
                 !m.deleted_at && !m.encrypted && h("div", { class: "message-actions" },
                     h("button", { class: "icon-btn", "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C", "aria-expanded": menu === m.id, onClick: () => setMenu(menu === m.id ? null : m.id) }, "\u2022\u2022\u2022"),
                     menu === m.id && h("div", { class: "message-menu" },

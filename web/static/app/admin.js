@@ -1,3 +1,4 @@
+import { translate as t } from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
 import { VerificationAdmin } from "./verification.js";
@@ -354,7 +355,7 @@ function AdminProfileEditor({ user: u, onSaved }) {
             await put(`/admin/users/${u.id}/password`, { password });
             setPassword("");
             setRepeat("");
-            setNote("Новый пароль установлен. Старые сеансы завершены.");
+            setNote(t("reset.assigned"));
         }
         else {
             await put(`/admin/users/${u.id}/profile`, { first_name: first, last_name: last, email, birthday: birthday || null, created_at: created === localDate(u.created_at) ? u.created_at : new Date(created).toISOString() });
@@ -388,8 +389,8 @@ function AdminProfileEditor({ user: u, onSaved }) {
                 h("input", { type: "datetime-local", value: created, onInput: e => setCreated(e.currentTarget.value) }))),
         h("p", { class: "muted" }, "\u041F\u0440\u0438 \u0441\u043C\u0435\u043D\u0435 email \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435 \u0430\u0434\u0440\u0435\u0441\u0430 \u0441\u043D\u0438\u043C\u0430\u0435\u0442\u0441\u044F, \u0441\u0442\u0430\u0440\u044B\u0435 \u0441\u0435\u0430\u043D\u0441\u044B \u0438 \u0441\u0441\u044B\u043B\u043A\u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u043E\u0442\u0437\u044B\u0432\u0430\u044E\u0442\u0441\u044F. \u0412\u0440\u0435\u043C\u044F \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0438 \u0443\u043A\u0430\u0437\u0430\u043D\u043E \u0432 \u0447\u0430\u0441\u043E\u0432\u043E\u043C \u043F\u043E\u044F\u0441\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430."),
         h("button", { type: "button", class: "primary", disabled: busy || !first.trim() || !email.trim() || !created, onClick: () => save(false) }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0434\u0430\u043D\u043D\u044B\u0435"),
-        !u.is_bot && h(Fragment, null,
-            h("h3", null, "\u0417\u0430\u0434\u0430\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u043F\u0430\u0440\u043E\u043B\u044C"),
+        !u.is_bot && me()?.id !== u.id && !u.banned_at && h(Fragment, null,
+            h("h3", null, t("reset.temporary")),
             h("div", { class: "admin-edit-fields" },
                 h("label", null,
                     "\u041D\u043E\u0432\u044B\u0439 \u043F\u0430\u0440\u043E\u043B\u044C",
@@ -397,7 +398,7 @@ function AdminProfileEditor({ user: u, onSaved }) {
                 h("label", null,
                     "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u0430\u0440\u043E\u043B\u044C",
                     h("input", { type: "password", autoComplete: "new-password", value: repeat, onInput: e => setRepeat(e.currentTarget.value) }))),
-            h("p", { class: "muted" }, "\u041E\u0442 8 \u0434\u043E 128 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432. \u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043F\u0430\u0440\u043E\u043B\u044C \u043F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u043D\u0435\u043B\u044C\u0437\u044F."),
+            h("p", { class: "muted" }, t("reset.explain")),
             h("button", { type: "button", class: "ghost danger", disabled: busy || password.length < 8 || password !== repeat, onClick: () => save(true) }, "\u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u043F\u0430\u0440\u043E\u043B\u044C")),
         h(ErrorLine, { error: error }),
         note && h("p", { class: "note", role: "status" }, note));
@@ -433,6 +434,10 @@ function UserCardView({ id }) {
         return h(Loading, null);
     const u = card.data;
     const self = me()?.id === u.id;
+    const forceReset = () => {
+        if (confirm(t("reset.ask", { email: u.email })))
+            run(() => post(`/admin/users/${u.id}/password-reset`, { require_change: true }), t("reset.done"));
+    };
     const reset = () => {
         const revoke = confirm(`Отправить ${u.email} письмо со ссылкой для смены пароля?\n\nОК — отправить и завершить все сеансы (если аккаунт мог быть угнан).\nОтмена — ничего не делать.`);
         if (revoke)
@@ -506,6 +511,7 @@ function UserCardView({ id }) {
         can("finance.manage") && h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
         can("users.manage") && h(AdminProfileEditor, { key: id, user: u, onSaved: () => card.reload() }),
         !self && !u.is_bot && (h("div", { class: "row" },
+            can("users.manage") && !u.banned_at && !u.is_bot && me()?.id !== u.id && h("button", { class: "ghost danger", onClick: forceReset }, t("reset.force")),
             can("users.manage") && !u.banned_at && h("button", { class: "ghost", onClick: reset }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u0434\u043B\u044F \u0441\u0431\u0440\u043E\u0441\u0430 \u043F\u0430\u0440\u043E\u043B\u044F"),
             can("users.manage") && h("button", { class: "ghost", onClick: () => confirm("Завершить все сеансы и отозвать токены приложений?") && run(() => post(`/admin/users/${u.id}/revoke-sessions`), "Все сеансы завершены.") }, "\u0412\u044B\u0439\u0442\u0438 \u043E\u0442\u043E\u0432\u0441\u044E\u0434\u0443"),
             can("users.ban") && (u.banned_at
@@ -596,6 +602,9 @@ function ReportsTab() {
         !list.data ? h(Loading, null) : list.data.items.length === 0 ? h(Empty, null, "\u0416\u0430\u043B\u043E\u0431 \u043D\u0435\u0442.") : (h("ul", { class: "plain-list reports" }, list.data.items.map((r) => (h("li", { key: r.id, "data-type": r.target_type },
             h("span", null,
                 h(ReportCard, { r: r }),
+                r.submitted_excerpt && h("div", { class: "card" },
+                    h("strong", null, t("report.unverified")),
+                    h("blockquote", { class: "staff-message-text" }, r.submitted_excerpt)),
                 "\u00AB",
                 r.reason,
                 "\u00BB",

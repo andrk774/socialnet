@@ -173,7 +173,7 @@ export function ChatPage({ id }: { id: number }) {
     setMsgs(xs=>xs?.map(x=>{
       if(x.id===m.id)return m;
       if(x.reply?.id!==m.id)return x;
-      return {...x,reply:m.deleted_at?{id:m.id,deleted:true}:{...x.reply,snippet:Array.from(m.body||"").slice(0,160).join("")}};
+      return {...x,reply:m.deleted_at?{id:m.id,deleted:true}:{...x.reply,deleted:false,author_id:m.sender_id,snippet:Array.from(m.body||"").slice(0,160).join("")}};
     })??null);
     setReply(x=>x?.id===m.id?(m.deleted_at?null:m):x);
     setPinned(x=>x?.id===m.id?m:x);
@@ -204,7 +204,7 @@ export function ChatPage({ id }: { id: number }) {
   useEffect(()=>on("message_updated",(m:Message)=>{if(m.conversation_id===id)updateMessage(m);}),[id]);
   function edit(m:Message){if(sending.current)return;draft.current=text;setText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
   function cancelEdit(){setEditing(null);setText(draft.current);}
-  async function remove(m:Message){setMenu(null);if(!confirm("Удалить сообщение у всех участников?"))return;try{updateMessage(await del<Message>(`/conversations/${id}/messages/${m.id}`));if(editing?.id===m.id)cancelEdit();}catch(e){setError(e);}}
+  async function remove(m:Message){setMenu(null);if(!confirm(t("trash.remove")))return;try{updateMessage(await del<Message>(`/conversations/${id}/messages/${m.id}`));if(editing?.id===m.id)cancelEdit();}catch(e){setError(e);}}
   async function star(mid:number){
     const important=!stars.ids.includes(mid);setMenu(null);
     if(await stars.change(mid,important))setNotice(important?t("stars.saved"):t("stars.removed"));
@@ -300,7 +300,7 @@ export function ChatPage({ id }: { id: number }) {
 
   return (
     <section class="chat">
-      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools key={id} id={id} group={conv.kind==="group"}/>}</header>
+      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
       {reactions.failed&&<button class="link" onClick={()=>void reactions.refresh()}>{t("chat.retryReactions")}</button>}
@@ -338,7 +338,8 @@ export function ChatPage({ id }: { id: number }) {
                 <VoiceNote key={a.id} url={a.url} seconds={a.duration_sec ?? 0} />
               ))}
               {!m.deleted_at&&<ReactionBar state={reactions} self={self} mid={m.id}/>}
-              <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport id={m.id}/>}</div>
+              <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport key={m.id} id={m.id} encrypted={m.encrypted}/>}</div>
+              {!m.deleted_at&&m.encrypted&&m.sender_id===self&&<button class="ghost" onClick={()=>void remove(m)}>{t("trash.delete")}</button>}
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
                 <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ {t("chat.reply")}</button>
                 {(m.body||m.attachments.length>0)&&<button onClick={()=>{setMenu(null);setForward(m)}}>↗ Переслать сообщение</button>}

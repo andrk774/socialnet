@@ -144,27 +144,8 @@ func (s *Server) handleSendToConversation(w http.ResponseWriter, r *http.Request
 		return
 	}
 	me := userIDFrom(r.Context())
-	if conv.Kind == "direct" {
-		// в личном диалоге правила собеседника (блокировка, приватность) действуют всегда
-		peer, err := s.store.UserByID(r.Context(), conv.Peer(me))
-		if err != nil {
-			s.internalError(w, r, err)
-			return
-		}
-		rel, err := s.store.Relationship(r.Context(), me, peer.ID)
-		if err != nil {
-			s.internalError(w, r, err)
-			return
-		}
-		allowed, err := s.mayMessage(r.Context(), me, peer.ID, peer.MessagePrivacy, rel)
-		if err != nil {
-			s.internalError(w, r, err)
-			return
-		}
-		if peer.BannedAt != nil || !allowed {
-			writeError(w, http.StatusForbidden, "privacy", "this user does not accept messages from you")
-			return
-		}
+	if !s.canDeliverToChat(w, r, conv, me) {
+		return
 	}
 	s.deliver(w, r, conv, req)
 }
@@ -774,4 +755,30 @@ func (s *Server) handleGetKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user_id": target.ID, "identity_key": key, "updated_at": updated})
+}
+
+func (s *Server) canDeliverToChat(w http.ResponseWriter, r *http.Request, conv *store.ConvInfo, me int64) bool {
+	if conv.Kind == "direct" {
+		// в личном диалоге правила собеседника (блокировка, приватность) действуют всегда
+		peer, err := s.store.UserByID(r.Context(), conv.Peer(me))
+		if err != nil {
+			s.internalError(w, r, err)
+			return false
+		}
+		rel, err := s.store.Relationship(r.Context(), me, peer.ID)
+		if err != nil {
+			s.internalError(w, r, err)
+			return false
+		}
+		allowed, err := s.mayMessage(r.Context(), me, peer.ID, peer.MessagePrivacy, rel)
+		if err != nil {
+			s.internalError(w, r, err)
+			return false
+		}
+		if peer.BannedAt != nil || !allowed {
+			writeError(w, http.StatusForbidden, "privacy", "this user does not accept messages from you")
+			return false
+		}
+	}
+	return true
 }

@@ -16,9 +16,12 @@ func (s *Store) StartSession(ctx context.Context, userID int64, hash []byte, ttl
 	var sid string
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO refresh_tokens (user_id, token_hash, user_agent, ip, expires_at)
-		VALUES ($1, $2, $3, $4, now() + $5::interval)
+		SELECT id,$2,$3,$4,now()+$5::interval FROM users WHERE id=$1 AND NOT password_reset_required FOR SHARE
 		RETURNING session_id::text`,
 		userID, hash, truncate(meta.UserAgent, 512), meta.IP, ttl).Scan(&sid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrResetRequired
+	}
 	return sid, err
 }
 
@@ -264,4 +267,57 @@ func (s *Store) SecurityEvents(ctx context.Context, userID, before int64, limit 
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+var ErrResetRequired = errors.New("password reset required")
+
+// BeginForcedReset locks the same user row as StartSession. Every old credential
+// is revoked before the one-use email link is inserted in this transaction.
+func (s *Store) BeginForcedReset(ctx context.Context, id int64, email string, hash []byte, ttl time.Duration) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE users SET password_reset_required=true WHERE id=$1 AND email=$2 AND banned_at IS NULL AND system_identity IS NULL AND bot_community_id IS NULL`, id, email)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		if err = revokeCredentialsTx(ctx, tx, id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO auth_tokens(user_id,purpose,token_hash,expires_at) VALUES($1,'reset_password',$2,now()+$3::interval)`, id, hash, ttl)
+		return err
+	})
+}
+
+// Validate a replacement outside the transaction, then confirm the old hash
+// still matches before consuming the link. A rejected password leaves it usable.
+func (s *Store) ResetCandidate(ctx context.Context, hash []byte) (int64, string, bool, error) {
+	var id int64
+	var current string
+	var required bool
+	err := s.pool.QueryRow(ctx, `SELECT u.id,u.password_hash,u.password_reset_required FROM users u JOIN auth_tokens a ON a.user_id=u.id WHERE a.purpose='reset_password' AND a.token_hash=$1 AND a.used_at IS NULL AND a.expires_at>now()`, hash).Scan(&id, &current, &required)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return id, current, required, err
+}
+func (s *Store) FinishReset(ctx context.Context, id int64, token []byte, current, replacement string) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,password_reset_required=false,updated_at=now(),email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1 AND password_hash=$3`, id, replacement, current)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		tag, err = tx.Exec(ctx, `UPDATE auth_tokens SET used_at=now() WHERE user_id=$1 AND token_hash=$2 AND purpose='reset_password' AND used_at IS NULL AND expires_at>now()`, id, token)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrNotFound
+		}
+		return revokeCredentialsTx(ctx, tx, id)
+	})
 }

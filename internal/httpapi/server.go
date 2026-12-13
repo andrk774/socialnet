@@ -507,6 +507,8 @@ func (s *Server) Router() http.Handler {
 				r.Get("/conversations/{id}/important", s.handleMessageStars)
 				r.Put("/conversations/{id}/messages/{mid}/important", s.handleSetMessageStar)
 				r.Delete("/conversations/{id}/messages/{mid}/important", s.handleSetMessageStar)
+				r.Get("/conversations/{id}/trash", s.handleMessageTrash)
+				r.Post("/conversations/{id}/messages/{mid}/restore", s.handleEditMessage)
 				r.Put("/conversations/{id}/messages/{mid}", s.handleEditMessage)
 				r.Delete("/conversations/{id}/messages/{mid}", s.handleEditMessage)
 				r.Post("/conversations/{id}/read", s.handleMarkRead)

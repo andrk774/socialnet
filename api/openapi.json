@@ -2344,6 +2344,9 @@
       "type": "string",
       "format": "uuid"
      },
+     "submitted_excerpt": {
+      "type": "string"
+     },
      "reason": {
       "type": "string"
      },
@@ -7703,7 +7706,7 @@
     "tags": [
      "admin"
     ],
-    "summary": "Set new password and revoke sessions",
+    "summary": "Assign a temporary password, revoke sessions and require email reset before login",
     "operationId": "put_api_v1_admin_users_id_password",
     "parameters": [
      {
@@ -7782,6 +7785,9 @@
         "properties": {
          "revoke_sessions": {
           "type": "boolean"
+         },
+         "require_change": {
+          "type": "boolean"
          }
         }
        }
@@ -7801,11 +7807,15 @@
           },
           "sessions_revoked": {
            "type": "boolean"
+          },
+          "require_change": {
+           "type": "boolean"
           }
          },
          "required": [
           "sent_to",
-          "sessions_revoked"
+          "sessions_revoked",
+          "require_change"
          ]
         }
        }
@@ -23848,6 +23858,60 @@
     "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
    }
   },
+  "/api/v1/conversations/{id}/messages/{mid}/restore": {
+   "post": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Вернуть своё сообщение в исходный чат",
+    "operationId": "post_api_v1_conversations_id_messages_mid_restore",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Message"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/conversations/{id}/pin": {
    "get": {
     "tags": [
@@ -24588,6 +24652,110 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/conversations/{id}/trash": {
+   "get": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Корзина автора за 30 дней",
+    "operationId": "get_api_v1_conversations_id_trash",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "body": {
+              "type": "string"
+             },
+             "encrypted": {
+              "type": "boolean"
+             },
+             "files": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "expires_at": {
+              "type": "string",
+              "format": "date-time"
+             }
+            },
+            "required": [
+             "id",
+             "body",
+             "encrypted",
+             "files",
+             "expires_at"
+            ]
+           }
+          },
+          "more": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "items",
+          "more"
+         ]
         }
        }
       }
@@ -39028,7 +39196,7 @@
     "tags": [
      "moderation"
     ],
-    "summary": "Пожаловаться",
+    "summary": "Жалоба с добровольным фрагментом для зашифрованного сообщения",
     "operationId": "post_api_v1_reports",
     "requestBody": {
      "required": true,
@@ -39040,6 +39208,7 @@
          "target_type": {
           "type": "string",
           "enum": [
+           "message",
            "post",
            "comment",
            "user",
@@ -39061,6 +39230,13 @@
          "target_uuid": {
           "type": "string",
           "format": "uuid"
+         },
+         "share_excerpt": {
+          "type": "boolean"
+         },
+         "submitted_excerpt": {
+          "type": "string",
+          "maxLength": 4000
          },
          "reason": {
           "type": "string"

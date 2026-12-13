@@ -149,6 +149,7 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 			`DELETE FROM platform_submissions WHERE author_id = $1`,
 			`DELETE FROM post_drafts WHERE user_id = $1`,
 			`DELETE FROM scheduled_messages WHERE sender_id = $1`,
+			`DELETE FROM message_trash WHERE owner_id=$1`,
 			`DELETE FROM video_progress WHERE user_id = $1`,
 			`DELETE FROM live_streams WHERE owner_id = $1`,
 			`DELETE FROM live_reminders WHERE user_id = $1`,

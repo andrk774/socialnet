@@ -4,7 +4,9 @@ import { ChatDialog } from "./chatdialog.js";
 import { ChatExtensions } from "./chatextensions.js";
 import { CallRoomsCard } from "./conference.js";
 import { Icon } from "./shellparts.js";
-export function ChatTools({ id, group }) {
+import { MessageTrash } from "./message-trash.js";
+import { translate as t } from "./i18n.js";
+export function ChatTools({ id, group, restore }) {
     const [panel, setPanel] = useState(null);
     const topics = group ? "Темы и отложенные сообщения" : "Отложенные сообщения";
     return h("div", { class: "chat-tools" },
@@ -13,7 +15,7 @@ export function ChatTools({ id, group }) {
                 h("circle", { cx: "5", cy: "12", r: "2" }),
                 h("circle", { cx: "12", cy: "12", r: "2" }),
                 h("circle", { cx: "19", cy: "12", r: "2" }))),
-        panel && h(ChatDialog, { title: panel === "menu" ? "Возможности беседы" : panel === "room" ? "Комната звонка" : topics, close: () => setPanel(null), back: panel !== "menu" ? () => setPanel("menu") : undefined }, panel === "menu" ? h("div", { class: "chat-tool-options" },
+        panel && h(ChatDialog, { title: panel === "trash" ? t("trash.title") : panel === "menu" ? "Возможности беседы" : panel === "room" ? "Комната звонка" : topics, close: () => setPanel(null), back: panel !== "menu" ? () => setPanel("menu") : undefined }, panel === "menu" ? h("div", { class: "chat-tool-options" },
             h("button", { type: "button", onClick: () => setPanel("room") },
                 h("span", { class: "chat-tool-symbol" },
                     h(Icon, { name: "phone" })),
@@ -27,5 +29,10 @@ export function ChatTools({ id, group }) {
                 h("span", null,
                     h("strong", null, topics),
                     h("small", null, group ? "Обсуждения и отправка в нужное время" : "Подготовьте сообщение заранее")),
-                h("span", { "aria-hidden": "true" }, "\u203A"))) : panel === "room" ? h(CallRoomsCard, { conversationID: id }) : h(ChatExtensions, { id: id, group: group })));
+                h("span", { "aria-hidden": "true" }, "\u203A")),
+            h("button", { type: "button", onClick: () => setPanel("trash") },
+                h("span", { class: "chat-tool-symbol" },
+                    h(Icon, { name: "trash" })),
+                h("strong", null, t("trash.title")),
+                h("span", { "aria-hidden": "true" }, "\u203A"))) : panel === "trash" ? h(MessageTrash, { id: id, restore: restore }) : panel === "room" ? h(CallRoomsCard, { conversationID: id }) : h(ChatExtensions, { id: id, group: group })));
 }

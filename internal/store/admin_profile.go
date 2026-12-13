@@ -50,7 +50,7 @@ func (s *Store) AdminUpdateProfile(ctx context.Context, id int64, p AdminProfile
 }
 func (s *Store) AdminSetPassword(ctx context.Context, id int64, hash string) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,updated_at=now() WHERE id=$1 AND bot_community_id IS NULL AND system_identity IS NULL`, id, hash)
+		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,password_reset_required=true,updated_at=now() WHERE id=$1 AND bot_community_id IS NULL AND system_identity IS NULL`, id, hash)
 		if err != nil {
 			return err
 		}
