@@ -113,8 +113,7 @@ func toSelf(u *store.User) selfView {
 	}
 }
 
-// profileView — чужой профиль. Закрытый профиль показывает только имя и аватар,
-// как во ВКонтакте.
+// profileView — чужой профиль. Закрытый профиль показывает только имя и аватар.
 type profileView struct {
 	ID           int64        `json:"id"`
 	Username     string       `json:"username"`

@@ -1,4 +1,4 @@
-// socialnet's own preset format. VK mask.json packages are not compatible.
+// socialnet's own preset format. Third-party mask.json packages are not compatible.
 export const maskKinds = ['glasses', 'cat', 'crown', 'hearts'];
 export function parseMaskPreset(text) {
     if (text.length > 16384)

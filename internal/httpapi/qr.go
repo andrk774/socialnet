@@ -78,7 +78,7 @@ func (s *Server) handleQRScan(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/events/"+strconv.FormatInt(id, 10)+"?from=qr", http.StatusFound)
 }
 
-// linkPreviewBot: Telegram, VK, WhatsApp и поисковики открывают ссылку ради
+// linkPreviewBot: Telegram, WhatsApp и поисковики открывают ссылку ради
 // превью — это не скан.
 func linkPreviewBot(ua string) bool {
 	ua = strings.ToLower(ua)

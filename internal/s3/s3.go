@@ -1,5 +1,5 @@
 // Package s3 — клиент S3-совместимых хранилищ (MinIO, Yandex Object Storage,
-// VK Cloud, AWS) с подписью AWS Signature V4. Только нужные операции:
+// AWS и другие) с подписью AWS Signature V4. Только нужные операции:
 // PutObject, GetObject (с Range), DeleteObject, ListObjectsV2, presign.
 package s3
 

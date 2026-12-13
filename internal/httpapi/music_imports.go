@@ -26,7 +26,7 @@ func (s *Server) handleMusicImportCapabilities(w http.ResponseWriter, r *http.Re
 func (s *Server) handleImportedTrack(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "key")
 	if !vkImportKey.MatchString(key) {
-		writeError(w, 400, "invalid_import_key", "invalid VK import key")
+		writeError(w, 400, "invalid_import_key", "invalid music import key")
 		return
 	}
 	owner := userIDFrom(r.Context())

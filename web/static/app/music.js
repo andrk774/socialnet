@@ -12,7 +12,7 @@ import { Icon } from "./shellparts.js";
 import { navigate, usePath } from "./router.js";
 import { MusicDownloads, OfflineMusic } from "./offlinemusic.js";
 import { MusicImport } from "./musicimport.js";
-import { VKMusicImport } from "./vkimport.js";
+import { VKMusicImport } from "./browsermusicimport.js";
 export function MusicPage({ userId, active = true, onPlayerChange }) {
     const [tab, setTab] = useState("home");
     useEffect(() => {

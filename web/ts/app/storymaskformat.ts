@@ -1,4 +1,4 @@
-// socialnet's own preset format. VK mask.json packages are not compatible.
+// socialnet's own preset format. Third-party mask.json packages are not compatible.
 export const maskKinds=['glasses','cat','crown','hearts'] as const;
 export type MaskKind=typeof maskKinds[number];
 export interface MaskEffect {kind:MaskKind;anchor:'image';x:number;y:number;size:number;rotation:number}

@@ -9,7 +9,7 @@ interface Group {
   missing: string;
 }
 interface Method {
-  vk_method: string;
+  reference_method: string;
   group: string;
   status_code: string;
   status: string;
@@ -43,12 +43,12 @@ export function APIComparison() {
   const rows = data.data?.methods.filter(method =>
     (!group || method.group === group) &&
     (!status || method.status_code === status) &&
-    `${method.vk_method} ${method.local_route} ${method.note}`.toLowerCase().includes(query.toLowerCase())
+    `${method.reference_method} ${method.local_route} ${method.note}`.toLowerCase().includes(query.toLowerCase())
   ) ?? [];
   const selected = data.data?.groups.find(item => item.name === group);
 
   return <section class="library-panel">
-    <h1>Сопоставление с VK API</h1>
+    <h1>Сопоставление с эталонной схемой API</h1>
     <ErrorLine error={data.error}/>
     {!data.data && !data.error ? <Loading/> : data.data && <>
       <p>{data.data.source}. {data.data.method_count} методов в {data.data.group_count} группах.</p>
@@ -72,10 +72,10 @@ export function APIComparison() {
       <label>Поиск по методу и описанию<input type="search" value={query} onInput={event => {setQuery(event.currentTarget.value); setLimit(50)}}/></label>
       <p aria-live="polite">Найдено: {rows.length}</p>
       <div style={{overflowX: 'auto'}}><table>
-        <thead><tr><th>Метод VK</th><th>Результат</th><th>Связанная операция SocialNet</th></tr></thead>
-        <tbody>{rows.slice(0, limit).map(method => <tr key={method.vk_method}>
-          <td><a href={method.source_url} target="_blank" rel="noopener noreferrer"><code>{method.vk_method}</code></a>
-            <details><summary>Параметры и токены VK</summary><p>{method.parameters || 'Параметры не указаны'}</p><p>{method.token_types}</p></details>
+        <thead><tr><th>Метод из схемы</th><th>Результат</th><th>Связанная операция SocialNet</th></tr></thead>
+        <tbody>{rows.slice(0, limit).map(method => <tr key={method.reference_method}>
+          <td><a href={method.source_url} target="_blank" rel="noopener noreferrer"><code>{method.reference_method}</code></a>
+            <details><summary>Параметры и токены из схемы</summary><p>{method.parameters || 'Параметры не указаны'}</p><p>{method.token_types}</p></details>
           </td>
           <td><strong>{method.status}</strong><p>{method.note}</p></td>
           <td><code>{method.local_route || '—'}</code><p>{method.third_party_access}</p></td>

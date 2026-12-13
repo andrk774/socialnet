@@ -14,7 +14,7 @@ import { navigate, usePath } from "./router.js";
 
 import { MusicDownloads, OfflineMusic } from "./offlinemusic.js";
 import { MusicImport } from "./musicimport.js";
-import { VKMusicImport } from "./vkimport.js";
+import { VKMusicImport } from "./browsermusicimport.js";
 
 export interface Track { id: string; title: string; artist: string; duration_sec: number; url: string; cover_url?: string; cover_large_url?: string; cover_thumb_url?: string; cover_original_url?: string; cover_width?: number; cover_height?: number; in_my_music: boolean }
 interface Playlist { id: number; title: string; track_count: number; tracks?: Track[] }

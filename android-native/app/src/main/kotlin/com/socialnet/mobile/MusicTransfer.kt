@@ -119,7 +119,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
     if(service==null){
      TransferArtwork(Modifier.align(Alignment.CenterHorizontally).width(180.dp).height(130.dp))
      Text("Перенос музыки",fontSize=28.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
-     Button(onClick={vk=true},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.MusicNote,null);Spacer(Modifier.width(10.dp));Text("Из VK · треки и обложки")}
+     Button(onClick={vk=true},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.MusicNote,null);Spacer(Modifier.width(10.dp));Text("Из браузера · треки и обложки")}
      Text("Соберите любимые треки в SocialNet",fontSize=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
      Spacer(Modifier.height(12.dp));Text("Откуда перенести?",fontSize=24.sp,fontWeight=FontWeight.SemiBold)
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(24.dp)){

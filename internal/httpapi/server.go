@@ -188,7 +188,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 		avStore: avStore,
 		avSem:   make(chan struct{}, 2),
 
-		appLimiter:     lim("app", 5, 20),  // как у ВКонтакте: несколько запросов в секунду
+		appLimiter:     lim("app", 5, 20),  // несколько запросов в секунду
 		botLimiter:     lim("bot", 20, 40), // ботам — больше
 		callbackClient: safehttp.Client(10 * time.Second),
 	}

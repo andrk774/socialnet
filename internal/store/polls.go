@@ -31,7 +31,7 @@ func createPoll(ctx context.Context, tx pgx.Tx, postID int64, p *NewPoll) error 
 }
 
 // decodePoll: число голосов по вариантам видно тому, кто уже проголосовал,
-// автору и всем после закрытия опроса — как во ВКонтакте.
+// автору и всем после закрытия опроса.
 func decodePoll(raw []byte, isAuthor bool) (*Poll, error) {
 	var p Poll
 	if err := json.Unmarshal(raw, &p); err != nil {

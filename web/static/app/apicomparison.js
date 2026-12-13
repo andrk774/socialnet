@@ -14,10 +14,10 @@ export function APIComparison() {
     const [limit, setLimit] = useState(50);
     const rows = data.data?.methods.filter(method => (!group || method.group === group) &&
         (!status || method.status_code === status) &&
-        `${method.vk_method} ${method.local_route} ${method.note}`.toLowerCase().includes(query.toLowerCase())) ?? [];
+        `${method.reference_method} ${method.local_route} ${method.note}`.toLowerCase().includes(query.toLowerCase())) ?? [];
     const selected = data.data?.groups.find(item => item.name === group);
     return h("section", { class: "library-panel" },
-        h("h1", null, "\u0421\u043E\u043F\u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0441 VK API"),
+        h("h1", null, "\u0421\u043E\u043F\u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0441 \u044D\u0442\u0430\u043B\u043E\u043D\u043D\u043E\u0439 \u0441\u0445\u0435\u043C\u043E\u0439 API"),
         h(ErrorLine, { error: data.error }),
         !data.data && !data.error ? h(Loading, null) : data.data && h(Fragment, null,
             h("p", null,
@@ -65,15 +65,15 @@ export function APIComparison() {
                 h("table", null,
                     h("thead", null,
                         h("tr", null,
-                            h("th", null, "\u041C\u0435\u0442\u043E\u0434 VK"),
+                            h("th", null, "\u041C\u0435\u0442\u043E\u0434 \u0438\u0437 \u0441\u0445\u0435\u043C\u044B"),
                             h("th", null, "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442"),
                             h("th", null, "\u0421\u0432\u044F\u0437\u0430\u043D\u043D\u0430\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u044F SocialNet"))),
-                    h("tbody", null, rows.slice(0, limit).map(method => h("tr", { key: method.vk_method },
+                    h("tbody", null, rows.slice(0, limit).map(method => h("tr", { key: method.reference_method },
                         h("td", null,
                             h("a", { href: method.source_url, target: "_blank", rel: "noopener noreferrer" },
-                                h("code", null, method.vk_method)),
+                                h("code", null, method.reference_method)),
                             h("details", null,
-                                h("summary", null, "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0438 \u0442\u043E\u043A\u0435\u043D\u044B VK"),
+                                h("summary", null, "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0438 \u0442\u043E\u043A\u0435\u043D\u044B \u0438\u0437 \u0441\u0445\u0435\u043C\u044B"),
                                 h("p", null, method.parameters || 'Параметры не указаны'),
                                 h("p", null, method.token_types))),
                         h("td", null,

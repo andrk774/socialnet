@@ -63,8 +63,8 @@ jobs:
         run: python3 scripts/audit_api_contracts.py --check
       - name: Словарь браузера соответствует серверу
         run: python3 scripts/generate_i18n.py && git diff --exit-code web/ts/app/i18n-catalog.ts
-      - name: Полнота и актуальность сравнения с VK API
-        run: python3 tools/compare_vk_api.py --check
+      - name: Полнота и актуальность сравнения API
+        run: python3 tools/compare_reference_api.py --check
       - run: go vet ./...
       - name: Тесты с детектором гонок
         env:

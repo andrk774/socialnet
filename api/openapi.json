@@ -3,7 +3,7 @@
  "info": {
   "title": "Socialnet API",
   "version": "5.0",
-  "description": "Соцсеть в духе ВКонтакте. Авторизация: `Authorization: Bearer <access_token>` из /auth/login; refresh-токен — в HttpOnly-cookie. Ошибки — схема Error."
+  "description": "Социальная сеть SocialNet. Авторизация: `Authorization: Bearer <access_token>` из /auth/login; refresh-токен — в HttpOnly-cookie. Ошибки — схема Error."
  },
  "servers": [
   {
@@ -34146,7 +34146,7 @@
     "tags": [
      "music"
     ],
-    "summary": "Восстановить связь VK по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed",
+    "summary": "Восстановить связь источника по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed",
     "operationId": "post_api_v1_music_imports_restore",
     "requestBody": {
      "required": true,
@@ -34337,7 +34337,7 @@
     "tags": [
      "music"
     ],
-    "summary": "Результат импорта по ключу VK текущего пользователя; 404 — нет записи, 410 — трек снят",
+    "summary": "Результат импорта по ключу источника текущего пользователя; 404 — нет записи, 410 — трек снят",
     "operationId": "get_api_v1_music_imports_tracks_key",
     "parameters": [
      {
