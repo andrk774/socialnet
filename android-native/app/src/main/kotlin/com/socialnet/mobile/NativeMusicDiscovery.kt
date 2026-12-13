@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
@@ -16,23 +19,65 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c in seed+id)n=((n xor c.code.toLong())*16777619L) and 0xffffffffL;return n}
-@Composable internal fun NativeMusicDiscovery(api:SocialnetApi,mine:List<JSONObject>,session:MusicSession,onFull:()->Unit){
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun NativeMusicDiscovery(
+ api:SocialnetApi, mine:List<JSONObject>, session:MusicSession,
+ onTracks:()->Unit, onPlaylists:()->Unit, onDownloads:()->Unit, onFull:()->Unit
+){
  val context=LocalContext.current
  var catalog by remember{mutableStateOf(emptyList<JSONObject>())};var user by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(true)};var revision by remember{mutableIntStateOf(0)}
  var selected by remember{mutableStateOf<Pair<String,List<JSONObject>>?>(null)};var genresOpen by remember{mutableStateOf(false)}
  var tags by remember{mutableStateOf<Map<String,String>>(emptyMap())}
  val prefs=context.getSharedPreferences("music-discovery",0)
- LaunchedEffect(revision){busy=true;error="";try{user=api.request("/users/me").getLong("id").toString();catalog=api.request("/music/catalog").objectItems();val saved=JSONObject(prefs.getString("genres-$user","{}")?:"{}");tags=saved.keys().asSequence().associateWith{saved.getString(it)}}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{busy=false}}
- val seed=user+":"+java.time.LocalDate.now();val affinity=mine.groupingBy{it.optString("artist").trim().lowercase()}.eachCount();val mineIds=mine.map{it.optString("id")}.toSet()
- val ranked=catalog.distinctBy{it.optString("id")}.sortedWith(compareByDescending<JSONObject>{affinity[it.optString("artist").trim().lowercase()]?:0}.thenBy{discoveryScore(it.optString("id"),seed)})
- val choices=listOf("Для вас" to ranked.take(30),"Открытия" to ranked.filter{it.optString("id") !in mineIds}.take(30),"Плейлист дня" to ranked.take(80).sortedBy{discoveryScore(it.optString("id"),seed)}.take(30))
+ var mode by remember { mutableStateOf(MixMode.BLEND) }
+ var recent by remember { mutableStateOf(emptyList<JSONObject>()) }
+ var hidden by remember { mutableStateOf(emptySet<String>()) }
+ LaunchedEffect(revision) {
+  busy=true
+  error=""
+  try {
+   user=api.request("/users/me").getLong("id").toString()
+   mode=MixMode.entries.firstOrNull { it.name==prefs.getString("mix-mode-$user",null) } ?: MixMode.BLEND
+   val saved=JSONObject(prefs.getString("genres-$user","{}")?:"{}")
+   tags=saved.keys().asSequence().associateWith{saved.getString(it)}
+   val preferences=api.request("/music/preferences")
+   recent=preferences.objectItems("recent").distinctBy { it.optString("id") }
+   hidden=preferences.optJSONArray("hidden")?.let { ids ->
+    (0 until ids.length()).mapTo(mutableSetOf()) { ids.optString(it) }
+   }.orEmpty()
+   catalog=api.request("/music/catalog").objectItems()
+  }catch(e:CancellationException){throw e}
+  catch(e:Exception){error=mobileOperationError(e)}
+  finally{busy=false}
+ }
+ val seed=user+":"+java.time.LocalDate.now()
+ val ranked=remember(mine,catalog,hidden,seed){
+  val affinity=mine.groupingBy{it.optString("artist").trim().lowercase()}.eachCount()
+  catalog.distinctBy{it.optString("id")}.filterNot{it.optString("id") in hidden}
+   .sortedWith(compareByDescending<JSONObject>{affinity[it.optString("artist").trim().lowercase()]?:0}
+    .thenBy{discoveryScore(it.optString("id"),seed)})
+ }
+ val mix=remember(mine,ranked,hidden,mode){mixPool(mine,ranked,hidden,mode){it.optString("id")}}
+ val choices=listOf(
+  stringResource(R.string.library_for_you) to ranked.take(30),
+  stringResource(R.string.library_discoveries) to mixPool(mine,ranked,hidden,MixMode.DISCOVER){it.optString("id")},
+  stringResource(R.string.library_daily) to ranked.take(80).sortedBy{discoveryScore(it.optString("id"),seed)}.take(30)
+ ).filter{it.second.isNotEmpty()}
+ val recentTitle=stringResource(R.string.library_recent)
+ Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
+  MusicMixHeader(mode,mix.isNotEmpty(),!busy,user.isNotBlank(),onMode={
+   mode=it
+   prefs.edit().putString("mix-mode-$user",it.name).apply()
+  },onPlay={session.start(mix.shuffled(),0);onFull()})
+  MusicShortcuts(api,mine,recent,session.downloads,onTracks,{selected=recentTitle to recent},onPlaylists,onDownloads)
+ }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(horizontal=16.dp,vertical=12.dp)){
- Text("Подборки для вас",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+ if(choices.isNotEmpty())Text(stringResource(R.string.library_picks),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
- if(error.isNotBlank()){Text(error,color=MaterialTheme.colorScheme.error);TextButton(onClick={revision++}){Text("Повторить")}}
+ if(error.isNotBlank()){Text(error,color=MaterialTheme.colorScheme.error);TextButton(onClick={revision++}){Text(stringResource(R.string.library_retry))}}
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)){choices.forEach{choice->Column(Modifier.width(160.dp).clickable(enabled=choice.second.isNotEmpty()){selected=choice},verticalArrangement=Arrangement.spacedBy(6.dp)){
  Box(Modifier.size(160.dp).clip(RoundedCornerShape(20.dp))){Cover(api,choice.second.firstOrNull(),Modifier.fillMaxSize(),emitColor=false);Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.65f)))));Text(choice.first,Modifier.align(Alignment.BottomStart).padding(12.dp),style=MaterialTheme.typography.titleLarge,color=Color.White,fontWeight=FontWeight.Bold)}
- Text("${choice.second.size} треков",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+ Text(stringResource(R.string.library_count,choice.second.size),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
  }}}
  Text("Жанры",style=MaterialTheme.typography.titleMedium)
  val genres=listOf("Поп","Рок","Инди","Хип-хоп","Электроника","Джаз","Метал","Фолк","Другое")
@@ -40,6 +85,22 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
  TextButton(onClick={genresOpen=!genresOpen}){Text(if(genresOpen)"Скрыть настройку жанров"else "Настроить жанры")}
  if(genresOpen){Text("Жанры сохраняются на этом устройстве для вашего аккаунта.",style=MaterialTheme.typography.bodySmall);mine.forEach{track->var menu by remember{mutableStateOf(false)};Row{Text(track.optString("title"),Modifier.weight(1f));Box{TextButton(onClick={menu=true}){Text(tags[track.optString("id")]?:"Не указан")};SocialDropdownMenu(menu,{menu=false}){(listOf("Не указан")+genres).forEach{genre->SocialDropdownMenuItem(text={Text(genre)},onClick={val id=track.optString("id");tags=if(genre=="Не указан")tags-id else tags+(id to genre);prefs.edit().putString("genres-$user",JSONObject(tags).toString()).apply();menu=false})}}}}}}
  }
- selected?.let{choice->Card{Column(Modifier.padding(12.dp)){Row{Text(choice.first,Modifier.weight(1f));TextButton(onClick={selected=null}){Text("Закрыть")}};Button(enabled=choice.second.isNotEmpty(),onClick={session.start(choice.second,0);onFull()}){Text("Слушать всё")};choice.second.forEachIndexed{i,t->TextButton(onClick={session.start(choice.second,i);onFull()}){Text(t.optString("artist")+" — "+t.optString("title"))}}}}
+ selected?.let { (title, songs) ->
+  ModalBottomSheet(onDismissRequest={selected=null}) {
+   Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
+    Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+    TextButton(onClick={selected=null;session.start(songs,0);onFull()}){Text(stringResource(R.string.library_play_all))}
+   }
+   LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(bottom=20.dp)) {
+    itemsIndexed(songs,key={_,t->t.getString("id")}) { index,t ->
+     ListItem(
+      headlineContent={Text(t.optString("title"))},
+      supportingContent={Text(t.optString("artist"))},
+      leadingContent={Cover(api,t,Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)),emitColor=false)},
+      modifier=Modifier.clickable{selected=null;session.start(songs,index);onFull()}
+     )
+    }
+   }
+  }
  }
 }

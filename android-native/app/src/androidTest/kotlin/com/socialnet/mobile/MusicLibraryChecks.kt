@@ -116,6 +116,9 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   }
   await("library search"){searchBox(i.uiAutomation.rootInActiveWindow)!=null}
   check(find("Моя музыка")==null)
+  check(find(context.getString(R.string.library_select))==null)
+  check(find(context.getString(R.string.library_downloads))==null)
+  await("mix header"){find(context.getString(R.string.library_mix))!=null}
   val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"мОрЕ")}
   check(searchBox(i.uiAutomation.rootInActiveWindow)!!.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
   await("artist filter"){find("Действия: Лето")!=null}

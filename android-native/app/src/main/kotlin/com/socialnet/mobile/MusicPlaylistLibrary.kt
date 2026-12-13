@@ -13,12 +13,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable fun MusicPlaylists(api:SocialnetApi,s:MusicSession,library:List<JSONObject>,onFull:()->Unit){
+@Composable fun MusicPlaylists(api:SocialnetApi,s:MusicSession,library:List<JSONObject>,query:String="",onPlaylistChanged:(Boolean)->Unit={},onFull:()->Unit){
  var lists by remember{mutableStateOf(emptyList<JSONObject>())}
  var playlist by remember{mutableStateOf<JSONObject?>(null)}
  var busy by remember{mutableStateOf(false)}
@@ -26,7 +27,6 @@ import org.json.JSONObject
  var notice by remember{mutableStateOf("")}
  var dialog by remember{mutableStateOf("")}
  var title by remember{mutableStateOf("")}
- var query by remember{mutableStateOf("")}
  var order by remember{mutableStateOf(MusicOrder.SAVED)}
  var sorting by remember{mutableStateOf(false)}
  var selecting by remember{mutableStateOf(false)}
@@ -45,7 +45,7 @@ import org.json.JSONObject
   reload(p.getLong("id"));order=MusicOrder.SAVED;notice="Порядок сохранён"
  }}
  LaunchedEffect(Unit){action{refresh()}}
- LaunchedEffect(playlist?.optLong("id")){query="";order=MusicOrder.SAVED;clear()}
+ LaunchedEffect(playlist?.optLong("id")){onPlaylistChanged(playlist!=null);order=MusicOrder.SAVED;clear()}
  BackHandler(playlist!=null&&dialog.isEmpty()&&!selecting&&!busy){playlist=null}
  Column(Modifier.fillMaxSize()){
   Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -59,13 +59,14 @@ import org.json.JSONObject
   if(notice.isNotEmpty())Text(notice,Modifier.padding(horizontal=12.dp),color=MaterialTheme.colorScheme.primary)
   val p=playlist
   if(p==null){
+   val filtered=lists.filter{it.optString("title").contains(query.trim(),ignoreCase=true)}
+   if(!busy && lists.isNotEmpty() && filtered.isEmpty())Text(stringResource(R.string.library_playlist_none),Modifier.padding(16.dp))
    if(lists.isEmpty()&&!busy)Text("Создайте плейлист кнопкой +",Modifier.padding(16.dp))
    TextButton(onClick={action{refresh()}},enabled=!busy){Text("Обновить список")}
-   LazyColumn(Modifier.weight(1f)){items(lists,key={it.getLong("id")}){item->ListItem(headlineContent={Text(item.optString("title"))},supportingContent={Text("${item.optInt("track_count")} треков")},leadingContent={Icon(Icons.Default.QueueMusic,null)},modifier=Modifier.clickable(enabled=!busy){action{reload(item.getLong("id"))}})}}
+   LazyColumn(Modifier.weight(1f)){items(filtered,key={it.getLong("id")}){item->ListItem(headlineContent={Text(item.optString("title"))},supportingContent={Text("${item.optInt("track_count")} треков")},leadingContent={Icon(Icons.Default.QueueMusic,null)},modifier=Modifier.clickable(enabled=!busy){action{reload(item.getLong("id"))}})}}
   }else{
    val tracks=p.objectItems("tracks");val shown=musicRows(tracks,query,order);val picked=tracks.filter{it.getString("id") in selected}
    Text("${tracks.size} треков · ${musicDuration(tracks.sumOf{it.optLong("duration_sec")})} · скачано ${tracks.count{s.downloaded(it)}}",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
-   SocialSearch(query,{query=it},"Поиск в плейлисте",Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp))
    Row(Modifier.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
     IconButton(onClick={s.start(shown,0);onFull()},enabled=shown.isNotEmpty()){Icon(Icons.Default.PlayArrow,"Слушать найденные треки")}
     IconButton(onClick={s.downloadMany(tracks);center=true},enabled=tracks.isNotEmpty()&&!s.downloadsBusy){Icon(Icons.Default.Download,"Скачать весь плейлист")}
