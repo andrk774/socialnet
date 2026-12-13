@@ -1,0 +1,35 @@
+<resources>
+    <string name="player_artists">Исполнители</string>
+    <string name="player_go_artist">Перейти к исполнителю</string>
+    <string name="player_close">Закрыть</string>
+    <string name="player_lyrics">Текст</string>
+    <string name="player_song_lyrics">Текст песни</string>
+    <string name="player_back">Вернуться к плееру</string>
+    <string name="player_next">Следующий трек</string>
+    <string name="player_play">Воспроизвести</string>
+    <string name="player_pause">Пауза</string>
+    <string name="player_save_track">Добавить в мою музыку</string>
+    <string name="player_unsave">Убрать из моей музыки</string>
+    <string name="player_seek">Позиция воспроизведения</string>
+    <string name="player_jump">Перейти к строке</string>
+    <string name="player_follow">К текущей строке</string>
+    <string name="player_bad">Сервер вернул некорректный ответ с текстом песни</string>
+    <string name="player_load_error">Не удалось загрузить текст. %1$s</string>
+    <string name="player_loading">Загружаем текст…</string>
+    <string name="player_retry">Повторить загрузку текста</string>
+    <string name="player_hint">Добавьте текст, который вы вправе публиковать. Переносы строк сохраняются.</string>
+    <string name="player_save_error">Не удалось сохранить текст. %1$s</string>
+    <string name="player_saving">Сохраняем…</string>
+    <string name="player_save">Сохранить текст</string>
+    <string name="player_cancel">Отмена</string>
+    <string name="player_instrumental">Инструментальная композиция — без текста.</string>
+    <string name="player_missing">Текст песни не найден.</string>
+    <string name="player_metadata">Для поиска нужны название песни и исполнитель.</string>
+    <string name="player_unavailable">Поиск текста временно недоступен. Попробуйте позже.</string>
+    <string name="player_empty">Текст этой песни пока не добавлен.</string>
+    <string name="player_source">Источник: LRCLIB</string>
+    <string name="player_search_again">Повторить поиск</string>
+    <string name="player_add">Добавить текст</string>
+    <string name="player_edit">Редактировать текст</string>
+    <string name="player_saved">Текст сохранён.</string>
+</resources>

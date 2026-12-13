@@ -7,11 +7,8 @@ import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import com.socialnet.mobile.theme.MangoTheme
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -78,7 +75,7 @@ internal fun verifyMusicLyrics(i: Instrumentation): String {
         check(n.performAction(AccessibilityNodeInfo.ACTION_CLICK)); Thread.sleep(200)
     }
     try {
-        i.runOnMainSync { activity.setContent { MangoTheme { Surface { Column(Modifier.verticalScroll(rememberScrollState())) {
+        i.runOnMainSync { activity.setContent { MangoTheme { Surface { Column {
             key(track) { MusicLyrics(api, JSONObject().put("id", track).put("title", if (track == first) "Первый трек" else "Второй трек").put("artist", "Тестовый исполнитель")) }
         } } } } }
         waitFor("Повторить загрузку текста")

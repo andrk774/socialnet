@@ -1,89 +1,164 @@
 package com.socialnet.mobile
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Lyrics have their own API; playlist/track responses do not contain the text. */
-@Composable internal fun MusicLyrics(api: SocialnetApi, track: JSONObject) {
+/** A changed track disposes the pending request, editor and scroll position. */
+@Composable internal fun MusicLyrics(api: SocialnetApi, track: JSONObject, session: MusicSession? = null) {
     val id = track.optString("id")
-    var result by remember(id) { mutableStateOf<JSONObject?>(null) }
-    var error by remember(id) { mutableStateOf("") }
-    var loading by remember(id) { mutableStateOf(true) }
-    var revision by remember(id) { mutableIntStateOf(0) }
-    var editing by remember(id) { mutableStateOf(false) }
-    var draft by remember(id) { mutableStateOf("") }
-    var saving by remember(id) { mutableStateOf(false) }
-    var saved by remember(id) { mutableStateOf(false) }
+    key(id) { LyricsContent(api, id, session) }
+}
+
+@Composable private fun LyricsContent(api: SocialnetApi, id: String, session: MusicSession?) {
+    var result by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var revision by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val path = "/tracks/${android.net.Uri.encode(id)}/lyrics"
     fun checked(value: JSONObject): JSONObject {
-        check(value.opt("text") is String && value.opt("can_edit") is Boolean) { "Сервер вернул некорректный ответ с текстом песни" }
+        check(value.opt("text") is String && value.opt("can_edit") is Boolean) {
+            context.getString(R.string.player_bad)
+        }
         return value
     }
-    LaunchedEffect(id, revision) {
-        result = null; loading = true; error = ""
+    LaunchedEffect(revision) {
+        result = null
+        loading = true
+        error = ""
         try { result = checked(api.request(path, allowOffline = false)) }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = "Не удалось загрузить текст. ${mobileOperationError(e)}" }
+        catch (e: Exception) { error = context.getString(R.string.player_load_error, mobileOperationError(e)) }
         finally { loading = false }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(track.optString("title"), style = MaterialTheme.typography.titleLarge)
-        Text(track.optString("artist").trim('\uFEFF'), style = MaterialTheme.typography.bodyMedium)
-        if (loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text("Загружаем текст…")
+
+    val text = result?.optString("text").orEmpty()
+    val cues = remember(text) { lyricCues(text) }
+    val active by remember(cues, session) { derivedStateOf { cues.activeCue(session?.elapsed ?: 0) } }
+    val scroll = rememberLazyListState()
+    val dragging by scroll.interactionSource.collectIsDraggedAsState()
+    var following by remember { mutableStateOf(true) }
+    LaunchedEffect(dragging) { if (dragging) following = false }
+    LaunchedEffect(active, following, editing) {
+        if (editing) scroll.scrollToItem(0)
+        else if (following && active >= 0) {
+            scroll.animateScrollToItem(active, -scroll.layoutInfo.viewportSize.height / 4)
         }
-        if (error.isNotBlank()) {
-            Text(error, color = MaterialTheme.colorScheme.error)
-            if (!editing) TextButton(onClick = { revision++ }, enabled = !loading) { Text("Повторить загрузку текста") }
-        }
-        result?.let { lyrics ->
-            if (editing) {
-                SocialTextField(value = draft, onValueChange = { if (it.length <= 20000) draft = it },
-                    label = { Text("Текст песни") }, enabled = !saving,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 360.dp))
-                Text("Добавьте текст, который вы вправе публиковать. Переносы строк сохраняются.", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !saving, onClick = {
-                        saving = true; error = ""
-                        scope.launch {
-                            try {
-                                result = checked(api.update(path, JSONObject().put("text", draft)))
-                                editing = false; saved = true
-                            } catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { error = "Не удалось сохранить текст. ${mobileOperationError(e)}" }
-                            finally { saving = false }
-                        }
-                    }) { Text(if (saving) "Сохраняем…" else "Сохранить текст") }
-                    TextButton(enabled = !saving, onClick = { editing = false; error = "" }) { Text("Отмена") }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = scroll, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 62.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (loading) item {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(stringResource(R.string.player_loading))
+            }
+            if (error.isNotBlank()) item {
+                Text(error, color = MaterialTheme.colorScheme.error)
+                if (!editing) TextButton(onClick = { revision++ }, enabled = !loading) {
+                    Text(stringResource(R.string.player_retry))
                 }
-            } else {
-                val text = lyrics.getString("text")
-                if (text.isBlank()) Text(when(lyrics.optString("lookup_status")) {
-                    "instrumental" -> "Инструментальная композиция — без текста."
-                    "not_found" -> "Текст песни не найден."
-                    "missing_metadata" -> "Для поиска нужны название песни и исполнитель."
-                    "unavailable" -> "Поиск текста временно недоступен. Попробуйте позже."
-                    else -> "Текст этой песни пока не добавлен."
-                })
-                else SelectionContainer { Text(text, fontSize = 20.sp, lineHeight = 30.sp) }
-                if (lyrics.optString("source") == "LRCLIB") TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) { Text("Источник: LRCLIB") }
-                if (lyrics.optString("lookup_status") == "unavailable") TextButton(onClick = { revision++ }) { Text("Повторить поиск") }
-                if (lyrics.getBoolean("can_edit")) TextButton(onClick = {
-                    draft = text; editing = true; saved = false; error = ""
-                }) { Text(if (text.isBlank()) "Добавить текст" else "Редактировать текст") }
-                if (saved) Text("Текст сохранён.")
+            }
+            val lyrics = result ?: return@LazyColumn
+            if (editing) {
+                item {
+                    SocialTextField(value = draft, onValueChange = { if (it.length <= 20000) draft = it },
+                        label = { Text(stringResource(R.string.player_song_lyrics)) }, enabled = !saving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp))
+                    Text(stringResource(R.string.player_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(enabled = !saving, onClick = {
+                            saving = true
+                            error = ""
+                            scope.launch {
+                                try {
+                                    result = checked(api.update(path, JSONObject().put("text", draft)))
+                                    editing = false
+                                    saved = true
+                                    following = true
+                                } catch (e: CancellationException) { throw e }
+                                catch (e: Exception) {
+                                    error = context.getString(R.string.player_save_error, mobileOperationError(e))
+                                    scroll.scrollToItem(0)
+                                } finally { saving = false }
+                            }
+                        }) { Text(stringResource(if (saving) R.string.player_saving else R.string.player_save)) }
+                        TextButton(enabled = !saving, onClick = { editing = false; error = "" }) {
+                            Text(stringResource(R.string.player_cancel))
+                        }
+                    }
+                }
+                return@LazyColumn
+            }
+            if (text.isBlank()) item {
+                Text(stringResource(when (lyrics.optString("lookup_status")) {
+                    "instrumental" -> R.string.player_instrumental
+                    "not_found" -> R.string.player_missing
+                    "missing_metadata" -> R.string.player_metadata
+                    "unavailable" -> R.string.player_unavailable
+                    else -> R.string.player_empty
+                }))
+            } else if (cues.isEmpty()) item {
+                SelectionContainer {
+                    Text(text, fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else itemsIndexed(cues) { index, cue ->
+                val canSeek = session != null && !session.loading && cue.ms < session.duration && cue.line.isNotBlank()
+                Text(cue.line, Modifier.fillMaxWidth().clickable(enabled = canSeek,
+                    onClickLabel = stringResource(R.string.player_jump)) {
+                    session?.seek(cue.ms)
+                    following = true
+                }.padding(vertical = 4.dp), fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (index == active) Color.White else Color.White.copy(alpha = .55f))
+            }
+            if (lyrics.optString("source") == "LRCLIB") item {
+                TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) {
+                    Text(stringResource(R.string.player_source))
+                }
+            }
+            if (lyrics.optString("lookup_status") == "unavailable") item {
+                TextButton(onClick = { revision++ }) { Text(stringResource(R.string.player_search_again)) }
+            }
+            if (lyrics.getBoolean("can_edit")) item {
+                TextButton(onClick = { draft = text; editing = true; saved = false; error = "" }) {
+                    Text(stringResource(if (text.isBlank()) R.string.player_add else R.string.player_edit))
+                }
+            }
+            if (saved) item { Text(stringResource(R.string.player_saved)) }
+        }
+        if (!following && !editing && active >= 0) {
+            FilledTonalButton(onClick = { following = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
+                Text(stringResource(R.string.player_follow))
             }
         }
     }
