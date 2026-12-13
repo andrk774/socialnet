@@ -1,0 +1,23 @@
+<resources>
+    <string name="library_home">Главная</string>
+    <string name="library_playlists">Плейлисты</string>
+    <string name="library_downloaded">Скачанное</string>
+    <string name="library_search">Название или исполнитель</string>
+    <string name="library_clear">Очистить поиск</string>
+    <string name="library_downloads">Загрузки</string>
+    <string name="library_select">Выбрать</string>
+    <string name="library_done">Готово</string>
+    <string name="library_import">Перенос музыки</string>
+    <string name="library_queued">Добавлено в очередь: %1$d</string>
+    <string name="library_existing">Уже скачано или в очереди: %1$d</string>
+    <string name="library_streams">Потоки HLS нельзя скачать: %1$d</string>
+    <string name="library_unavailable">Не удалось открыть загрузки. Войдите в аккаунт и повторите.</string>
+    <string name="library_hidden">Вне результатов поиска: %1$d</string>
+    <string name="library_tracks">Мои треки</string>
+    <string name="library_mix">Мой микс</string>
+    <string name="library_remove">Убрать из медиатеки?</string>
+    <string name="library_upload">Загрузить аудиозапись</string>
+    <string name="library_read_error">Не удалось открыть аудиофайл</string>
+    <string name="library_file_large">Файл больше 50 МБ</string>
+    <string name="library_upload_error">Не удалось загрузить аудиозапись</string>
+</resources>

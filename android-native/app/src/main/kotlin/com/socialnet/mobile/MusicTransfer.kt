@@ -160,7 +160,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
    }
   }}
  }
- if(help)AlertDialog(onDismissRequest={help=false},title={Text("Перенос списка и скачивание")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("1. Подготовьте TXT в UTF-8: одна строка «Исполнитель — Название». До 200 строк и 64 КБ.\n\n2. Выберите файл, найдите совпадения и проверьте версии песен.\n\n3. Добавьте выбранное в плейлист. Откройте его в «Моей музыке» и нажмите «Скачать весь плейлист» для прослушивания в SocialNet без сети.\n\nSpotify предоставляет архив данных JSON; его сначала нужно преобразовать в TXT. Ссылка на плейлист, CSV и JSON здесь напрямую не принимаются. Для Яндекс Музыки нужен такой же список названий. Офлайн-загрузки исходного приложения не являются файлами для импорта.")}},confirmButton={TextButton(onClick={help=false}){Text("Понятно")}})
+ if(help)AlertDialog(onDismissRequest={help=false},title={Text("Перенос списка и скачивание")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("1. Подготовьте TXT в UTF-8: одна строка «Исполнитель — Название». До 200 строк и 64 КБ.\n\n2. Выберите файл, найдите совпадения и проверьте версии песен.\n\n3. Добавьте выбранное в плейлист. Откройте его на вкладке «Плейлисты» и нажмите «Скачать весь плейлист» для прослушивания в SocialNet без сети.\n\nSpotify предоставляет архив данных JSON; его сначала нужно преобразовать в TXT. Ссылка на плейлист, CSV и JSON здесь напрямую не принимаются. Для Яндекс Музыки нужен такой же список названий. Офлайн-загрузки исходного приложения не являются файлами для импорта.")}},confirmButton={TextButton(onClick={help=false}){Text("Понятно")}})
  if(playlist)PlayerPlaylistDialog(api,chosen){playlist=false}
  }
 }

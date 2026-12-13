@@ -6,6 +6,17 @@ import java.util.Locale
 
 enum class MusicOrder(val label:String) { SAVED("Порядок плейлиста"), TITLE("По названию"), ARTIST("По исполнителю"), DURATION("По длительности") }
 data class MusicLibraryEntry(val id:String,val title:String,val artist:String,val seconds:Long)
+// The server uses the filename as a title when the audio has no title tag.
+internal fun musicUploadName(displayName:String?, extension:String?):String {
+ val name=displayName.orEmpty().substringAfterLast('/').substringAfterLast('\\')
+  .filterNot{it.isISOControl()}.trim()
+ if(name.isNotEmpty() && name!="." && name!="..")return name
+ return if(extension.isNullOrBlank())"track" else "track.$extension"
+}
+
+internal fun isMusicStream(url:String,mime:String):Boolean =
+ mime.contains("mpegurl",ignoreCase=true) || url.substringBefore('?').substringBefore('#').endsWith(".m3u8",ignoreCase=true)
+
 fun filterMusic(rows:List<MusicLibraryEntry>,query:String,order:MusicOrder):List<MusicLibraryEntry>{
  val words=query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter{it.isNotBlank()}
  val found=rows.filter{r->val text=(r.title+" "+r.artist).lowercase(Locale.ROOT);words.all{it in text}}

@@ -72,7 +72,7 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   fields.getValue("routedClient").set(api,fixture);fields.getValue("clientKey").set(api,api.connectionKey());fields.getValue("token").set(api,"fixture");fields.getValue("cookie").set(api,"fixture")
   runBlocking{sync.activate(user);store.setWifiOnly(false);rows.forEach{store.remove(it)}}
   val large=JSONObject(rows[0].toString()).put("lyrics","lyrics ".repeat(4000))
-  runBlocking{store.enqueue(large);store.enqueue(large)}
+  runBlocking{check(store.enqueue(large));check(!store.enqueue(large))}
   await("first download"){work(1).any{it.state==WorkInfo.State.SUCCEEDED}}
   check(calls[1]?.get()==1);check(store.audio(rows[0])!!.readBytes().contentEquals(payload))
   check(OfflineMusic(context,owner).rows(infos()).any{it.track.getString("id")==rows[0].getString("id")&&it.bytes==payload.size.toLong()})
@@ -85,6 +85,7 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   passed+="deleted file detection and re-download; error explanation; retry after 404"
   modes[3]="retry";runBlocking{store.enqueue(rows[2])};await("429 queued with backoff"){work(3).any{it.runAttemptCount>=1&&it.state==WorkInfo.State.ENQUEUED}}
   runBlocking{store.cancel(rows[2])};modes[3]="stall";runBlocking{store.enqueue(rows[2])};await("in-flight download"){calls[3]?.get()==2}
+  runBlocking{withTimeout(6000){check(!store.enqueue(rows[2]))}}
   runBlocking{withTimeout(6000){store.remove(rows[2])}};await("cancelled worker"){work(3).any{it.state==WorkInfo.State.CANCELLED}}
   check(store.audio(rows[2])==null);check(File(context.filesDir,"offline-music/$owner").listFiles()!!.none{it.extension=="part"})
   modes.remove(3);runBlocking{store.enqueue(rows[2])};await("retry cancelled"){work(3).any{it.state==WorkInfo.State.SUCCEEDED}}
@@ -98,13 +99,34 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   passed+="Wi-Fi setting persists/requeues running jobs; account isolation"
   val music=main{MusicSession.get(context)};runBlocking{withContext(Dispatchers.Main){music.activate();music.refreshDownloads()}}
   activity=i.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-  fun render(dark:Boolean,center:Boolean=false){main{activity!!.setContent{MangoTheme(darkTheme=dark){Surface(Modifier.fillMaxSize().systemBarsPadding()){if(center)MusicDownloadCenter(music){}else MusicPlaylists(api,music,rows){}}}}};Thread.sleep(1200)}
+  fun render(dark:Boolean,center:Boolean=false){main{activity.setContent{MangoTheme(darkTheme=dark){Surface(Modifier.fillMaxSize().systemBarsPadding()){if(center)MusicDownloadCenter(music){}else MusicPlaylists(api,music,rows){}}}}};Thread.sleep(1200)}
   fun find(label:String):AccessibilityNodeInfo? {
    fun walk(n:AccessibilityNodeInfo?):AccessibilityNodeInfo? {if(n==null)return null;if(n.text?.toString()==label||n.contentDescription?.toString()==label)return n;for(j in 0 until n.childCount){walk(n.getChild(j))?.let{return it}};return null}
    return walk(i.uiAutomation.rootInActiveWindow)
   }
   fun click(label:String){await("UI missing: $label"){find(label)!=null};var n=find(label);while(n!=null&&!n.isClickable)n=n.parent;check(n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true){"Cannot click $label"};Thread.sleep(650)}
   fun shot(name:String){i.uiAutomation.takeScreenshot().let{bitmap->File(context.getExternalFilesDir(null),"library-$name.png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}}
+  main{activity.setContent{MangoTheme(darkTheme=true){Surface(Modifier.fillMaxSize().systemBarsPadding()){
+   NativeMusic(api,music){error("Unexpected playback while selecting")}
+  }}}}
+  fun searchBox(n:AccessibilityNodeInfo?):AccessibilityNodeInfo? {
+   if(n==null||n.isEditable)return n
+   for(j in 0 until n.childCount)searchBox(n.getChild(j))?.let{return it}
+   return null
+  }
+  await("library search"){searchBox(i.uiAutomation.rootInActiveWindow)!=null}
+  check(find("Моя музыка")==null)
+  val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"мОрЕ")}
+  check(searchBox(i.uiAutomation.rootInActiveWindow)!!.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
+  await("artist filter"){find("Действия: Лето")!=null}
+  click(context.getString(R.string.library_select));click("Все видимые");check(find("Выбрано: 2")!=null)
+  val downloadsBefore=calls.mapValues{it.value.get()}
+  click("Скачать выбранные")
+  await("duplicate status"){find(context.getString(R.string.library_existing,2))!=null}
+  check(calls.mapValues{it.value.get()}==downloadsBefore)
+  click("Закрыть загрузки");click(context.getString(R.string.library_done));click(context.getString(R.string.library_downloads))
+  check(find("Центр загрузок")!=null)
+  passed+="library search, selection, duplicate count and download center"
   render(false);click("Дорога домой");shot("playlist-light")
   click("Выбрать несколько треков");click("Все видимые");check(find("Выбрано: 3")!=null);shot("selection-light")
   render(true,true);shot("downloads-dark");check(find("Центр загрузок")!=null)

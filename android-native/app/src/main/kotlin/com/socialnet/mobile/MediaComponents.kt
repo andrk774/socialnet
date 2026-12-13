@@ -16,11 +16,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun MediaTabs(labels:List<String>,selected:Int,onSelect:(Int)->Unit){
- Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+@Composable internal fun MediaTabs(labels:List<String>,selected:Int,compact:Boolean=false,onSelect:(Int)->Unit){
+ val side=if(compact)8.dp else 16.dp
+ Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=side,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
   labels.forEachIndexed { index,label ->
    Surface(shape=RoundedCornerShape(14.dp),color=if(index==selected)MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,shadowElevation=if(index==selected)1.dp else 0.dp){
-    Box(Modifier.selectable(selected=index==selected,role=Role.Tab,onClick={onSelect(index)}).heightIn(min=48.dp).padding(horizontal=16.dp,vertical=12.dp)){
+    Box(Modifier.selectable(selected=index==selected,role=Role.Tab,onClick={onSelect(index)}).heightIn(min=48.dp).padding(horizontal=side,vertical=12.dp)){
      Text(label,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,color=if(index==selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
    }

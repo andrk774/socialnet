@@ -1,0 +1,23 @@
+<resources>
+    <string name="library_home">Home</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="library_downloaded">Downloaded</string>
+    <string name="library_search">Title or artist</string>
+    <string name="library_clear">Clear search</string>
+    <string name="library_downloads">Downloads</string>
+    <string name="library_select">Select</string>
+    <string name="library_done">Done</string>
+    <string name="library_import">Import music</string>
+    <string name="library_queued">Added to queue: %1$d</string>
+    <string name="library_existing">Already downloaded or queued: %1$d</string>
+    <string name="library_streams">HLS streams unavailable for download: %1$d</string>
+    <string name="library_unavailable">Downloads unavailable. Sign in and try again.</string>
+    <string name="library_hidden">Selected outside search results: %1$d</string>
+    <string name="library_tracks">My tracks</string>
+    <string name="library_mix">My mix</string>
+    <string name="library_remove">Remove from library?</string>
+    <string name="library_upload">Upload audio</string>
+    <string name="library_read_error">Could not open the audio file</string>
+    <string name="library_file_large">File exceeds 50 MB</string>
+    <string name="library_upload_error">Could not upload audio</string>
+</resources>
