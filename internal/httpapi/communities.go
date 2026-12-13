@@ -8,20 +8,23 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"socialnet/internal/i18n"
 	"socialnet/internal/store"
 )
 
 func (s *Server) handleCreateCommunity(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Slug        string `json:"slug"`
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		Visibility  string `json:"visibility"` // open (по умолчанию) | closed
+		Slug        string  `json:"slug"`
+		Name        string  `json:"name"`
+		Description *string `json:"description"`
+		Template    string  `json:"template"`
+		Locale      string  `json:"template_locale"`
+		Visibility  string  `json:"visibility"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	req.Slug, req.Name, req.Description = strings.TrimSpace(req.Slug), strings.TrimSpace(req.Name), strings.TrimSpace(req.Description)
+	req.Slug, req.Name = strings.TrimSpace(req.Slug), strings.TrimSpace(req.Name)
 	errs := map[string]string{}
 	if !usernameRe.MatchString(req.Slug) {
 		errs["slug"] = "3-32 characters: latin letters, digits, underscore"
@@ -29,19 +32,42 @@ func (s *Server) handleCreateCommunity(w http.ResponseWriter, r *http.Request) {
 	if n := utf8.RuneCountInString(req.Name); n < 1 || n > 100 {
 		errs["name"] = "1-100 characters"
 	}
-	if utf8.RuneCountInString(req.Description) > 2000 {
+	oneOf(errs, "template", &req.Template, "", "club", "school", "company")
+	if req.Locale == "" {
+		req.Locale = "ru"
+	}
+	if !i18n.Locale(req.Locale) {
+		errs["template_locale"] = "expected ru or en"
+	}
+	if req.Description != nil && utf8.RuneCountInString(strings.TrimSpace(*req.Description)) > 2000 {
 		errs["description"] = "max 2000 characters"
 	}
 	if req.Visibility == "" {
 		req.Visibility = "open"
+		if req.Template == "school" || req.Template == "company" {
+			req.Visibility = "closed"
+		}
 	}
 	oneOf(errs, "visibility", &req.Visibility, "open", "closed")
 	if len(errs) > 0 {
 		writeFieldErrors(w, http.StatusUnprocessableEntity, "validation_failed", "invalid input", errs)
 		return
 	}
+	desc := ""
+	var topics []store.StarterTopic
+	if req.Template != "" {
+		// The browser previews these same built-in texts. No user-supplied topics or roles.
+		text := func(key string) string { return i18n.Catalog["createGroup."+req.Template+"."+key][req.Locale] }
+		desc = text("about")
+		for _, k := range []string{"first", "second"} {
+			topics = append(topics, store.StarterTopic{Title: text(k + ".title"), Body: text(k + ".body"), Pinned: k == "first"})
+		}
+	}
+	if req.Description != nil {
+		desc = strings.TrimSpace(*req.Description)
+	}
 	me := userIDFrom(r.Context())
-	id, err := s.store.CreateCommunity(r.Context(), me, req.Slug, req.Name, req.Description, req.Visibility)
+	id, err := s.store.CreateCommunity(r.Context(), me, req.Slug, req.Name, desc, req.Visibility, topics)
 	if errors.Is(err, store.ErrSlugTaken) {
 		writeFieldErrors(w, http.StatusConflict, "conflict", "already taken", map[string]string{"slug": "slug already taken"})
 		return

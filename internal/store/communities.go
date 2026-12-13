@@ -80,7 +80,12 @@ func (s *Store) CommunityBySlug(ctx context.Context, viewer int64, slug string) 
 	return s.communityOne(ctx, "c.slug = $2", viewer, slug)
 }
 
-func (s *Store) CreateCommunity(ctx context.Context, owner int64, slug, name, desc, visibility string) (int64, error) {
+type StarterTopic struct {
+	Title, Body string
+	Pinned      bool
+}
+
+func (s *Store) CreateCommunity(ctx context.Context, owner int64, slug, name, desc, visibility string, topics []StarterTopic) (int64, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -99,6 +104,12 @@ func (s *Store) CreateCommunity(ctx context.Context, owner int64, slug, name, de
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO community_members (community_id, user_id, role) VALUES ($1, $2, 'owner')`, id, owner); err != nil {
 		return 0, err
+	}
+	for _, topic := range topics {
+		if _, err := tx.Exec(ctx, `INSERT INTO community_topics (community_id, author_id, title, body, pinned)
+   VALUES ($1,$2,$3,$4,$5)`, id, owner, topic.Title, topic.Body, topic.Pinned); err != nil {
+			return 0, err
+		}
 	}
 	return id, tx.Commit(ctx)
 }
