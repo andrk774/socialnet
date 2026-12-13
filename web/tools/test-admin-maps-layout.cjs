@@ -19,7 +19,8 @@ const server=http.createServer(async(req,res)=>{
   else if(p==='/api/v1/admin/communication-limits')data={call_speakers:4,call_viewers:8,peer_live_viewers:8,server_live_viewers:0};
   else if(p==='/api/v1/client-config')data={map:config};
   else if(p==='/api/v1/admin/maps')data={osm_enabled:true,twogis_enabled:false,twogis_key:'',yandex_enabled:false,yandex_key:'',default_provider:'osm'};
-  else if(p==='/api/v1/admin/kubernetes')data={enabled:true,namespace:'mango',at:'2026-12-11T16:00:00Z',errors:[],truncated:false,deployments:[{name:'socialnet-api',desired:1,ready:0,updated:1}],pods:[{name:'old-pod',phase:'Succeeded',reasons:['Completed'],ready:0,containers:1,restarts:0,node:'test-node'},{name:'evicted-pod',phase:'Failed',reasons:['Evicted','DiskPressure'],ready:0,containers:1,restarts:0,node:'test-node'}],events:[{type:'Warning',reason:'FailedScheduling',object:'Pod/pending',count:42,at:'2026-12-11T16:00:00Z'}]};
+  else if(p==='/api/v1/admin/system'){res.writeHead(403,{'Content-Type':'application/json'});return res.end('{}');}
+  else if(p==='/api/v1/admin/kubernetes')data={enabled:true,namespace:'mango',at:'2026-12-11T16:00:00Z',errors:[],truncated:false,deployments:[{name:'socialnet-api',desired:1,ready:0,updated:1}],pods:[{name:'api-pod',phase:'Running',reasons:[],ready:1,containers:1,restarts:0,node:'test-node'},{name:'failed-pod',phase:'Failed',reasons:['Error'],ready:0,containers:1,restarts:1,node:'test-node'},{name:'old-pod',phase:'Succeeded',reasons:['Completed'],ready:0,containers:1,restarts:0,node:'test-node'},{name:'evicted-pod',phase:'Failed',reasons:['Evicted','DiskPressure'],ready:0,containers:1,restarts:0,node:'test-node'}],events:[{type:'Warning',reason:'FailedScheduling',object:'Pod/pending',count:42,at:'2026-12-11T16:00:00Z'}]};
   res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(data));
  }
  if(p==='/fixture'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+sheets+'<style>#mount{max-width:1100px;margin:20px auto;padding:0 12px;min-width:0;box-sizing:border-box}</style><main id="mount"></main>');}
@@ -30,7 +31,7 @@ const server=http.createServer(async(req,res)=>{
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({headless:true});const errors=[],checks=[];
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});const errors=[],checks=[];
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
@@ -44,7 +45,57 @@ const server=http.createServer(async(req,res)=>{
   assert.deepEqual(writes[0].body.permissions,templates.support);assert.equal(writes[0].body.revision,3);checks.push('staff explicit save keeps revision and private opt-in');
   await mount('communicationlimits','CommunicationLimits');await page.getByRole('button',{name:'Сохранить лимиты',exact:true}).waitFor();assert.deepEqual(await page.locator('input').evaluateAll(es=>es.map(e=>e.value)),['4','8','8','0']);await layouts('call-limits');assert.equal(writes.length,1);
   await mount('session-screen','SessionScreen',{error:true});await layouts('session-retry');await page.getByRole('button',{name:'Повторить подключение',exact:true}).click();assert.equal(await page.evaluate(()=>window.retried),true);
-  await mount('kubernetes','KubernetesPanel');await page.getByText('Вытеснен с узла',{exact:true}).waitFor();await page.getByText('Завершён',{exact:true}).waitFor();assert.equal(await page.getByText(/SucceededCompleted|0 раз/).count(),0);await layouts('kubernetes');
+  await mount('kubernetes','KubernetesPanel');
+  await page.getByText('api-pod',{exact:true}).waitFor();
+  assert(await page.getByText('failed-pod',{exact:true}).isVisible());
+  assert.equal(await page.getByText('evicted-pod',{exact:true}).isVisible(),false);
+  assert.equal(await page.locator('[role=status]').count(),0);
+  await page.getByText('История подов · завершено 1 · вытеснено 1',{exact:true}).click();
+  await page.getByText('Вытеснен с узла',{exact:true}).waitFor();
+  await page.getByText('Завершён',{exact:true}).waitFor();
+  assert.equal(await page.getByText(/SucceededCompleted|0 раз/).count(),0);
+  await page.getByText(/Эти записи не показывают/).waitFor();
+  await layouts('kubernetes');
+  await page.route('**/admin/kubernetes',route=>route.fulfill({json:{
+   enabled:true,namespace:'mango',at:new Date().toISOString(),errors:[],truncated:false,deployments:[],events:[],
+   pods:[{name:'pending',phase:'Pending',reasons:['DiskPressure'],ready:0,containers:1,restarts:0,node:''}]
+  }}));
+  await page.getByText('Обновить статус',{exact:true}).click();
+  await page.locator('p[role=status]').waitFor();
+  assert.match(await page.locator('p[role=status]').innerText(),/DiskPressure/);
+  assert.equal(await page.locator('details').count(),0);
+  await page.unroute('**/admin/kubernetes');
+  const link=page.locator('a[href*="/admin/antivirus"]');
+  async function admin(tab,permissions,lang='ru'){
+   await page.goto(base+'/fixture?tab='+tab);
+   await page.evaluate(async({permissions,lang})=>{
+    localStorage.setItem('sn-locale',lang);
+    const {h,render}=await import('/static/vendor/preact/index.js');
+    const {setMe}=await import('/static/app/session.js');
+    setMe({permissions});
+    const {AdminPage}=await import('/static/app/admin.js');
+    render(h(AdminPage,{}),document.getElementById('mount'));
+   },{permissions,lang});
+  }
+  const permissions=['analytics.read','system.read','system.manage'];
+  await admin('stats',permissions);
+  assert.equal(await link.count(),0);
+  await admin('system',['system.read']);
+  assert.equal(await link.count(),0);
+  await admin('system',permissions);
+  assert.equal(await page.locator('#admin-panel a[href*="/admin/antivirus"]').count(),1);
+  assert.equal(await link.innerText(),'Управление ClamAV');
+  assert.equal(await link.getAttribute('href'),'https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus');
+  assert.equal(await link.getAttribute('target'),'_blank');
+  assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
+  await page.locator('#admin-panel [role=alert]').waitFor();
+  assert.equal(await page.locator('#admin-panel .loading').count(),0);
+  await layouts('clamav');
+  await admin('system',['system.manage'],'en');
+  assert.equal(await link.innerText(),'Manage ClamAV');
+  assert.equal(await page.locator('.system-monitor').count(),0);
+  await page.evaluate(()=>localStorage.removeItem('sn-locale'));
+  checks.push('ClamAV only in System with management rights, disk pressure history separate');
   await mount('mapsadmin','MapsAdmin');await page.getByLabel('Яндекс Карты',{exact:true}).waitFor();await layouts('maps-admin');
   await page.setViewportSize({width:1280,height:900});await mount('routes','RouteMap',{route});await page.locator('img.leaflet-tile-loaded').first().waitFor();
   await page.evaluate(()=>window.originalPaths=[...document.querySelectorAll('.leaflet-overlay-pane path')]);const count=await page.locator('.leaflet-overlay-pane path').count();assert(count>=5);

@@ -1,6 +1,6 @@
 import { Setup } from "./setup.js";
 import { can } from "./session.js";
-import { translate as t } from "./i18n.js";
+import { translate as t, useLocale } from "./i18n.js";
 import { SiteSettingsPanel } from "./site-settings.js";
 import { AndroidRuntimePanel } from "./android-runtime-settings.js";
 import { AIPanel } from "./ai.js";
@@ -19,6 +19,17 @@ interface SystemState {
  pool: Record<string, number>; queues: Record<string, number> | null; backup: Record<string, number> | null;
 }
 export function SystemTab() {
+ useLocale();
+ return <>
+  {can("system.manage") && <div class="music-panel row">
+   <a href="https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus" target="_blank" rel="noopener noreferrer">{t("system.clamav")}</a>
+   <span class="muted">{t("system.clamavHint")}</span>
+  </div>}
+  {can("system.read") && <SystemMonitor/>}
+ </>;
+}
+
+function SystemMonitor() {
  const [data, setData] = useState<SystemState>();
  const [error, setError] = useState<unknown>(null);
  const [history, setHistory] = useState<SystemState[]>([]);
@@ -32,7 +43,7 @@ export function SystemTab() {
    };
    void poll(); return () => { live = false; clearTimeout(timer); };
  }, [refresh]);
- if (!data) return <><ErrorLine error={error} /><Loading /></>;
+ if (!data) return error ? <ErrorLine error={error}/> : <Loading/>;
  const mib = (v: number) => (v / 1048576).toFixed(1) + " МБ";
  const prev = history.at(-2);
  const seconds = prev ? (Date.parse(data.at) - Date.parse(prev.at)) / 1000 : 0;
