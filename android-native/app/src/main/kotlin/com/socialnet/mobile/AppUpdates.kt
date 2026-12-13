@@ -19,6 +19,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -30,6 +32,8 @@ import java.util.concurrent.TimeUnit
 internal data class AppRelease(val code:Long,val name:String,val size:Long,val sha256:String,val url:String,val notes:String)
 
 internal object UpdatePolicy {
+    fun channel(debug:Boolean) = if(debug) "debug" else "release"
+    fun shouldNotify(code:Long, installed:Long, notified:Long) = code > installed && code > notified
     fun trustedUrl(base:String,url:String):Boolean = runCatching {
         val origin=URI(base);val target=URI(url)
         target.scheme=="https" && target.host==origin.host && target.port==origin.port &&
@@ -44,14 +48,15 @@ internal object UpdatePolicy {
 
 /** Public, credential-free endpoint. Never reuse the authenticated API client for APK downloads. */
 internal class UpdateRepository(private val context:Context) {
-    @Volatile private var activeDownload:okhttp3.Call?=null
-    fun cancelDownload(){activeDownload?.cancel()}
+    private companion object { val downloadLock = Mutex() }
     private val base=BuildConfig.SERVER_URL
     private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(20,TimeUnit.SECONDS).readTimeout(45,TimeUnit.SECONDS).callTimeout(15,TimeUnit.MINUTES).build()
+    private val transfer=ApkTransfer(client)
+    fun cancelDownload(){transfer.cancel()}
     private val directory=File(context.cacheDir,"app-updates").apply{mkdirs()}
     suspend fun latest():AppRelease?=withContext(Dispatchers.IO) {
-        val channel=if(BuildConfig.DEBUG)"debug" else "release"
+        val channel=UpdatePolicy.channel(BuildConfig.DEBUG)
         val url=base.trimEnd('/')+"/static/downloads/android/$channel.json"
         require(UpdatePolicy.trustedUrl(base,url)) { "Обновления требуют HTTPS-сервер" }
         client.newCall(Request.Builder().url(url).header("Cache-Control","no-cache").build()).execute().use { response ->
@@ -67,35 +72,26 @@ internal class UpdateRepository(private val context:Context) {
         }
     }
     fun downloaded(release:AppRelease)=File(directory,release.sha256+".apk")
+    private fun partial(release:AppRelease)=File(directory,release.sha256+".part.apk")
+    fun hasPartial(release:AppRelease)=partial(release).length() in 1..release.size
     suspend fun download(release:AppRelease,progress:(Float)->Unit):File=withContext(Dispatchers.IO) {
         UpdatePolicy.validate(release,base)
-        val target=downloaded(release)
-        if(target.exists()){verify(target,release);return@withContext target}
-        check(directory.usableSpace-20L*1024*1024>release.size){"Недостаточно места для обновления"}
-        val partial=File(directory,"download.part")
-        // Only this private updater directory; keep the selected verified APK for retries.
-        directory.listFiles()?.filter{it!=target}?.forEach{it.delete()}
-        val call=client.newCall(Request.Builder().url(release.url).build())
-        activeDownload=call
-        try {
-            call.execute().use { response ->
-                check(response.isSuccessful){"Не удалось скачать обновление (${response.code})"}
-                val length=response.body.contentLength()
-                check(length==-1L || length==release.size){"Размер обновления изменился. Проверьте версию снова"}
-                response.body.byteStream().use{input->partial.outputStream().use{output->
-                    val buffer=ByteArray(64*1024);var total=0L;var last=-1
-                    while(true){ensureActive();val count=input.read(buffer);if(count<0)break
-                        total+=count;check(total<=release.size){"Файл обновления превышает заявленный размер"}
-                        output.write(buffer,0,count)
-                        val percent=(total.toDouble()*100/release.size).toInt()
-                        if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(total.toFloat()/release.size)}}
-                    }
-                }}
+        downloadLock.withLock {
+            val target=downloaded(release)
+            val partial=partial(release)
+            if(target.exists()){
+                try { verify(target,release); return@withLock target }
+                catch(_:Exception){ check(target.delete()){"Не удалось заменить повреждённый APK"} }
             }
-            verify(partial,release)
+            directory.listFiles()?.filter{it!=partial && it!=target}?.forEach{it.delete()}
+            transfer.receive(release,partial){value->withContext(Dispatchers.Main){progress(value)}}
+            ensureActive()
+            try { verify(partial,release) }
+            catch(e:Exception){partial.delete();throw e}
+            ensureActive()
             check(partial.renameTo(target)){"Не удалось сохранить обновление"}
             target
-        } finally {activeDownload=null;call.cancel();partial.delete()}
+        }
     }
     @Suppress("DEPRECATION")
     fun verify(file:File,release:AppRelease) {
@@ -121,12 +117,15 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
     internal var release by mutableStateOf<AppRelease?>(null);private set
     var busy by mutableStateOf(false);private set
     var progress by mutableStateOf<Float?>(null);private set
+    var resumable by mutableStateOf(false);private set
     var ready by mutableStateOf(false);private set
     var status by mutableStateOf("Проверьте, доступна ли новая версия");private set
     private var job:Job?=null
+    init { checkUpdate() }
     fun checkUpdate(){if(busy)return;job=viewModelScope.launch{
         busy=true;ready=false;release=null;status="Проверяем обновления…"
         try{val result=repository.latest();release=result?.takeIf{it.code>BuildConfig.VERSION_CODE}
+            resumable=release?.let(repository::hasPartial)==true
             status=when{result==null->"Для этой сборки пока нет опубликованных обновлений";release==null->"У вас актуальная версия";else->"Доступна версия ${result.name}"}
         }catch(e:CancellationException){throw e}catch(e:Exception){status=e.message?:"Не удалось проверить обновления. Повторите попытку"}finally{busy=false}
     }}
@@ -134,8 +133,9 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
         busy=true;ready=false;progress=0f;status="Скачиваем обновление…"
         try{repository.download(selected){progress=it};ready=true;status="Обновление проверено и готово к установке"}
         catch(e:CancellationException){status="Скачивание отменено";throw e}
+        catch(e:java.io.IOException){status=getApplication<Application>().getString(R.string.update_interrupted)}
         catch(e:Exception){status=e.message?:"Не удалось скачать обновление. Повторите попытку"}
-        finally{busy=false;progress=null}
+        finally{resumable=repository.hasPartial(selected);busy=false;progress=null}
     }}
     fun cancel(){job?.cancel();repository.cancelDownload()}
     override fun onCleared(){repository.cancelDownload();super.onCleared()}
@@ -158,7 +158,6 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
 
 @Composable fun AppUpdates() {
     val model:AppUpdateModel=viewModel();val context=LocalContext.current
-    LaunchedEffect(Unit){model.checkUpdate()}
     Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
         Text("SocialNet",style=MaterialTheme.typography.headlineMedium)
         Text("Установлена версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
@@ -167,10 +166,11 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
             Text(model.status,style=MaterialTheme.typography.titleMedium)
             model.release?.let{release->Text("${"%.1f".format(release.size/1048576.0)} МБ");if(release.notes.isNotBlank())Text(release.notes)}
             if(model.busy){model.progress?.let{value->LinearProgressIndicator(progress={value},modifier=Modifier.fillMaxWidth());Text("${(value*100).toInt()} %") }?:LinearProgressIndicator(Modifier.fillMaxWidth())}
-            if(model.release!=null){Button(enabled=!model.busy,onClick={if(model.ready)model.install(context)else model.download()},modifier=Modifier.fillMaxWidth()){Text(if(model.ready)"Установить"else "Скачать обновление")}}
+            if(model.release!=null){Button(enabled=!model.busy,onClick={if(model.ready)model.install(context)else model.download()},modifier=Modifier.fillMaxWidth()){Text(when {model.ready->"Установить";model.resumable->context.getString(R.string.update_resume);else->"Скачать обновление"})}}
             if(model.busy&&model.progress!=null)TextButton(onClick=model::cancel){Text("Отменить скачивание")}
             OutlinedButton(enabled=!model.busy,onClick=model::checkUpdate,modifier=Modifier.fillMaxWidth()){Text("Проверить обновления")}
         }}
+        UpdateAlertSetting()
         Text("Установка откроется в системном окне Android. Обновление сохраняет аккаунт и данные приложения.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

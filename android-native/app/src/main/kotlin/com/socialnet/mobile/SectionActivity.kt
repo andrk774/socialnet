@@ -45,7 +45,8 @@ class SectionActivity:ComponentActivity(){
   }
  }
  override fun onCreate(state:Bundle?){super.onCreate(state);enableEdgeToEdge();val url=intent.getStringExtra("url")?:run{finish();return}
- setContent{com.socialnet.mobile.theme.MangoTheme{val uri=Uri.parse(url);val base=Uri.parse(BuildConfig.SERVER_URL);val parts=uri.pathSegments;if(uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null&&parts.size==2&&parts[0]=="u"){NativeProfile(MobileSync.get(this@SectionActivity).api,parts[1]){finish()}}else if(uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null&&uri.path=="/photos"&&uri.query==null){NativePhotos(MobileSync.get(this@SectionActivity).api){finish()}}else SectionContent(url)}}}
+ setContent{com.socialnet.mobile.theme.MangoTheme{val uri=Uri.parse(url);val base=Uri.parse(BuildConfig.SERVER_URL);val username=profileUsername(BuildConfig.SERVER_URL,url)
+ if(username!=null){NativeProfile(MobileSync.get(this@SectionActivity).api,username){finish()}}else if(uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null&&uri.path=="/photos"&&uri.query==null){NativePhotos(MobileSync.get(this@SectionActivity).api){finish()}}else SectionContent(url)}}}
  @Composable private fun SectionContent(url:String){
  var allowed by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var loading by remember{mutableStateOf(true)}
  var retry by remember{mutableIntStateOf(0)}
@@ -90,7 +91,32 @@ class SectionActivity:ComponentActivity(){
    return WebResourceResponse("text/css","UTF-8",java.io.ByteArrayInputStream(nativeCSS))
   return resourceCache.load(request)
  }
-override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
+ // pushState/replaceState from the web router bypass shouldOverrideUrlLoading.
+ private var returningFromProfile=false
+ override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){
+  super.doUpdateVisitedHistory(view,url,isReload)
+  val username=profileUsername(BuildConfig.SERVER_URL,url)
+  if(username==null){returningFromProfile=false;return}
+  if(returningFromProfile || isFinishing || isDestroyed)return
+  returningFromProfile=true
+  view.post {
+   if(web!==view || isFinishing || isDestroyed)return@post
+   if(profileUsername(BuildConfig.SERVER_URL,view.url.orEmpty())!=username){returningFromProfile=false;return@post}
+   val history=view.copyBackForwardList()
+   val previous=(history.currentIndex-1 downTo 0).firstOrNull { index ->
+    profileUsername(BuildConfig.SERVER_URL,history.getItemAtIndex(index).url.orEmpty())==null
+   }
+   openSection(this@SectionActivity,"/u/$username")
+   if(previous==null)finish() else view.goBackOrForward(previous-history.currentIndex)
+  }
+ }
+ override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
+ if(request.isForMainFrame && request.method=="GET" && internal(request.url)){
+  profileUsername(BuildConfig.SERVER_URL,request.url.toString())?.let{
+   openSection(this@SectionActivity,"/u/$it")
+   return true
+  }
+ }
  if(request.isForMainFrame&&internal(request.url)&&request.hasGesture()&&request.url.query==null){
   nativeDestination(request.url.path)?.let{openMainDestination(this@SectionActivity,it);return true}
  }

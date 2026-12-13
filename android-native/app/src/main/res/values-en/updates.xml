@@ -1,0 +1,12 @@
+<resources>
+    <string name="update_channel">App update</string>
+    <string name="update_available">SocialNet %1$s is available</string>
+    <string name="update_open">See what’s new and download the update</string>
+    <string name="update_alert_setting">Notify me of new versions</string>
+    <string name="update_dismiss">Dismiss notification</string>
+    <string name="update_back">Back</string>
+    <string name="update_resume">Resume download</string>
+    <string name="update_interrupted">Download interrupted. You can resume where it stopped.</string>
+    <string name="chat_sync_timeout">Chats could not sync. The server took too long to respond.</string>
+    <string name="update_notification_settings">Allow notifications in Android</string>
+</resources>

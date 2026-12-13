@@ -59,7 +59,7 @@ import org.json.JSONObject
  SettingsRow("Приватность",icon=Icons.Outlined.Lock){page="Приватность"}
  SettingsRow("Чёрный список",icon=Icons.Outlined.Block){page="Чёрный список"}
  HorizontalDivider()
- SettingsRow("Обновление приложения","Проверка версии и установка APK",Icons.Outlined.SystemUpdate){page="Обновление приложения"}
+ SettingsRow("Обновление приложения","Проверка версии и установка APK",Icons.Outlined.SystemUpdate){context.startActivity(Intent(context,UpdateActivity::class.java))}
  SettingsRow("О приложении",icon=Icons.Outlined.Info){page="О приложении"}
  SettingsRow("Диагностика","Подключение, сбои и отчёт для поддержки",Icons.Outlined.BugReport){page="Диагностика"}
  TextButton(onClick=onLogout){Text("Выйти",color=MaterialTheme.colorScheme.error)}
@@ -89,7 +89,6 @@ import org.json.JSONObject
  Text("Медиа",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=20.dp))
  Text("Музыка продолжает играть при сворачивании приложения. Скачанные треки доступны без сети.",Modifier.padding(vertical=16.dp))
  }
- "Обновление приложения"->{AppUpdates()}
  "О приложении"->{Text("socialnet",style=MaterialTheme.typography.displaySmall);Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",Modifier.padding(vertical=24.dp));Text("Нативное приложение Android")}
  }
  }
