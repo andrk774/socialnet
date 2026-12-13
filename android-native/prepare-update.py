@@ -20,7 +20,7 @@ p.add_argument('--notes', default='')
 a = p.parse_args()
 origin = urlparse(a.origin)
 assert origin.scheme == 'https' and origin.hostname and not origin.username and origin.path in ['', '/'] and not origin.query and not origin.fragment
-assert a.version_code > 0 and 0 < a.apk.stat().st_size <= 250 * 1024 * 1024
+assert a.version_code > 0 and 0 < a.apk.stat().st_size
 digest = hashlib.file_digest(a.apk.open('rb'), 'sha256').hexdigest()
 out = Path(__file__).resolve().parent.parent / 'web/static/downloads/android'
 out.mkdir(parents=True, exist_ok=True)

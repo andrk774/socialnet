@@ -30,7 +30,6 @@ import java.util.concurrent.TimeUnit
 internal data class AppRelease(val code:Long,val name:String,val size:Long,val sha256:String,val url:String,val notes:String)
 
 internal object UpdatePolicy {
-    const val MAX_SIZE=250L*1024*1024
     fun trustedUrl(base:String,url:String):Boolean = runCatching {
         val origin=URI(base);val target=URI(url)
         target.scheme=="https" && target.host==origin.host && target.port==origin.port &&
@@ -38,7 +37,7 @@ internal object UpdatePolicy {
             target.path.startsWith("/static/downloads/android/") && !target.path.contains("..")
     }.getOrDefault(false)
     fun validate(release:AppRelease,base:String) {
-        require(release.code>0 && release.name.isNotBlank() && release.size in 1..MAX_SIZE &&
+        require(release.code>0 && release.name.isNotBlank() && release.size>0 &&
             release.sha256.matches(Regex("[a-f0-9]{64}")) && trustedUrl(base,release.url)) { "Некорректные сведения об обновлении" }
     }
 }
@@ -72,7 +71,7 @@ internal class UpdateRepository(private val context:Context) {
         UpdatePolicy.validate(release,base)
         val target=downloaded(release)
         if(target.exists()){verify(target,release);return@withContext target}
-        check(directory.usableSpace>release.size+20L*1024*1024){"Недостаточно места для обновления"}
+        check(directory.usableSpace-20L*1024*1024>release.size){"Недостаточно места для обновления"}
         val partial=File(directory,"download.part")
         // Only this private updater directory; keep the selected verified APK for retries.
         directory.listFiles()?.filter{it!=target}?.forEach{it.delete()}
@@ -88,7 +87,7 @@ internal class UpdateRepository(private val context:Context) {
                     while(true){ensureActive();val count=input.read(buffer);if(count<0)break
                         total+=count;check(total<=release.size){"Файл обновления превышает заявленный размер"}
                         output.write(buffer,0,count)
-                        val percent=(total*100/release.size).toInt()
+                        val percent=(total.toDouble()*100/release.size).toInt()
                         if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(total.toFloat()/release.size)}}
                     }
                 }}
