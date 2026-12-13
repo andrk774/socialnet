@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -31,6 +32,8 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject){
  BackHandler(!busy,onBack=onClear)
  Surface(color=MaterialTheme.colorScheme.secondaryContainer){Column(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
   Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClear,enabled=!busy){Icon(Icons.Default.Close,"Отменить выделение")};Text("Выбрано: ${selected.size}",Modifier.weight(1f));TextButton(onClick=onSelectAll,enabled=!busy&&visible.isNotEmpty()){Text(if(selected.containsAll(visible))"Снять видимые"else "Все видимые")}}
+  val hidden=selected.count{it !in visible}
+  if(hidden>0) Text(stringResource(R.string.library_hidden,hidden),style=MaterialTheme.typography.bodySmall)
   Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
    IconButton(onClick=onDownload,enabled=!busy&&selected.isNotEmpty()){Icon(Icons.Default.Download,"Скачать выбранные")}
    IconButton(onClick=onPlaylist,enabled=!busy&&selected.isNotEmpty()){Icon(Icons.Default.PlaylistAdd,"Выбранные в плейлист")}

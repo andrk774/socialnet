@@ -34,11 +34,14 @@ class OfflineMusic(private val context:Context,val owner:Long) {
  private fun write(file:File,value:JSONObject){val atomic=AtomicFile(file);val out=atomic.startWrite();try{out.write(value.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}}
  private fun readRequest(key:String)=runCatching{JSONObject(AtomicFile(File(requests,"$key.json")).openRead().bufferedReader().use{it.readText()})}.getOrNull()
  fun requestedTrack(key:String)=readRequest(UUID.fromString(key).toString())?.optJSONObject("track")
- suspend fun enqueue(track:JSONObject)=withContext(Dispatchers.IO){
+ suspend fun enqueue(track:JSONObject):Boolean=withContext(Dispatchers.IO){
   val key=id(track)
-  lock(key).withLock{
-   if(audio(track)!=null)return@withLock
-   if(wm.getWorkInfosForUniqueWork(name(key)).get().any{!it.state.isFinished})return@withLock
+  val mutex=lock(key)
+  fun active()=wm.getWorkInfosForUniqueWork(name(key)).get().any{!it.state.isFinished}
+  // save() holds this lock throughout the transfer. A second tap must not wait for the file.
+  if(mutex.isLocked && active())return@withContext false
+  mutex.withLock{
+   if(audio(track)!=null || active())return@withLock false
    // Keep only identifiers in WorkManager Data (10 KB limit); covers/lyrics stay on disk.
    val request=OneTimeWorkRequestBuilder<MusicDownloadWorker>()
     .setInputData(workDataOf("owner" to owner,"track_id" to key))
@@ -47,6 +50,7 @@ class OfflineMusic(private val context:Context,val owner:Long) {
     .addTag("music-download").addTag(name(key)).build()
    write(File(requests,"$key.json"),JSONObject().put("track",track).put("work_id",request.id.toString()))
    wm.enqueueUniqueWork(name(key),ExistingWorkPolicy.KEEP,request).result.get()
+   true
   }
  }
  suspend fun cancel(track:JSONObject)=withContext(Dispatchers.IO){wm.cancelUniqueWork(name(id(track))).result.get();Unit}
@@ -130,7 +134,7 @@ class MusicDownloadWorker(context:Context,params:WorkerParameters):CoroutineWork
    val old=inputData.getString("track")?.let{JSONObject(it)}
    val key=inputData.getString("track_id")?:old?.getString("id")?:return@withContext Result.failure()
    val track=sync.api.request("/tracks/${UUID.fromString(key)}")
-   if(track.optString("url").substringBefore("?").endsWith(".m3u8",true)||track.optString("mime").contains("mpegurl",true))return@withContext Result.failure(workDataOf("error" to "Скачивание HLS пока не поддерживается"))
+   if(isMusicStream(track.optString("url"),track.optString("mime")))return@withContext Result.failure(workDataOf("error" to "Скачивание HLS пока не поддерживается"))
    check(sync.cached().optJSONObject("user")?.optLong("id")==owner){"Аккаунт изменился"}
    store.save(track,sync.api){setProgress(workDataOf("percent" to it))}
    Result.success()

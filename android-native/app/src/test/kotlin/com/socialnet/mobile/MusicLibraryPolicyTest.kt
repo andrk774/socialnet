@@ -10,6 +10,27 @@ class MusicLibraryPolicyTest {
   assertTrue(filterMusic(rows,"зима",MusicOrder.SAVED).isEmpty())
   assertEquals(rows,filterMusic(rows," ",MusicOrder.SAVED))
  }
+ @Test fun chooseSearchMatchesByArtistAndTitle(){
+  val first=filterMusic(rows,"мОре",MusicOrder.SAVED).map{it.id}.toSet()
+  val selected=selectVisibleMusic(emptySet(),first)
+  assertEquals(setOf("a","b"),selected)
+  val second=filterMusic(rows,"лето",MusicOrder.SAVED).map{it.id}.toSet()
+  assertEquals(setOf("a","c"),second)
+  assertEquals(setOf("b"),selected-second)
+  assertEquals(emptySet<String>(),selectVisibleMusic(selected,first))
+ }
+ @Test fun uploadPreservesTheTitleWithoutSharingPaths(){
+  assertEquals("Музыка в горах.flac",musicUploadName("Музыка в горах.flac","flac"))
+  assertEquals("Тест.aac",musicUploadName("Music\\Artist/Тест\r\n.aac",null))
+  assertEquals("track.ogg",musicUploadName(null,"ogg"))
+  assertEquals("track",musicUploadName("  ",null))
+ }
+ @Test fun detectStreamsBeforeQueuing(){
+  assertTrue(isMusicStream("/mix/track.M3U8?quality=high",""))
+  assertTrue(isMusicStream("/mix/live","application/vnd.apple.mpegurl"))
+  assertTrue(isMusicStream("/mix/live","audio/x-mpegurl"))
+  assertFalse(isMusicStream("/music/file.mp3?list=.m3u8","audio/mpeg"))
+ }
  @Test fun sortingIsStableAndDoesNotMutateSavedOrder(){
   assertEquals(listOf("a","c","b"),filterMusic(rows,"",MusicOrder.TITLE).map{it.id})
   assertEquals(listOf("c","a","b"),filterMusic(rows,"",MusicOrder.ARTIST).map{it.id})

@@ -183,11 +183,24 @@ class MusicSession private constructor(private val context:Context){
  fun downloadState(t:JSONObject)=downloadRows.firstOrNull{it.track.optString("id")==t.optString("id")}?.let{if(it.active)if(it.state=="Скачивается")"${it.percent}%"else it.state else if(it.bytes==0L)"Повторить"else ""}.orEmpty()
  fun download(t:JSONObject)=downloadMany(listOf(t))
  fun downloadMany(tracks:List<JSONObject>){downloadAction{store->
-  var skipped=0
-  tracks.distinctBy{it.optString("id")}.forEach{if(isHls(it))skipped++ else {check(offline===store){"Аккаунт изменился"};store.enqueue(it)}}
-  downloadNotice=if(skipped>0)"Не скачиваются потоки HLS: $skipped. Остальные добавлены в очередь."else "Треки добавлены в очередь загрузки"
+  var queued=0
+  var existing=0
+  var streams=0
+  for(track in tracks.distinctBy{it.optString("id")}){
+   check(offline===store){"Аккаунт изменился"}
+   when {
+    isHls(track) -> streams++
+    store.enqueue(track) -> queued++
+    else -> existing++
+   }
+  }
+  downloadNotice=buildList {
+   if(queued>0)add(context.getString(R.string.library_queued,queued))
+   if(existing>0)add(context.getString(R.string.library_existing,existing))
+   if(streams>0)add(context.getString(R.string.library_streams,streams))
+  }.joinToString("\n")
  }}
- private fun downloadAction(block:suspend(OfflineMusic)->Unit){val store=offline?:return;if(downloadsBusy)return;downloadsBusy=true;downloadNotice="";scope.launch{try{block(store)}catch(e:CancellationException){throw e}catch(e:Exception){downloadNotice=e.message?:"Не удалось выполнить действие"}finally{try{refreshDownloads()}finally{downloadsBusy=false}}}}
+ private fun downloadAction(block:suspend(OfflineMusic)->Unit){val store=offline?:run{downloadNotice=context.getString(R.string.library_unavailable);return};if(downloadsBusy)return;downloadsBusy=true;downloadNotice="";scope.launch{try{block(store)}catch(e:CancellationException){throw e}catch(e:Exception){downloadNotice=e.message?:"Не удалось выполнить действие"}finally{try{refreshDownloads()}finally{downloadsBusy=false}}}}
  fun libraryRemoved(ids:Set<String>){savedOverrides=savedOverrides+ids.associateWith{false}}
  fun removeDownload(t:JSONObject)=downloadAction{it.remove(t)}
  fun cancelDownload(t:JSONObject)=downloadAction{it.cancel(t)}
@@ -253,8 +266,7 @@ class MusicSession private constructor(private val context:Context){
   playbackFailure=PlaybackException(message,cause,PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
   player?.pause();cancelIncoming();analysis.stop();audio.abandonAudioFocusRequest(focus);changed?.invoke()
  }
- private fun isHls(track:JSONObject)=track.optString("mime")=="application/x-mpegURL"||
-  track.optString("url").substringBefore('?').endsWith(".m3u8",true)
+ private fun isHls(track:JSONObject)=isMusicStream(track.optString("url"),track.optString("mime"))
  private suspend fun create(track:JSONObject):ExoPlayer{
   val local=withContext(Dispatchers.IO){offline?.audio(track)?:audioCache?.audio(track)}
   val url=track.getString("url")
