@@ -1,0 +1,35 @@
+<resources>
+    <string name="player_artists">Artists</string>
+    <string name="player_go_artist">Go to artist</string>
+    <string name="player_close">Close</string>
+    <string name="player_lyrics">Lyrics</string>
+    <string name="player_song_lyrics">Song lyrics</string>
+    <string name="player_back">Return to player</string>
+    <string name="player_next">Next track</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_save_track">Add to my music</string>
+    <string name="player_unsave">Remove from my music</string>
+    <string name="player_seek">Playback position</string>
+    <string name="player_jump">Play from this line</string>
+    <string name="player_follow">Current line</string>
+    <string name="player_bad">Invalid song lyrics response</string>
+    <string name="player_load_error">Could not load lyrics. %1$s</string>
+    <string name="player_loading">Loading lyrics…</string>
+    <string name="player_retry">Retry loading lyrics</string>
+    <string name="player_hint">Add lyrics you have permission to publish. Line breaks will be kept.</string>
+    <string name="player_save_error">Could not save lyrics. %1$s</string>
+    <string name="player_saving">Saving…</string>
+    <string name="player_save">Save lyrics</string>
+    <string name="player_cancel">Cancel</string>
+    <string name="player_instrumental">Instrumental track with no lyrics.</string>
+    <string name="player_missing">Lyrics not found.</string>
+    <string name="player_metadata">Searching requires a title and artist.</string>
+    <string name="player_unavailable">Lyrics search is temporarily unavailable. Try again later.</string>
+    <string name="player_empty">No lyrics have been added for this song yet.</string>
+    <string name="player_source">Source: LRCLIB</string>
+    <string name="player_search_again">Retry search</string>
+    <string name="player_add">Add lyrics</string>
+    <string name="player_edit">Edit lyrics</string>
+    <string name="player_saved">Lyrics saved.</string>
+</resources>

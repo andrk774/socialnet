@@ -23,10 +23,10 @@ import org.json.JSONObject
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ArtistScreen(api:SocialnetApi,s:MusicSession,name:String,onClose:()->Unit){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
- var tracks by remember(name){mutableStateOf((s.queue+s.downloads+s.cachedTracks).distinctBy{it.optString("id")}.filter{it.optString("artist").trim('\uFEFF').equals(name,true)})}
+ var tracks by remember(name){mutableStateOf((s.queue+s.downloads+s.cachedTracks).distinctBy{it.optString("id")}.filter{hasMusicArtist(it.optString("artist"),name)})}
  var selected by remember{mutableStateOf<JSONObject?>(null)};var playlist by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(true)}
  fun share(text:String){context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"Поделиться"))}
- LaunchedEffect(name){try{val me=api.request("/users/me").getLong("id");var cursor:String?=null;do{val page=api.request("/users/$me/music?limit=50"+(cursor?.let{"&before=$it"}?:""));tracks=(tracks+page.objectItems().filter{it.optString("artist").trim('\uFEFF').equals(name,true)}).distinctBy{it.optString("id")};val next=page.optString("next_cursor").takeUnless{it.isBlank()||it=="null"};if(next==cursor)break;cursor=next}while(cursor!=null)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}
+ LaunchedEffect(name){try{val me=api.request("/users/me").getLong("id");var cursor:String?=null;do{val page=api.request("/users/$me/music?limit=50"+(cursor?.let{"&before=$it"}?:""));tracks=(tracks+page.objectItems().filter{hasMusicArtist(it.optString("artist"),name)}).distinctBy{it.optString("id")};val next=page.optString("next_cursor").takeUnless{it.isBlank()||it=="null"};if(next==cursor)break;cursor=next}while(cursor!=null)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}
  MaterialTheme(colorScheme=MaterialTheme.colorScheme){
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
  Scaffold(modifier=Modifier.fillMaxSize().systemBarsPadding(),bottomBar={MusicMini(api,s,onOpen=onClose)}){padding->
