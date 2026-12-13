@@ -1,0 +1,37 @@
+<resources>
+    <string name="chat_clear_selection">Clear selection</string>
+    <string name="chat_selected">Selected: %1$d</string>
+    <string name="chat_reply">Reply</string>
+    <string name="chat_copy">Copy</string>
+    <string name="chat_more">More actions</string>
+    <string name="chat_edit">Edit</string>
+    <string name="chat_pin">Pin</string>
+    <string name="chat_delete">Delete</string>
+    <string name="chat_forward">Forward</string>
+    <string name="chat_delete_count">Delete messages (%1$d)?</string>
+    <string name="chat_trash_notice">Messages will disappear for everyone. You can restore them from the trash within 30 days.</string>
+    <string name="chat_delete_everywhere">Delete for everyone</string>
+    <string name="chat_cancel">Cancel</string>
+    <string name="chat_forward_count">Forward messages (%1$d)</string>
+    <string name="chat_forward_notice">People in the chosen chat will see the text and attachments.</string>
+    <string name="chat_more_chats">More chats</string>
+    <string name="chat_cannot_forward">The selection contains a message that cannot be forwarded.</string>
+    <string name="chat_queue_full">The queue is full. Wait for pending messages or select fewer messages.</string>
+    <string name="chat_queued">Queued for forwarding: %1$d</string>
+    <string name="chat_forwarded_file">Forwarded attachment</string>
+    <string name="chat_react">React with %1$s</string>
+    <string name="chat_unreact">Remove reaction %1$s</string>
+    <string name="chat_reactions">All reactions</string>
+    <string name="chat_no_reactions">No reactions yet</string>
+    <string name="chat_you">You</string>
+    <string name="chat_retry_reactions">Could not update reactions. Retry</string>
+    <string name="chat_new">New messages</string>
+    <string name="chat_actions">Message actions</string>
+    <string name="chat_jump">Go to original</string>
+    <string name="chat_original_deleted">Original message deleted</string>
+    <string name="chat_deleted">Message deleted</string>
+    <string name="chat_latest">Back to latest messages</string>
+    <string name="chat_editing">Editing: %1$s</string>
+    <string name="chat_replying">Reply: %1$s</string>
+    <string name="chat_remove_draft_item">Remove from draft</string>
+</resources>

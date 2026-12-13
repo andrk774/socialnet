@@ -2156,6 +2156,10 @@
       "type": "integer",
       "format": "int64"
      },
+     "first_unread_id": {
+      "type": "integer",
+      "format": "int64"
+     },
      "peer_delivered_id": {
       "type": "integer",
       "format": "int64"
@@ -2170,6 +2174,7 @@
      "kind",
      "last_message",
      "unread",
+     "first_unread_id",
      "peer_delivered_id",
      "peer_read_id"
     ]
@@ -23307,6 +23312,11 @@
          "reply_to_id": {
           "type": "integer",
           "minimum": 1
+         },
+         "forward_message_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "ID доступного исходного сообщения. Передаётся без текста, вложений, шифротекста и reply_to_id."
          }
         }
        }
@@ -23803,7 +23813,8 @@
            "😂",
            "😮",
            "😢",
-           "🔥"
+           "🔥",
+           "💩"
           ]
          }
         },
@@ -24099,7 +24110,8 @@
                "😂",
                "😮",
                "😢",
-               "🔥"
+               "🔥",
+               "💩"
               ]
              }
             },
@@ -49425,6 +49437,11 @@
          "reply_to_id": {
           "type": "integer",
           "minimum": 1
+         },
+         "forward_message_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "ID доступного исходного сообщения. Передаётся без текста, вложений, шифротекста и reply_to_id."
          }
         }
        }

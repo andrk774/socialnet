@@ -11,5 +11,5 @@
 `{"id":42,"author_id":7,"author":"Анна Иванова","snippet":"Пойдём?","deleted":false}`.
 Сервер читает до 160 символов актуального текста, не копирует вложения.
 После мягкого удаления возвращается только `{"id":42,"deleted":true}`.
-Веб-клиент использует GET /api/v1/conversations/{id}/messages?around=42
+Веб-клиент и [приложение Android](../android-native/docs/CHAT_ACTIONS.md) используют GET /api/v1/conversations/{id}/messages?around=42
 для загрузки старого сообщения. Старые текстовые цитаты не преобразуются.

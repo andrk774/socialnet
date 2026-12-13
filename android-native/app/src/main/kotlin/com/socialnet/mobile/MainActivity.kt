@@ -47,8 +47,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import com.socialnet.mobile.theme.MangoTheme
 
-data class Chat(val id:Long,val title:String,val preview:String,val unread:Int,val avatar:String="",val username:String="",val kind:String="direct",val at:String="",val peerId:Long=0)
-data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList(), val encrypted:Boolean=false, val deleted:Boolean=false)
+data class Chat(val id:Long,val title:String,val preview:String,val unread:Int,val avatar:String="",val username:String="",val kind:String="direct",val at:String="",val peerId:Long=0,val firstUnreadId:Long=0,val latestId:Long=0)
+data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList(), val encrypted:Boolean=false, val deleted:Boolean=false,val quote:ChatQuote?=null,val service:Boolean=false)
 data class Pending(val id:String,val text:String,val status:String,val error:String="")
 class MobileModel(app:Application):AndroidViewModel(app){
  private val sync=MobileSync.get(app)
@@ -86,6 +86,22 @@ class MobileModel(app:Application):AndroidViewModel(app){
  var chats by mutableStateOf(listOf<Chat>()); private set
  var selected by mutableStateOf<Chat?>(null); private set
  var lines by mutableStateOf(listOf<Line>()); private set
+ internal var selectedIds by mutableStateOf(emptySet<Long>());private set
+ internal var reactionRevision by mutableIntStateOf(0);private set
+ internal fun clearSelection(){selectedIds=emptySet()}
+ internal fun toggleSelection(line:Line){
+  if(!line.deleted && !busy)selectedIds=if(line.id in selectedIds)selectedIds-line.id else selectedIds+line.id
+ }
+ internal fun markVisibleRead(chat:Long,upTo:Long){
+  if(selected?.id!=chat || viewingHistory || upTo<=0)return
+  viewModelScope.launch{
+   try{
+    val ack=api.request("/conversations/$chat/read",JSONObject().put("up_to",upTo),allowOffline=false).getLong("last_read_id")
+    chats=chats.map{if(it.id==chat && it.latestId<=ack)it.copy(unread=0,firstUnreadId=0) else it}
+   }catch(e:kotlinx.coroutines.CancellationException){throw e}
+   catch(_:Exception){ /* The next server refresh retains the authoritative unread count. */ }
+  }
+ }
  var chatPanel by mutableStateOf("")
  private var composerText by mutableStateOf("")
  var draft:String
@@ -140,7 +156,8 @@ class MobileModel(app:Application):AndroidViewModel(app){
  var focusedMessage by mutableStateOf<Long?>(null);private set
  fun jumpToMessage(message:JSONObject)=run{
   val id=message.getLong("conversation_id");val anchor=message.getLong("id")
-  val page=api.request("/conversations/$id/messages?around=$anchor")
+  val page=api.request("/conversations/$id/messages?around=$anchor",allowOffline=false)
+  clearSelection()
   draftJob?.join()
   if(selected?.id!=id){selected=chats.find{it.id==id}?:Chat(id,message.optString("conversation_title").ifBlank{"Беседа"},"",0,kind=message.optString("conversation_kind"),peerId=message.optLong("peer_id"));restoreComposer(sync.cached().optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject())}
   chatPanel="";viewingHistory=true;historyExtended=true;messageCursor=page.pageCursor();lines=emptyList();applyMessages(page);focusedMessage=anchor;loadPending()
@@ -151,13 +168,37 @@ class MobileModel(app:Application):AndroidViewModel(app){
   if(selected?.id==id){historyExtended=true;messageCursor=page.pageCursor();applyMessages(page)}
  }
  fun olderChats()=run{val cursor=chatCursor?:return@run;val page=api.request("/conversations?limit=50&before=$cursor");val old=chats;applyChats(page);chats=(old+chats).associateBy{it.id}.values.toList();chatHistoryExtended=true;chatCursor=page.pageCursor()}
- fun messageAction(line:Line,action:String)=run{
+ fun pinMessage(line:Line)=run{
   val id=selected?.id?:return@run
-  if(action=="pin")api.update("/conversations/$id/pin",JSONObject().put("message_id",line.id),"PUT")
-  else {api.update("/conversations/$id/messages/${line.id}",JSONObject(),"DELETE");lines=lines.filter{it.id!=line.id}}
+  api.update("/conversations/$id/pin",JSONObject().put("message_id",line.id),"PUT")
+  clearSelection()
   loadMessages()
  }
- fun forwardMessage(target:Long,line:Line)=run{sync.enqueueForward(target,line.id,line.body);loadPending()}
+ internal fun deleteSelection()=run{
+  val id=selected?.id?:return@run
+  val batch=pickedLines(lines,selectedIds)
+  check(batch.canDeleteTogether())
+  // Retire each acknowledged ID. On failure only pending IDs remain selected.
+  for(line in batch){
+   if(selected?.id!=id) return@run
+   api.update("/conversations/$id/messages/${line.id}",JSONObject(),"DELETE")
+   if(selected?.id!=id) return@run
+   selectedIds=selectedIds-line.id
+   lines=lines.filter{it.id!=line.id}.map{
+    if(it.quote?.id==line.id)it.copy(quote=ChatQuote(line.id,deleted=true))else it
+   }
+   if(reply?.id==line.id)reply=null
+  }
+  loadMessages()
+ }
+ internal fun forwardSelection(target:Long)=run{
+  val batch=pickedLines(lines,selectedIds)
+  check(batch.size==selectedIds.size)
+  sync.enqueueForwards(draftOwner,target,batch)
+  clearSelection()
+  loadPending()
+  android.widget.Toast.makeText(getApplication<Application>(),getApplication<Application>().getString(R.string.chat_queued,batch.size),android.widget.Toast.LENGTH_SHORT).show()
+ }
 
  init { run {val cached=sync.cached();if(api.hasSession()&&cached.has("user")){
   val user=cached.getJSONObject("user");draftOwner=user.getLong("id");name=user.optString("first_name");ready=true;applyChats(cached.optJSONObject("chats")?:JSONObject());sync.schedule()
@@ -169,10 +210,10 @@ class MobileModel(app:Application):AndroidViewModel(app){
  }}
  private suspend fun identify(){val u=api.request("/users/me",allowOffline=false);if(draftOwner!=u.getLong("id")){chats=emptyList();chatCursor=null;chatHistoryExtended=false};name=u.optString("first_name")+" "+u.optString("last_name");ready=true;sync.activate(u);draftOwner=u.getLong("id");sync.schedule()}
  private fun applyChats(data:JSONObject){val a=data.optJSONArray("items")?:JSONArray();chats=(0 until a.length()).map{i->
- val c=a.getJSONObject(i);val peer=c.optJSONObject("peer");Chat(c.getLong("id"),c.optString("title").ifBlank{peer?.let{it.optString("first_name")+" "+it.optString("last_name")}?:"Беседа"},c.optJSONObject("last_message")?.optString("body").orEmpty(),c.optInt("unread"),peer?.optString("avatar_url").orEmpty(),peer?.optString("username").orEmpty(),c.optString("kind"),c.optJSONObject("last_message")?.optString("created_at").orEmpty(),peer?.optLong("id")?:0)}}
+ val c=a.getJSONObject(i);val peer=c.optJSONObject("peer");Chat(c.getLong("id"),c.optString("title").ifBlank{peer?.let{it.optString("first_name")+" "+it.optString("last_name")}?:"Беседа"},c.optJSONObject("last_message")?.optString("body").orEmpty(),c.optInt("unread"),peer?.optString("avatar_url").orEmpty(),peer?.optString("username").orEmpty(),c.optString("kind"),c.optJSONObject("last_message")?.optString("created_at").orEmpty(),peer?.optLong("id")?:0,c.optLong("first_unread_id"),c.optJSONObject("last_message")?.optLong("id")?:0)}}
  private suspend fun loadChats(){val data=api.request("/conversations?limit=50",allowOffline=false);sync.cache("chats",data);val old=chats;applyChats(data);if(!chatHistoryExtended)chatCursor=data.pageCursor();if(data.pageCursor()!=null)chats=(chats+old.filter{it.id !in chats.map{c->c.id}}).distinctBy{it.id}}
  suspend fun syncOnce(){if(!ready||busy||syncing)return;syncing=true
- try{sync.flush();loadChats();if(selected!=null)loadMessages();error="";syncProblem=""}catch(e:Exception){
+ try{sync.flush();loadChats();if(selected!=null){loadMessages();reactionRevision++};error="";syncProblem=""}catch(e:Exception){
   if(e is kotlinx.coroutines.CancellationException)throw e
   syncProblem=mobileOperationError(e)
   if(e is ApiFailure&&e.status==401&&!api.hasSession()){
@@ -190,25 +231,35 @@ class MobileModel(app:Application):AndroidViewModel(app){
  fun clearAuthMessage(){error="";authNotice=""}
  fun verify(code:String)=run{api.verify(challenge,code);challenge="";identify();loadChats()}
  fun refresh(){viewModelScope.launch{syncOnce()}}
- fun open(chat:Chat)=run{draftJob?.join();selected=chat;chatPanel="";viewingHistory=false;focusedMessage=null;historyExtended=false;messageCursor=null;lines=emptyList();val state=sync.cached();restoreComposer(state.optJSONObject("drafts")?.optJSONObject(chat.id.toString())?:JSONObject());val cached=state.optJSONObject("messages-"+chat.id);if(cached!=null)applyMessages(cached);loadPending();loadMessages()}
- fun back(){selected=null;restoreComposer();lines=emptyList()}
+ fun open(chat:Chat)=run{draftJob?.join();clearSelection();selected=chat;chatPanel="";viewingHistory=false;focusedMessage=null;historyExtended=false;messageCursor=null;lines=emptyList();val state=sync.cached();restoreComposer(state.optJSONObject("drafts")?.optJSONObject(chat.id.toString())?:JSONObject());val cached=state.optJSONObject("messages-"+chat.id);if(cached!=null)applyMessages(cached);loadPending();loadMessages()}
+ fun back(){clearSelection();selected=null;restoreComposer();lines=emptyList()}
  private suspend fun applyMessages(data:JSONObject,latest:Boolean=false){
   val owner=sync.cached().optJSONObject("user")?.optLong("id")?:0
   val fresh=data.objectItems().map{parseChatLine(it,owner)}
   lines=if(latest)reconcileChatLines(lines,fresh,data.pageCursor()==null)else mergeChatLines(lines,fresh)
+  selectedIds=selectedIds.intersect(lines.filterNot{it.deleted}.map{it.id}.toSet())
+  if(reply!=null && fresh.any{it.id==reply?.id && it.deleted})reply=null
  }
  private suspend fun loadMessages(){if(viewingHistory)return;val id=selected?.id?:return;val data=refreshChatWindow(api,id,lines.maxOfOrNull{it.id});sync.cache("messages-"+id,data);if(selected?.id==id&&!viewingHistory){if(!historyExtended)messageCursor=data.pageCursor();applyMessages(data,latest=true)}}
  internal val recordingOwner:Long get()=draftOwner
  suspend fun sendRecordedNote(owner:Long,conversation:Long,uri:Uri){
   check(ready&&owner>0&&owner==draftOwner&&selected?.id==conversation){"Беседа или аккаунт изменились"}
   // Once submission begins, complete the atomic local queue write even if the UI closes.
-  kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable){sync.enqueue(conversation,"",uri,expectedOwner=owner)}
+  val replyId=reply?.id
+  kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable){
+   sync.enqueue(conversation,"",uri,expectedOwner=owner,replyId=replyId)
+   if(replyId!=null && selected?.id==conversation && draftOwner==owner && reply?.id==replyId)reply=null
+  }
   try{loadPending()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* The durable queue already accepted the note. */}
  }
  fun send()=run{val id=selected?.id?:return@run;draftJob?.join();check(draftError.isBlank()){draftError};val text=draft.trim();if(text.isBlank()&&attachments.isEmpty()&&sticker==null)return@run
   val edit=editing
   if(edit!=null){api.update("/conversations/$id/messages/${edit.id}",JSONObject().put("body",text),"PUT");sync.discardDraft(draftOwner,id);restoreComposer();loadMessages()}
-  else{val body=reply?.let{"> "+it.body.take(500)+"\n\n"+text}?:text;sync.enqueueDraft(draftOwner,id,body,sticker?.id);restoreComposer();loadPending()}
+  else{
+   sync.enqueueDraft(draftOwner,id,text,sticker?.id,reply?.id)
+   restoreComposer()
+   loadPending()
+  }
  }
  fun openFile(path:String,title:String)=run{
   val bytes=api.download(path);val file=java.io.File(getApplication<Application>().cacheDir,"shared").apply{mkdirs()}.resolve(java.util.UUID.randomUUID().toString()+"-"+title.replace(Regex("[^a-zA-Z0-9а-яА-Я._-]"),"_").take(100))
@@ -300,7 +351,7 @@ class MainActivity:ComponentActivity(){
  BackHandler(vm.selected!=null){vm.back()}
  val keyboardVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
  Scaffold(modifier=Modifier.imePadding(),topBar={
- if(vm.selected!=null)ChatHeader(vm,onInfo={chatInfo=true})
+ if(vm.selected!=null){if(vm.selectedIds.isEmpty())ChatHeader(vm,onInfo={chatInfo=true})}
  else if(directory!="settings"&&tab!="Клипы")SocialAppBar(tab,directory,
   onBack={directory="";communitySlug=""},
   onSearch={directory="";communitySlug="";tab="Поиск";settings=false;searching=true},

@@ -553,14 +553,15 @@ func (s *Store) Messages(ctx context.Context, convID, before int64, limit int) (
 }
 
 type ConversationItem struct {
-	ID           int64     `json:"id"`
-	Kind         string    `json:"kind"`
-	Title        string    `json:"title,omitempty"`         // для групп
-	MembersCount int       `json:"members_count,omitempty"` // для групп
-	EventID      *int64    `json:"event_id,omitempty"`      // чат похода
-	Peer         *UserCard `json:"peer,omitempty"`          // для личных диалогов
-	LastMessage  Message   `json:"last_message"`
-	Unread       int       `json:"unread"`
+	ID            int64     `json:"id"`
+	Kind          string    `json:"kind"`
+	Title         string    `json:"title,omitempty"`         // для групп
+	MembersCount  int       `json:"members_count,omitempty"` // для групп
+	EventID       *int64    `json:"event_id,omitempty"`      // чат похода
+	Peer          *UserCard `json:"peer,omitempty"`          // для личных диалогов
+	LastMessage   Message   `json:"last_message"`
+	Unread        int       `json:"unread"`
+	FirstUnreadID int64     `json:"first_unread_id"`
 	// до какого сообщения собеседник получил / прочитал мои сообщения (личные диалоги)
 	PeerDeliveredID int64 `json:"peer_delivered_id"`
 	PeerReadID      int64 `json:"peer_read_id"`
@@ -573,12 +574,16 @@ func (s *Store) Conversations(ctx context.Context, user, before int64, limit int
 		       (SELECT count(*) FROM conversation_state x WHERE x.conversation_id = c.id),
 		       u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text,
 		       m.id, m.sender_id, m.kind, m.body, m.ciphertext, m.nonce, m.created_at,
-		       (SELECT count(*) FROM messages x
-		         WHERE x.conversation_id = c.id AND x.id > me.last_read_id AND x.sender_id <> $1),
+		       unread.total, COALESCE(unread.first_id,0),
 		       COALESCE(peer.last_delivered_id, 0), COALESCE(peer.last_read_id, 0)
 		FROM conversation_state me
 		JOIN conversations c ON c.id = me.conversation_id
 		JOIN messages m ON m.id = c.last_message_id
+		CROSS JOIN LATERAL (
+		    SELECT count(*) AS total, min(x.id) AS first_id FROM messages x
+		    WHERE x.conversation_id = c.id AND x.id > me.last_read_id
+		      AND x.sender_id <> $1 AND x.deleted_at IS NULL
+		) unread
 		LEFT JOIN users u ON c.kind = 'direct' AND u.id = CASE WHEN c.user_a = $1 THEN c.user_b ELSE c.user_a END
 		LEFT JOIN conversation_state peer ON peer.conversation_id = c.id AND peer.user_id = u.id
 		WHERE me.user_id = $1 AND c.last_message_id < $2
@@ -596,7 +601,7 @@ func (s *Store) Conversations(ctx context.Context, user, before int64, limit int
 		)
 		if err := rows.Scan(&c.ID, &c.Kind, &c.Title, &c.EventID, &c.MembersCount, &pID, &pUser, &pFirst, &pLast, &av,
 			&c.LastMessage.ID, &c.LastMessage.SenderID, &c.LastMessage.Kind, &c.LastMessage.Body, &c.LastMessage.Ciphertext,
-			&c.LastMessage.Nonce, &c.LastMessage.CreatedAt, &c.Unread, &c.PeerDeliveredID, &c.PeerReadID); err != nil {
+			&c.LastMessage.Nonce, &c.LastMessage.CreatedAt, &c.Unread, &c.FirstUnreadID, &c.PeerDeliveredID, &c.PeerReadID); err != nil {
 			return nil, err
 		}
 		if pID != nil {

@@ -110,10 +110,13 @@ const server=http.createServer(async(req,res)=>{
   await dialog.getByText('🔥',{exact:true}).click();
   await bar(second).getByText('🔥 1').waitFor();
   await bar(first).getByText('🔥 1').click();
+  await dialog.getByText('💩',{exact:true}).click();
+  await bar(second).getByText('💩 1').waitFor();
+  await bar(first).getByText('💩 1').click();
   await dialog.getByText('Снять реакцию').click();
   // The other socket can update before the initiating page receives its HTTP response.
   await dialog.waitFor({state:"detached"});
-  await bar(second).getByText('🔥 1').waitFor({state:'detached'});
+  await bar(second).getByText('💩 1').waitFor({state:'detached'});
   await bar(second).getByText('👍 1').waitFor();
   const input=first.locator('.chat-form textarea');
   await input.fill('Мой ответ');
