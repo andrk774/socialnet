@@ -1976,3 +1976,27 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
 .community-preview summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .community-preview details + details { border-top: 1px solid var(--line); }
 @media(max-width:600px) { .music-dialog.community-create { padding: 18px 16px; } }
+
+/* Android release channels and verified drafts. */
+.admin .apk-admin {min-width:0;max-width:760px;margin-inline:auto;padding:clamp(14px,3vw,26px);overflow-wrap:anywhere}
+.apk-admin h2,.apk-admin h3,.apk-admin p {margin:0}
+.apk-admin h2 {font-size:1.3rem;line-height:1.3}
+.apk-admin h3 {font-size:1.05rem;margin-block:16px 10px}
+.apk-admin .apk-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-block:14px}
+.apk-admin .apk-row[role=group] button {flex:1 1 130px}
+.apk-editor {border-top:1px solid var(--line,#8995a433)}
+.apk-admin .apk-summary,.apk-admin .apk-draft {display:grid;min-width:0;gap:10px;grid-template-columns:minmax(0,1fr)}
+.apk-admin .apk-summary {background:color-mix(in srgb,currentColor 5%,transparent);padding:14px;border-radius:14px}
+.apk-admin .apk-summary code {font-size:12px;overflow-wrap:anywhere;white-space:normal}
+.apk-admin .apk-summary summary {cursor:pointer}
+.apk-admin .apk-draft {margin-top:18px;border-top:1px solid var(--line,#8995a433)}
+.apk-admin .apk-draft label {display:grid;gap:8px}
+.apk-admin input[type=file],.apk-admin textarea {min-width:0;width:100%;box-sizing:border-box}
+.apk-admin .apk-row button,.apk-admin .apk-draft button {min-height:42px;white-space:normal}
+.apk-admin .apk-draft .apk-file {position:relative;display:flex;justify-content:center;align-items:center;border:1px dashed var(--line);border-radius:12px;padding:14px;color:var(--ink);cursor:pointer;text-align:center}
+.apk-admin .apk-file input[type=file] {position:absolute;inset:0;opacity:0;cursor:pointer}
+.apk-admin .apk-file:focus-within {outline:2px solid var(--malachite)}
+.apk-admin .apk-row[role=group] button {padding-inline:6px;font-size:.88rem}
+.apk-admin .apk-draft .apk-row {justify-content:flex-start}
+.apk-admin [role=alert],.apk-admin [role=status] {padding-top:14px}
+.apk-admin progress {display:block;width:100%;margin-bottom:8px}

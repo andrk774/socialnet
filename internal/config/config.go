@@ -38,7 +38,8 @@ type Config struct {
 	// (например "app.example.com"). Пусто = только тот же домен, что у API.
 	AllowedOrigins []string
 
-	MediaDir string // куда сохранять загруженные фото
+	AndroidReleasesDir, AndroidCatalog, AndroidDebugCert, AndroidReleaseCert string
+	MediaDir                                                                 string // куда сохранять загруженные фото
 
 	// Почта. Пустой SMTPHost = письма пишутся в лог (режим разработки).
 	SMTPHost     string
@@ -125,14 +126,18 @@ type Config struct {
 
 func Load() (Config, error) {
 	c := Config{
-		AndroidRuntime: AndroidRuntime{URL: strings.TrimRight(os.Getenv("ANDROID_RUNTIME_URL"), "/"), Key: os.Getenv("ANDROID_RUNTIME_KEY"), AppIDs: os.Getenv("ANDROID_RUNTIME_APP_IDS")},
-		HTTPAddr:       getenv("HTTP_ADDR", ":8080"),
-		MediaDir:       getenv("MEDIA_DIR", "./data/media"),
-		DatabaseURL:    os.Getenv("DATABASE_URL"),
-		JWTSecret:      []byte(os.Getenv("JWT_SECRET")),
-		CookieSecure:   true,
-		MeiliURL:       os.Getenv("MEILI_URL"),
-		MeiliAPIKey:    os.Getenv("MEILI_API_KEY"),
+		AndroidRuntime:     AndroidRuntime{URL: strings.TrimRight(os.Getenv("ANDROID_RUNTIME_URL"), "/"), Key: os.Getenv("ANDROID_RUNTIME_KEY"), AppIDs: os.Getenv("ANDROID_RUNTIME_APP_IDS")},
+		HTTPAddr:           getenv("HTTP_ADDR", ":8080"),
+		AndroidReleasesDir: getenv("ANDROID_RELEASES_DIR", "./data/android-releases"),
+		AndroidCatalog:     strings.TrimRight(os.Getenv("ANDROID_CATALOG_URL"), "/"),
+		AndroidDebugCert:   strings.ToLower(strings.TrimSpace(os.Getenv("ANDROID_DEBUG_CERT_SHA256"))),
+		AndroidReleaseCert: strings.ToLower(strings.TrimSpace(os.Getenv("ANDROID_RELEASE_CERT_SHA256"))),
+		MediaDir:           getenv("MEDIA_DIR", "./data/media"),
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
+		JWTSecret:          []byte(os.Getenv("JWT_SECRET")),
+		CookieSecure:       true,
+		MeiliURL:           os.Getenv("MEILI_URL"),
+		MeiliAPIKey:        os.Getenv("MEILI_API_KEY"),
 	}
 
 	if c.DatabaseURL == "" {

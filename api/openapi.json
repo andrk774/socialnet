@@ -4152,6 +4152,184 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/admin/android-releases/{channel}": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Текущий выпуск и черновик Android для debug или release. Требуется releases.manage",
+    "operationId": "get_api_v1_admin_android_releases_channel",
+    "parameters": [
+     {
+      "name": "channel",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/admin/android-releases/{channel}/draft": {
+   "post": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Загрузить подписанный APK в черновик. Проверяются ClamAV, пакет, канал, подпись и версия",
+    "operationId": "post_api_v1_admin_android_releases_channel_draft",
+    "parameters": [
+     {
+      "name": "channel",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "file": {
+          "type": "string",
+          "format": "binary"
+         }
+        },
+        "required": [
+         "file"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/admin/android-releases/{channel}/publish": {
+   "post": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Опубликовать проверенный SHA-256 с описанием или удалить черновик по discard=true",
+    "operationId": "post_api_v1_admin_android_releases_channel_publish",
+    "parameters": [
+     {
+      "name": "channel",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "sha256": {
+          "type": "string"
+         },
+         "notes": {
+          "type": "string"
+         },
+         "discard": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "sha256"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/admin/android-runtime": {
    "get": {
     "tags": [

@@ -117,7 +117,7 @@ func (s *Server) MetricsHandler() http.Handler {
 func (s *Server) audit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body []byte
-		if r.Body != nil && r.Method != http.MethodGet {
+		if r.Body != nil && r.Method != http.MethodGet && !strings.HasSuffix(r.URL.Path, "/draft") {
 			body, _ = io.ReadAll(io.LimitReader(r.Body, 4096))
 			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
 		}

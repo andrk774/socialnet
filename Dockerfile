@@ -15,7 +15,7 @@ FROM alpine:3.25
 RUN apk upgrade --no-cache \
     && apk add --no-cache poppler-utils ffmpeg ca-certificates postgresql17-client \
     && adduser -D -H -u 65532 app \
-    && mkdir -p /data/media /backups \
+    && mkdir -p /data/media /data/android-releases /backups \
     && chown -R 65532:65532 /data /backups
 COPY --from=build /out/api /api
 # pg_dump/pg_restore 17 в Alpine лежат здесь

@@ -69,6 +69,12 @@ services:
       RATE_LIMITS_ENABLED: ${RATE_LIMITS_ENABLED:-true}
       AUTH_RATE_BURST: ${AUTH_RATE_BURST:-20}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      ANDROID_RELEASES_DIR: /data/android-releases
+      MANGO_ANTIVIRUS_ADDR: ${MANGO_ANTIVIRUS_ADDR:-mango-antivirus:3310}
+      ANDROID_MIN_FREE_BYTES: ${ANDROID_MIN_FREE_BYTES:-268435456}
+      ANDROID_CATALOG_URL: ${ANDROID_CATALOG_URL:-}
+      ANDROID_RELEASE_CERT_SHA256: ${ANDROID_RELEASE_CERT_SHA256:-}
+      ANDROID_DEBUG_CERT_SHA256: ${ANDROID_DEBUG_CERT_SHA256:-}
       MEDIA_DIR: /data/media
       APP_URL: ${APP_URL:-http://localhost:3000}
       CALLS_STUN_URL: ${CALLS_STUN_URL:-}
@@ -123,6 +129,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-Socialnet <no-reply@localhost>}
     volumes:
+      - android_releases:/data/android-releases
       - media:/data/media
     ports:
       - "127.0.0.1:${SOCIALNET_HTTP_PORT:-8080}:8080"
@@ -263,6 +270,7 @@ networks:
 volumes:
   pgdata:
   media:
+  android_releases:
   backups:
   s3data:
   promdata:
