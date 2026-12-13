@@ -50,15 +50,15 @@ kubectl --context docker-desktop -n socialnet logs deployment/socialnet -c api
 kubectl --context docker-desktop -n socialnet rollout restart deployment/socialnet
 ```
 
-Образ `socialnet:vk-cover-import` импортирован в containerd локального
+Образ с импортом обложек импортирован в containerd локального
 узла. Перед обновлением нужно собрать и импортировать новый образ,
 изменить tag в Kustomization и применить `kubectl apply -k deploy/kubernetes-local`.
 Secret `socialnet-secrets` создаётся отдельно: его нет в репозитории.
 
-25.11.2026 API, worker и backup обновлены до образа `socialnet:vk-cover-import`.
+25.11.2026 API, worker и backup обновлены до версии с импортом обложек.
 В нём удалена капча, ограничения частоты запросов по умолчанию отключены
 (`RATE_LIMITS_ENABLED=false`). Предыдущий образ — `socialnet:chat-20261122`.
-Дамп перед обновлением: `%LOCALAPPDATA%\socialnet\backup-music-vk-20261125\database.dump`.
+Перед обновлением сохранили локальный дамп базы данных от 25 ноября.
 Проверены успешный rollout, готовность контейнеров и ответ `/health`.
 
 22.11.2026 обновлены API, worker и backup; применены миграции 0043–0045
