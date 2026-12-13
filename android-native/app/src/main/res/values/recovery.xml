@@ -1,0 +1,18 @@
+<resources>
+    <string name="recovery_report">Пожаловаться на сообщение</string>
+    <string name="recovery_reason">Причина жалобы</string>
+    <string name="recovery_notice">Модераторы могут открыть историю чата. Зашифрованный текст автоматически не передаётся.</string>
+    <string name="recovery_consent">Добровольно приложить текст к жалобе. Он сохранится отдельно от чата в открытом виде.</string>
+    <string name="recovery_excerpt">Фрагмент без паролей и ключей</string>
+    <string name="recovery_send">Отправить жалобу</string>
+    <string name="recovery_sent">Жалоба отправлена</string>
+    <string name="recovery_close">Закрыть</string>
+    <string name="recovery_trash">Корзина сообщений</string>
+    <string name="recovery_hint">Ваши сообщения за 30 дней</string>
+    <string name="recovery_confirm">Вернуть сообщение всем участникам чата?</string>
+    <string name="recovery_restore">Восстановить</string>
+    <string name="recovery_empty">Корзина пуста</string>
+    <string name="recovery_until">До %1$s · Вложений %2$d</string>
+    <string name="recovery_load">Загрузить ещё</string>
+    <string name="recovery_delete">Удалить у всех? Сообщение можно вернуть из корзины в течение 30 дней.</string>
+</resources>

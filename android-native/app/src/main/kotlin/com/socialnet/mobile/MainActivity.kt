@@ -48,7 +48,7 @@ import org.json.JSONObject
 import com.socialnet.mobile.theme.MangoTheme
 
 data class Chat(val id:Long,val title:String,val preview:String,val unread:Int,val avatar:String="",val username:String="",val kind:String="direct",val at:String="",val peerId:Long=0)
-data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList())
+data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList(), val encrypted:Boolean=false, val deleted:Boolean=false)
 data class Pending(val id:String,val text:String,val status:String,val error:String="")
 class MobileModel(app:Application):AndroidViewModel(app){
  private val sync=MobileSync.get(app)

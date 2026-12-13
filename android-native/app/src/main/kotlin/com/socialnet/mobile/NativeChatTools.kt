@@ -36,6 +36,7 @@ import java.time.format.DateTimeFormatter
  fun work(block:suspend()->Unit){if(busy)return;busy=true;error="";notice="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{busy=false}}}
  suspend fun reload(){rows=when(page){"Темы"->api.request("/conversations/${chat.id}/topics").objectItems();"Отложенные"->api.request("/conversations/${chat.id}/scheduled-messages").objectItems();"Подарки"->api.request("/gifts/catalog").objectItems();else->emptyList()}}
  LaunchedEffect(page){error="";notice="";rows=emptyList();busy=true;try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{busy=false}}
+ if(page=="trash"){TrashDialog(vm,chat.id,onClose);return}
  if(page=="Возможности чата"){
   ChatPanelTheme{
    ModalBottomSheet(onDismissRequest=onClose,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp)){
@@ -43,6 +44,7 @@ import java.time.format.DateTimeFormatter
      Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Возможности чата",fontSize=20.sp,fontWeight=FontWeight.SemiBold);Text(chat.title,fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)};IconButton(onClick=onClose){Icon(Icons.Outlined.Close,"Закрыть меню")}}
      Spacer(Modifier.height(16.dp))
      Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainer){Column{
+      ChatToolRow(Icons.Outlined.Delete,stringResource(R.string.recovery_trash),stringResource(R.string.recovery_hint)){page="trash"}
       ChatToolRow(Icons.Outlined.Schedule,"Отложенные сообщения","Выберите время отправки"){page="Отложенные"}
       ChatToolRow(Icons.Outlined.AutoAwesome,"Помощь ИИ","Улучшить текст перед отправкой"){page="Помощь ИИ"}
       if(chat.kind=="group")ChatToolRow(Icons.Outlined.Forum,"Темы беседы","Обсуждения по отдельным темам"){page="Темы"}
@@ -82,17 +84,20 @@ import java.time.format.DateTimeFormatter
 
 @Composable internal fun MessageActions(vm:MobileModel,line:Line,onSelect:()->Unit,onClose:()->Unit){
  val context=LocalContext.current;var deleting by remember{mutableStateOf(false)};var forwarding by remember{mutableStateOf(false)}
- if(deleting){AlertDialog(onDismissRequest=onClose,title={Text("Удалить сообщение?")},text={Text("Сообщение будет удалено из беседы.")},confirmButton={TextButton(onClick={vm.messageAction(line,"delete");onClose()}){Text("Удалить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}});return}
+ var report by remember(line.id){mutableStateOf(false)}
+ if(report){ReportMessageDialog(vm,line,onClose);return}
+ if(deleting){AlertDialog(onDismissRequest=onClose,title={Text("Удалить сообщение?")},text={Text(stringResource(R.string.recovery_delete))},confirmButton={TextButton(onClick={vm.messageAction(line,"delete");onClose()}){Text("Удалить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}});return}
  AlertDialog(onDismissRequest=onClose,title={Text(if(forwarding)"Переслать сообщение"else "Сообщение")},text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState())){
  if(forwarding){Text("Текст и вложения будут доступны участникам выбранной беседы.");vm.chats.forEach{c->TextButton(onClick={vm.forwardMessage(c.id,line);onClose()}){Text(c.title)}};if(vm.chatCursor!=null)TextButton(onClick={vm.olderChats()},enabled=!vm.busy){Text("Ещё беседы")}}
  else{
+ if(!line.mine&&!line.deleted)TextButton(onClick={report=true}){Text(stringResource(R.string.recovery_report))}
  TextButton(onClick={onSelect();onClose()}){Text("Выбрать сообщение")}
  vm.selected?.id?.let { ImportantAction(vm,it,line.id,onClose) }
  TextButton(onClick={vm.reply=line;vm.editing=null;onClose()}){Text("Ответить")}
  TextButton(onClick={(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Сообщение",line.body));onClose()}){Text("Копировать текст")}
  TextButton(onClick={forwarding=true},enabled=line.body.isNotBlank()||line.photos.isNotEmpty()||line.media.isNotEmpty()||line.files.isNotEmpty()){Text("Переслать")}
  TextButton(onClick={vm.messageAction(line,"pin");onClose()}){Text("Закрепить")}
- if(line.mine){TextButton(onClick={vm.beginEdit(line);onClose()}){Text("Редактировать")};TextButton(onClick={deleting=true}){Text("Удалить")}}
+ if(line.mine&&!line.deleted){if(!line.encrypted)TextButton(onClick={vm.beginEdit(line);onClose()}){Text("Редактировать")};TextButton(onClick={deleting=true}){Text("Удалить")}}
  }
  }},confirmButton={TextButton(onClick=onClose){Text("Закрыть")}})
 }

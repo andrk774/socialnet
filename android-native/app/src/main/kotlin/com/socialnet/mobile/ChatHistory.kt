@@ -16,7 +16,7 @@ internal fun parseChatLine(m:JSONObject,owner:Long):Line{
  val attachments=m.objectItems("attachments")
  return Line(m.getLong("id"),m.optString("body"),m.optString("created_at"),
   attachments.filter{it.optString("kind") !in setOf("photo","voice","video","track")}.map{Pair(it.optString("title").ifBlank{"Файл"},it.optString("url"))},
-  m.optLong("sender_id")==owner,attachments.filter{it.optString("kind")=="photo"}.map{it.optString("url")},attachments.filter{it.optString("kind") in setOf("voice","video","track")})
+  m.optLong("sender_id")==owner,attachments.filter{it.optString("kind")=="photo"}.map{it.optString("url")},attachments.filter{it.optString("kind") in setOf("voice","video","track")},m.optBoolean("encrypted"),!m.isNull("deleted_at"))
 }
 // Reconnect may have missed more than a page. Fetch back to the last known
 // message before committing the refreshed window; never leave a silent gap.
