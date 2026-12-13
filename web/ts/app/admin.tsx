@@ -229,7 +229,6 @@ function UserEditDialog({id,onClose,onSaved}:{id:number;onClose:()=>void;onSaved
       <div class="admin-edit-fields"><label>Имя и фамилия<input readOnly value={fullName(u)}/></label><label>Баланс, монеты<input readOnly value={u.balance.toLocaleString("ru")}/></label><label class="wide">Электронная почта<input readOnly value={u.email}/></label><label class="wide">Роль<select value={role} disabled={locked||busy} onChange={e=>{setRole(e.currentTarget.value as AdminUser["role"]);setSaved(false);}}><option value="user">Пользователь</option><option value="moderator">Модератор</option><option value="admin">Администратор</option></select></label></div>
       <p class="muted">{locked?"Роль собственного аккаунта и служебного бота изменить нельзя.":"Изменение роли применяется после сохранения и записывается в журнал."}</p>
       <div class="admin-edit-metrics"><div><strong>{u.posts}</strong><span>Публикаций</span></div><div><strong>{u.friends}</strong><span>Друзей</span></div><div><strong>{u.open_reports_against}</strong><span>Открытых жалоб</span></div></div>
-      <AdminSearchHistory key={id} id={id}/>
       <AdminSubscription subscription={u.subscription}/>
       <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>
       <AdminProfileEditor user={u} onSaved={()=>card.reload()}/>{saved&&<p role="status" class="note">Изменения сохранены.</p>}
@@ -316,6 +315,7 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Подал жалоб</dt><dd>{u.reports_filed}</dd></div>
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
+      <AdminSearchHistory key={id} id={id}/>
       <AdminSubscription subscription={u.subscription}/>
       {can("finance.manage") && <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>}
       {can("users.manage") && <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>}

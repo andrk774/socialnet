@@ -7,11 +7,13 @@ const html = `<!doctype html><meta name="viewport" content="width=device-width,i
 <link href="/static/styles.css" rel="stylesheet"><main></main><script type="module">
 import {h,render} from "/static/vendor/preact/index.js";
 import {setMe} from "/static/app/session.js";
-import {AdminSearchHistory, SearchHistorySettings, rememberSearch} from "/static/app/searchhistory.js";
+import {AdminPage} from "/static/app/admin.js";
+import {SearchHistorySettings, rememberSearch} from "/static/app/searchhistory.js";
 const main=document.querySelector("main");
 window.admin=(id,allowed=true)=>{
   setMe({id:1,role:"admin",permissions:allowed?["users.read","private.search.read"]:["users.read"]});
-  render(h(AdminSearchHistory,{id}),main);
+  history.replaceState(null,"","/admin?tab=users&user="+id);
+  render(h(AdminPage,{}),main);
 };
 window.owner=()=>{
   setMe({id:2,role:"user",search_history_enabled:false});
@@ -38,6 +40,11 @@ window.owner();</script>`;
      return route.fulfill({status:404});
     }
     requests.push([req.method(),p,req.postDataJSON()]);
+    if(/\/admin\/users\/\d+$/.test(p))return route.fulfill({json:{
+      id:Number(p.split("/").pop()),username:"demo",first_name:"Тест",last_name:"Пользователь",
+      email:"demo@example.test",role:"user",created_at:"2026-10-04T09:15:00Z",balance:0,debt:0,
+      recent_security_events:[],subscription:{active:false,auto_renew:false,expires_at:null}
+    }});
     if(p.endsWith("/reviews"))return route.fulfill({json:{id:"demo",subject_id:2,expires_at:new Date(Date.now()+60000).toISOString()}});
     if(p.endsWith("/search"))return route.fulfill({json:{items:[{query:"Горные маршруты",created_at:new Date().toISOString()}]}});
     return route.fulfill(req.method()==="GET"?{json:{items:[]}}:{status:204});
@@ -52,9 +59,10 @@ window.owner();</script>`;
    await page.getByText("Включить историю",{exact:true}).waitFor();
    assert.deepEqual(requests.filter(([m])=>m==="POST").map(r=>r[2]),[{query:"поход"}]);
    await page.evaluate(()=>window.admin(2,false));
+   await page.locator(".admin-card").waitFor();
    assert.equal(await page.locator("textarea").count(),0);
    await page.evaluate(()=>window.admin(2));
-   const show=page.getByText("Показать историю");
+   const show=page.locator(".admin-card").getByText("Показать историю");
    assert(await show.isDisabled());
    assert(!requests.some(r=>r[1].includes("/reviews")));
    await page.locator("textarea").fill("Проверка обращения 12");
