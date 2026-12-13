@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
                         "assistant" -> "ИИ-ассистент"
                         "nearby" -> "Люди рядом"
                         "notifications" -> "Уведомления"
-                        "music" -> "Музыка"
                         "videos" -> "Видео"
                         "communities" -> "Сообщества"
                         "friends" -> "Люди"

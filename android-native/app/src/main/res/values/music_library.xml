@@ -20,4 +20,23 @@
     <string name="library_read_error">Не удалось открыть аудиофайл</string>
     <string name="library_file_large">Файл больше 50 МБ</string>
     <string name="library_upload_error">Не удалось загрузить аудиозапись</string>
+    <string name="library_back">Назад</string>
+    <string name="library_playlist_search">Название плейлиста</string>
+    <string name="library_playlist_none">Плейлисты не найдены</string>
+    <string name="library_summary">Треков %1$d · %2$s</string>
+    <string name="library_count">Треков %1$d</string>
+    <string name="library_play_all">Слушать всё</string>
+    <string name="library_shuffle">Перемешать</string>
+    <string name="library_play_mix">Слушать микс</string>
+    <string name="library_mix_blend">Мои треки и рекомендации</string>
+    <string name="library_mix_saved">Только мои треки</string>
+    <string name="library_mix_discover">Только открытия</string>
+    <string name="library_mix_empty">Для этого микса пока нет треков</string>
+    <string name="library_mix_setup">Настроить</string>
+    <string name="library_recent">Недавнее</string>
+    <string name="library_for_you">Для вас</string>
+    <string name="library_discoveries">Открытия</string>
+    <string name="library_daily">Плейлист дня</string>
+    <string name="library_picks">Подборки для вас</string>
+    <string name="library_retry">Повторить</string>
 </resources>

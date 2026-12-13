@@ -20,4 +20,23 @@
     <string name="library_read_error">Could not open the audio file</string>
     <string name="library_file_large">File exceeds 50 MB</string>
     <string name="library_upload_error">Could not upload audio</string>
+    <string name="library_back">Back</string>
+    <string name="library_playlist_search">Playlist name</string>
+    <string name="library_playlist_none">No matching playlists</string>
+    <string name="library_summary">Tracks %1$d · %2$s</string>
+    <string name="library_count">Tracks %1$d</string>
+    <string name="library_play_all">Play all</string>
+    <string name="library_shuffle">Shuffle</string>
+    <string name="library_play_mix">Play mix</string>
+    <string name="library_mix_blend">My tracks and recommendations</string>
+    <string name="library_mix_saved">My tracks only</string>
+    <string name="library_mix_discover">Discoveries only</string>
+    <string name="library_mix_empty">No tracks for this mix yet</string>
+    <string name="library_mix_setup">Customize</string>
+    <string name="library_recent">Recently played</string>
+    <string name="library_for_you">For you</string>
+    <string name="library_discoveries">Discoveries</string>
+    <string name="library_daily">Daily playlist</string>
+    <string name="library_picks">Made for you</string>
+    <string name="library_retry">Retry</string>
 </resources>
