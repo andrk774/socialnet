@@ -338,7 +338,7 @@ func (s *Store) RevokeBotToken(ctx context.Context, bot, id int64) error {
 }
 
 // UserWroteTo — писал ли from пользователю to в личном диалоге.
-// Бот отвечает только тем, кто написал ему первым (как сообщество во ВКонтакте).
+// Бот отвечает только тем, кто написал ему первым.
 func (s *Store) UserWroteTo(ctx context.Context, from, to int64) (bool, error) {
 	lo, hi := from, to
 	if lo > hi {

@@ -39,7 +39,7 @@ func (s *Server) handleUploadTrack(w http.ResponseWriter, r *http.Request) {
 	defer up.cleanup()
 	importKey := up.Fields["import_key"]
 	if importKey != "" && !vkImportKey.MatchString(importKey) {
-		writeError(w, 422, "invalid_import_key", "invalid VK import key")
+		writeError(w, 422, "invalid_import_key", "invalid music import key")
 		return
 	}
 	fingerprint := importFingerprint(up.SHA, up.Fields["title"], up.Fields["artist"])

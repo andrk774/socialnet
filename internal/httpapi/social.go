@@ -38,7 +38,7 @@ func (s *Server) handleFriendAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleFriendRemove: отменить заявку или удалить из друзей.
-// Как во ВКонтакте, бывший друг остаётся подписчиком.
+// Бывший друг остаётся подписчиком.
 func (s *Server) handleFriendRemove(w http.ResponseWriter, r *http.Request) {
 	target, rel, ok := s.targetUser(w, r)
 	if !ok {

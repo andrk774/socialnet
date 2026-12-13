@@ -4,7 +4,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.plugin.compose
 // Firebase belongs to the deployment. Source-only builds work without its config.
 if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
 val vkImportAssets=tasks.register<Copy>("vkImportAssets") {
- from(rootProject.file("../tools/vk-music-bridge")) { include("core.js","collect.js","playing.js","stream-parser.js") }
+ from(rootProject.file("../tools/music-bridge")) { include("core.js","collect.js","playing.js","stream-parser.js") }
  from(rootProject.file("../web/static")) { include("mobile-layout.css") }
  into(layout.buildDirectory.dir("generated/vkImportAssets/vk-import"))
 }

@@ -1,6 +1,6 @@
 # Mini Apps, Testers и Crowd в socialnet
 
-Локальная реализация 26.11.2026, собственные сервисы socialnet, не подключение к VK.
+Локальная реализация 26.11.2026, собственные сервисы socialnet, не подключение к внешней платформе.
 
 ## Где открыть
 
@@ -13,7 +13,7 @@
 
 Для внешнего HTTPS-приложения доступен запуск внутри socialnet по явному нажатию. iframe sandbox разрешает только scripts/forms, без allow-same-origin, popups и top-navigation. Referer не отправляется. Сервер приложения может запретить встраивание — тогда остаётся внешняя ссылка. CSP родительской страницы допускает HTTPS-фреймы, но не расширяет script-src/connect-src.
 
-`/static/socialnet-mini-sdk.js`: ready() и environment() (platform, locale, theme, version). Скопируйте модуль на сервер своего приложения. Родитель проверяет window source и opaque origin sandbox. Никаких учётных данных или токенов bridge не возвращает. Доступ к данным — через существующий OAuth, отдельно. Это не совместимый VK Bridge и не подтверждённая нативная iOS/Android-платформа. Приложения, которым нужны cookies/storage своего origin, могут быть несовместимы с строгим sandbox.
+`/static/socialnet-mini-sdk.js`: ready() и environment() (platform, locale, theme, version). Скопируйте модуль на сервер своего приложения. Родитель проверяет window source и opaque origin sandbox. Никаких учётных данных или токенов bridge не возвращает. Доступ к данным — через существующий OAuth, отдельно. Это не совместимый мост внешней платформы и не подтверждённая нативная iOS/Android-платформа. Приложения, которым нужны cookies/storage своего origin, могут быть несовместимы с строгим sandbox.
 
 ## Testers
 

@@ -58,7 +58,7 @@ func (s *Store) CreateImportedTrack(ctx context.Context, t NewTrack, key string,
 }
 
 // Merge the currently known source order, retaining all other existing entries.
-// A partial VK catalogue must never delete songs added by the user or unseen songs.
+// A partial import catalogue must never delete songs added by the user or unseen songs.
 func (s *Store) SyncImportedPlaylist(ctx context.Context, owner int64, key, title, previousKey string, legacyID int64, ids []string) (int64, error) {
 	var pid int64
 	err := s.inTx(ctx, func(tx pgx.Tx) error {

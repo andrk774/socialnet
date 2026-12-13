@@ -461,10 +461,10 @@ r("POST", A + "/admin/wallet/mint", "wallet", "Начислить монеты (
 # --- музыка ---
 r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ); повтор import_key возвращает существующий трек (200), другой файл с тем же ключом — 409", resp=S("Track"), code=201, content=upload_form(**{"title?": str_, "artist?": str_, "import_key?": {"type":"string", "pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"}}))
 r("GET", A + "/music/imports/capabilities", "music", "Версия и возможности протокола импорта", resp=obj(version=int_,features=arr(str_),minimum_extension=str_))
-r("GET", A + "/music/imports/tracks/{key}", "music", "Результат импорта по ключу VK текущего пользователя; 404 — нет записи, 410 — трек снят", resp=S("Track"))
+r("GET", A + "/music/imports/tracks/{key}", "music", "Результат импорта по ключу источника текущего пользователя; 404 — нет записи, 410 — трек снят", resp=S("Track"))
 r("POST", A + "/music/imports/playlists", "music", "Синхронизировать известный порядок; сохранить остальные треки. Не более 1000 треков", obj(import_key={"type":"string","pattern":r"^vk-playlist:[a-f0-9]{64}$"},title=str_,track_ids=arr(uuid),**{"playlist_id?":int_,"previous_import_key?":str_}), resp=obj(id=int_))
 r("POST", A + "/music/imports/inspect", "music", "Проверить до 100 собственных импортов без записи на сервере", obj(items={**arr(obj(key=str_,**{"track_id?":str_})),"maxItems":100}), resp=obj(items=arr(obj(key=str_,state=enum("new","imported","removed"),**{"track?":S("Track")}))))
-r("POST", A + "/music/imports/restore", "music", "Восстановить связь VK по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed", obj(key={"type":"string","pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"},source_sha256={"type":"string","pattern":r"^[a-fA-F0-9]{64}$"},title={"type":"string","minLength":1},artist={"type":"string","minLength":1}), resp={"oneOf":[obj(key=str_,state=enum("imported"),track=S("Track")),obj(key=str_,state=enum("missing","ambiguous"))]})
+r("POST", A + "/music/imports/restore", "music", "Восстановить связь источника по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed", obj(key={"type":"string","pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"},source_sha256={"type":"string","pattern":r"^[a-fA-F0-9]{64}$"},title={"type":"string","minLength":1},artist={"type":"string","minLength":1}), resp={"oneOf":[obj(key=str_,state=enum("imported"),track=S("Track")),obj(key=str_,state=enum("missing","ambiguous"))]})
 r("GET", A + "/music/imports/duplicates", "music", "До 100 групп по 50 треков с одинаковым хешем исходного файла в своей библиотеке", resp=obj(groups=arr(arr(S("Track"))),more=bool_))
 r("POST", A + "/music/imports/duplicates/merge", "music", "Объединить только свою библиотеку и плейлисты; исходные файлы и чужие ссылки сохраняются", obj(keep_id=uuid,duplicate_ids={**arr(uuid),"minItems":1,"maxItems":49,"uniqueItems":True}), resp=obj(id=uuid,merged=int_,originals_preserved=bool_))
 r("GET", A + "/tracks/{tid}", "music", "Трек", resp=S("Track"))
@@ -930,7 +930,7 @@ def build(routes_file=None):
     return {
         "openapi": "3.0.3",
         "info": {"title": "Socialnet API", "version": "5.0",
-                 "description": "Соцсеть в духе ВКонтакте. Авторизация: `Authorization: Bearer <access_token>` "
+                 "description": "Социальная сеть SocialNet. Авторизация: `Authorization: Bearer <access_token>` "
                                 "из /auth/login; refresh-токен — в HttpOnly-cookie. Ошибки — схема Error."},
         "servers": [{"url": "/"}],
         "tags": [{"name": n, "description": d} for n, d in [

@@ -25,7 +25,7 @@ type presenceView struct {
 	UserID   int64      `json:"user_id"`
 	Online   *bool      `json:"online,omitempty"`
 	LastSeen *time.Time `json:"last_seen,omitempty"`
-	// Если человек скрыл время захода, показываем примерно, как во ВКонтакте:
+	// Если человек скрыл время захода, показываем примерно:
 	// recently | within_week | within_month | long_ago
 	LastSeenApprox string `json:"last_seen_approx,omitempty"`
 }
