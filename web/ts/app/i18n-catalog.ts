@@ -2683,5 +2683,137 @@ export const catalog = {
   "notice.emailStatus": {
     "ru": "Писем поставлено в очередь: {count}. Доставка зависит от почтового сервера.",
     "en": "Emails queued: {count}. Delivery depends on the mail server."
+  },
+  "system.clamav": {
+    "ru": "Управление ClamAV",
+    "en": "Manage ClamAV"
+  },
+  "system.clamavHint": {
+    "ru": "Общая служба проверки файлов Mango",
+    "en": "Shared Mango file scanner"
+  },
+  "kube.pods": {
+    "ru": "Поды",
+    "en": "Pods"
+  },
+  "kube.history": {
+    "ru": "История подов · завершено {completed} · вытеснено {evicted}",
+    "en": "Pod history · completed {completed} · evicted {evicted}"
+  },
+  "kube.diskHistory": {
+    "ru": "Из-за нехватки места на диске вытеснено подов: {count}. Эти записи не показывают текущее состояние диска узла.",
+    "en": "Pods evicted due to disk pressure: {count}. These records do not show the current disk condition of the node."
+  },
+  "kube.diskWarning": {
+    "ru": "В причинах сбоя пода указан DiskPressure. Проверьте свободное место на узле.",
+    "en": "A pod reported DiskPressure. Check free disk space on the node."
+  },
+  "kube.empty": {
+    "ru": "Нет данных о текущих подах.",
+    "en": "No current pod data."
+  },
+  "kube.name": {
+    "ru": "Название",
+    "en": "Name"
+  },
+  "kube.phase": {
+    "ru": "Состояние",
+    "en": "Status"
+  },
+  "kube.ready": {
+    "ru": "Готовность",
+    "en": "Ready"
+  },
+  "kube.restarts": {
+    "ru": "Перезапуски",
+    "en": "Restarts"
+  },
+  "kube.node": {
+    "ru": "Узел",
+    "en": "Node"
+  },
+  "kube.evicted": {
+    "ru": "Вытеснен с узла",
+    "en": "Evicted"
+  },
+  "kube.Running": {
+    "ru": "Работает",
+    "en": "Running"
+  },
+  "kube.Pending": {
+    "ru": "Ожидает запуска",
+    "en": "Pending"
+  },
+  "kube.Succeeded": {
+    "ru": "Завершён",
+    "en": "Completed"
+  },
+  "kube.Failed": {
+    "ru": "Ошибка",
+    "en": "Failed"
+  },
+  "kube.Unknown": {
+    "ru": "Неизвестно",
+    "en": "Unknown"
+  },
+  "kube.unassigned": {
+    "ru": "Не назначен",
+    "en": "Unassigned"
+  },
+  "kube.refresh": {
+    "ru": "Обновить статус",
+    "en": "Refresh status"
+  },
+  "kube.last": {
+    "ru": "Показаны последние полученные данные.",
+    "en": "Showing the last available data."
+  },
+  "kube.check": {
+    "ru": "Проверка подключения…",
+    "en": "Checking connection…"
+  },
+  "kube.off": {
+    "ru": "Кластер не подключён. После настройки подключения здесь появится состояние ресурсов SocialNet.",
+    "en": "No cluster is connected. Connect a cluster to see the status of SocialNet resources."
+  },
+  "kube.readOnly": {
+    "ru": "Только просмотр · Обновление каждые 30 секунд",
+    "en": "Read only · Refreshes every 30 seconds"
+  },
+  "kube.limit": {
+    "ru": "Показано не более 200 ресурсов каждого вида.",
+    "en": "Showing up to 200 resources of each kind."
+  },
+  "kube.scope": {
+    "ru": "Здесь показаны ресурсы подключённого кластера. Рабочий сайт может использовать отдельное развёртывание Docker Compose.",
+    "en": "This view shows the connected cluster. The live site may use a separate Docker Compose deployment."
+  },
+  "kube.deployments": {
+    "ru": "Развёртывания",
+    "en": "Deployments"
+  },
+  "kube.updatedHint": {
+    "ru": "«Обновлено» означает текущую версию конфигурации. Готовность к работе указана отдельно.",
+    "en": "Updated replicas use the current configuration. Readiness is shown separately."
+  },
+  "kube.replicas": {
+    "ru": "Готово {ready} / {desired} · Обновлено {updated}",
+    "en": "Ready {ready} / {desired} · Updated {updated}"
+  },
+  "kube.noDeployments": {
+    "ru": "Нет данных о развёртываниях.",
+    "en": "No deployment data."
+  },
+  "kube.events": {
+    "ru": "События",
+    "en": "Events"
+  },
+  "kube.noEvents": {
+    "ru": "Нет событий.",
+    "en": "No events."
+  },
+  "kube.count": {
+    "ru": "Повторений: {count}",
+    "en": "Occurrences: {count}"
   }
 } as const;
