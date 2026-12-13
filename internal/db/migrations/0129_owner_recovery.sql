@@ -1,4 +1,4 @@
-ALTER TABLE reports ADD COLUMN submitted_excerpt text CHECK (char_length(submitted_excerpt) BETWEEN 1 AND 4000 AND target_type='message');
+ALTER TABLE reports ADD COLUMN submitted_excerpt text CHECK (submitted_excerpt IS NULL OR (char_length(submitted_excerpt) BETWEEN 1 AND 4000 AND target_type='message'));
 ALTER TABLE users ADD COLUMN password_reset_required boolean NOT NULL DEFAULT false;
 CREATE TABLE message_trash (
  message_id bigint PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
