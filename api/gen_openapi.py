@@ -373,7 +373,12 @@ r("GET", A + "/admin/vulnerability-reports", "moderation", "Сообщения �
 r("PATCH", A + "/admin/vulnerability-reports/{id}", "moderation", "Статус сообщения об уязвимости", obj(status=enum("new", "triaged", "fixed", "rejected")), code=204)
 r("POST", A + "/security/vulnerability-reports", "moderation", "Сообщить об уязвимости (без входа)", obj(contact=str_, title=str_, description=str_), obj(id=int_, message=str_), 202, auth=False)
 # --- сообщества ---
-r("POST", A + "/communities", "communities", "Создать сообщество", obj(slug=str_, name=str_, **{"description?": str_}), S("Community"), 201)
+r("POST", A + "/communities", "communities", "Создать сообщество", obj(slug=str_, name=str_, **{
+    "description?": {**str_, "maxLength": 2000, "description": "Можно переопределить описание шаблона, в том числе пустой строкой."},
+    "visibility?": {**enum("open","closed"), "description": "По умолчанию closed для school и company, иначе open."},
+    "template?": {**enum("club","school","company"), "description": "Добавляет две темы от имени создателя и закрепляет первую. Без шаблона темы не создаются."},
+    "template_locale?": {**enum("ru","en"), "default":"ru"}
+}), S("Community"), 201)
 r("GET", A + "/communities", "communities", "Мои сообщества", resp=lst(S("Community")))
 r("GET", A + "/communities/by-slug/{slug}", "communities", "Сообщество по адресу", resp=S("Community"))
 r("GET", A + "/communities/{id}", "communities", "Сообщество", resp=S("Community"))

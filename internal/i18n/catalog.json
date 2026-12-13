@@ -2814,5 +2814,137 @@
   "kube.count": {
     "ru": "Повторений: {count}",
     "en": "Occurrences: {count}"
+  },
+  "createGroup.title": {
+    "ru": "Создать сообщество",
+    "en": "Create community"
+  },
+  "createGroup.preset": {
+    "ru": "Шаблон",
+    "en": "Template"
+  },
+  "createGroup.none": {
+    "ru": "Без шаблона",
+    "en": "No template"
+  },
+  "createGroup.name": {
+    "ru": "Название",
+    "en": "Name"
+  },
+  "createGroup.address": {
+    "ru": "Адрес",
+    "en": "Address"
+  },
+  "createGroup.addressHint": {
+    "ru": "От 3 до 32 символов, латинские буквы, цифры и знак подчёркивания",
+    "en": "3–32 characters, Latin letters, digits and underscores"
+  },
+  "createGroup.description": {
+    "ru": "Описание",
+    "en": "Description"
+  },
+  "createGroup.visibility": {
+    "ru": "Кто видит записи",
+    "en": "Who can see posts"
+  },
+  "createGroup.open": {
+    "ru": "Все",
+    "en": "Everyone"
+  },
+  "createGroup.closed": {
+    "ru": "Участники по заявке",
+    "en": "Members by request"
+  },
+  "createGroup.submit": {
+    "ru": "Создать",
+    "en": "Create"
+  },
+  "createGroup.cancel": {
+    "ru": "Отмена",
+    "en": "Cancel"
+  },
+  "createGroup.preview": {
+    "ru": "От вашего имени появятся две темы. Первая будет закреплена.",
+    "en": "Two discussions will be posted in your name. The first will be pinned."
+  },
+  "createGroup.public": {
+    "ru": "Темы будут доступны всем.",
+    "en": "Anyone can read the discussions."
+  },
+  "createGroup.members": {
+    "ru": "Темы будут доступны только участникам.",
+    "en": "Only members can read the discussions."
+  },
+  "createGroup.club": {
+    "ru": "Клуб",
+    "en": "Club"
+  },
+  "createGroup.club.about": {
+    "ru": "Клуб по интересам. Знакомимся, предлагаем идеи и договариваемся о встречах.",
+    "en": "A club for meeting people, sharing ideas and planning get-togethers."
+  },
+  "createGroup.club.first.title": {
+    "ru": "Давайте знакомиться",
+    "en": "Introduce yourself"
+  },
+  "createGroup.club.first.body": {
+    "ru": "Чем вы увлекаетесь? Расскажите, чему хотите научиться или чем можете поделиться с клубом.",
+    "en": "What do you enjoy doing? Tell the club what you would like to learn or share."
+  },
+  "createGroup.club.second.title": {
+    "ru": "Следующая встреча",
+    "en": "Our next meetup"
+  },
+  "createGroup.club.second.body": {
+    "ru": "Предложите место и время встречи. Напишите, что взять с собой и как добраться.",
+    "en": "Suggest a time and place, what to bring and how to get there."
+  },
+  "createGroup.school": {
+    "ru": "Школа",
+    "en": "School"
+  },
+  "createGroup.school.about": {
+    "ru": "Учебные материалы, расписание занятий и вопросы о школьных событиях.",
+    "en": "Study resources, class schedules and school events."
+  },
+  "createGroup.school.first.title": {
+    "ru": "Расписание и материалы",
+    "en": "Schedule and learning materials"
+  },
+  "createGroup.school.first.body": {
+    "ru": "Здесь можно оставить расписание занятий и ссылки на учебные материалы. Не публикуйте личные данные учеников.",
+    "en": "Share class schedules and links to learning materials here. Keep student personal information private."
+  },
+  "createGroup.school.second.title": {
+    "ru": "Вопросы по занятиям",
+    "en": "Class questions"
+  },
+  "createGroup.school.second.body": {
+    "ru": "Укажите предмет и тему, а затем задайте вопрос о задании или занятии.",
+    "en": "Include the subject and topic when asking about an assignment or class."
+  },
+  "createGroup.company": {
+    "ru": "Компания",
+    "en": "Company"
+  },
+  "createGroup.company.about": {
+    "ru": "Пространство команды для знакомства, рабочих обсуждений и обмена опытом.",
+    "en": "A team space for introductions, project discussions and shared knowledge."
+  },
+  "createGroup.company.first.title": {
+    "ru": "С чего начать новичку",
+    "en": "Getting started"
+  },
+  "createGroup.company.first.body": {
+    "ru": "Соберём здесь ссылки на инструкции, список команд и способы связаться с ними.",
+    "en": "Share links to onboarding guides, a list of teams and ways to reach them."
+  },
+  "createGroup.company.second.title": {
+    "ru": "Предложения по работе команды",
+    "en": "Team suggestions"
+  },
+  "createGroup.company.second.body": {
+    "ru": "Опишите задачу, предложите решение и укажите, как проверить результат.",
+    "en": "Describe a problem, suggest a solution and explain how to check the result."
   }
 }

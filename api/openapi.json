@@ -16526,7 +16526,34 @@
           "type": "string"
          },
          "description": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Можно переопределить описание шаблона, в том числе пустой строкой."
+         },
+         "visibility": {
+          "type": "string",
+          "enum": [
+           "open",
+           "closed"
+          ],
+          "description": "По умолчанию closed для school и company, иначе open."
+         },
+         "template": {
+          "type": "string",
+          "enum": [
+           "club",
+           "school",
+           "company"
+          ],
+          "description": "Добавляет две темы от имени создателя и закрепляет первую. Без шаблона темы не создаются."
+         },
+         "template_locale": {
+          "type": "string",
+          "enum": [
+           "ru",
+           "en"
+          ],
+          "default": "ru"
          }
         },
         "required": [

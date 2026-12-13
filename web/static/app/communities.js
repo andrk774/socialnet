@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
 import { Empty, ErrorLine, Loading, useLoad } from "./ui.js";
 import { useMe } from "./session.js";
+import { translate as t, useLocale } from "./i18n.js";
+import { catalog } from "./i18n-catalog.js";
 import { Icon } from "./shellparts.js";
 export function rememberCommunity(c, userId) {
     try {
@@ -12,7 +14,19 @@ export function rememberCommunity(c, userId) {
     }
     catch { }
 }
+const templates = ["club", "school", "company"];
+const emptyCommunity = { name: "", slug: "", description: "", visibility: "open" };
 export function CommunitiesPage() {
+    const locale = useLocale();
+    const [template, setTemplate] = useState("");
+    const [descriptionEdited, setDescriptionEdited] = useState(false);
+    function chooseTemplate(next) {
+        setTemplate(next);
+        setF(prev => ({ ...prev,
+            description: descriptionEdited ? prev.description : next ? catalog[`createGroup.${next}.about`][locale] : "",
+            visibility: next === "school" || next === "company" ? "closed" : prev.visibility
+        }));
+    }
     const me = useMe();
     const invites = useLoad(() => get("/community-invitations"), []);
     const list = useLoad(async () => { const all = []; let cursor = null; do {
@@ -34,7 +48,7 @@ export function CommunitiesPage() {
     catch {
         return [];
     } });
-    const [f, setF] = useState({ name: "", slug: "", visibility: "open" });
+    const [f, setF] = useState(emptyCommunity);
     const dialog = useRef(null);
     useEffect(() => { let active = true; setSearch(null); setError(null); if (q.trim().length < 2) {
         setSearching(false);
@@ -43,20 +57,28 @@ export function CommunitiesPage() {
         setSearch(r.items); }, e => { if (active)
         setError(e); }).finally(() => { if (active)
         setSearching(false); }); }, 300); return () => { active = false; clearTimeout(timer); }; }, [q]);
-    async function create(e) { e.preventDefault(); if (busy)
-        return; setBusy(true); setError(null); try {
-        await post("/communities", f);
-        setF({ name: "", slug: "", visibility: "open" });
-        dialog.current?.close();
-        list.reload();
-        popular.reload();
+    async function create(e) {
+        e.preventDefault();
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            await post("/communities", template ? { ...f, template, template_locale: locale } : f);
+            setF(emptyCommunity);
+            setTemplate("");
+            setDescriptionEdited(false);
+            dialog.current?.close();
+            list.reload();
+            popular.reload();
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
     }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        setBusy(false);
-    } }
     async function join(c) { if (busy)
         return; setBusy(true); setError(null); try {
         await post(`/communities/${c.id}/join`);
@@ -116,28 +138,47 @@ export function CommunitiesPage() {
                 searching || !list.data && !list.error ? h(Loading, null) : items.length ? h("div", { class: "community-grid" }, items.map(c => card(c))) : h(Empty, null, q.trim().length >= 2 ? "Сообщества не найдены." : managed ? "Вы пока не управляете сообществами." : "Найдите сообщество или создайте своё."))),
         h("aside", { class: "community-side" },
             h("div", { class: "library-panel" },
-                h("button", { class: "primary", onClick: () => dialog.current?.showModal() }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E"),
+                h("button", { class: "primary", onClick: () => dialog.current?.showModal() }, t("createGroup.title")),
                 h("a", { class: "community-events", href: "/hikes" }, "\u041C\u0435\u0440\u043E\u043F\u0440\u0438\u044F\u0442\u0438\u044F \u0438 \u043F\u043E\u0445\u043E\u0434\u044B \u2192")),
             h("section", { class: "library-panel" },
                 h("h2", null, "\u041F\u043E\u043F\u0443\u043B\u044F\u0440\u043D\u043E\u0435"),
                 h(ErrorLine, { error: popular.error }),
                 popular.data ? popular.data.items.length ? popular.data.items.map(c => card(c, true)) : h(Empty, null, "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442.") : !popular.error && h(Loading, null))),
-        h("dialog", { class: "music-dialog", ref: dialog, "aria-label": "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E" },
+        h("dialog", { class: "music-dialog community-create", ref: dialog, "aria-labelledby": "community-create-title" },
             h("form", { onSubmit: create, class: "stack" },
-                h("h2", null, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u043E"),
+                h("h2", { id: "community-create-title" }, t("createGroup.title")),
                 h("label", null,
-                    "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435",
-                    h("input", { required: true, maxLength: 100, value: f.name, onInput: e => setF({ ...f, name: e.target.value }) })),
+                    t("createGroup.preset"),
+                    h("select", { disabled: busy, value: template, onChange: e => chooseTemplate(e.target.value) },
+                        h("option", { value: "" }, t("createGroup.none")),
+                        templates.map(key => h("option", { value: key, key: key }, t("createGroup." + key))))),
                 h("label", null,
-                    "\u0410\u0434\u0440\u0435\u0441",
-                    h("input", { required: true, pattern: "[A-Za-z0-9_]{3,32}", title: "3\u201332 \u0441\u0438\u043C\u0432\u043E\u043B\u0430: \u043B\u0430\u0442\u0438\u043D\u0438\u0446\u0430, \u0446\u0438\u0444\u0440\u044B, _", value: f.slug, onInput: e => setF({ ...f, slug: e.target.value }) })),
+                    t("createGroup.name"),
+                    h("input", { required: true, disabled: busy, maxLength: 100, value: f.name, onInput: e => setF({ ...f, name: e.target.value }) })),
                 h("label", null,
-                    "\u041A\u0442\u043E \u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u0438",
-                    h("select", { value: f.visibility, onChange: e => setF({ ...f, visibility: e.target.value }) },
-                        h("option", { value: "open" }, "\u0412\u0441\u0435"),
-                        h("option", { value: "closed" }, "\u0422\u043E\u043B\u044C\u043A\u043E \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u0438 (\u0432\u0441\u0442\u0443\u043F\u043B\u0435\u043D\u0438\u0435 \u043F\u043E \u0437\u0430\u044F\u0432\u043A\u0435)"))),
+                    t("createGroup.address"),
+                    h("input", { required: true, disabled: busy, pattern: "[A-Za-z0-9_]{3,32}", title: t("createGroup.addressHint"), value: f.slug, onInput: e => setF({ ...f, slug: e.target.value }) })),
+                h("label", null,
+                    t("createGroup.description"),
+                    h("textarea", { disabled: busy, rows: 3, maxLength: 2000, value: f.description, onInput: e => {
+                            setDescriptionEdited(true);
+                            setF({ ...f, description: e.target.value });
+                        } })),
+                h("label", null,
+                    t("createGroup.visibility"),
+                    h("select", { disabled: busy, value: f.visibility, onChange: e => setF({ ...f, visibility: e.target.value }) },
+                        h("option", { value: "open" }, t("createGroup.open")),
+                        h("option", { value: "closed" }, t("createGroup.closed")))),
+                template && h("section", { class: "community-preview", "aria-live": "polite" },
+                    h("p", null,
+                        t("createGroup.preview"),
+                        " ",
+                        h("strong", null, t(f.visibility === "open" ? "createGroup.public" : "createGroup.members"))),
+                    ["first", "second"].map(key => h("details", { key: key },
+                        h("summary", null, catalog[`createGroup.${template}.${key}.title`][locale]),
+                        h("p", null, catalog[`createGroup.${template}.${key}.body`][locale])))),
                 h(ErrorLine, { error: error }),
                 h("div", { class: "library-actions" },
-                    h("button", { class: "primary", disabled: busy }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C"),
-                    h("button", { type: "button", onClick: () => dialog.current?.close() }, "\u041E\u0442\u043C\u0435\u043D\u0430")))));
+                    h("button", { class: "primary", disabled: busy }, t("createGroup.submit")),
+                    h("button", { type: "button", disabled: busy, onClick: () => dialog.current?.close() }, t("createGroup.cancel"))))));
 }
