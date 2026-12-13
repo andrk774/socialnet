@@ -4171,11 +4171,141 @@
     ],
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "current": {
+           "type": "object",
+           "properties": {
+            "packageName": {
+             "type": "string",
+             "enum": [
+              "com.socialnet.mobile"
+             ]
+            },
+            "versionName": {
+             "type": "string"
+            },
+            "versionCode": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "minSdk": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "channel": {
+             "type": "string",
+             "enum": [
+              "release",
+              "debug"
+             ]
+            },
+            "signer": {
+             "type": "string"
+            },
+            "size": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "sha256": {
+             "type": "string"
+            },
+            "notes": {
+             "type": "string"
+            },
+            "url": {
+             "type": "string"
+            },
+            "updatedAt": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "packageName",
+            "versionName",
+            "versionCode",
+            "minSdk",
+            "channel",
+            "signer",
+            "size",
+            "sha256",
+            "notes"
+           ],
+           "nullable": true
+          },
+          "draft": {
+           "type": "object",
+           "properties": {
+            "packageName": {
+             "type": "string",
+             "enum": [
+              "com.socialnet.mobile"
+             ]
+            },
+            "versionName": {
+             "type": "string"
+            },
+            "versionCode": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "minSdk": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "channel": {
+             "type": "string",
+             "enum": [
+              "release",
+              "debug"
+             ]
+            },
+            "signer": {
+             "type": "string"
+            },
+            "size": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "sha256": {
+             "type": "string"
+            },
+            "notes": {
+             "type": "string"
+            },
+            "url": {
+             "type": "string"
+            },
+            "updatedAt": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "packageName",
+            "versionName",
+            "versionCode",
+            "minSdk",
+            "channel",
+            "signer",
+            "size",
+            "sha256",
+            "notes"
+           ],
+           "nullable": true
+          },
+          "ecosystem": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "current",
+          "draft",
+          "ecosystem"
+         ]
         }
        }
       }
@@ -4235,11 +4365,67 @@
     },
     "responses": {
      "201": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "packageName": {
+           "type": "string",
+           "enum": [
+            "com.socialnet.mobile"
+           ]
+          },
+          "versionName": {
+           "type": "string"
+          },
+          "versionCode": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "minSdk": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "channel": {
+           "type": "string",
+           "enum": [
+            "release",
+            "debug"
+           ]
+          },
+          "signer": {
+           "type": "string"
+          },
+          "size": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "sha256": {
+           "type": "string"
+          },
+          "notes": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          },
+          "updatedAt": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "packageName",
+          "versionName",
+          "versionCode",
+          "minSdk",
+          "channel",
+          "signer",
+          "size",
+          "sha256",
+          "notes"
+         ]
         }
        }
       }
@@ -4304,11 +4490,79 @@
     },
     "responses": {
      "200": {
-      "description": "JSON",
+      "description": "Успешно",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "release": {
+           "type": "object",
+           "properties": {
+            "packageName": {
+             "type": "string",
+             "enum": [
+              "com.socialnet.mobile"
+             ]
+            },
+            "versionName": {
+             "type": "string"
+            },
+            "versionCode": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "minSdk": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "channel": {
+             "type": "string",
+             "enum": [
+              "release",
+              "debug"
+             ]
+            },
+            "signer": {
+             "type": "string"
+            },
+            "size": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "sha256": {
+             "type": "string"
+            },
+            "notes": {
+             "type": "string"
+            },
+            "url": {
+             "type": "string"
+            },
+            "updatedAt": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "packageName",
+            "versionName",
+            "versionCode",
+            "minSdk",
+            "channel",
+            "signer",
+            "size",
+            "sha256",
+            "notes"
+           ]
+          },
+          "published": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "release",
+          "published"
+         ]
         }
        }
       }

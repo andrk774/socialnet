@@ -1123,9 +1123,12 @@ r("PUT", A+"/music/artist/subscription", "discovery", "Подписаться н
 r("DELETE", A+"/music/artist/subscription", "discovery", "Отписаться от исполнителя name", code=204)
 
 r("GET", A+"/friends/suggestions", "users", "Общие знакомства только по публичным спискам друзей", resp="json")
-r("GET", A+"/admin/android-releases/{channel}", "moderation", "Текущий выпуск и черновик Android для debug или release. Требуется releases.manage", resp="json")
-r("POST", A+"/admin/android-releases/{channel}/draft", "moderation", "Загрузить подписанный APK в черновик. Проверяются ClamAV, пакет, канал, подпись и версия", code=201, content=upload_form(), resp="json")
-r("POST", A+"/admin/android-releases/{channel}/publish", "moderation", "Опубликовать проверенный SHA-256 с описанием или удалить черновик по discard=true", body=obj(sha256=str_, **{"notes?":str_, "discard?":bool_}), resp="json")
+android_apk = obj(packageName=enum("com.socialnet.mobile"), versionName=str_, versionCode=int_,
+                  minSdk=int_, channel=enum("release", "debug"), signer=str_, size=int_,
+                  sha256=str_, notes=str_, **{"url?":str_, "updatedAt?":str_})
+r("GET", A+"/admin/android-releases/{channel}", "moderation", "Текущий выпуск и черновик Android для debug или release. Требуется releases.manage", resp=obj(current=nullable(android_apk),draft=nullable(android_apk),ecosystem=bool_))
+r("POST", A+"/admin/android-releases/{channel}/draft", "moderation", "Загрузить подписанный APK в черновик. Проверяются ClamAV, пакет, канал, подпись и версия", code=201, content=upload_form(), resp=android_apk)
+r("POST", A+"/admin/android-releases/{channel}/publish", "moderation", "Опубликовать проверенный SHA-256 с описанием или удалить черновик по discard=true", body=obj(sha256=str_, **{"notes?":str_, "discard?":bool_}), resp=obj(release=android_apk,published=bool_))
 r("GET", A+"/admin/communication-limits", "moderation", "Лимиты звонков и эфиров", resp="json")
 r("PUT", A+"/admin/communication-limits", "moderation", "Сохранить лимиты: call_speakers 2–32, call_viewers и peer_live_viewers 1–128, server_live_viewers 0–100000", body={"type":"object"}, resp="json")
 
