@@ -114,6 +114,8 @@ jobs:
         run: node web/tools/test-reference-layout.cjs
       - name: Конструктор согласований и настройки автозапуска
         run: node web/tools/test-workflows.cjs
+      - name: Счётчики и дата публикации на разных экранах
+        run: node web/tools/test-post-actions.cjs
       - name: Рекомендации — скрытие, ошибка и отмена
         run: node web/tools/test-feed-recommendations.cjs
       - name: Повтор запроса после восстановления сеанса
