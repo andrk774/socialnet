@@ -313,6 +313,7 @@ await first.locator('.reaction-preview .avatar').first().waitFor();
 await first.locator('.reaction-count').click();
 await anna.page.getByRole('dialog',{name:'Реакции на публикацию'}).getByRole('link',{name:'Анна',exact:true}).waitFor();
 await anna.page.getByRole('button',{name:'Закрыть список',exact:true}).click();
+assert.equal(await first.locator('.post-share-action span').innerText(), '0');
 await first.getByRole('button',{name:'Поделиться',exact:true}).click();
 const share=anna.page.getByRole('dialog',{name:'Поделиться записью'});
 assert.match(await share.getByLabel('Ссылка на запись').inputValue(),/\/p\/\d+$/);
@@ -320,6 +321,7 @@ await anna.ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin:bas
 await share.getByRole('button',{name:'Копировать ссылку',exact:true}).click();
 await share.getByRole('status').filter({hasText:'Ссылка скопирована'}).waitFor();
 await share.getByRole('button',{name:'Закрыть',exact:true}).click();
+await first.locator('.post-share-action span').filter({hasText:/^1$/}).waitFor();
 await first.getByRole("button", { name: /Комментарии/ }).click();
 await first.getByPlaceholder("Написать комментарий").fill("Красота!");
 await first.getByRole("button", { name: "Отправить", exact: true }).click();
@@ -414,6 +416,7 @@ assert.equal(fs0.readFileSync(await file.path(), "utf8"), pdf, "downloaded docum
 
 // аудитория: запись «только мне» Борис больше не видит
 const docPost = anna.page.locator("article.post").filter({ hasText: "Маршрут на субботу" });
+await docPost.getByRole("button",{name:"Действия записи"}).click();
 await docPost.getByLabel("Кто видит запись").selectOption("only_me");
 await docPost.getByText("видят: только я").waitFor();
 await bob.page.goto(base + "/u/anna");

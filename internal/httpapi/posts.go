@@ -525,6 +525,19 @@ func (s *Server) handleHashtag(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
 }
 
+func (s *Server) handlePostShare(w http.ResponseWriter, r *http.Request) {
+	post, ok := s.visiblePost(w, r)
+	if !ok {
+		return
+	}
+	count, err := s.store.RecordPostShare(r.Context(), post.ID, userIDFrom(r.Context()))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"shares_count": count})
+}
+
 func (s *Server) handleLike(w http.ResponseWriter, r *http.Request) {
 	post, ok := s.visiblePost(w, r)
 	if !ok {

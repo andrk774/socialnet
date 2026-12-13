@@ -359,6 +359,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/posts/{id}", s.handleGetPost)
 				r.Patch("/posts/{id}", s.handleUpdatePost)
 				r.Delete("/posts/{id}", s.handleDeletePost)
+				r.Put("/posts/{id}/share", s.handlePostShare)
 				r.Post("/posts/{id}/like", s.handleLike)
 				r.Delete("/posts/{id}/like", s.handleUnlike)
 				r.Get("/posts/{id}/comments", s.handleComments)

@@ -90,7 +90,7 @@ schemas = {
                 photos=arr(S("Photo")), tracks=arr(S("PostTrack")), videos=arr(S("PostVideo")),
                 documents=arr(S("PostDocument")), routes=arr(S("Route")), poll=nullable(S("Poll")),
                 audience=enum("everyone", "friends", "only_me", "list"), bookmarked=bool_,
-                likes_count=int_, comments_count=int_, liked_by_me=bool_,
+                likes_count=int_, comments_count=int_, shares_count=int_, liked_by_me=bool_,
                 my_reaction=nullable(enum("like", "love", "haha", "wow", "sad", "angry")),
                 reactions={"type": "object", "additionalProperties": int_},
                 created_at=dt, **{"edited_at?": dt, "location?": S("ContentLocation"), "recommendation_reason?": str_}),
@@ -287,6 +287,7 @@ r("PATCH", A + "/documents/{did}", "documents", "Переименовать", ob
 r("DELETE", A + "/documents/{did}", "documents", "Удалить (пропадёт из постов и сообщений)", code=204)
 r("GET", A + "/documents/{did}/download", "documents", "Скачать (владелец, зрители поста, участники беседы)", resp="binary")
 r("DELETE", A + "/posts/{id}", "posts", "Удалить пост", code=204)
+r("PUT", A + "/posts/{id}/share", "posts", "Учесть пользователя, поделившегося ссылкой на доступную запись, один раз", resp=obj(shares_count=int_))
 r("POST", A + "/posts/{id}/like", "posts", "Лайк", resp=obj(likes_count=int_, liked_by_me=bool_))
 r("DELETE", A + "/posts/{id}/like", "posts", "Убрать лайк", resp=obj(likes_count=int_, liked_by_me=bool_))
 r("GET", A + "/posts/{id}/comments", "posts", "Комментарии", resp=lst(S("Comment")))

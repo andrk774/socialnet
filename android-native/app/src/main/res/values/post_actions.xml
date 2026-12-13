@@ -1,0 +1,9 @@
+<resources>
+    <string name="post_row_like">Нравится</string>
+    <string name="post_row_likes">Кому понравилось</string>
+    <string name="post_row_comments">Комментарии</string>
+    <string name="post_row_share">Поделиться</string>
+    <string name="post_row_copy">Скопировать ссылку</string>
+    <string name="post_row_bookmark">Закладка</string>
+    <string name="post_row_open">Открыть запись</string>
+</resources>
