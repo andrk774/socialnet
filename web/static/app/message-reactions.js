@@ -4,7 +4,7 @@ import { get, put, del } from "./api.js";
 import { on } from "./realtime.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { ChatDialog } from "./chatdialog.js";
-const choices = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
+const choices = ["👍", "❤️", "😂", "😮", "😢", "🔥", "💩"];
 export function useReactions(cid, ids) {
     const [items, setItems] = useState([]);
     const [failed, setFailed] = useState(false);

@@ -26,7 +26,7 @@ class RealtimeClient(private val api:SocialnetApi) {
       override fun onOpen(ws:WebSocket,response:Response){connected.value=true;changes.trySend(Unit)}
       override fun onMessage(ws:WebSocket,text:String){
        val type=runCatching{JSONObject(text).optString("type")}.getOrDefault("")
-       if(type in setOf("message","message_updated","message_deleted","read","delivered","notification","conversation","message_edit","message_delete"))changes.trySend(Unit)
+       if(type in setOf("message","message_reaction","message_updated","message_deleted","read","delivered","notification","conversation","message_edit","message_delete"))changes.trySend(Unit)
       }
       override fun onClosing(ws:WebSocket,code:Int,reason:String){ws.close(1000,null);done.complete(Unit)}
       override fun onClosed(ws:WebSocket,code:Int,reason:String){done.complete(Unit)}

@@ -109,7 +109,7 @@ class MobileSync private constructor(private val context:Context){
   val s=state();val old=drafts(s).remove(conversation.toString()) as? JSONObject
   write(key(),s);old?.let{removeDraftFile(s,it)}
  }}
- suspend fun enqueueDraft(owner:Long,conversation:Long,text:String,photoId:String?):Unit=withContext(Dispatchers.IO){mutex.withLock{
+ suspend fun enqueueDraft(owner:Long,conversation:Long,text:String,photoId:String?,replyId:Long?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
   check(owner>0&&owner==active){"Аккаунт изменился"}
   val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
   val draft=drafts(s).optJSONObject(conversation.toString())?:JSONObject()
@@ -117,14 +117,16 @@ class MobileSync private constructor(private val context:Context){
   val op=uploads.singleOrNull()?.let{JSONObject(it.toString())}?:JSONObject().put("id",UUID.randomUUID().toString()).also{if(uploads.isNotEmpty())setDraftUploads(it,uploads)}
   if(uploads.size>1)op.put("name","Файлы: ${uploads.size}")
   op.put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
+  if(replyId!=null){require(replyId>0);op.put("reply_to_id",replyId)}
   if(photoId!=null){require(uploads.isEmpty());require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
   require(text.isNotBlank()||uploads.isNotEmpty()||photoId!=null){"Сообщение пустое"}
   q.put(op);drafts(s).remove(conversation.toString());write(key(),s);outboxChanged();schedule()
  }}
- suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null,expectedOwner:Long?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
+ suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null,expectedOwner:Long?=null,replyId:Long?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
   check(expectedOwner==null||expectedOwner==active){"Аккаунт изменился"}
   check(active>0){"Войдите в аккаунт"};val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
   val op=JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0)
+  if(replyId!=null){require(replyId>0);op.put("reply_to_id",replyId)}
   if(photoId!=null){require(uri==null);require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
   if(uri!=null){
    val resolver=context.contentResolver
@@ -152,11 +154,20 @@ class MobileSync private constructor(private val context:Context){
   write(key(),s);outboxChanged();schedule()
  }}
  suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0).remove("error")}};write(key(),s);outboxChanged();schedule()}}
- suspend fun enqueueForward(conversation:Long,message:Long,preview:String)=withContext(Dispatchers.IO){mutex.withLock{
-  check(active>0){"Войдите в аккаунт"};require(conversation>0&&message>0)
-  val s=state();val q=queue(s);check(q.length()<100){"Очередь заполнена"}
-  q.put(JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation).put("forward_message_id",message).put("body",preview).put("name","Пересланное вложение").put("status","pending").put("attempt",0).put("next",0))
-  write(key(),s);outboxChanged();schedule()
+ suspend fun enqueueForwards(owner:Long,conversation:Long,rows:List<Line>)=withContext(Dispatchers.IO){mutex.withLock{
+  check(owner>0 && owner==active && conversation>0)
+  val s=state()
+  val q=queue(s)
+  check(q.length()+rows.distinctBy{it.id}.size<=100){context.getString(R.string.chat_queue_full)}
+  // Validate the whole selection before committing a single encrypted queue snapshot.
+  for(line in forwardBatch(rows,q.length())){
+   q.put(JSONObject().put("id",UUID.randomUUID().toString()).put("conversation",conversation)
+    .put("forward_message_id",line.id).put("body",line.body).put("name",context.getString(R.string.chat_forwarded_file))
+    .put("status","pending").put("attempt",0).put("next",0))
+  }
+  write(key(),s)
+  outboxChanged()
+  schedule()
  }}
  suspend fun flush()=withContext(Dispatchers.IO){mutex.withLock{
   if(active<=0||!api.hasSession())return@withLock
@@ -179,6 +190,7 @@ class MobileSync private constructor(private val context:Context){
      }
     }
     val request=JSONObject().put("body",op.getString("body")).put("client_id",op.getString("id"))
+    if(op.has("reply_to_id"))request.put("reply_to_id",op.getLong("reply_to_id"))
     if(op.has("forward_message_id")){request.remove("body");request.put("forward_message_id",op.getLong("forward_message_id"))}
     val attachments=uploads.mapNotNull{it.optJSONObject("attachment")}
     if(attachments.isNotEmpty())request.put("attachments",JSONArray(attachments))

@@ -5,7 +5,7 @@ import { on } from "./realtime.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { ChatDialog } from "./chatdialog.js";
 
-const choices = ["👍","❤️","😂","😮","😢","🔥"];
+const choices = ["👍","❤️","😂","😮","😢","🔥","💩"];
 type Reaction = {message_id:number; user_id:number; name:string; emoji:string};
 
 export function useReactions(cid:number, ids:number[]) {

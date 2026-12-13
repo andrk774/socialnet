@@ -130,7 +130,7 @@ schemas = {
                    **{"body?": str_, "ciphertext?": b64, "nonce?": b64, "reply?":obj(id=int_,deleted=bool_,**{"author_id?":int_,"author?":str_,"snippet?":{"type":"string","maxLength":160}})},
                    encrypted=bool_, attachments=arr(S("Attachment")), created_at=dt),
     "Conversation": obj(id=int_, kind=enum("direct", "group"), **{"title?": str_, "members_count?": int_, "event_id?": int_, "peer?": S("UserCard")},
-                        last_message=S("Message"), unread=int_, peer_delivered_id=int_, peer_read_id=int_),
+                        last_message=S("Message"), unread=int_, first_unread_id=int_, peer_delivered_id=int_, peer_read_id=int_),
     "Community": obj(id=int_, slug=str_, name=str_, description=str_, owner_id=int_, members_count=int_,
                      my_role=enum("", "member", "editor", "admin", "owner"), visibility=enum("open", "closed"), created_at=dt),
     "Member": obj(id=int_, username=str_, first_name=str_, last_name=str_, avatar_url=nullable(str_),
@@ -321,7 +321,7 @@ r("POST", A + "/users/{id}/calls", "messages", "Start a personal call", obj(vide
 r("POST", A + "/calls/{id}/action", "messages", "Answer, decline, end or heartbeat a call", obj(action=str_,**{"answer?":str_}),code=204)
 r("DELETE", A + "/calls/history", "messages", "Clear own completed call history",code=204)
 message_attachments = {**arr(obj(kind=enum("photo", "track", "voice", "document", "video"), id=uuid)), "maxItems": 20}
-r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1}}), S("Message"), 201)
+r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1},"forward_message_id?":{"type":"integer","minimum":1,"description":"ID доступного исходного сообщения. Передаётся без текста, вложений, шифротекста и reply_to_id."}}), S("Message"), 201)
 r("GET", A + "/conversations", "messages", "Диалоги", resp=lst(S("Conversation")))
 r("GET", A+"/conversations/{id}/trash","messages","Корзина автора за 30 дней",resp=obj(items=arr(obj(id=int_,body=str_,encrypted=bool_,files=int_,expires_at=dt)),more=bool_),parameters=[{"name":key,"in":"query","schema":int_} for key in ("before","limit")])
 r("POST", A+"/conversations/{id}/messages/{mid}/restore","messages","Вернуть своё сообщение в исходный чат",resp=S("Message"))
@@ -494,7 +494,7 @@ r("POST", A + "/posts/{id}/reactions", "posts", "Поставить или см�
   obj(reaction=enum("like", "love", "haha", "wow", "sad", "angry")), obj(likes_count=int_, my_reaction=str_))
 r("DELETE", A + "/posts/{id}/reactions", "posts", "Убрать реакцию", resp=obj(likes_count=int_, liked_by_me=bool_))
 # --- групповые чаты и голосовые ---
-msg_body = obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1}})
+msg_body = obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1},"forward_message_id?":{"type":"integer","minimum":1,"description":"ID доступного исходного сообщения. Передаётся без текста, вложений, шифротекста и reply_to_id."}})
 r("POST", A + "/conversations/{id}/messages", "messages", "Сообщение в диалог или беседу", msg_body, S("Message"), 201)
 r("POST", A + "/chats", "messages", "Создать беседу", obj(title=str_, member_ids=arr(int_)), obj(id=int_, title=str_, members_count=int_), 201)
 r("PATCH", A + "/conversations/{id}", "messages", "Переименовать беседу (админы)", obj(title=str_), code=204)
@@ -1072,7 +1072,7 @@ r("GET", A+"/account-labels", "users", "Официальные метки акк
   resp=obj(items=arr(obj(id=int_, kind=enum("", "team", "service"), is_bot=bool_, verified=bool_))))
 r("PUT", A+"/admin/users/{id}/account-label", "moderation", "Установить или снять метку аккаунта (кроме системных отправителей)",
   body=obj(kind=enum("", "team", "service")), code=204)
-message_emoji=enum("👍","❤️","😂","😮","😢","🔥")
+message_emoji=enum("👍","❤️","😂","😮","😢","🔥","💩")
 r("GET", A+"/conversations/{id}/reactions", "messages", "Реакции участников на доступные сообщения беседы", resp=obj(items=arr(obj(message_id=int_, user_id=int_, name=str_, emoji=message_emoji))), parameters=[{"in":"query","name":"ids","required":True,"schema":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"integer","minimum":1}},"style":"form","explode":False}])
 r("PUT", A+"/conversations/{id}/messages/{mid}/reaction", "messages", "Установить или заменить собственную реакцию", body={**obj(emoji=message_emoji),"required":["emoji"]},code=204)
 r("DELETE", A+"/conversations/{id}/messages/{mid}/reaction", "messages", "Снять собственную реакцию",code=204)

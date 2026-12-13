@@ -48,7 +48,7 @@ func (s *Server) handleSetMessageReaction(w http.ResponseWriter, r *http.Request
 			return
 		}
 		switch req.Emoji {
-		case "👍", "❤️", "😂", "😮", "😢", "🔥":
+		case "👍", "❤️", "😂", "😮", "😢", "🔥", "💩":
 		default:
 			writeError(w, 400, "invalid_reaction", "unsupported reaction")
 			return

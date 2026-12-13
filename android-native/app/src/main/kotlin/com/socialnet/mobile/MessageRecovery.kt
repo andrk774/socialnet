@@ -36,7 +36,8 @@ internal fun messageComplaint(line: Line, reason: String, consent: Boolean, exce
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var sent by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest={ if (!busy) close() },title={ Text(stringResource(R.string.recovery_report)) },text={
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),
+        modifier=Modifier.chatDialogSize(),onDismissRequest={ if (!busy) close() },title={ Text(stringResource(R.string.recovery_report)) },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if (sent) Text(stringResource(R.string.recovery_sent)) else {
                 Text(stringResource(R.string.recovery_notice))

@@ -16,6 +16,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -26,8 +31,23 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  val chat=vm.selected?:return;val context=LocalContext.current;val colors=chatColors()
  val scroll=rememberLazyListState();var positioned by remember(chat.id){mutableStateOf(false)}
  var stickers by remember(chat.id){mutableStateOf(false)};var attachments by remember(chat.id){mutableStateOf(false)}
- var action by remember(chat.id){mutableStateOf<Line?>(null)}
- var selection by remember(chat.id){mutableStateOf(setOf<Long>())}
+ val selection=vm.selectedIds
+ val picked=remember(vm.lines,selection){pickedLines(vm.lines,selection)}
+ val reactions=rememberChatReactions(vm,chat.id,scroll)
+ val focus=LocalFocusManager.current
+ val firstUnread=remember(chat,vm.lines){unreadBoundary(chat,vm.lines)}
+ var sawBoundary by remember(chat.id,firstUnread){mutableStateOf(false)}
+ var returningToLatest by remember(chat.id){mutableStateOf(false)}
+ LaunchedEffect(chat.id,firstUnread){
+  if(firstUnread!=null){
+   snapshotFlow{scroll.layoutInfo.visibleItemsInfo.any{it.key==firstUnread}}.first{it}
+   sawBoundary=true
+  }
+ }
+ val actionLabel=stringResource(R.string.chat_actions)
+ val selectedId=selection.singleOrNull()
+ BackHandler(selection.isNotEmpty()){if(!vm.busy)vm.clearSelection()}
+ ReactionParticipants(reactions,vm.lines)
  var videoMode by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
  val noteScope=rememberCoroutineScope()
  val noteOwner=vm.recordingOwner
@@ -44,24 +64,61 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  var photoGallery by remember(chat.id){mutableStateOf<List<org.json.JSONObject>?>(null)}
  var photoIndex by remember(chat.id){mutableIntStateOf(0)}
  photoGallery?.let{PhotoViewer(vm.api,it,photoIndex){photoGallery=null}}
- action?.let{line->MessageActions(vm,line,onSelect={selection=selection+line.id},onClose={action=null})}
  if(vm.chatPanel.isNotBlank())ChatToolDialog(vm,vm.chatPanel){vm.chatPanel=""}
  if(stickers)NativeStickers(vm.stickers,vm.api,onSelect={vm.chooseSticker(it);stickers=false},onClose={stickers=false})
  LaunchedEffect(chat.id,vm.focusedMessage){vm.focusedMessage?.let{id->val index=vm.lines.indexOfFirst{it.id==id};if(index>=0){scroll.scrollToItem(index+if(vm.messageCursor!=null)1 else 0);positioned=true}}}
- LaunchedEffect(chat.id,vm.lines.lastOrNull()?.id){
-  if(!vm.viewingHistory&&vm.lines.isNotEmpty()&&(!positioned||scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:0 >= vm.lines.size-4)){
-   scroll.animateScrollToItem(vm.lines.lastIndex+if(vm.messageCursor!=null)1 else 0);positioned=true
+ LaunchedEffect(chat.id,vm.lines.lastOrNull()?.id,vm.viewingHistory){
+  if(!vm.viewingHistory && vm.lines.isNotEmpty() && selection.isEmpty()){
+   val offset=if(vm.messageCursor!=null)1 else 0
+   val unreadIndex=vm.lines.indexOfFirst{it.id==firstUnread}
+   if(returningToLatest){
+    scroll.scrollToItem(vm.lines.lastIndex+offset)
+    positioned=true
+    returningToLatest=false
+   }else if(!positioned){
+    scroll.scrollToItem((if(unreadIndex>=0)unreadIndex else vm.lines.lastIndex)+offset)
+    positioned=true
+   }else if((scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:0)>=vm.lines.size-4){
+    scroll.animateScrollToItem(vm.lines.lastIndex+offset)
+   }
+  }
+ }
+ LaunchedEffect(chat.id,selectedId){
+  if(selectedId!=null){
+   focus.clearFocus()
+   val index=vm.lines.indexOfFirst{it.id==selectedId}
+   if(index>=0){
+    withFrameNanos{}
+    val info=scroll.layoutInfo
+    val item=info.visibleItemsInfo.firstOrNull{it.key==selectedId}
+    if(item==null || item.offset<0 || item.offset+item.size>info.viewportEndOffset)
+     scroll.scrollToItem(index+if(vm.messageCursor!=null)1 else 0)
+   }
+  }
+ }
+ val newest=vm.lines.lastOrNull()
+ val unread=vm.chats.firstOrNull{it.id==chat.id}?.unread?:chat.unread
+ val boundaryReady=firstUnread==null || sawBoundary || (vm.lines.firstOrNull()?.id ?: Long.MAX_VALUE)<=firstUnread
+ LaunchedEffect(chat.id,newest?.id,vm.viewingHistory,unread,selection.isEmpty(),boundaryReady){
+  if(newest!=null && unread>0 && !vm.viewingHistory && selection.isEmpty() && boundaryReady){
+   snapshotFlow{scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.key==newest.id}.first{it}
+   vm.markVisibleRead(chat.id,newest.id)
   }
  }
  Box(Modifier.weight(1f).fillMaxWidth()){
   ChatBackdrop(Modifier.matchParentSize())
   CompositionLocalProvider(LocalContentColor provides colors.ink){
    Column(Modifier.fillMaxSize()){
-    if(selection.isNotEmpty())Surface(color=colors.glass){Row(Modifier.padding(start=16.dp),verticalAlignment=Alignment.CenterVertically){
-     Text("Выбрано: ${selection.size}",Modifier.weight(1f),fontSize=14.sp)
-     TextButton(onClick={(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Сообщения",vm.lines.filter{it.id in selection}.joinToString("\n"){it.body}));selection=emptySet()}){Text("Копировать")}
-     IconButton(onClick={selection=emptySet()}){Icon(Icons.Default.Close,"Отменить выбор")}
-    }}
+    if(selection.isNotEmpty())SelectionHeader(vm,chat.id,picked)
+    if(reactions.error || reactions.writeFailed)TextButton(onClick={reactions.writeFailed=false;reactions.revision++}){
+     Text(stringResource(R.string.chat_retry_reactions))
+    }
+    if(firstUnread!=null && unread>0 && !vm.viewingHistory && vm.lines.isNotEmpty() && firstUnread<vm.lines.first().id){
+     TextButton(onClick={vm.jumpToMessage(org.json.JSONObject().put("conversation_id",chat.id).put("id",firstUnread))},
+      enabled=!vm.busy && selection.isEmpty(),modifier=Modifier.align(Alignment.CenterHorizontally)){
+      Text(stringResource(R.string.chat_new))
+     }
+    }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
      val bubbleWidth=maxWidth*.82f
      LazyColumn(state=scroll,modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
@@ -70,23 +127,60 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
       itemsIndexed(vm.lines,key={_,line->line.id}){i,line->
        val date=feedDate(line.at).substringBefore(',');val previous=vm.lines.getOrNull(i-1)?.let{feedDate(it.at).substringBefore(',')}
        if(date!=previous)Box(Modifier.fillMaxWidth().padding(vertical=8.dp),contentAlignment=Alignment.Center){Surface(shape=RoundedCornerShape(16.dp),color=colors.glass,contentColor=colors.muted){Text(date,Modifier.padding(horizontal=12.dp,vertical=4.dp),fontSize=12.sp)}}
-       Row(Modifier.fillMaxWidth(),horizontalArrangement=if(line.mine)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.CenterVertically){
-        if(selection.isNotEmpty())Checkbox(checked=line.id in selection,onCheckedChange={selection=if(it)selection+line.id else selection-line.id})
-        Surface(border=if(line.id==vm.focusedMessage)BorderStroke(2.dp,colors.accent)else null,shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(line.mine)18.dp else 5.dp,bottomEnd=if(line.mine)5.dp else 18.dp),color=if(line.mine)colors.outgoing else colors.incoming,contentColor=colors.ink,
-         modifier=Modifier.widthIn(max=bubbleWidth).combinedClickable(onClick={if(selection.isNotEmpty())selection=if(line.id in selection)selection-line.id else selection+line.id},onLongClickLabel="Действия с сообщением",onLongClick={action=line}).semantics{customActions=listOf(CustomAccessibilityAction("Действия с сообщением"){action=line;true})}){
+       if(line.id==firstUnread)Surface(Modifier.fillMaxWidth().padding(vertical=6.dp),color=colors.accent){
+        Box(contentAlignment=Alignment.Center){Text(stringResource(R.string.chat_new),color=colors.background,
+         modifier=Modifier.padding(vertical=5.dp),style=MaterialTheme.typography.labelLarge)}
+       }
+       if(line.id==selectedId && !line.service)ReactionPicker(reactions,line.id)
+       val checked=line.id in selection
+       fun select(){if(!composerLocked && !reactions.writing)vm.toggleSelection(line)}
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        if(selection.isNotEmpty())Checkbox(checked=checked,enabled=!line.deleted&&!vm.busy,onCheckedChange={select()})
+        Box(Modifier.weight(1f),contentAlignment=if(line.mine)Alignment.CenterEnd else Alignment.CenterStart){
+         Surface(border=if(checked||line.id==vm.focusedMessage)BorderStroke(2.dp,colors.accent)else null,
+          shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(line.mine)18.dp else 5.dp,bottomEnd=if(line.mine)5.dp else 18.dp),
+          color=if(line.mine)colors.outgoing else colors.incoming,contentColor=colors.ink,
+          modifier=Modifier.widthIn(max=bubbleWidth).combinedClickable(
+           enabled=!line.deleted && !composerLocked,
+           onClick={if(selection.isNotEmpty())select()},onLongClickLabel=actionLabel,onLongClick={select()})
+           .semantics{if(!line.deleted)customActions=listOf(CustomAccessibilityAction(actionLabel){select();true})}){
+         Box {
          Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)){
-          if(line.encrypted)Text(androidx.compose.ui.res.stringResource(R.string.stars_encrypted)) else if(line.body.isNotBlank())SafeLinkText(line.body)
-          line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClickLabel="Открыть фото из сообщения"){photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}},fit=true)}
+          line.quote?.let{quote->
+           val removed=quote.deleted || vm.lines.any{it.id==quote.id && it.deleted}
+           Surface(Modifier.widthIn(max=bubbleWidth-24.dp).padding(bottom=5.dp)
+            .combinedClickable(enabled=!removed && !vm.busy && selection.isEmpty(),onClickLabel=stringResource(R.string.chat_jump),
+             onLongClickLabel=actionLabel,onLongClick={select()},onClick={
+             vm.jumpToMessage(org.json.JSONObject().put("conversation_id",chat.id).put("id",quote.id))
+            }),shape=RoundedCornerShape(9.dp),color=colors.accent.copy(alpha=.11f),contentColor=colors.ink){
+            Column(Modifier.padding(horizontal=10.dp,vertical=6.dp)){
+             if(removed)Text(stringResource(R.string.chat_original_deleted),style=MaterialTheme.typography.bodySmall)
+             else{
+              Text(quote.author,color=colors.accent,style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+              Text(quote.snippet.ifBlank{stringResource(R.string.stars_attachment)},maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+             }
+            }
+           }
+          }
+          if(line.deleted)Text(stringResource(R.string.chat_deleted))
+          else if(line.encrypted)Text(stringResource(R.string.stars_encrypted))
+          else if(line.body.isNotBlank())SafeLinkText(line.body)
+          line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(role=Role.Button,onClickLabel="Открыть фото из сообщения",onLongClickLabel=actionLabel,onLongClick={select()},onClick={photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}}),fit=true)}
           line.media.forEach{a->ChatMediaPreview(vm.api,a.optString("url"),a.optString("kind")=="video")}
           line.files.forEach{f->TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}
+          if(!line.deleted)ReactionCounts(reactions,line.id,selection.isNotEmpty()){select()}
           Text(messageClock(line.at),Modifier.align(Alignment.End).padding(top=2.dp),fontSize=11.sp,lineHeight=14.sp,color=colors.muted)
+         }
+         if(selection.isNotEmpty() && !line.deleted)Box(Modifier.matchParentSize().clickable{select()})
+         }
          }
         }
        }
       }
      }
     }
-    if(vm.viewingHistory)TextButton(onClick={vm.latestMessages()},enabled=!vm.busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text("К новым сообщениям")}
+    if(vm.viewingHistory)TextButton(onClick={returningToLatest=true;vm.latestMessages()},enabled=!vm.busy && selection.isEmpty(),modifier=Modifier.align(Alignment.CenterHorizontally)){Text(stringResource(R.string.chat_latest))}
+    if(selection.isNotEmpty())SelectionFooter(vm,picked) else {
     if(vm.pending.isNotEmpty())LazyColumn(Modifier.heightIn(max=100.dp).padding(horizontal=12.dp)){items(vm.pending,key={it.id}){op->Row(verticalAlignment=Alignment.CenterVertically){Text(op.text+if(op.error.isNotBlank())" · "+op.error else if(op.status=="failed")" · Ошибка отправки"else " · Ожидает отправки",Modifier.weight(1f),maxLines=2,fontSize=12.sp);if(op.status=="failed")IconButton(onClick={vm.retry(op.id)}){Icon(Icons.Default.Refresh,"Повторить")}}}}
     androidx.compose.animation.AnimatedVisibility(vm.attachments.isNotEmpty()){
      Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)){
@@ -109,7 +203,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
     }
     if(vm.draftError.isNotBlank())Text(vm.draftError,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(horizontal=12.dp),fontSize=12.sp)
     else if(vm.savingDraft)Text("Сохранение черновика…",color=colors.muted,modifier=Modifier.padding(horizontal=12.dp),fontSize=11.sp)
-    if(vm.reply!=null||vm.editing!=null)ChatDraftStrip((if(vm.editing!=null)"Редактирование: "else "Ответ: ")+(vm.editing?:vm.reply)!!.body.take(80),onRemove={if(vm.editing!=null)vm.draft="";vm.editing=null;vm.reply=null})
+    if(vm.reply!=null||vm.editing!=null)ChatDraftStrip(stringResource(if(vm.editing!=null)R.string.chat_editing else R.string.chat_replying,(vm.editing?:vm.reply)!!.body.take(80).ifBlank{stringResource(R.string.stars_attachment)}),onRemove={if(vm.editing!=null)vm.draft="";vm.editing=null;vm.reply=null})
     vm.sticker?.let{sticker->Row(Modifier.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){RemoteArtwork(vm.api,sticker.url,Modifier.size(56.dp),fit=true);Text(sticker.title,Modifier.weight(1f),fontSize=13.sp);IconButton(onClick={vm.sticker=null}){Icon(Icons.Default.Close,"Убрать стикер")}}}
     ChatNoteStatus(note)
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -131,6 +225,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
       Icon(Icons.AutoMirrored.Filled.Send,"Отправить")
      }else ChatRecordButton(note,videoMode,!vm.busy&&vm.editing==null&&!note.sending&&!note.retry,onMode={if(!note.active)videoMode=!videoMode},onStart={startNote()})
     }
+    }
    }
   }
  }
@@ -139,6 +234,6 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
 @Composable private fun ChatDraftStrip(text:String,onRemove:()->Unit){
  val colors=chatColors()
  Surface(color=colors.glass,shape=RoundedCornerShape(12.dp),modifier=Modifier.padding(horizontal=12.dp,vertical=3.dp)){
-  Row(Modifier.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){Text(text,Modifier.weight(1f),maxLines=2,fontSize=13.sp,color=colors.ink);IconButton(onClick=onRemove){Icon(Icons.Default.Close,"Убрать из черновика",tint=colors.muted)}}
+  Row(Modifier.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){Text(text,Modifier.weight(1f),maxLines=2,fontSize=13.sp,color=colors.ink);IconButton(onClick=onRemove){Icon(Icons.Default.Close,stringResource(R.string.chat_remove_draft_item),tint=colors.muted)}}
  }
 }
