@@ -2,7 +2,7 @@ import {mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
-const [base,cid]=process.argv.slice(2), browser=await chromium.launch(), errors=[];
+const [base,cid]=process.argv.slice(2), browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined}), errors=[];
 await mkdir('.qa/operations',{recursive:true});
 try {
  const a=await browser.newPage(),b=await browser.newPage();
@@ -18,6 +18,15 @@ try {
  await a.getByRole('button',{name:'Открыть время для записи'}).click();await a.getByRole('heading',{name:'Консультация',exact:true}).waitFor();
  await b.goto(base+'/booking');await b.getByRole('button',{name:'Записаться',exact:true}).click();
  await b.getByRole('button',{name:'Мои записи',exact:true}).click();await b.getByText('Подтверждена',{exact:true}).waitFor();
+ await a.getByLabel('Название встречи').fill('Серия встреч');
+ const later=new Date(+start+86400000*5);
+ await a.getByLabel('Начало',{exact:true}).fill(local(later));
+ await a.getByLabel('Окончание',{exact:true}).fill(local(new Date(+later+3600000)));
+ await a.getByRole('combobox',{name:'Повторять',exact:true}).selectOption('weekly');
+ await a.getByLabel('Всего встреч, включая первую').fill('3');
+ await a.getByRole('button',{name:'Открыть серию для записи'}).click();
+ await a.getByText('Открыто интервалов для записи: 3',{exact:true}).waitFor();
+ assert.equal(await a.getByRole('heading',{name:'Серия встреч',exact:true}).count(),3);
  await a.goto(base+'/workflows?community='+cid);await a.getByRole('button',{name:'Создать сценарий',exact:true}).click();
  await a.getByLabel('Название',{exact:true}).fill('Согласование плана');await a.getByRole('button',{name:'Добавить этап',exact:true}).click();
  await a.getByLabel('Согласующий',{exact:true}).nth(0).selectOption({label:'bob'});
