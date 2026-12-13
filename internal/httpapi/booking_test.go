@@ -58,3 +58,76 @@ func TestBookingLifecycle(t *testing.T) {
 		t.Fatalf("close did not cancel: %d %v", active, e)
 	}
 }
+
+func TestBookingSeries(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	owner := register(t, ts, "recurring")
+	guest := register(t, ts, "visitor")
+	start := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
+	slot := func(at time.Time) map[string]any {
+		return map[string]any{"title": "Workshop", "starts_at": at, "ends_at": at.Add(time.Hour)}
+	}
+	endpoint := p("/booking/slots")
+	rule := map[string]any{"frequency": "weekly", "count": 3, "time_zone": "Europe/Moscow"}
+	series := slot(start)
+	series["recurrence"] = rule
+	// A conflict at the end must not publish any earlier dates.
+	clash := idOf(owner.req("POST", endpoint, slot(start.AddDate(0, 0, 14)), 201))
+	owner.req("POST", endpoint, series, 409)
+	schedule := func() []any { return owner.req("GET", p("/booking"), nil, 200)["schedule"].([]any) }
+	if len(schedule()) != 1 {
+		t.Fatal("partial series")
+	}
+	owner.req("POST", p("/booking/slots/%d/close", clash), nil, 204)
+	result := owner.req("POST", endpoint, series, 201)
+	ids := result["ids"].([]any)
+	if len(ids) != 3 || ids[0] != result["id"] {
+		t.Fatal(result)
+	}
+	second := int64(ids[1].(float64))
+	guest.req("POST", p("/booking/slots/%d/reserve", second), map[string]any{"note": "Series"}, 201)
+	owner.req("POST", p("/booking/slots/%d/close", idOf(result)), nil, 204)
+	if len(guest.req("GET", p("/booking"), nil, 200)["bookings"].([]any)) != 1 {
+		t.Fatal("lost independent booking")
+	}
+	for _, bad := range []map[string]any{
+		{"frequency": "weekly", "time_zone": "UTC", "count": 27},
+		{"frequency": "daily", "time_zone": "UTC", "count": 1},
+		{"frequency": "other", "time_zone": "UTC", "count": 2},
+		{"frequency": "daily", "time_zone": "No/Such", "count": 2},
+	} {
+		series["recurrence"] = bad
+		owner.req("POST", endpoint, series, 422)
+	}
+	far := slot(time.Now().AddDate(0, 6, -1))
+	far["recurrence"] = rule
+	owner.req("POST", endpoint, far, 422)
+	rule["frequency"] = "daily"
+	daily := slot(start.AddDate(0, 0, 20))
+	daily["recurrence"] = rule
+	owner.req("POST", endpoint, daily, 201)
+	if len(schedule()) != 7 {
+		t.Fatal("unexpected schedule size")
+	}
+	_, err := srv.store.Pool().Exec(t.Context(), `INSERT INTO booking_slots(owner_id,title,starts_at,ends_at)
+ SELECT $1,'capacity',now()+interval '50 days'+n*interval '1 hour',now()+interval '50 days'+n*interval '1 hour'+interval '20 minutes' FROM generate_series(1,294) n`, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := slot(start.AddDate(0, 0, 30))
+	over["recurrence"] = rule
+	owner.req("POST", endpoint, over, 409)
+}
+
+func TestBookingDST(t *testing.T) {
+	rule := &bookingRecurrence{Frequency: "daily", Count: 3, Zone: "America/New_York"}
+	first := time.Date(2027, 3, 13, 14, 0, 0, 0, time.UTC)
+	starts, ok := bookingStarts(first, first.Add(4*24*time.Hour), rule)
+	if !ok || len(starts) != 3 || starts[1].Sub(first) != 23*time.Hour || starts[1].Hour() != 9 {
+		t.Fatal(starts)
+	}
+	missing := time.Date(2027, 3, 13, 7, 30, 0, 0, time.UTC)
+	if _, ok = bookingStarts(missing, first.Add(4*24*time.Hour), rule); ok {
+		t.Fatal("nonexistent clock time accepted")
+	}
+}

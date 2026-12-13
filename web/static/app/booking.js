@@ -1,19 +1,23 @@
 import { h, Fragment } from '../vendor/preact/index.js';
 import { useEffect, useState } from '../vendor/preact/hooks.js';
 import { get, post } from './api.js';
+import { translate as t, useLocale } from './i18n.js';
 import { ErrorLine } from './ui.js';
 const when = (s) => `${new Date(s.starts_at).toLocaleString()} — ${new Date(s.ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 export function BookingPage({ myId }) {
     const [data, setData] = useState(null), [tab, setTab] = useState('slots'), [error, setError] = useState(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
+    useLocale();
+    const [frequency, setFrequency] = useState("");
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const load = () => get('/booking').then(setData);
     useEffect(() => { let live = true; get('/booking').then(x => { if (live)
         setData(x); }, e => { if (live)
         setError(e); }); return () => { live = false; }; }, []);
     const act = async (path, body) => { if (busy)
         return; setBusy(true); setError(null); setNotice(''); try {
-        await post(path, body);
+        const result = await post(path, body);
         await load();
-        setNotice('Сохранено');
+        setNotice(result?.ids ? t('booking.created', { count: result.ids.length }) : t('booking.saved'));
     }
     catch (e) {
         setError(e);
@@ -31,19 +35,40 @@ export function BookingPage({ myId }) {
         h(ErrorLine, { error: error }),
         h("p", { role: "status" }, notice),
         !data ? h("p", null, "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026") : h(Fragment, null,
-            tab === 'schedule' && h("form", { class: "discover-editor", onSubmit: e => { e.preventDefault(); const f = new FormData(e.currentTarget); void act('/booking/slots', { title: f.get('title'), starts_at: new Date(String(f.get('start'))).toISOString(), ends_at: new Date(String(f.get('end'))).toISOString() }); } },
+            tab === 'schedule' && h("form", { class: "discover-editor", onSubmit: e => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const start = new Date(String(f.get('start'))), end = new Date(String(f.get('end')));
+                    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start >= end) {
+                        setNotice(t('booking.invalid'));
+                        return;
+                    }
+                    const recurrence = frequency ? { frequency, count: Number(f.get('count')), time_zone: zone } : undefined;
+                    void act('/booking/slots', { title: f.get('title'), starts_at: start.toISOString(), ends_at: end.toISOString(), recurrence });
+                } },
                 h("fieldset", { disabled: busy },
                     h("label", null,
-                        "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0432\u0441\u0442\u0440\u0435\u0447\u0438",
+                        t("booking.title"),
                         h("input", { name: "title", required: true, maxLength: 160 })),
                     h("label", null,
-                        "\u041D\u0430\u0447\u0430\u043B\u043E",
+                        t("booking.start"),
                         h("input", { name: "start", type: "datetime-local", required: true })),
                     h("label", null,
-                        "\u041E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u0435",
+                        t("booking.end"),
                         h("input", { name: "end", type: "datetime-local", required: true })),
-                    h("p", null, "\u041E\u0442 15 \u043C\u0438\u043D\u0443\u0442 \u0434\u043E 8 \u0447\u0430\u0441\u043E\u0432. \u0418\u043D\u0442\u0435\u0440\u0432\u0430\u043B\u044B \u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u044B \u043F\u0435\u0440\u0435\u0441\u0435\u043A\u0430\u0442\u044C\u0441\u044F."),
-                    h("button", { type: "submit", class: "primary" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0440\u0435\u043C\u044F \u0434\u043B\u044F \u0437\u0430\u043F\u0438\u0441\u0438"))),
+                    h("label", null,
+                        t("booking.repeat"),
+                        h("select", { name: "frequency", value: frequency, onChange: e => setFrequency(e.target.value) },
+                            h("option", { value: "" }, t("booking.once")),
+                            h("option", { value: "daily" }, t("booking.daily")),
+                            h("option", { value: "weekly" }, t("booking.weekly")))),
+                    frequency && h(Fragment, null,
+                        h("label", null,
+                            t("booking.count"),
+                            h("input", { name: "count", type: "number", min: 2, max: 26, step: 1, required: true, defaultValue: "4" })),
+                        h("p", null, t("booking.seriesHint", { zone }))),
+                    h("p", null, t("booking.hint")),
+                    h("button", { type: "submit", class: "primary" }, t(frequency ? "booking.publishSeries" : "booking.publish")))),
             h("div", { class: "discover-grid" }, tab === 'bookings' ? data.bookings.map(b => h("article", { class: "discover-card", key: b.id },
                 h("div", { class: "discover-card-body" },
                     h("h2", null, b.title),

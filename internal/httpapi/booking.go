@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	_ "time/tzdata" // Minimal production images may lack IANA time zone data.
 )
 
 func (s *Server) bookingRoutes(r chi.Router) {
@@ -39,19 +40,71 @@ func (s *Server) bookingList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, json.RawMessage(raw))
 }
+
+type bookingRecurrence struct {
+	Frequency string `json:"frequency"`
+	Count     int    `json:"count"`
+	Zone      string `json:"time_zone"`
+}
+
+// Each occurrence starts at the same local clock time and keeps the initial
+// duration. Reject missing local times rather than silently shifting the slot.
+func bookingStarts(first, limit time.Time, rule *bookingRecurrence) ([]time.Time, bool) {
+	if rule == nil {
+		return []time.Time{first}, true
+	}
+	if rule.Count < 2 || rule.Count > 26 || rule.Zone == "" || rule.Zone == "Local" || len(rule.Zone) > 64 {
+		return nil, false
+	}
+	days := 1
+	switch rule.Frequency {
+	case "daily":
+	case "weekly":
+		days = 7
+	default:
+		return nil, false
+	}
+	zone, err := time.LoadLocation(rule.Zone)
+	if err != nil {
+		return nil, false
+	}
+	local := first.In(zone)
+	starts := []time.Time{first}
+	for i := 1; i < rule.Count; i++ {
+		next := local.AddDate(0, 0, i*days)
+		if next.After(limit) || next.Hour() != local.Hour() || next.Minute() != local.Minute() || next.Sub(starts[i-1]) < 8*time.Hour {
+			return nil, false
+		}
+		starts = append(starts, next)
+	}
+	return starts, true
+}
+
 func (s *Server) bookingCreateSlot(w http.ResponseWriter, r *http.Request) {
 	var v struct {
-		Title string    `json:"title"`
-		Start time.Time `json:"starts_at"`
-		End   time.Time `json:"ends_at"`
+		Title      string             `json:"title"`
+		Start      time.Time          `json:"starts_at"`
+		End        time.Time          `json:"ends_at"`
+		Recurrence *bookingRecurrence `json:"recurrence"`
 	}
 	if !decodeJSON(w, r, &v) {
 		return
 	}
 	v.Title = strings.TrimSpace(v.Title)
-	if !validFormText(v.Title, 1, 160) || v.Start.Before(time.Now()) || v.Start.After(time.Now().AddDate(0, 6, 0)) || v.End.Sub(v.Start) < 15*time.Minute || v.End.Sub(v.Start) > 8*time.Hour {
+	now := time.Now()
+	limit := now.AddDate(0, 6, 0)
+	if !validFormText(v.Title, 1, 160) || !v.Start.After(now) || v.Start.After(limit) || v.End.Sub(v.Start) < 15*time.Minute || v.End.Sub(v.Start) > 8*time.Hour {
 		writeError(w, 422, "validation", "Укажите название и будущий интервал от 15 минут до 8 часов, не дальше полугода")
 		return
+	}
+	starts, ok := bookingStarts(v.Start, limit, v.Recurrence)
+	if !ok {
+		writeError(w, 422, "validation", "Укажите от 2 до 26 дат в пределах полугода и проверьте время в выбранном часовом поясе")
+		return
+	}
+	ends := make([]time.Time, len(starts))
+	for i, start := range starts {
+		ends[i] = start.Add(v.End.Sub(v.Start))
 	}
 	tx, e := s.store.Pool().Begin(r.Context())
 	if e != nil {
@@ -65,8 +118,10 @@ func (s *Server) bookingCreateSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var conflict bool
-	e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM booking_slots WHERE owner_id=$1 AND NOT closed AND starts_at<$3 AND ends_at>$2)
- OR (SELECT count(*) FROM booking_slots WHERE owner_id=$1 AND NOT closed AND ends_at>now())>=300`, uid, v.Start, v.End).Scan(&conflict)
+	e = tx.QueryRow(r.Context(), `SELECT EXISTS(
+ SELECT 1 FROM booking_slots b JOIN unnest($2::timestamptz[], $3::timestamptz[]) AS slot(start_at,end_at)
+ ON b.starts_at<slot.end_at AND b.ends_at>slot.start_at WHERE b.owner_id=$1 AND NOT b.closed)
+ OR (SELECT count(*) FROM booking_slots WHERE owner_id=$1 AND NOT closed AND ends_at>now()) + cardinality($2::timestamptz[]) > 300`, uid, starts, ends).Scan(&conflict)
 	if e != nil {
 		s.internalError(w, r, e)
 		return
@@ -75,16 +130,23 @@ func (s *Server) bookingCreateSlot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "conflict", "Интервал пересекается с расписанием или достигнут лимит 300 интервалов")
 		return
 	}
-	var id int64
-	e = tx.QueryRow(r.Context(), `INSERT INTO booking_slots(owner_id,title,starts_at,ends_at) VALUES($1,$2,$3,$4) RETURNING id`, uid, v.Title, v.Start, v.End).Scan(&id)
-	if e == nil {
-		e = tx.Commit(r.Context())
+	ids := make([]int64, len(starts))
+	for i, start := range starts {
+		e = tx.QueryRow(r.Context(), `INSERT INTO booking_slots(owner_id,title,starts_at,ends_at) VALUES($1,$2,$3,$4) RETURNING id`, uid, v.Title, start, ends[i]).Scan(&ids[i])
+		if e != nil {
+			s.internalError(w, r, e)
+			return
+		}
 	}
-	if e != nil {
+	if e = tx.Commit(r.Context()); e != nil {
 		s.internalError(w, r, e)
 		return
 	}
-	writeJSON(w, 201, map[string]any{"id": id})
+	response := map[string]any{"id": ids[0]}
+	if v.Recurrence != nil {
+		response["ids"] = ids
+	}
+	writeJSON(w, 201, response)
 }
 func (s *Server) bookingReserve(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")

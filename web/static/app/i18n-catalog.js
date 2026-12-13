@@ -2947,5 +2947,65 @@ export const catalog = {
     "createGroup.company.second.body": {
         "ru": "Опишите задачу, предложите решение и укажите, как проверить результат.",
         "en": "Describe a problem, suggest a solution and explain how to check the result."
+    },
+    "booking.title": {
+        "ru": "Название встречи",
+        "en": "Meeting title"
+    },
+    "booking.start": {
+        "ru": "Начало",
+        "en": "Start"
+    },
+    "booking.end": {
+        "ru": "Окончание",
+        "en": "End"
+    },
+    "booking.repeat": {
+        "ru": "Повторять",
+        "en": "Repeat"
+    },
+    "booking.once": {
+        "ru": "Не повторять",
+        "en": "Do not repeat"
+    },
+    "booking.daily": {
+        "ru": "Каждый день",
+        "en": "Daily"
+    },
+    "booking.weekly": {
+        "ru": "Каждую неделю",
+        "en": "Weekly"
+    },
+    "booking.count": {
+        "ru": "Всего встреч, включая первую",
+        "en": "Total meetings, including the first"
+    },
+    "booking.hint": {
+        "ru": "От 15 минут до 8 часов. Интервалы не должны пересекаться.",
+        "en": "From 15 minutes to 8 hours. Time slots must not overlap."
+    },
+    "booking.seriesHint": {
+        "ru": "Часовой пояс {zone}. До 26 встреч за полгода. Если время занято хотя бы в один день, серия не будет создана.",
+        "en": "Time zone {zone}. Up to 26 meetings over six months. A conflict on any date prevents the entire series from being created."
+    },
+    "booking.publish": {
+        "ru": "Открыть время для записи",
+        "en": "Open slot for booking"
+    },
+    "booking.publishSeries": {
+        "ru": "Открыть серию для записи",
+        "en": "Open series for booking"
+    },
+    "booking.created": {
+        "ru": "Открыто интервалов для записи: {count}",
+        "en": "Slots opened for booking: {count}"
+    },
+    "booking.saved": {
+        "ru": "Сохранено",
+        "en": "Saved"
+    },
+    "booking.invalid": {
+        "ru": "Проверьте дату и время встречи.",
+        "en": "Check the meeting date and time."
     }
 };

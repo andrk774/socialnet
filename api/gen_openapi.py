@@ -1202,8 +1202,11 @@ booking_slot=obj(id=int_,owner_id=int_,title=str_,starts_at=dt,ends_at=dt,userna
 booking=obj(id=int_,slot_id=int_,owner_id=int_,guest_id=int_,title=str_,starts_at=dt,ends_at=dt,owner_name=str_,guest_name=str_,note=str_,status=enum("booked","cancelled"))
 r("GET",A+"/booking","service","Свободное время, своё расписание и записи",resp=obj(slots=arr(booking_slot),schedule=arr(booking_slot),bookings=arr(booking)))
 contract("GET","/booking","Свободные интервалы доступны с учётом блокировок. Расписание — только своё; записи и заметки — только организатору и гостю. Время ISO 8601, отображение в часовом поясе клиента.",response={"slots":[],"schedule":[],"bookings":[]})
-r("POST",A+"/booking/slots","service","Открыть время для записи",body=obj(title=short_text,starts_at=dt,ends_at=dt),resp=obj(id=int_),code=201)
-contract("POST","/booking/slots","Будущее время до 6 месяцев, длительность 15 минут–8 часов. Пересечения своих активных интервалов запрещены. До 300 будущих интервалов.",errors={401:"Нет сеанса",409:"Пересечение или лимит",422:"Некорректное время"},request={"title":"Консультация","starts_at":"2027-01-10T09:00:00Z","ends_at":"2027-01-10T10:00:00Z"})
+r("POST",A+"/booking/slots","service","Открыть время для записи",body=obj(title=short_text,starts_at=dt,ends_at=dt,**{
+    "recurrence?":obj(frequency=enum("daily","weekly"),count={"type":"integer","minimum":2,"maximum":26},
+        time_zone={**str_,"maxLength":64,"description":"Часовой пояс IANA, например Europe/Moscow"})
+}),resp=obj(id=int_,**{"ids?":arr(int_)}),code=201)
+contract("POST","/booking/slots","Будущее время до 6 месяцев, длительность 15 минут–8 часов. Пересечения своих активных интервалов запрещены. До 300 будущих интервалов. Для серии count включает первый интервал. Местное время начала и длительность сохраняются. Серия создаётся целиком. id обозначает первый интервал, ids возвращаются для серии в порядке дат.",errors={401:"Нет сеанса",409:"Пересечение или лимит",422:"Некорректное время"},request={"title":"Консультация","starts_at":"2027-01-10T09:00:00Z","ends_at":"2027-01-10T10:00:00Z"})
 r("POST",A+"/booking/slots/{id}/reserve","service","Записаться на свободное время",body=obj(**{"note?":str_}),resp=obj(id=int_),code=201)
 contract("POST","/booking/slots/{id}/reserve","Один активный гость на интервал, защищено транзакцией и уникальным индексом. Повтор того же гостя возвращает 200 и тот же id; занятое время — 409. До 50 будущих записей.",request={"note":"Консультация по проекту"})
 for path,summary in [("/booking/{id}/cancel","Отменить свою запись"),("/booking/slots/{id}/close","Закрыть свой интервал")]:
