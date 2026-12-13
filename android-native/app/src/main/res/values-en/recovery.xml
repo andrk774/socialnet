@@ -1,0 +1,18 @@
+<resources>
+    <string name="recovery_report">Report message</string>
+    <string name="recovery_reason">Reason</string>
+    <string name="recovery_notice">Moderators may review the chat history. Encrypted text is never shared automatically.</string>
+    <string name="recovery_consent">Share a plain-text excerpt voluntarily. It will be stored separately from the chat.</string>
+    <string name="recovery_excerpt">Excerpt without passwords or keys</string>
+    <string name="recovery_send">Send report</string>
+    <string name="recovery_sent">Report submitted</string>
+    <string name="recovery_close">Close</string>
+    <string name="recovery_trash">Message trash</string>
+    <string name="recovery_hint">Your messages from the last 30 days</string>
+    <string name="recovery_confirm">Restore this message for all participants?</string>
+    <string name="recovery_restore">Restore</string>
+    <string name="recovery_empty">Trash is empty</string>
+    <string name="recovery_until">Until %1$s · Attachments %2$d</string>
+    <string name="recovery_load">Load more</string>
+    <string name="recovery_delete">Delete for everyone? You can restore this message from trash for 30 days.</string>
+</resources>

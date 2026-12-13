@@ -75,7 +75,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
         Surface(border=if(line.id==vm.focusedMessage)BorderStroke(2.dp,colors.accent)else null,shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(line.mine)18.dp else 5.dp,bottomEnd=if(line.mine)5.dp else 18.dp),color=if(line.mine)colors.outgoing else colors.incoming,contentColor=colors.ink,
          modifier=Modifier.widthIn(max=bubbleWidth).combinedClickable(onClick={if(selection.isNotEmpty())selection=if(line.id in selection)selection-line.id else selection+line.id},onLongClickLabel="Действия с сообщением",onLongClick={action=line}).semantics{customActions=listOf(CustomAccessibilityAction("Действия с сообщением"){action=line;true})}){
          Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)){
-          if(line.body.isNotBlank())SafeLinkText(line.body)
+          if(line.encrypted)Text(androidx.compose.ui.res.stringResource(R.string.stars_encrypted)) else if(line.body.isNotBlank())SafeLinkText(line.body)
           line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClickLabel="Открыть фото из сообщения"){photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}},fit=true)}
           line.media.forEach{a->ChatMediaPreview(vm.api,a.optString("url"),a.optString("kind")=="video")}
           line.files.forEach{f->TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}
