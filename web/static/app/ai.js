@@ -151,15 +151,15 @@ export function AIText({ text, apply }) {
                 h("button", { type: "button", onClick: () => { apply(result); setResult(""); } }, tr("Вставить в черновик")),
                 h("button", { type: "button", onClick: () => setResult("") }, tr("Отмена")))));
 }
-export function AISticker({ created }) {
+export function AISticker({ created, onWorking }) {
     useLocale();
     useChatDesign();
-    const [enabled, setEnabled] = useState(false), [references, setReferences] = useState(false), [prompt, setPrompt] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(null);
+    const [enabled, setEnabled] = useState(null), [references, setReferences] = useState(false), [prompt, setPrompt] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(null);
     const [mode, setMode] = useState("draw"), [hasDrawing, setHasDrawing] = useState(false);
     const canvas = useRef(null), drawingSource = useRef(), inFlight = useRef(false);
     const [file, setFile] = useState(), [preview, setPreview] = useState(""), [source, setSource] = useState(), [result, setResult] = useState(), [saved, setSaved] = useState(false);
     const [referenceFile, setReferenceFile] = useState(), [referencePreview, setReferencePreview] = useState(""), [reference, setReference] = useState();
-    useEffect(() => { void get("/ai/status").then(x => { setEnabled(x.images); setReferences(x.image_references); }).catch(() => { }); }, []);
+    useEffect(() => { void get("/ai/status").then(x => { setEnabled(x.images); setReferences(x.image_references); }).catch(() => setEnabled(false)); }, []);
     useEffect(() => { if (!file) {
         setPreview("");
         return;
@@ -179,6 +179,7 @@ export function AISticker({ created }) {
             return;
         inFlight.current = true;
         setBusy(true);
+        onWorking?.(true);
         setError(null);
         try {
             let base;
@@ -214,10 +215,11 @@ export function AISticker({ created }) {
         finally {
             inFlight.current = false;
             setBusy(false);
+            onWorking?.(false);
         }
     }
     if (!enabled)
-        return null;
+        return onWorking ? h("p", { role: "status" }, enabled === null ? tr("Проверяем доступность ИИ…") : tr("Генерация с ИИ недоступна. В разделе «Создать стикер» можно добавить текст и эмодзи.")) : null;
     return h("div", { class: "ai-sticker-editor", "aria-busy": busy },
         h("h4", null,
             h(Icon, { name: "sticker" }),
@@ -265,7 +267,7 @@ export function AISticker({ created }) {
             h("img", { src: result.url, alt: tr("Созданный стикер") }),
             h("div", null,
                 h("h5", null, tr("Результат ИИ")),
-                saved ? h("p", { role: "status" }, tr("Сохранён в «Моих стикерах»")) : h("button", { type: "button", class: "ghost", disabled: busy, onClick: async () => { setBusy(true); setError(null); try {
+                saved ? h("p", { role: "status" }, tr("Сохранён в «Моих стикерах»")) : h("button", { type: "button", class: "ghost", disabled: busy, onClick: async () => { setBusy(true); onWorking?.(true); setError(null); try {
                         await saveResult(result);
                     }
                     catch (e) {
@@ -273,6 +275,7 @@ export function AISticker({ created }) {
                     }
                     finally {
                         setBusy(false);
+                        onWorking?.(false);
                     } } }, tr("Сохранить стикер")),
                 h("button", { class: "ghost", type: "button", disabled: busy, onClick: () => { setSource(result); setFile(undefined); setMode("upload"); setPrompt(""); } }, tr("Изменить этот результат")),
                 hasDrawing && h("p", { class: "muted" }, tr("Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.")))));

@@ -1,3 +1,4 @@
+import { CommentStickers } from "./commentstickers.js";
 import {tr,translate} from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -7,7 +8,7 @@ import { ErrorLine, Loading, useLoad } from "./ui.js";
 import { MediaUpload } from "./uploads.js";
 
 export const stickers = [["hello","👋","Привет!"],["thanks","🌟","Спасибо!"],["hug","🤗","Обнимаю"],["wow","🚀","Вот это да!"],["yes","🐱","Всё получится!"],["sad","🌧️","Грустно"]];
-export type CommentDraft = {photos:Photo[];tracks:PostTrack[];videos:PostVideo[];documents:Doc[];sticker:string};
+export type CommentDraft = {photos:Photo[];tracks:PostTrack[];videos:PostVideo[];documents:Doc[];sticker:string;personal?:Photo};
 export const emptyDraft=():CommentDraft=>({photos:[],tracks:[],videos:[],documents:[],sticker:""});
 export function Sticker({id}:{id:string}){const s=stickers.find(s=>s[0]===id);return s?<span class={`comment-sticker sticker-${s[0]}`} role="img" aria-label={s[2]}><span aria-hidden="true">{s[1]}</span><strong>{s[2]}</strong></span>:null;}
 export function CommentMedia({c}:{c:Comment}){const [error,setError]=useState<unknown>(null);return <div class="comment-media">
@@ -23,21 +24,24 @@ type Kind="photos"|"tracks"|"videos"|"documents"|"stickers";
 export function CommentExtras({value,onChange,disabled=false}:{value:CommentDraft;onChange:(v:CommentDraft)=>void;disabled?:boolean}){
  const [kind,setKind]=useState<Kind|null>(null),[error,setError]=useState<unknown>(null),[busy,setBusy]=useState(false),[query,setQuery]=useState(""),[album,setAlbum]=useState("");
  const dialog=useRef<HTMLDialogElement>(null);
- const total=value.photos.length+value.tracks.length+value.videos.length+value.documents.length;
+ const total=value.photos.length+value.tracks.length+value.videos.length+value.documents.length+(value.personal?1:0);
  const urls={photos:"/photos?limit=50",tracks:`/users/${me()?.id}/music?limit=50`,videos:`/users/${me()?.id}/videos?limit=50`,documents:"/documents?limit=50"};
  const library=useLoad(async()=>{if(!kind||kind==="stickers")return {items:[] as Choice[],next_cursor:null as string|number|null};const page=await get<{items:Choice[];next_cursor:string|number|null}>(urls[kind]);return {...page,items:page.items??[]};},[kind]);
  const albums=useLoad(()=>get<{items:{id:number;title:string}[]}>("/photo-albums"),[]);
  useEffect(()=>{if(kind){setQuery("");setAlbum("");dialog.current?.showModal();}},[kind]);
  const close=()=>{if(busy)return;dialog.current?.close();setKind(null);setError(null);};
- function select(item:Choice){if(!kind||kind==="stickers"||total>=10)return;const current=value[kind] as Choice[];if(current.some(x=>x.id===item.id))return;onChange({...value,[kind]:[...current,item]});}
+ function select(item:Choice){if(!kind||kind==="stickers"||total>=10)return;const current=value[kind] as Choice[];if((kind==="photos"&&item.id===value.personal?.id)||current.some(x=>x.id===item.id))return;onChange({...value,[kind]:[...current,item]});}
  async function more(){if(!kind||kind==="stickers"||!library.data?.next_cursor||busy)return;setBusy(true);try{const old=library.data;const page=await get<{items:Choice[];next_cursor:string|number|null}>(urls[kind]+`&${kind==="photos"?"after":"before"}=${old.next_cursor}`);library.set({...page,items:[...old.items,...page.items]});}catch(e){setError(e)}finally{setBusy(false)}}
  async function add(file:File|undefined){if(!file||busy||!kind||kind==="stickers")return;setBusy(true);setError(null);try{if(total>=10)throw new Error("Можно прикрепить до 10 вложений");const item=await upload<Choice>(kind==="photos"?"/media":"/documents",file);select(item);library.reload();}catch(e){setError(e)}finally{setBusy(false)}}
  return <div class="comment-extras">
  <div class="comment-attachment-toolbar" aria-label={tr("Вложения к комментарию")}>{([["photos",tr("Фото")],["tracks",tr("Музыка")],["videos",tr("Видео")],["documents",tr("Файл")],["stickers",tr("Стикеры")]] as [Kind,string][]).map(([id,label])=><button type="button" class="chip" disabled={disabled} onClick={()=>setKind(id)}>{label}</button>)}</div>
- <div class="comment-draft">{(["photos","tracks","videos","documents"] as const).flatMap(k=>value[k].map(x=><span class="chip" key={x.id}>{"thumb_url" in x?<img src={x.thumb_url} alt={tr("Выбранное фото")}/>:"title" in x?x.title:k}<button type="button" disabled={disabled} aria-label={tr("Убрать вложение")} onClick={()=>onChange({...value,[k]:value[k].filter(y=>y.id!==x.id)})}>×</button></span>))}{value.sticker&&<span><Sticker id={value.sticker}/><button type="button" disabled={disabled} onClick={()=>onChange({...value,sticker:""})}>{tr("Убрать стикер")}</button></span>}</div>
+ <div class="comment-draft">{(["photos","tracks","videos","documents"] as const).flatMap(k=>value[k].map(x=><span class="chip" key={x.id}>{"thumb_url" in x?<img src={x.thumb_url} alt={tr("Выбранное фото")}/>:"title" in x?x.title:k}<button type="button" disabled={disabled} aria-label={tr("Убрать вложение")} onClick={()=>onChange({...value,[k]:value[k].filter(y=>y.id!==x.id)})}>×</button></span>))}{value.personal&&<span class="chip"><img src={value.personal.thumb_url||value.personal.url} alt={tr("Предпросмотр стикера")}/><button type="button" disabled={disabled} aria-label={tr("Убрать стикер")} onClick={()=>onChange({...value,personal:undefined})}>×</button></span>}{value.sticker&&<span><Sticker id={value.sticker}/><button type="button" disabled={disabled} onClick={()=>onChange({...value,sticker:""})}>{tr("Убрать стикер")}</button></span>}</div>
  <dialog class="comment-attachment-dialog" ref={dialog} aria-label={tr("Вложения к комментарию")} onCancel={e=>{e.preventDefault();close();}}><header><h2>{kind==="stickers"?tr("Стикеры socialnet"):tr("Прикрепить к комментарию")}</h2><button type="button" disabled={busy} aria-label={tr("Закрыть вложения")} onClick={close}>×</button></header>
  <ErrorLine error={error||library.error}/>
- {kind==="stickers"?<div class="comment-sticker-grid">{stickers.map(([id,,label])=><button type="button" key={id} aria-label={label} onClick={()=>{onChange({...value,sticker:id});close();}}><Sticker id={id}/></button>)}</div>:<>
+ {kind==="stickers"?<CommentStickers busy={busy} working={setBusy} full={total>=10&&!value.personal}
+   attach={photo=>{if(value.photos.some(p=>p.id===photo.id)){setError(new Error(tr("Это вложение уже выбрано")));return;}
+     onChange({...value,personal:photo,sticker:""});close();}}>
+   <div class="comment-sticker-grid">{stickers.map(([id,,label])=><button type="button" key={id} aria-label={label} onClick={()=>{onChange({...value,sticker:id,personal:undefined});close();}}><Sticker id={id}/></button>)}</div></CommentStickers>:<>
  <input type="search" aria-label={tr("Поиск вложений")} placeholder={tr("Поиск по загруженным файлам")} value={query} onInput={e=>setQuery(e.currentTarget.value)}/>
  {kind==="photos"&&<label>{tr("Альбом")}<select value={album} onChange={e=>setAlbum(e.currentTarget.value)}><option value="">{tr("Все фотографии")}</option>{albums.data?.items?.map(a=><option value={a.id}>{a.title}</option>)}</select></label>}
  {(kind==="photos"||kind==="documents")&&<label class="file-btn">{tr("Загрузить с устройства")}<input type="file" aria-label={tr("Файл для комментария")} disabled={busy||total>=10} accept={kind==="photos"?"image/jpeg,image/png,image/gif":undefined} onChange={e=>{void add(e.currentTarget.files?.[0]);e.currentTarget.value="";}}/></label>}

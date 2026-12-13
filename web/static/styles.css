@@ -2000,3 +2000,38 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
 .apk-admin .apk-draft .apk-row {justify-content:flex-start}
 .apk-admin [role=alert],.apk-admin [role=status] {padding-top:14px}
 .apk-admin progress {display:block;width:100%;margin-bottom:8px}
+
+/* Sticker picker in post and clip comments */
+.comment-sticker-panel {display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);margin:0 0 16px}
+.comment-sticker-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:var(--tint);padding:5px;border-radius:16px}
+.comment-sticker-tabs button,.maker-emoji button,.maker-palette button {min-height:42px;padding:6px;border-radius:12px;border:1px solid transparent;background:transparent;color:inherit;font-size:14px;line-height:1.2}
+.comment-sticker-tabs button[aria-pressed=true] {background:var(--malachite,#176abc);color:white;font-weight:650}
+.comment-sticker-panel .comment-sticker-grid img {width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.comment-sticker-panel .comment-sticker-grid button {overflow-wrap:anywhere;min-width:0}
+.comment-maker {display:grid;grid-template-columns:minmax(120px,2fr) minmax(0,3fr);align-items:center;gap:16px}
+.comment-maker canvas {display:block;width:min(100%,190px);height:auto;justify-self:center}
+.comment-maker label,.comment-maker input,.comment-maker .primary {display:block;width:100%;max-width:100%}
+.comment-maker input {margin-top:6px;padding:10px}
+.maker-emoji,.maker-palette {display:grid;gap:4px;margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(40px,1fr))}
+.maker-emoji button {font-size:21px;padding:0}
+.maker-emoji button[aria-pressed=true],.maker-palette button[aria-pressed=true] {border-color:currentColor;box-shadow:inset 0 0 0 2px white}
+.maker-palette {grid-template-columns:repeat(4,1fr);gap:8px}
+.maker-palette button {min-height:36px}
+.maker-palette button:nth-child(1){background:linear-gradient(140deg,#fff1bb,#ffb0c4)}
+.maker-palette button:nth-child(2){background:linear-gradient(140deg,#dbd4ff,#a8edff)}
+.maker-palette button:nth-child(3){background:linear-gradient(140deg,#bfffe6,#f1fbb4)}
+.maker-palette button:nth-child(4){background:linear-gradient(140deg,#603da8,#172858)}
+.sticker-created {display:flex;gap:12px;align-items:center}
+.sticker-created img {width:25%;max-width:96px}
+.sticker-created .primary {display:block;margin-top:8px;max-width:100%;white-space:normal}
+.comment-sticker-panel .ai-sticker-editor {max-width:100%;overflow-wrap:anywhere}
+.comment-sticker-panel .ai-sticker-editor input {max-width:100%}
+@media(max-width:510px){
+ .comment-attachment-dialog:has(.comment-sticker-panel) {padding:14px;max-height:90dvh;overscroll-behavior:contain}
+ .comment-sticker-panel .graffiti-modes button {white-space:normal;min-width:100px}
+ .comment-maker {grid-template-columns:minmax(0,1fr);gap:8px}
+ .comment-maker canvas {max-width:140px}
+ .comment-sticker-panel .comment-sticker-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.comment-sticker-panel .comment-sticker {max-width:100%;padding:5px;text-align:center}
+@media(max-width:370px){.comment-sticker-panel .comment-sticker strong {font-size:12px}}

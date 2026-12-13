@@ -45,29 +45,29 @@ export function AIText({text,apply}:{text:string;apply:(v:string)=>void}){
  if(!enabled)return null;
  return <aside><details class="chat-ai-details"><summary>{tr("Помощь ИИ с текстом")}</summary><p class="muted">{tr("ИИ получит только текст вашего черновика.")}</p><button type="button" disabled={busy||!text.trim()} onClick={async()=>{setBusy(true);setError(null);setResult("");try{setResult((await post<{text:string}>("/ai/generate",{kind:"text",prompt:text})).text)}catch(e){setError(e)}finally{setBusy(false)}}}>{busy?tr("ИИ работает…"):tr("Улучшить текст с ИИ")}</button><ErrorLine error={error}/>{result&&<div><p style="white-space:pre-wrap">{result}</p><button type="button" onClick={()=>{apply(result);setResult("")}}>{tr("Вставить в черновик")}</button><button type="button" onClick={()=>setResult("")}>{tr("Отмена")}</button></div>}</details></aside>
 }
-export function AISticker({created}:{created:(p:Photo)=>Promise<void>}){
+export function AISticker({created,onWorking}:{created:(p:Photo)=>Promise<void>;onWorking?:(busy:boolean)=>void}){
  useLocale();
  useChatDesign();
- const [enabled,setEnabled]=useState(false),[references,setReferences]=useState(false),[prompt,setPrompt]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
+ const [enabled,setEnabled]=useState<boolean|null>(null),[references,setReferences]=useState(false),[prompt,setPrompt]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
  const [mode,setMode]=useState<"draw"|"upload"|"text">("draw"),[hasDrawing,setHasDrawing]=useState(false);
  const canvas=useRef<HTMLCanvasElement>(null),drawingSource=useRef<Photo>(),inFlight=useRef(false);
  const [file,setFile]=useState<File>(),[preview,setPreview]=useState(""),[source,setSource]=useState<Photo>(),[result,setResult]=useState<Photo>(),[saved,setSaved]=useState(false);
  const [referenceFile,setReferenceFile]=useState<File>(),[referencePreview,setReferencePreview]=useState(""),[reference,setReference]=useState<Photo>();
- useEffect(()=>{void get<{images:boolean;image_references:boolean}>("/ai/status").then(x=>{setEnabled(x.images);setReferences(x.image_references)}).catch(()=>{})},[]);
+ useEffect(()=>{void get<{images:boolean;image_references:boolean}>("/ai/status").then(x=>{setEnabled(x.images);setReferences(x.image_references)}).catch(()=>setEnabled(false))},[]);
  useEffect(()=>{if(!file){setPreview("");return}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url)},[file]);
  useEffect(()=>{if(!referenceFile){setReferencePreview("");return}const url=URL.createObjectURL(referenceFile);setReferencePreview(url);return()=>URL.revokeObjectURL(url)},[referenceFile]);
  const hasBase=mode==="draw"?hasDrawing:mode==="upload"?!!(file||source):false;
  function validFile(selected:File){if(!["image/png","image/jpeg","image/gif"].includes(selected.type)||selected.size>10*1024*1024){setError(new Error(tr("Выберите PNG, JPEG или GIF до 10 МБ")));return false}setError(null);return true}
  async function saveResult(photo:Photo){await created(photo);setSaved(true)}
- async function generate(){if(inFlight.current||!prompt.trim()||(mode!=="text"&&!hasBase))return;inFlight.current=true;setBusy(true);setError(null);try{
+ async function generate(){if(inFlight.current||!prompt.trim()||(mode!=="text"&&!hasBase))return;inFlight.current=true;setBusy(true);onWorking?.(true);setError(null);try{
   let base:Photo|undefined;
   if(mode==="draw"&&canvas.current){base=drawingSource.current;if(!base){base=await upload<Photo>("/media",await drawingFile(canvas.current),{purpose:"sticker"});drawingSource.current=base}}
   if(mode==="upload"){base=source;if(file){base=await upload<Photo>("/media",file,{purpose:"sticker"});setSource(base);setFile(undefined)}}
   let example=reference;
   if(base&&references&&referenceFile){example=await upload<Photo>("/media",referenceFile,{purpose:"sticker"});setReference(example);setReferenceFile(undefined)}
   const photo=await post<Photo>("/ai/generate",{kind:"image",prompt:prompt.trim(),...(base?{source_media_id:base.id}:{}),...(base&&references&&example?{reference_media_id:example.id}:{})});setResult(photo);setSaved(false);await saveResult(photo);
- }catch(e){setError(e)}finally{inFlight.current=false;setBusy(false)}}
- if(!enabled)return null;
+ }catch(e){setError(e)}finally{inFlight.current=false;setBusy(false);onWorking?.(false)}}
+ if(!enabled)return onWorking?<p role="status">{enabled===null?tr("Проверяем доступность ИИ…"):tr("Генерация с ИИ недоступна. В разделе «Создать стикер» можно добавить текст и эмодзи.")}</p>:null;
  return <div class="ai-sticker-editor" aria-busy={busy}><h4><Icon name="sticker"/> {tr("Стикер с ИИ")}</h4>
  <p class="muted">{tr("Нарисуйте идею, опишите изменения и при желании добавьте картинку-пример.")}</p>
  <div class="graffiti-modes" role="group" aria-label={tr("Основа стикера")}>
@@ -82,6 +82,6 @@ export function AISticker({created}:{created:(p:Photo)=>Promise<void>}){
  {(referencePreview||reference)&&<div class="ai-sticker-source"><img src={referencePreview||reference?.thumb_url||reference?.url} alt={tr("Картинка-пример для ИИ")}/><button type="button" disabled={busy} onClick={()=>{setReferenceFile(undefined);setReference(undefined)}}>{tr("Убрать пример")}</button></div>}</div>}
  <p class="muted">{mode!=="text"?tr("Исходник, описание и выбранный пример будут отправлены провайдеру ИИ."):tr("Описание будет отправлено провайдеру ИИ.")} {tr("Результат сохранится в стикерах. Каждый новый вариант использует лимит ИИ.")}</p>
  <button class="primary graffiti-generate" type="button" disabled={busy||!prompt.trim()||(mode!=="text"&&!hasBase)} onClick={()=>void generate()}>{busy?tr("Создаём вариант…"):mode!=="text"?tr("Улучшить с ИИ"):result?tr("Создать ещё вариант"):tr("Создать с ИИ")}</button><ErrorLine error={error}/>
- {result&&<div class="ai-sticker-result"><img src={result.url} alt={tr("Созданный стикер")}/><div><h5>{tr("Результат ИИ")}</h5>{saved?<p role="status">{tr("Сохранён в «Моих стикерах»")}</p>:<button type="button" class="ghost" disabled={busy} onClick={async()=>{setBusy(true);setError(null);try{await saveResult(result)}catch(e){setError(e)}finally{setBusy(false)}}}>{tr("Сохранить стикер")}</button>}<button class="ghost" type="button" disabled={busy} onClick={()=>{setSource(result);setFile(undefined);setMode("upload");setPrompt("")}}>{tr("Изменить этот результат")}</button>{hasDrawing&&<p class="muted">{tr("Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.")}</p>}</div></div>}
+ {result&&<div class="ai-sticker-result"><img src={result.url} alt={tr("Созданный стикер")}/><div><h5>{tr("Результат ИИ")}</h5>{saved?<p role="status">{tr("Сохранён в «Моих стикерах»")}</p>:<button type="button" class="ghost" disabled={busy} onClick={async()=>{setBusy(true);onWorking?.(true);setError(null);try{await saveResult(result)}catch(e){setError(e)}finally{setBusy(false);onWorking?.(false)}}}>{tr("Сохранить стикер")}</button>}<button class="ghost" type="button" disabled={busy} onClick={()=>{setSource(result);setFile(undefined);setMode("upload");setPrompt("")}}>{tr("Изменить этот результат")}</button>{hasDrawing&&<p class="muted">{tr("Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.")}</p>}</div></div>}
  </div>
 }
