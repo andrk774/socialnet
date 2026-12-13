@@ -80,8 +80,13 @@ func (s *Server) handleAdminSetPassword(w http.ResponseWriter, r *http.Request) 
 		writeFieldErrors(w, 422, "validation_failed", "invalid password", map[string]string{"password": "8-128 characters"})
 		return
 	}
-	if _, err := s.store.UserByID(r.Context(), id); err != nil {
+	u, err := s.store.UserByID(r.Context(), id)
+	if err != nil {
 		s.moneyError(w, r, err)
+		return
+	}
+	if id == userIDFrom(r.Context()) || !hasLocalPassword(u.PasswordHash) || u.BannedAt != nil {
+		writeError(w, 400, "invalid_target", "Выберите другой активный аккаунт с локальным паролем")
 		return
 	}
 	hash, err := auth.HashPassword(req.Password)
@@ -93,6 +98,7 @@ func (s *Server) handleAdminSetPassword(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	_ = s.store.AddSecurityEvent(r.Context(), id, "admin_password_changed", store.SessionMeta{})
-	s.modLog(r, "set_password", "user", id, nil, "sessions revoked")
+	s.modLog(r, "set_password", "user", id, nil, "change required; sessions revoked")
+	s.sendMail(u.Email, "Необходима смена пароля", "Администратор изменил пароль и завершил сеансы. Чтобы выбрать собственный пароль, запросите ссылку через «Забыли пароль?»: "+s.publicURL(r.Context())+"/forgot-password")
 	w.WriteHeader(204)
 }

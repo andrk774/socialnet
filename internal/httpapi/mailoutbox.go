@@ -105,6 +105,9 @@ func (s *Server) runMailOutbox(ctx context.Context) {
 				s.log.Error("mail outbox", "err", err)
 			}
 			if time.Since(lastCleanup) > time.Hour {
+				if _, err := s.store.Pool().Exec(ctx, "DELETE FROM message_trash WHERE expires_at<=now()"); err != nil && ctx.Err() == nil {
+					s.log.Error("trash cleanup", "err", err)
+				}
 				if n, err := s.store.CleanupMailOutbox(ctx); err != nil && ctx.Err() == nil {
 					s.log.Error("mail outbox cleanup", "err", err)
 				} else if n > 0 {

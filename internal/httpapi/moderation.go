@@ -20,6 +20,8 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		TargetID   int64  `json:"target_id"`
 		TargetUUID string `json:"target_uuid"` // для track, video и document
 		Reason     string `json:"reason"`
+		Excerpt    string `json:"submitted_excerpt"`
+		Consent    bool   `json:"share_excerpt"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -38,13 +40,17 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 	if n := utf8.RuneCountInString(req.Reason); n < 1 || n > 1000 {
 		errs["reason"] = "1-1000 characters"
 	}
+	req.Excerpt = strings.TrimSpace(req.Excerpt)
+	if req.Consent != (req.Excerpt != "") || (req.Consent && req.TargetType != "message") || utf8.RuneCountInString(req.Excerpt) > 4000 {
+		errs["submitted_excerpt"] = "consent and 1-4000 characters required"
+	}
 	if len(errs) > 0 {
 		writeFieldErrors(w, http.StatusUnprocessableEntity, "validation_failed", "invalid input", errs)
 		return
 	}
 	me := userIDFrom(r.Context())
 	if req.TargetType == "message" {
-		id, err := s.store.CreateMessageReport(r.Context(), me, req.TargetID, req.Reason)
+		id, err := s.store.CreateMessageReport(r.Context(), me, req.TargetID, req.Reason, req.Excerpt)
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "not_found", "target not found")
 			return

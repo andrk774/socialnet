@@ -2498,5 +2498,101 @@
   "setup.next": {
     "ru": "Следующий шаг",
     "en": "Next step"
+  },
+  "trash.title": {
+    "ru": "Корзина сообщений",
+    "en": "Message trash"
+  },
+  "trash.hint": {
+    "ru": "Только ваши сообщения за последние 30 дней. При восстановлении они снова появятся у всех участников. Удалённые отдельно файлы могут быть недоступны.",
+    "en": "Only your own messages from the past 30 days. Restored messages are visible to everyone in the chat. Separately deleted files may be unavailable."
+  },
+  "trash.empty": {
+    "ru": "В корзине этого чата нет сообщений.",
+    "en": "No messages in this chat’s trash."
+  },
+  "trash.remove": {
+    "ru": "Удалить у всех? В течение 30 дней вы сможете вернуть сообщение из корзины чата.",
+    "en": "Delete for everyone? You can restore the message from chat trash for 30 days."
+  },
+  "trash.confirm": {
+    "ru": "Вернуть сообщение в исходный чат для всех участников?",
+    "en": "Restore this message for everyone in the original chat?"
+  },
+  "trash.restore": {
+    "ru": "Восстановить",
+    "en": "Restore"
+  },
+  "trash.secret": {
+    "ru": "Зашифрованное сообщение",
+    "en": "Encrypted message"
+  },
+  "trash.more": {
+    "ru": "Показать ещё",
+    "en": "Show more"
+  },
+  "trash.reload": {
+    "ru": "Обновить список",
+    "en": "Refresh list"
+  },
+  "trash.files": {
+    "ru": "Вложений в корзине: {count}",
+    "en": "Attachments in trash: {count}"
+  },
+  "trash.until": {
+    "ru": "Можно вернуть до {time}",
+    "en": "Recoverable until {time}"
+  },
+  "report.hint": {
+    "ru": "При рассмотрении жалобы модераторы могут открыть историю чата. Просмотры записываются в журнал. Зашифрованный текст автоматически не передаётся.",
+    "en": "Moderators can open the chat history when reviewing a report. Access is logged. Encrypted content is never shared automatically."
+  },
+  "report.consent": {
+    "ru": "Добровольно передать модераторам указанный ниже фрагмент открытым текстом",
+    "en": "Share the excerpt below with moderators as plain text"
+  },
+  "report.excerpt": {
+    "ru": "Вставьте только нужный фрагмент. Он сохранится в жалобе отдельно от чата. Не указывайте пароли и ключи.",
+    "en": "Paste only the relevant excerpt. It will be stored in the report separately from the chat. Omit passwords and keys."
+  },
+  "report.unverified": {
+    "ru": "Фрагмент предоставлен автором жалобы. Подлинность текста не подтверждена.",
+    "en": "Excerpt supplied by the reporter. The text is unverified."
+  },
+  "reset.force": {
+    "ru": "Потребовать смену пароля и завершить сеансы",
+    "en": "Require a new password and sign out all sessions"
+  },
+  "reset.ask": {
+    "ru": "Завершить все сеансы и запретить вход до смены пароля? Ссылка придёт на {email}. Проверьте, что владелец имеет доступ к почте.",
+    "en": "Sign out all sessions and block sign-in until the password changes? The link will go to {email}. Verify that the owner can access this mailbox."
+  },
+  "reset.done": {
+    "ru": "Сеансы завершены. Для входа нужно задать новый пароль по ссылке из письма.",
+    "en": "Sessions revoked. A new password is required using the link sent by email."
+  },
+  "errors.password_reset_required": {
+    "ru": "Смените пароль по ссылке из письма. Если ссылка истекла, нажмите «Забыли пароль?».",
+    "en": "Use the email link to change your password. If it expired, select Forgot password."
+  },
+  "errors.new_password_required": {
+    "ru": "Выберите другой пароль.",
+    "en": "Choose a different password."
+  },
+  "trash.delete": {
+    "ru": "Удалить",
+    "en": "Delete"
+  },
+  "reset.temporary": {
+    "ru": "Задать временный пароль",
+    "en": "Assign a temporary password"
+  },
+  "reset.explain": {
+    "ru": "Текущий пароль посмотреть нельзя. От 8 до 128 символов. После смены все сеансы завершатся. Владелец должен запросить ссылку через «Забыли пароль?».",
+    "en": "The current password cannot be viewed. Use 8 to 128 characters. This ends all sessions. The owner must request a link using Forgot password."
+  },
+  "reset.assigned": {
+    "ru": "Сеансы завершены. Владелец должен задать свой пароль через «Забыли пароль?».",
+    "en": "Sessions revoked. The owner must use Forgot password to set their own password."
   }
 }

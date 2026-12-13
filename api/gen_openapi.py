@@ -137,7 +137,7 @@ schemas = {
                   role=enum("owner", "admin", "editor", "member")),
     "Session": obj(id=uuid, user_agent=str_, ip=nullable(str_), started_at=dt, last_active=dt, current=bool_),
     "SecurityEvent": obj(id=int_, type=str_, ip=nullable(str_), user_agent=str_, created_at=dt),
-    "Report": obj(id=int_, reporter=S("UserCard"), target_type=str_, target_id=int_, **{"target_uuid?": uuid},
+    "Report": obj(id=int_, reporter=S("UserCard"), target_type=str_, target_id=int_, **{"target_uuid?": uuid,"submitted_excerpt?":str_},
                   reason=str_, status=enum("open", "resolved", "dismissed"), created_at=dt,
                   **{"target?": obj(title=str_, snippet=str_, author_id=int_, author=str_, hidden=bool_, **{"ref?": str_})}),
     "Review": obj(id=int_, author=S("UserCard"), kind=enum("organizer", "route"), **{"event_id?": int_, "event_title?": str_, "route_id?": str_},
@@ -323,6 +323,8 @@ r("DELETE", A + "/calls/history", "messages", "Clear own completed call history"
 message_attachments = {**arr(obj(kind=enum("photo", "track", "voice", "document", "video"), id=uuid)), "maxItems": 20}
 r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1}}), S("Message"), 201)
 r("GET", A + "/conversations", "messages", "Диалоги", resp=lst(S("Conversation")))
+r("GET", A+"/conversations/{id}/trash","messages","Корзина автора за 30 дней",resp=obj(items=arr(obj(id=int_,body=str_,encrypted=bool_,files=int_,expires_at=dt)),more=bool_),parameters=[{"name":key,"in":"query","schema":int_} for key in ("before","limit")])
+r("POST", A+"/conversations/{id}/messages/{mid}/restore","messages","Вернуть своё сообщение в исходный чат",resp=S("Message"))
 r("GET", A + "/conversations/{id}/messages", "messages", "История диалога", resp=lst(S("Message")), parameters=[{"name":"around","in":"query","schema":{"type":"integer","minimum":1},"description":"ID доступного сообщения для перехода к оригиналу"}])
 r("POST", A + "/conversations/{id}/read", "messages", "Отметить прочитанным", obj(up_to=int_), obj(last_read_id=int_))
 r("POST", A + "/conversations/{id}/typing", "messages", "«Печатает…»", code=204)
@@ -357,7 +359,7 @@ r("POST", A + "/photo-albums", "media", "Create photo album", obj(title=str_), o
 r("GET", A + "/communities/popular", "communities", "Public communities ranked by membership", resp=obj(items=arr(S("Community"))))
 r("GET", "/media/{id}/{size}", "media", "Файл фото: size = full | thumb", auth=False, resp="binary")
 # --- безопасность / модерация ---
-r("POST", A + "/reports", "moderation", "Пожаловаться", obj(target_type=enum("post", "comment", "user", "community", "track", "video", "document", "route", "companion", "route_point", "article", "review"), **{"target_id?": int_, "target_uuid?": uuid}, reason=str_), obj(id=int_, status=str_), 201)
+r("POST", A + "/reports", "moderation", "Жалоба с добровольным фрагментом для зашифрованного сообщения", obj(target_type=enum("message","post", "comment", "user", "community", "track", "video", "document", "route", "companion", "route_point", "article", "review"), **{"target_id?": int_, "target_uuid?": uuid,"share_excerpt?":bool_,"submitted_excerpt?":{"type":"string","maxLength":4000}}, reason=str_), obj(id=int_, status=str_), 201)
 r("GET", A + "/mod/reports", "moderation", "Очередь жалоб (модератор)", resp=lst(S("Report")))
 r("POST", A + "/mod/reports/{id}/resolve", "moderation", "Решение по жалобе", obj(action=enum("dismiss", "hide", "ban"), **{"note?": str_}), code=204)
 r("POST", A + "/mod/users/{id}/ban", "moderation", "Забанить", obj(**{"reason?": str_}), code=204)
@@ -448,7 +450,7 @@ r("GET", A + "/admin/turn", "admin", "TURN settings without secret", None, obj(e
 r("PUT", A + "/admin/turn", "admin", "Save TURN settings", obj(enabled=bool_, stun_url=str_, turn_url=str_, secret=str_), None, 204)
 r("GET", A + "/admin/kubernetes", "admin", "Kubernetes namespace status (read only)", None, obj(enabled=bool_, namespace=str_, at=dt, errors=arr(str_), truncated=bool_, pods=arr(obj(name=str_, phase=str_, node=str_, ready=int_, containers=int_, restarts=int_, reasons=arr(str_))), deployments=arr(obj(name=str_, desired=int_, ready=int_, updated=int_)), events=arr(obj(type=str_, reason=str_, object=str_, count=int_, at=str_))))
 r("PUT", A + "/admin/users/{id}/profile", "admin", "Edit user profile", obj(first_name=str_, last_name=str_, email=str_, birthday={"type":["string","null"]}, created_at=dt), None, 204)
-r("PUT", A + "/admin/users/{id}/password", "admin", "Set new password and revoke sessions", obj(password=str_), None, 204)
+r("PUT", A + "/admin/users/{id}/password", "admin", "Assign a temporary password, revoke sessions and require email reset before login", obj(password=str_), None, 204)
 r("POST", A + "/admin/wallet/mint", "wallet", "Начислить монеты (админ)", obj(user_id=int_, **money), S("TxResult"), 201)
 # --- музыка ---
 r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ); повтор import_key возвращает существующий трек (200), другой файл с тем же ключом — 409", resp=S("Track"), code=201, content=upload_form(**{"title?": str_, "artist?": str_, "import_key?": {"type":"string", "pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"}}))
@@ -637,7 +639,7 @@ r("GET", A + "/admin/users/{id}", "moderation", "Карточка пользов
                                   open_reports_against=int_, reports_filed=int_, balance=int_, debt=int_,
                                   **{"last_login_at?": dt}, birthday={"type":["string","null"]}, subscription=obj(active=bool_, expires_at={"type": ["string", "null"], "format": "date-time"}, auto_renew=bool_), recent_security_events=arr(S("SecurityEvent")))]})
 r("POST", A + "/admin/users/{id}/password-reset", "moderation", "Отправить пользователю письмо со ссылкой на сброс пароля",
-  obj(**{"revoke_sessions?": bool_}), obj(sent_to=str_, sessions_revoked=bool_), 202)
+  obj(**{"revoke_sessions?": bool_,"require_change?":bool_}), obj(sent_to=str_, sessions_revoked=bool_,require_change=bool_), 202)
 r("POST", A + "/admin/users/{id}/revoke-sessions", "moderation", "Завершить все сеансы и токены приложений пользователя", code=204)
 r("GET", A + "/admin/audit", "moderation", "Журнал действий модераторов и админов: ?actor_id=&before=", resp=lst(audit))
 r("GET", A + "/admin/audit/verify", "moderation", "Проверить цепочку хешей журнала", resp=obj(ok=bool_, checked=int_, broken_at=int_))

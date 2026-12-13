@@ -118,13 +118,13 @@ func (s *Store) CreateReport(ctx context.Context, reporter int64, typ string, ta
 // Membership and target eligibility are checked in the INSERT itself. Only the
 // reported message is exposed in the queue. History is available separately
 // through ReportConversation while the report is open, with an audit entry.
-func (s *Store) CreateMessageReport(ctx context.Context, reporter, target int64, reason string) (int64, error) {
+func (s *Store) CreateMessageReport(ctx context.Context, reporter, target int64, reason, excerpt string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO reports (reporter_id,target_type,target_id,reason)
-	 SELECT $1,'message',m.id,$3 FROM messages m
+	err := s.pool.QueryRow(ctx, `INSERT INTO reports (reporter_id,target_type,target_id,reason,submitted_excerpt)
+ SELECT $1,'message',m.id,$3,NULLIF($4,'') FROM messages m
 	 JOIN conversation_state cs ON cs.conversation_id=m.conversation_id AND cs.user_id=$1
-	 WHERE m.id=$2 AND m.sender_id<>$1 AND m.deleted_at IS NULL AND m.kind<>'service'
-	 RETURNING id`, reporter, target, reason).Scan(&id)
+	 WHERE m.id=$2 AND m.sender_id<>$1 AND m.deleted_at IS NULL AND m.kind<>'service' AND ($4='' OR m.ciphertext IS NOT NULL)
+ RETURNING id`, reporter, target, reason, excerpt).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNotFound
 	}
@@ -135,6 +135,7 @@ func (s *Store) CreateMessageReport(ctx context.Context, reporter, target int64,
 }
 
 type Report struct {
+	Excerpt    string     `json:"submitted_excerpt,omitempty"`
 	ID         int64      `json:"id"`
 	Reporter   UserCard   `json:"reporter"`
 	TargetType string     `json:"target_type"`
@@ -179,7 +180,7 @@ func (s *Store) Reports(ctx context.Context, status string, after int64, limit i
 func (s *Store) reports(ctx context.Context, where string, arg any, after int64, limit int) ([]Report, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id, u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text,
-		       r.target_type, r.target_id, r.target_uuid::text, r.reason, r.status, r.handled_by, r.created_at, r.handled_at,
+		       r.target_type, r.target_id, r.target_uuid::text, r.reason, COALESCE(r.submitted_excerpt,''), r.status, r.handled_by, r.created_at, r.handled_at,
 		       t.title, t.snippet, t.author_id, t.hidden, t.ref, au.username
 		FROM reports r JOIN users u ON u.id = r.reporter_id
 		LEFT JOIN LATERAL (`+reportTargetSQL+`) t ON true
@@ -196,7 +197,7 @@ func (s *Store) reports(ctx context.Context, where string, arg any, after int64,
 		var author *int64
 		var hidden *bool
 		if err := rows.Scan(&r.ID, &r.Reporter.ID, &r.Reporter.Username, &r.Reporter.FirstName, &r.Reporter.LastName,
-			&avatar, &r.TargetType, &r.TargetID, &r.TargetUUID, &r.Reason, &r.Status, &r.HandledBy, &r.CreatedAt, &r.HandledAt,
+			&avatar, &r.TargetType, &r.TargetID, &r.TargetUUID, &r.Reason, &r.Excerpt, &r.Status, &r.HandledBy, &r.CreatedAt, &r.HandledAt,
 			&title, &snippet, &author, &hidden, &ref, &authorName); err != nil {
 			return nil, err
 		}

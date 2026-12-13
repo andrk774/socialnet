@@ -239,6 +239,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *stor
 		return
 	}
 	sid, err := s.store.StartSession(r.Context(), user.ID, hash, s.cfg.RefreshTTL, sessionMeta(r))
+	if errors.Is(err, store.ErrResetRequired) {
+		writeError(w, 403, "password_reset_required", "Смените пароль по ссылке из письма. Если срок истёк, нажмите «Забыли пароль?»")
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return

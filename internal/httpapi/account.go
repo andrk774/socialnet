@@ -148,29 +148,31 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"password": "password must be 8-128 characters"})
 		return
 	}
-	userID, err := s.store.ConsumeAuthToken(r.Context(), "reset_password", auth.HashRefreshToken(req.Token))
+	digest := auth.HashRefreshToken(req.Token)
+	userID, current, required, err := s.store.ResetCandidate(r.Context(), digest)
+	if err == nil && required {
+		var same bool
+		same, err = auth.VerifyPassword(req.Password, current)
+		if same {
+			writeError(w, 422, "new_password_required", "Выберите другой пароль")
+			return
+		}
+	}
+	if err == nil {
+		var replacement string
+		replacement, err = auth.HashPassword(req.Password)
+		if err == nil {
+			err = s.store.FinishReset(r.Context(), userID, digest, current, replacement)
+		}
+	}
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusBadRequest, "invalid_token", "link is invalid or expired")
+		writeError(w, 400, "invalid_token", "link is invalid or expired")
 		return
 	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if !s.setPassword(w, r, userID, req.Password) {
-		return
-	}
-	// Сброс пароля — повод выкинуть все сеансы: возможно, аккаунт был взломан.
-	if err := s.store.RevokeUserOAuthTokens(r.Context(), userID); err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	if err := s.store.RevokeAllSessions(r.Context(), userID); err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	// Владение почтой подтверждено ссылкой из письма.
-	_ = s.store.MarkEmailVerified(r.Context(), userID)
 	s.event(r, userID, "password_reset")
 	s.passwordChangedMail(userID)
 	w.WriteHeader(http.StatusNoContent)

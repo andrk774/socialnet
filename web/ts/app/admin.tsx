@@ -1,3 +1,4 @@
+import {translate as t} from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
 import { VerificationAdmin } from "./verification.js";
@@ -45,7 +46,7 @@ interface Card extends AdminUser {
   recent_security_events: SecEvent[];
 }
 interface ReportTarget { title: string; snippet: string; author_id: number; author: string; hidden: boolean; ref?: string }
-interface Report { id: number; reporter: UserCard; target_type: string; target_id: number; target_uuid?: string; reason: string; status: string; created_at: string; target?: ReportTarget }
+interface Report { submitted_excerpt?:string; id: number; reporter: UserCard; target_type: string; target_id: number; target_uuid?: string; reason: string; status: string; created_at: string; target?: ReportTarget }
 interface Alert { id: number; rule: string; subject: string; severity: "low" | "medium" | "high"; details: Record<string, unknown>; created_at: string; acknowledged_by: number | null }
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
@@ -250,8 +251,8 @@ function AdminProfileEditor({user:u,onSaved}:{user:Card;onSaved:()=>void}){
  const [first,setFirst]=useState(u.first_name),[last,setLast]=useState(u.last_name),[email,setEmail]=useState(u.email),[birthday,setBirthday]=useState(u.birthday||"");
  const localDate=(value:string)=>{const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
  const [created,setCreated]=useState(()=>localDate(u.created_at)),[password,setPassword]=useState(""),[repeat,setRepeat]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[note,setNote]=useState("");
- async function save(pass:boolean){setBusy(true);setError(null);setNote("");try{if(pass){await put(`/admin/users/${u.id}/password`,{password});setPassword("");setRepeat("");setNote("Новый пароль установлен. Старые сеансы завершены.");}else{await put(`/admin/users/${u.id}/profile`,{first_name:first,last_name:last,email,birthday:birthday||null,created_at:created===localDate(u.created_at)?u.created_at:new Date(created).toISOString()});setNote("Данные пользователя сохранены.");}onSaved();}catch(e){setError(e);}finally{setBusy(false);}}
- return <fieldset class="admin-balance" disabled={busy}><legend>Данные пользователя</legend><div class="admin-edit-fields"><label>Имя<input value={first} maxLength={64} onInput={e=>setFirst(e.currentTarget.value)}/></label><label>Фамилия<input value={last} maxLength={64} onInput={e=>setLast(e.currentTarget.value)}/></label><label class="wide">Новый email<input type="email" value={email} maxLength={254} onInput={e=>setEmail(e.currentTarget.value)}/></label><label>Дата рождения<input type="date" value={birthday} onInput={e=>setBirthday(e.currentTarget.value)}/></label><label>Дата создания аккаунта<input type="datetime-local" value={created} onInput={e=>setCreated(e.currentTarget.value)}/></label></div><p class="muted">При смене email подтверждение адреса снимается, старые сеансы и ссылки восстановления отзываются. Время регистрации указано в часовом поясе устройства.</p><button type="button" class="primary" disabled={busy||!first.trim()||!email.trim()||!created} onClick={()=>save(false)}>Сохранить данные</button>{!u.is_bot&&<><h3>Задать новый пароль</h3><div class="admin-edit-fields"><label>Новый пароль<input type="password" autoComplete="new-password" value={password} minLength={8} maxLength={128} onInput={e=>setPassword(e.currentTarget.value)}/></label><label>Повторите пароль<input type="password" autoComplete="new-password" value={repeat} onInput={e=>setRepeat(e.currentTarget.value)}/></label></div><p class="muted">От 8 до 128 символов. Текущий пароль посмотреть нельзя.</p><button type="button" class="ghost danger" disabled={busy||password.length<8||password!==repeat} onClick={()=>save(true)}>Установить новый пароль</button></>}<ErrorLine error={error}/>{note&&<p class="note" role="status">{note}</p>}</fieldset>;
+ async function save(pass:boolean){setBusy(true);setError(null);setNote("");try{if(pass){await put(`/admin/users/${u.id}/password`,{password});setPassword("");setRepeat("");setNote(t("reset.assigned"));}else{await put(`/admin/users/${u.id}/profile`,{first_name:first,last_name:last,email,birthday:birthday||null,created_at:created===localDate(u.created_at)?u.created_at:new Date(created).toISOString()});setNote("Данные пользователя сохранены.");}onSaved();}catch(e){setError(e);}finally{setBusy(false);}}
+ return <fieldset class="admin-balance" disabled={busy}><legend>Данные пользователя</legend><div class="admin-edit-fields"><label>Имя<input value={first} maxLength={64} onInput={e=>setFirst(e.currentTarget.value)}/></label><label>Фамилия<input value={last} maxLength={64} onInput={e=>setLast(e.currentTarget.value)}/></label><label class="wide">Новый email<input type="email" value={email} maxLength={254} onInput={e=>setEmail(e.currentTarget.value)}/></label><label>Дата рождения<input type="date" value={birthday} onInput={e=>setBirthday(e.currentTarget.value)}/></label><label>Дата создания аккаунта<input type="datetime-local" value={created} onInput={e=>setCreated(e.currentTarget.value)}/></label></div><p class="muted">При смене email подтверждение адреса снимается, старые сеансы и ссылки восстановления отзываются. Время регистрации указано в часовом поясе устройства.</p><button type="button" class="primary" disabled={busy||!first.trim()||!email.trim()||!created} onClick={()=>save(false)}>Сохранить данные</button>{!u.is_bot&&me()?.id!==u.id&&!u.banned_at&&<><h3>{t("reset.temporary")}</h3><div class="admin-edit-fields"><label>Новый пароль<input type="password" autoComplete="new-password" value={password} minLength={8} maxLength={128} onInput={e=>setPassword(e.currentTarget.value)}/></label><label>Повторите пароль<input type="password" autoComplete="new-password" value={repeat} onInput={e=>setRepeat(e.currentTarget.value)}/></label></div><p class="muted">{t("reset.explain")}</p><button type="button" class="ghost danger" disabled={busy||password.length<8||password!==repeat} onClick={()=>save(true)}>Установить новый пароль</button></>}<ErrorLine error={error}/>{note&&<p class="note" role="status">{note}</p>}</fieldset>;
 }
 
 const eventLabel: Record<string, string> = {
@@ -277,6 +278,9 @@ function UserCardView({ id }: { id: number }) {
   const u = card.data;
   const self = me()?.id === u.id;
 
+  const forceReset=()=>{
+    if(confirm(t("reset.ask",{email:u.email})))run(()=>post(`/admin/users/${u.id}/password-reset`,{require_change:true}),t("reset.done"));
+  };
   const reset = () => {
     const revoke = confirm(`Отправить ${u.email} письмо со ссылкой для смены пароля?\n\nОК — отправить и завершить все сеансы (если аккаунт мог быть угнан).\nОтмена — ничего не делать.`);
     if (revoke) run(() => post(`/admin/users/${u.id}/password-reset`, { revoke_sessions: true }), "Письмо со ссылкой отправлено, сеансы завершены. Пароль сменит сам владелец почты.");
@@ -314,6 +318,7 @@ function UserCardView({ id }: { id: number }) {
       {can("users.manage") && <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>}
       {!self && !u.is_bot && (
         <div class="row">
+          {can("users.manage")&&!u.banned_at&&!u.is_bot&&me()?.id!==u.id&&<button class="ghost danger" onClick={forceReset}>{t("reset.force")}</button>}
           {can("users.manage") && !u.banned_at && <button class="ghost" onClick={reset}>Отправить ссылку для сброса пароля</button>}
           {can("users.manage") && <button class="ghost" onClick={() => confirm("Завершить все сеансы и отозвать токены приложений?") && run(() => post(`/admin/users/${u.id}/revoke-sessions`), "Все сеансы завершены.")}>Выйти отовсюду</button>}
           {can("users.ban") && (u.banned_at
@@ -411,6 +416,7 @@ function ReportsTab() {
             <li key={r.id} data-type={r.target_type}>
               <span>
                 <ReportCard r={r} />
+                {r.submitted_excerpt&&<div class="card"><strong>{t("report.unverified")}</strong><blockquote class="staff-message-text">{r.submitted_excerpt}</blockquote></div>}
                 «{r.reason}»<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
               </span>
               <span class="row tight">

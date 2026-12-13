@@ -77,6 +77,7 @@ func (s *Server) handleAdminPasswordReset(w http.ResponseWriter, r *http.Request
 	}
 	var req struct {
 		RevokeSessions bool `json:"revoke_sessions"`
+		Force          bool `json:"require_change"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -105,21 +106,32 @@ func (s *Server) handleAdminPasswordReset(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusConflict, "banned", "unban the user first")
 		return
 	}
-	token, hash, err := auth.NewEmailToken()
-	if err == nil {
-		err = s.store.CreateAuthToken(r.Context(), user.ID, "reset_password", hash, resetPasswordTTL)
+	if req.Force && (!hasLocalPassword(user.PasswordHash) || user.ID == userIDFrom(r.Context())) {
+		writeError(w, 400, "invalid_target", "Выберите другой аккаунт с локальным паролем")
+		return
 	}
-	if err == nil && req.RevokeSessions {
-		err = s.store.RevokeUserEverywhere(r.Context(), user.ID)
+	token, hash, err := auth.NewEmailToken()
+	if err == nil && req.Force {
+		req.RevokeSessions = true
+		err = s.store.BeginForcedReset(r.Context(), user.ID, user.Email, hash, resetPasswordTTL)
+	} else if err == nil {
+		err = s.store.CreateAuthToken(r.Context(), user.ID, "reset_password", hash, resetPasswordTTL)
+		if err == nil && req.RevokeSessions {
+			err = s.store.RevokeUserEverywhere(r.Context(), user.ID)
+		}
 	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
+	notice := "Если вы не запрашивали сброс, свяжитесь с поддержкой."
+	if req.Force {
+		notice = "Сеансы завершены. Для входа обязательно задайте новый пароль. Если ссылка истекла, запросите новую через «Забыли пароль?»."
+	}
 	s.sendMail(user.Email, "Сброс пароля",
 		"Администратор сайта отправил вам ссылку для смены пароля — обычно это делают по вашей просьбе в поддержку.\n\n"+
 			"Ссылка действует 1 час:\n"+s.publicURL(r.Context())+"/reset-password?token="+url.QueryEscape(token)+"\n\n"+
-			"Если вы ни о чём не просили, просто ничего не делайте: пароль останется прежним.\n")
+			notice)
 	// В журнал пользователя — без IP и браузера админа.
 	s.m.events.Inc("admin_password_reset")
 	if err := s.store.AddSecurityEvent(r.Context(), user.ID, "admin_password_reset", store.SessionMeta{}); err != nil {
@@ -129,8 +141,11 @@ func (s *Server) handleAdminPasswordReset(w http.ResponseWriter, r *http.Request
 	if req.RevokeSessions {
 		note = "sessions revoked"
 	}
+	if req.Force {
+		note = "change required; sessions revoked"
+	}
 	s.modLog(r, "password_reset_email", "user", user.ID, nil, note)
-	writeJSON(w, http.StatusAccepted, map[string]any{"sent_to": maskEmail(user.Email), "sessions_revoked": req.RevokeSessions})
+	writeJSON(w, http.StatusAccepted, map[string]any{"sent_to": maskEmail(user.Email), "sessions_revoked": req.RevokeSessions, "require_change": req.Force})
 }
 
 // handleAdminRevokeSessions: POST /admin/users/{id}/revoke-sessions — выйти отовсюду
