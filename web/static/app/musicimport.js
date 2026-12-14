@@ -1,14 +1,17 @@
+import { fileReceipt, importPlaylist, resume } from "./musicreceipt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { get, post, upload } from "./api.js";
+import { ApiError, get, post, upload } from "./api.js";
 import { me } from "./session.js";
 import { ErrorLine } from "./ui.js";
 import { parseMusicPackage, packageFiles, musicIdentity } from "./musicpackage.js";
 export function MusicImport({ done }) {
     const [entries, setEntries] = useState([]), [files, setFiles] = useState([]), [selected, setSelected] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState(null), [results, setResults] = useState([]), [known, setKnown] = useState(new Set()), [reviewed, setReviewed] = useState(false), [skip, setSkip] = useState(true);
+    const controller = useRef(null);
+    const [paused, setPaused] = useState(false);
     const reviewedUser = useRef(null);
     const running = useRef(false), stopped = useRef(false), mounted = useRef(true), uploaded = useRef(new Map());
-    useEffect(() => () => { mounted.current = false; stopped.current = true; }, []);
+    useEffect(() => () => { mounted.current = false; stopped.current = true; controller.current?.abort(); }, []);
     async function read(file) { if (!file)
         return; setReviewed(false); setEntries([]); setSelected([]); try {
         if (file.size > 2e6)
@@ -78,6 +81,8 @@ export function MusicImport({ done }) {
         const lines = [], seen = new Set(known), playlists = new Map();
         const check = () => { if (stopped.current || !mounted.current || me()?.id !== user)
             throw Error('Импорт остановлен.'); };
+        const signal = (controller.current = new AbortController()).signal;
+        const retry = (fn) => resume(fn, check, setPaused, signal);
         try {
             for (const t of entries.filter(t => selected.includes(t.file))) {
                 check();
@@ -89,16 +94,27 @@ export function MusicImport({ done }) {
                         throw Error('Аудиофайл отсутствует, неоднозначен или больше 50 МБ.');
                     if (t.cover && (!cover || cover.size > 5 * 1024 * 1024))
                         throw Error('Обложка отсутствует, неоднозначна или больше 5 МБ.');
-                    const key = `${user}:${t.file}:${audio.size}:${audio.lastModified}`;
+                    const receipt = await fileReceipt(audio, t.artist, t.title);
+                    check();
+                    const key = user + ":" + receipt;
                     tid = uploaded.current.get(key) || '';
                     if (!tid && skip && seen.has(musicIdentity(t))) {
-                        lines.push(label + ': пропущено совпадение названия и исполнителя');
-                        continue;
+                        try {
+                            tid = (await retry(() => get("/music/imports/tracks/" + receipt))).id;
+                        }
+                        catch (e) {
+                            if (!(e instanceof ApiError && e.status === 404))
+                                throw e;
+                        }
+                        if (!tid) {
+                            lines.push(label + ': пропущено совпадение названия и исполнителя');
+                            continue;
+                        }
                     }
                     if (!tid) {
                         check();
                         try {
-                            const track = await upload('/tracks', audio, { title: t.title, artist: t.artist });
+                            const track = await retry(() => upload('/tracks', audio, { title: t.title, artist: t.artist, import_key: receipt }));
                             tid = track.id;
                             uploaded.current.set(key, tid);
                             seen.add(musicIdentity(t));
@@ -110,16 +126,16 @@ export function MusicImport({ done }) {
                     }
                     check();
                     if (cover)
-                        await upload(`/tracks/${tid}/cover`, cover);
+                        await retry(() => upload(`/tracks/${tid}/cover`, cover));
                     for (const name of new Set(t.playlists)) {
                         check();
                         let id = playlists.get(name);
                         if (!id) {
-                            id = (await post('/playlists', { title: name })).id;
+                            id = await retry(() => importPlaylist('package', name, check));
                             playlists.set(name, id);
                         }
                         check();
-                        await post(`/playlists/${id}/tracks`, { track_id: tid });
+                        await retry(() => post(`/playlists/${id}/tracks`, { track_id: tid }));
                     }
                     lines.push(label + ': импортирован' + (cover ? ' с обложкой' : ''));
                 }
@@ -214,9 +230,9 @@ export function MusicImport({ done }) {
                     "\u041F\u0435\u0440\u0435\u043D\u0435\u0441\u0438\u0442\u0435 \u0432 SocialNet"),
                 h("p", { class: "import-note", id: "music-import-next", role: "status" }, busy ? 'Выполняется операция. Дождитесь результата или остановите перенос.' : nextHint),
                 h("div", { class: "import-actions" },
-                    h("button", { class: "import-button import-primary", "aria-describedby": "music-import-next", disabled: busy || !reviewed || !selected.length, onClick: run }, busy ? 'Выполняется…' : 'Импортировать выбранные'),
-                    busy && h("button", { class: "import-button import-secondary", onClick: () => { stopped.current = true; } }, "\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C \u043F\u043E\u0441\u043B\u0435 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u0430")),
-                h("small", null, "\u041E\u0431\u043B\u043E\u0436\u043A\u0438 \u043F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u044F\u044E\u0442\u0441\u044F \u043A \u0442\u0440\u0435\u043A\u0430\u043C. \u041F\u043B\u0435\u0439\u043B\u0438\u0441\u0442\u044B \u0441\u043E\u0437\u0434\u0430\u044E\u0442\u0441\u044F \u0437\u0430\u043D\u043E\u0432\u043E.")),
+                    h("button", { class: "import-button import-primary", "aria-describedby": "music-import-next", disabled: busy || !reviewed || !selected.length, onClick: run }, paused ? 'Ожидаем подключения…' : busy ? 'Выполняется…' : 'Импортировать выбранные'),
+                    busy && h("button", { class: "import-button import-secondary", onClick: () => { stopped.current = true; controller.current?.abort(); } }, "\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C \u043F\u043E\u0441\u043B\u0435 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u0430")),
+                h("small", null, "\u041E\u0431\u043B\u043E\u0436\u043A\u0438 \u043F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u044F\u044E\u0442\u0441\u044F \u043A \u0442\u0440\u0435\u043A\u0430\u043C. \u041F\u043E\u0432\u0442\u043E\u0440 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u0435\u0442 \u0438\u043C\u043F\u043E\u0440\u0442 \u0432 \u0442\u043E\u0442 \u0436\u0435 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442.")),
             h(ErrorLine, { error: error }),
             results.length > 0 && h("section", { class: "import-results" },
                 h("h3", null, "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0430"),

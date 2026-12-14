@@ -1,3 +1,4 @@
+import { MusicList } from "./musiclist.js";
 import { MusicDeck } from "./musicdeck.js";
 import { MusicDiscovery } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
@@ -452,6 +453,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                     h("h2", { id: "music-transfer-title" }, "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u043C\u0443\u0437\u044B\u043A\u0438"),
                     h("p", { id: "music-transfer-description" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u043F\u043E\u0441\u043E\u0431 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u0442\u0440\u0435\u043A\u043E\u0432 \u0438 \u043E\u0431\u043B\u043E\u0436\u0435\u043A \u0432 \u0441\u0432\u043E\u044E \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0443."))),
             h("div", { class: "music-transfer-body" },
+                h(MusicList, { key: userId, owner: userId, done: () => playlists.reload() }),
                 h(MusicImport, { done: () => { void load(); playlists.reload(); } }),
                 h(VKMusicImport, { done: () => { void load(); playlists.reload(); } }))),
         h("dialog", { ref: uploadDialog, class: "music-dialog music-upload-dialog", "aria-label": "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043C\u0443\u0437\u044B\u043A\u0438" },

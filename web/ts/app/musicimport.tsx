@@ -1,24 +1,32 @@
+import {fileReceipt,importPlaylist,resume} from "./musicreceipt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { get, post, upload } from "./api.js";
+import { ApiError,get, post, upload } from "./api.js";
 import { me } from "./session.js";
 import { ErrorLine } from "./ui.js";
 import { PackageTrack, parseMusicPackage, packageFiles, musicIdentity } from "./musicpackage.js";
 export function MusicImport({done}:{done:()=>void}) {
  const [entries,setEntries]=useState<PackageTrack[]>([]),[files,setFiles]=useState<File[]>([]),[selected,setSelected]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[results,setResults]=useState<string[]>([]),[known,setKnown]=useState<Set<string>>(new Set()),[reviewed,setReviewed]=useState(false),[skip,setSkip]=useState(true);
+ const controller=useRef<AbortController|null>(null);const [paused,setPaused]=useState(false);
  const reviewedUser=useRef<number|null>(null);
  const running=useRef(false),stopped=useRef(false),mounted=useRef(true),uploaded=useRef(new Map<string,string>());
- useEffect(()=>()=>{mounted.current=false;stopped.current=true;},[]);
+ useEffect(()=>()=>{mounted.current=false;stopped.current=true;controller.current?.abort();},[]);
  async function read(file?:File){if(!file)return;setReviewed(false);setEntries([]);setSelected([]);try{if(file.size>2e6)throw Error('Список больше 2 МБ.');const parsed=parseMusicPackage(JSON.parse(await file.text()));setEntries(parsed);setSelected(parsed.map(t=>t.file));setError(null);setResults([]);}catch(e){setError(e);}}
  async function review(){if(running.current)return;running.current=true;setBusy(true);setError(null);setReviewed(false);try{const user=me()?.id;if(!user)throw Error('Войдите в аккаунт.');const identities=new Set<string>(),cursors=new Set<number>();let before:number|undefined;
  do{const p=await get<{items:{title:string;artist:string}[];next_cursor?:number}>(`/users/${user}/music?limit=50${before?`&before=${before}`:''}`);if(me()?.id!==user||!mounted.current)throw Error('Аккаунт изменился.');p.items.forEach(t=>identities.add(musicIdentity(t)));before=p.next_cursor;if(before&&cursors.has(before))throw Error('Не удалось прочитать всю библиотеку.');if(before)cursors.add(before);}while(before);
  reviewedUser.current=user;setKnown(identities);setReviewed(true);
  }catch(e){if(mounted.current)setError(e);}finally{running.current=false;if(mounted.current)setBusy(false);}}
  async function run(){if(running.current||!reviewed)return;const user=me()?.id;if(!user)return;if(reviewedUser.current!==user){setReviewed(false);setError(Error("Аккаунт изменился. Повторите проверку списка."));return;}running.current=true;stopped.current=false;setBusy(true);setError(null);const lines:string[]=[],seen=new Set(known),playlists=new Map<string,number>();const check=()=>{if(stopped.current||!mounted.current||me()?.id!==user)throw Error('Импорт остановлен.');};
- try{for(const t of entries.filter(t=>selected.includes(t.file))){check();const label=`${t.artist} — ${t.title}`;const {audio,cover}=packageFiles(t,files);let tid='';try{if(!audio||audio.size>50*1024*1024)throw Error('Аудиофайл отсутствует, неоднозначен или больше 50 МБ.');if(t.cover&&(!cover||cover.size>5*1024*1024))throw Error('Обложка отсутствует, неоднозначна или больше 5 МБ.');const key=`${user}:${t.file}:${audio.size}:${audio.lastModified}`;tid=uploaded.current.get(key)||'';if(!tid&&skip&&seen.has(musicIdentity(t))){lines.push(label+': пропущено совпадение названия и исполнителя');continue;}
- if(!tid){check();try{const track=await upload<{id:string}>('/tracks',audio,{title:t.title,artist:t.artist});tid=track.id;uploaded.current.set(key,tid);seen.add(musicIdentity(t));}catch(e){stopped.current=true;throw Error('Загрузка не подтверждена. Проверьте библиотеку перед повтором: '+(e instanceof Error?e.message:'ошибка сети'));}}
- check();if(cover)await upload(`/tracks/${tid}/cover`,cover);
- for(const name of new Set(t.playlists)){check();let id=playlists.get(name);if(!id){id=(await post<{id:number}>('/playlists',{title:name})).id;playlists.set(name,id);}check();await post(`/playlists/${id}/tracks`,{track_id:tid});}lines.push(label+': импортирован'+(cover?' с обложкой':''));
+ const signal=(controller.current=new AbortController()).signal;
+ const retry=<T,>(fn:()=>Promise<T>)=>resume(fn,check,setPaused,signal);
+ try{for(const t of entries.filter(t=>selected.includes(t.file))){check();const label=`${t.artist} — ${t.title}`;const {audio,cover}=packageFiles(t,files);let tid='';try{if(!audio||audio.size>50*1024*1024)throw Error('Аудиофайл отсутствует, неоднозначен или больше 50 МБ.');if(t.cover&&(!cover||cover.size>5*1024*1024))throw Error('Обложка отсутствует, неоднозначна или больше 5 МБ.');const receipt=await fileReceipt(audio,t.artist,t.title);check();
+ const key=user+":"+receipt;tid=uploaded.current.get(key)||'';if(!tid&&skip&&seen.has(musicIdentity(t))){
+ try{tid=(await retry(()=>get<{id:string}>("/music/imports/tracks/"+receipt))).id;}
+ catch(e){if(!(e instanceof ApiError&&e.status===404))throw e;}
+ if(!tid){lines.push(label+': пропущено совпадение названия и исполнителя');continue;}}
+ if(!tid){check();try{const track=await retry(()=>upload<{id:string}>('/tracks',audio,{title:t.title,artist:t.artist,import_key:receipt}));tid=track.id;uploaded.current.set(key,tid);seen.add(musicIdentity(t));}catch(e){stopped.current=true;throw Error('Загрузка не подтверждена. Проверьте библиотеку перед повтором: '+(e instanceof Error?e.message:'ошибка сети'));}}
+ check();if(cover)await retry(()=>upload(`/tracks/${tid}/cover`,cover));
+ for(const name of new Set(t.playlists)){check();let id=playlists.get(name);if(!id){id=await retry(()=>importPlaylist('package',name,check));playlists.set(name,id);}check();await retry(()=>post(`/playlists/${id}/tracks`,{track_id:tid}));}lines.push(label+': импортирован'+(cover?' с обложкой':''));
  }catch(e){lines.push(label+': '+(tid?'трек сохранён, последующие действия не завершены; ':'')+(e instanceof Error?e.message:'ошибка'));}finally{if(mounted.current)setResults([...lines]);}if(stopped.current)break;}
  }catch(e){if(mounted.current)setError(e);}finally{running.current=false;if(mounted.current){setBusy(false);setReviewed(false);setKnown(seen);if(me()?.id===user)done();}}}
  function report(){const url=URL.createObjectURL(new Blob([JSON.stringify({date:new Date().toISOString(),results},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='music-import-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -42,8 +50,8 @@ export function MusicImport({done}:{done:()=>void}) {
    </section>
    <section class="import-step import-finish"><h3><span class="import-step-number">3</span>Перенесите в SocialNet</h3>
     <p class="import-note" id="music-import-next" role="status">{busy?'Выполняется операция. Дождитесь результата или остановите перенос.':nextHint}</p>
-    <div class="import-actions"><button class="import-button import-primary" aria-describedby="music-import-next" disabled={busy||!reviewed||!selected.length} onClick={run}>{busy?'Выполняется…':'Импортировать выбранные'}</button>{busy&&<button class="import-button import-secondary" onClick={()=>{stopped.current=true;}}>Остановить после текущего запроса</button>}</div>
-    <small>Обложки прикрепляются к трекам. Плейлисты создаются заново.</small>
+    <div class="import-actions"><button class="import-button import-primary" aria-describedby="music-import-next" disabled={busy||!reviewed||!selected.length} onClick={run}>{paused?'Ожидаем подключения…':busy?'Выполняется…':'Импортировать выбранные'}</button>{busy&&<button class="import-button import-secondary" onClick={()=>{stopped.current=true;controller.current?.abort();}}>Остановить после текущего запроса</button>}</div>
+    <small>Обложки прикрепляются к трекам. Повтор продолжает импорт в тот же плейлист.</small>
    </section>
    <ErrorLine error={error}/>
    {results.length>0&&<section class="import-results"><h3>Результат переноса</h3><ul>{results.map((line,i)=><li key={i}>{line}</li>)}</ul><button class="import-button import-secondary" onClick={report}>Скачать отчёт</button></section>}

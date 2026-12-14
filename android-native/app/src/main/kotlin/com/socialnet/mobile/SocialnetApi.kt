@@ -228,11 +228,20 @@ class SocialnetApi(context: Context) {
   if(token.isEmpty())refresh()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}
+ internal suspend fun libraryImport(owner:String,action:String,body:JSONObject):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+  require(action in setOf("preview","apply","favorites/remove"))
+  if(token.isEmpty())refresh()
+  val user=try{raw("/users/me")}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw("/users/me")}
+  check(user.getString("id")==owner)
+  val result=raw("/music/imports/"+action,body)
+  if(action!="favorites/remove"&&!result.has("items"))throw java.io.IOException("Incomplete response")
+  result
+ }}
  internal suspend fun importMusic(file:java.io.File,mime:String,title:String,artist:String,accountId:String):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   if(token.isEmpty())refresh()
   require(raw("/users/me").optString("id")==accountId){"Аккаунт изменился. Откройте перенос заново."}
   val body=MultipartBody.Builder().setType(MultipartBody.FORM)
-   .addFormDataPart("title",title.take(200)).addFormDataPart("artist",artist.take(200))
+   .addFormDataPart("import_key","file:auto").addFormDataPart("title",title.take(200)).addFormDataPart("artist",artist.take(200))
    .addFormDataPart("file",VkImportPolicy.filename(artist,title,mapOf("audio/mp4" to "m4a","audio/aac" to "aac","audio/mpeg" to "mp3","audio/ogg" to "ogg","audio/flac" to "flac","audio/wav" to "wav").getValue(mime)),file.asRequestBody(mime.toMediaType())).build()
   raw("/tracks",upload=body)
  }}

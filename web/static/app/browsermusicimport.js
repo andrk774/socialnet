@@ -1,3 +1,4 @@
+import { importPlaylist, resume } from "./musicreceipt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post, upload } from "./api.js";
@@ -135,6 +136,8 @@ export function VKMusicImport({ done }) {
             checkpoint();
             const check = () => { if (control.current?.signal.aborted || me()?.id !== user)
                 throw Error("Импорт остановлен"); };
+            const signal = control.current.signal;
+            const retry = (fn) => resume(fn, check, offline => setStatus(offline ? "Ожидаем подключения…" : "Продолжаем перенос…"), signal);
             for (const t of items.filter(t => selected.includes(t.key) && t.available)) {
                 if (control.current.signal.aborted || me()?.id !== user)
                     break;
@@ -157,7 +160,7 @@ export function VKMusicImport({ done }) {
                     if (!tid) {
                         const file = await bridge("audio", t.key, control.current.signal);
                         check();
-                        const uploaded = await upload("/tracks", file, { title: t.title, artist: t.artist });
+                        const uploaded = await retry(() => upload("/tracks", file, { title: t.title, artist: t.artist, import_key: "vk:" + t.key }));
                         tid = uploaded.id;
                         progress.tracks[t.key] = tid;
                         checkpoint();
@@ -191,12 +194,12 @@ export function VKMusicImport({ done }) {
                             }
                         }
                         if (!pid) {
-                            pid = (await post("/playlists", { title: name })).id;
+                            pid = await retry(() => importPlaylist("browser", name, check));
                             progress.playlists[name] = pid;
                             checkpoint();
                         }
                         check();
-                        await post(`/playlists/${pid}/tracks`, { track_id: tid });
+                        await retry(() => post(`/playlists/${pid}/tracks`, { track_id: tid }));
                     }
                     success++;
                     lines.push(`${t.artist} — ${t.title}: перенесён${coverWarning}`);
