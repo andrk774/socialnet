@@ -1,3 +1,4 @@
+import { StudioGroup } from "./studio.js";
 import { CommunityAnswers } from "./community-answers.js";
 import { Calendar } from "./calendar.js";
 import {tr} from "./i18n.js";
@@ -174,6 +175,7 @@ export function CommunityPage({ slug }: { slug: string }) {
         {["admin", "owner"].includes(com.my_role) && <EmojiManager communityId={com.id} />}
       </header>
       <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>
+      <StudioGroup key={com.id+com.my_role} id={com.id}/>
       <CommunityFundraisers communityId={com.id} admin={["admin", "owner"].includes(com.my_role)} />
       <CommunityAnswers key={com.id} id={com.id}/>
       <Calendar community={com.id}/>

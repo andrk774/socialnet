@@ -23,7 +23,7 @@ export function StatisticsPage() {
   const a=document.createElement("a"); a.href=url; a.download=`socialnet-${kind}-${period.start}-${period.end}.csv`; a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  return <section class="personal-statistics">
-  <header class="card"><h1>Моя статистика</h1><p class="muted">Только ваши публикации. Даты и границы периода — UTC.</p>
+  <header class="card"><h1>Моя статистика</h1><a href="/studio">Кабинет автора</a><p class="muted">Только ваши публикации. Даты и границы периода — UTC.</p>
    <form class="stats-toolbar" onSubmit={e=>{e.preventDefault();setPeriod({start,end});}}>
     <label>С <input aria-label="Начало периода" type="date" required value={start} max={end} onInput={e=>setStart(e.currentTarget.value)}/></label>
     <label>По <input aria-label="Конец периода" type="date" required value={end} min={start} onInput={e=>setEnd(e.currentTarget.value)}/></label>

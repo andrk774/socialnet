@@ -27,6 +27,7 @@ export function StatisticsPage() {
     return h("section", { class: "personal-statistics" },
         h("header", { class: "card" },
             h("h1", null, "\u041C\u043E\u044F \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430"),
+            h("a", { href: "/studio" }, "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0430\u0432\u0442\u043E\u0440\u0430"),
             h("p", { class: "muted" }, "\u0422\u043E\u043B\u044C\u043A\u043E \u0432\u0430\u0448\u0438 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438. \u0414\u0430\u0442\u044B \u0438 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u043F\u0435\u0440\u0438\u043E\u0434\u0430 \u2014 UTC."),
             h("form", { class: "stats-toolbar", onSubmit: e => { e.preventDefault(); setPeriod({ start, end }); } },
                 h("label", null,

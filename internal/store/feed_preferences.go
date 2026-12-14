@@ -29,7 +29,7 @@ func (s *Store) SaveFeedPreferences(ctx context.Context, user int64, p FeedPrefe
 
 // FeedMode applies preferences before pagination and always preserves post visibility.
 func (s *Store) FeedMode(ctx context.Context, viewer, before int64, limit int, mode string) ([]Post, error) {
-	selection := `(p.community_id IS NULL AND (p.author_id=$1 OR EXISTS
+	selection := partnerFeed + ` OR (p.community_id IS NULL AND (p.author_id=$1 OR EXISTS
  (SELECT 1 FROM follows f WHERE f.follower_id=$1 AND f.followee_id=p.author_id)))
  OR EXISTS(SELECT 1 FROM community_members m WHERE m.user_id=$1 AND m.community_id=p.community_id)`
 	switch mode {
@@ -46,7 +46,7 @@ func (s *Store) FeedMode(ctx context.Context, viewer, before int64, limit int, m
  WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.topics,'{}'))))`
 	}
 	return s.queryPosts(ctx, postSelect+` LEFT JOIN feed_preferences fp ON fp.user_id=$1
- WHERE p.id<$2 AND `+postVisible+` AND (`+selection+`)
+ WHERE p.id<$2 AND `+postVisible+trialDistribution+` AND (`+selection+`)
  AND NOT (p.author_id=ANY(COALESCE(fp.hidden_authors,'{}')))
  AND NOT EXISTS(SELECT 1 FROM unnest(fp.hidden_words) word WHERE strpos(lower(p.text),word)>0)
  AND NOT EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
@@ -62,7 +62,7 @@ func (s *Store) ClipsFeed(ctx context.Context, viewer, before int64, limit int, 
 		pattern = likePattern(q)
 	}
 	return s.queryPosts(ctx, postSelect+` LEFT JOIN feed_preferences fp ON fp.user_id=$1
- WHERE p.id<$2 AND `+postVisible+`
+ WHERE p.id<$2 AND `+postVisible+trialDistribution+`
  AND ($4='all' OR ($4='mine' AND p.author_id=$1 AND p.community_id IS NULL)
  OR ($4='subscriptions' AND ((p.community_id IS NULL AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=$1 AND f.followee_id=p.author_id))
  OR EXISTS(SELECT 1 FROM community_members m WHERE m.user_id=$1 AND m.community_id=p.community_id))))

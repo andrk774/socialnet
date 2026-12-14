@@ -12,7 +12,7 @@ export function AuthorStudio(){
  const me=useMe();const [community,setCommunity]=useState(0);const [tab,setTab]=useState("posts");const [error,setError]=useState<unknown>(null);
  const path=`/author-studio${community?`?community_id=${community}`:""}`;const data=useLoad(()=>get<Studio>(path),[path]);
  const groups=useLoad(()=>get<{items:{id:number;name:string;my_role:string}[]}>("/communities?limit=100"),[]);
- return <section><h1>Кабинет автора</h1><nav class="row"><a href="/collections">Коллекции</a><a href="/live">Эфиры</a><a href="/photos">Фотографии</a></nav>
+ return <section><h1>Кабинет автора</h1><nav class="row"><a href="/studio/insights">Аудитория, соавторы и товары</a><a href="/collections">Коллекции</a><a href="/live">Эфиры</a><a href="/photos">Фотографии</a></nav>
  <label>Публикации<select value={community} onChange={e=>setCommunity(+e.currentTarget.value)}><option value={0}>Личная страница</option>{groups.data?.items.filter(c=>["owner","admin","moderator","editor"].includes(c.my_role)).map(c=><option value={c.id}>{c.name}</option>)}</select></label>
  <ErrorLine error={error??data.error}/><p>Подписчиков / участников: {data.data?.followers??"…"}</p>
  <div class="row">{[["posts","Публикации"],["calendar","Календарь"],["media","Медиатека"],["history","История просмотра"],["analytics","Видеоаналитика"]].map(([key,title])=><button class={tab===key?"chip active":"chip"} onClick={()=>setTab(key)}>{title}</button>)}</div>

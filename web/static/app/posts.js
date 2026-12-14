@@ -1,3 +1,4 @@
+import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -76,6 +77,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
     const [poll, setPoll] = useState(null);
     const [audience, setAudience] = useState("everyone");
     const [picked, setPicked] = useState([]);
+    const [trial, setTrial] = useState(false);
     const [when, setWhen] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
@@ -194,6 +196,8 @@ export function Composer({ communityId, onPosted, compact = false }) {
         setError(null);
         setNote("");
         const body = { text, location: place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
+        if (trial && videos.length === 1 && !when && !communityId && audience === "everyone")
+            body.trial = true;
         if (communityId)
             body.community_id = communityId;
         else {
@@ -212,6 +216,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
             setPhotos([]);
             setDocs([]);
             setVideos([]);
+            setTrial(false);
             setRoutes([]);
             setPoll(null);
             setWhen(null);
@@ -248,6 +253,9 @@ export function Composer({ communityId, onPosted, compact = false }) {
             h(Icon, { name: "video" }),
             h("span", { class: "doc-name" }, v.title),
             h("button", { type: "button", class: "icon-btn", "aria-label": `Убрать видео ${v.title}`, onClick: () => setVideos(videos.filter(x => x.id !== v.id)) }, "\u00D7")))),
+        videos.length === 1 && !when && !communityId && audience === "everyone" && h("label", null,
+            h("input", { type: "checkbox", checked: trial, onChange: e => setTrial(e.currentTarget.checked) }),
+            " \u041F\u0440\u043E\u0431\u043D\u044B\u0439 \u043F\u043E\u043A\u0430\u0437 \u043D\u0430 24 \u0447\u0430\u0441\u0430. \u0412 \u043B\u0435\u043D\u0442\u0435 \u043A\u043B\u0438\u043F \u0443\u0432\u0438\u0434\u0438\u0442 \u043D\u043E\u0432\u0430\u044F \u0430\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F. \u041F\u043E \u043F\u0440\u044F\u043C\u043E\u0439 \u0441\u0441\u044B\u043B\u043A\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0432\u0441\u0435\u043C. \u0417\u0430\u0442\u0435\u043C \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0443 \u043F\u043E\u0434\u043F\u0438\u0441\u0447\u0438\u043A\u043E\u0432. \u041D\u0443\u0436\u0435\u043D \u0441\u0432\u043E\u0439 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0439 \u043A\u043B\u0438\u043F \u0434\u043E 3 \u043C\u0438\u043D\u0443\u0442."),
         videoPicker && h(PostVideoPicker, { selected: videos, close: () => setVideoPicker(false), choose: v => { setVideos([...videos, v]); setVideoPicker(false); } }),
         photos.length > 0 && (h("ul", { class: "composer-photos" }, photos.map((p) => (h("li", { key: p.id },
             h("img", { src: p.thumb_url, alt: "" }),
@@ -544,6 +552,7 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
             onHide && !mine && h("button", { class: "link", onClick: () => act(() => onHide(p)) }, wallText("post.hide")),
             " ",
             onTune && h("button", { class: "link", onClick: () => onTune(p) }, wallText("feed.why"))),
+        h(Credit, { item: p, key: p.id }),
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: p.photos[0]?.url }),

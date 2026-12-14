@@ -29,6 +29,7 @@ import { TicketsPage } from "./tickets.js";
 import { NotificationMenu } from "./notificationmenu.js";
 import { playNotificationSound } from "./notificationsound.js";
 import { NearbyPage } from "./nearby.js";
+import { Studio } from "./studio.js";
 import { StatisticsPage } from "./statistics.js";
 import { CommentArchivePage } from "./commentarchive.js";
 import { CallsPage, CallManager } from "./calls.js";
@@ -196,6 +197,8 @@ function routes(path, onRead, myId) {
         return h(VideoHub, { key: myId, userId: myId });
     if (match("/wallet", path))
         return h(WalletPage, null);
+    if (match("/studio/insights", path))
+        return h(Studio, { key: myId });
     if (match("/statistics", path))
         return h(StatisticsPage, null);
     if ((p = match("/calls/room/:id", path)))
@@ -236,7 +239,7 @@ function routes(path, onRead, myId) {
 const navGroups = [
     ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
     ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
-    ["Ещё", [["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
+    ["Ещё", [["/studio", "Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
             ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label

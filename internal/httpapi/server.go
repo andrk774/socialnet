@@ -543,6 +543,8 @@ func (s *Server) Router() http.Handler {
 				// фото
 				r.Put("/users/me/avatar", s.handleSetAvatar)
 				r.Delete("/media/{id}", s.handleDeleteMedia)
+				r.Get("/studio", s.handleStudio)
+				r.With(limitMiddleware(s.limiter("creator-studio", 3, 25))).Post("/studio", s.handleStudioAction)
 				r.Get("/users/me/statistics", s.handlePersonalStats)
 				r.Get("/call-rooms", s.handleCallRooms)
 				r.Post("/call-rooms", s.handleCallRooms)

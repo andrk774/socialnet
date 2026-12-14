@@ -137,6 +137,9 @@ func (s *Server) runMailOutbox(ctx context.Context) {
 				s.log.Error("mail outbox", "err", err)
 			}
 			if time.Since(lastCleanup) > time.Hour {
+				if _, err := s.store.Pool().Exec(ctx, "DELETE FROM clip_progress WHERE first_seen<=now()-interval '30 days'"); err != nil && ctx.Err() == nil {
+					s.log.Error("clip progress cleanup", "err", err)
+				}
 				if _, err := s.store.Pool().Exec(ctx, "DELETE FROM search_history WHERE created_at<=now()-interval '30 days'"); err != nil && ctx.Err() == nil {
 					s.log.Error("search history cleanup", "err", err)
 				}

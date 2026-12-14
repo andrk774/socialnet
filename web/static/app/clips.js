@@ -1,3 +1,4 @@
+import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, post, put } from "./api.js";
@@ -269,7 +270,19 @@ function ClipAuthor({ item, video }) {
         h(ErrorLine, { error: error || community.error }));
 }
 function Clip({ item, video, active, muted, clipKey }) {
-    const ref = useRef(null), viewed = useRef(false);
+    const ref = useRef(null), viewed = useRef(false), reported = useRef(0);
+    function measure(v) {
+        if (!active || document.hidden || v.paused || !Number.isFinite(v.duration) || v.duration <= 0)
+            return;
+        let elapsed = 0;
+        for (let i = 0; i < v.played.length; i++)
+            elapsed += v.played.end(i) - v.played.start(i);
+        const percent = [95, 75, 50, 25, 1].find(n => elapsed * 100 >= n * v.duration) ?? 0;
+        if (percent <= reported.current)
+            return;
+        reported.current = percent;
+        void post("/studio", { action: "progress", post_id: item.id, video_id: video.id, percent }).catch(() => { });
+    }
     const [paused, setPaused] = useState(true), [note, setNote] = useState(""), [progress, setProgress] = useState(0), [total, setTotal] = useState(video.duration_sec);
     useEffect(() => {
         const v = ref.current;
@@ -304,12 +317,15 @@ function Clip({ item, video, active, muted, clipKey }) {
                 viewed.current = true;
                 void post(`/videos/${video.id}/view`).catch(() => { });
             } }, onPause: () => setPaused(true), onLoadedMetadata: () => { if (ref.current && Number.isFinite(ref.current.duration))
-                setTotal(ref.current.duration); }, onTimeUpdate: () => { if (ref.current)
-                setProgress(ref.current.currentTime); }, onError: () => setNote("Видео недоступно. Попробуйте открыть публикацию.") }),
+                setTotal(ref.current.duration); }, onTimeUpdate: () => { if (ref.current) {
+                setProgress(ref.current.currentTime);
+                measure(ref.current);
+            } }, onError: () => setNote("Видео недоступно. Попробуйте открыть публикацию.") }),
         h("button", { class: `clip-play ${paused ? "is-paused" : ""}`, "aria-label": paused ? "Воспроизвести клип" : "Приостановить клип", onClick: toggle },
             h("span", null,
                 h(Icon, { name: paused ? "play" : "pause" }))),
         h("div", { class: "clip-caption" },
+            h(Credit, { item: item, compact: true }),
             h("a", { class: "clip-mobile-author", href: item.community ? `/c/${item.community.slug}` : `/u/${item.author.username}` },
                 h(Avatar, { user: item.author, size: 32 }),
                 h("strong", null, item.community?.name ?? fullName(item.author))),
