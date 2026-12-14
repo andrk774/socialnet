@@ -49,6 +49,7 @@ export function AdminPage() {
         return h("section", null,
             h("h1", null, "\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430"));
     return (h("section", { class: "admin" },
+        h("mango-projects", { current: "social" }),
         h("header", { class: "admin-heading" },
             h("div", null,
                 h("span", { class: "admin-eyebrow" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 socialnet"),
@@ -95,9 +96,16 @@ function StatsTab() {
         ["Новых сообщений об уязвимостях", d.new_vulnerability_reports], ["Отложенных записей", d.scheduled_posts_pending],
         ["Документов", d.documents], ["Оплачено за 30 дней", (d.paid_kopecks_30d / 100).toLocaleString("ru", { style: "currency", currency: "RUB" })],
     ];
-    return (h("ul", { class: "tiles" }, tiles.map(([label, value, href]) => (h("li", { key: label, class: href && Number(value) > 0 ? "tile attn" : "tile" },
-        h("span", { class: "tile-value" }, typeof value === "number" ? value.toLocaleString("ru") : value),
-        href ? h("a", { href: href }, label) : h("span", null, label))))));
+    return (h(Fragment, null,
+        h("section", { class: "social-activity", "aria-label": "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0437\u0430 \u0441\u0443\u0442\u043A\u0438" },
+            h("h2", null, "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0437\u0430 \u0441\u0443\u0442\u043A\u0438"),
+            [["Регистрации", d.users_new_24h], ["Публикации", d.posts_24h], ["Комментарии", d.comments_24h], ["Сообщения", d.messages_24h]].map(([label, value]) => h("div", { key: label },
+                h("span", null, label),
+                h("progress", { "aria-label": label, max: Math.max(1, d.users_new_24h, d.posts_24h, d.comments_24h, d.messages_24h), value: value }),
+                h("strong", null, value.toLocaleString("ru"))))),
+        h("ul", { class: "tiles" }, tiles.map(([label, value, href]) => (h("li", { key: label, class: href && Number(value) > 0 ? "tile attn" : "tile" },
+            h("span", { class: "tile-value" }, typeof value === "number" ? value.toLocaleString("ru") : value),
+            href ? h("a", { href: href }, label) : h("span", null, label)))))));
 }
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
 export function UsersTab() {

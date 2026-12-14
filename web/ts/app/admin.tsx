@@ -74,6 +74,7 @@ export function AdminPage() {
   if (!available.length) return <section><h1>Нет доступа</h1></section>;
   return (
     <section class="admin">
+      {h("mango-projects", {current: "social"})}
       <header class="admin-heading"><div><span class="admin-eyebrow">Управление socialnet</span><h1>{isAdmin ? "Администрирование" : "Модерация"}</h1></div><span class={`admin-role-badge role-${isAdmin?"admin":"moderator"}`}>{isAdmin?"Администратор":"Модератор"}</span></header>
       <div class="tabs admin-navigation" role="tablist" aria-label="Разделы администрирования">
         {available.map(([k, label],index) => (
@@ -122,6 +123,12 @@ function StatsTab() {
     ["Документов", d.documents], ["Оплачено за 30 дней", (d.paid_kopecks_30d / 100).toLocaleString("ru", { style: "currency", currency: "RUB" })],
   ];
   return (
+    <>
+    <section class="social-activity" aria-label="Активность за сутки">
+      <h2>Активность за сутки</h2>
+      {([["Регистрации",d.users_new_24h],["Публикации",d.posts_24h],["Комментарии",d.comments_24h],["Сообщения",d.messages_24h]] as const).map(([label,value])=>
+        <div key={label}><span>{label}</span><progress aria-label={label} max={Math.max(1,d.users_new_24h,d.posts_24h,d.comments_24h,d.messages_24h)} value={value}/><strong>{value.toLocaleString("ru")}</strong></div>)}
+    </section>
     <ul class="tiles">
       {tiles.map(([label, value, href]) => (
         <li key={label} class={href && Number(value) > 0 ? "tile attn" : "tile"}>
@@ -130,6 +137,7 @@ function StatsTab() {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
