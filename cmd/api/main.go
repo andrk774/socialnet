@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"socialnet/internal/antivirus"
 	"strings"
 	"syscall"
 	"time"
@@ -76,6 +77,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	antivirus.Configure(cfg.MediaDir, cfg.Identity.Mode == "ecosystem" || cfg.Identity.Mango.Enabled)
 	reporter := errorreport.NewFromEnv("socialnet")
 	defer reporter.Close()
 	log = slog.New(errorreport.Handler{Next: log.Handler(), Reporter: reporter, SkipServer: true})

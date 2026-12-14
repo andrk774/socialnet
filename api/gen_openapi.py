@@ -643,6 +643,13 @@ alert = obj(id=int_, rule=str_, subject=str_, severity=enum("low", "medium", "hi
 admin_user = obj(id=int_, username=str_, email=str_, first_name=str_, last_name=str_, avatar_url=nullable(str_),
                  role=enum("user", "moderator", "admin"), email_verified=bool_, is_bot=bool_, created_at=dt,
                  **{"banned_at?": dt, "ban_reason?": str_, "last_seen_at?": dt})
+scanner_state = obj(shared=bool_, invalid=bool_, disabled=bool_, target=str_, timeout=int_, **{"targets?": arr(str_)})
+scanner_selection = obj(target=str_, timeout={**int_, "minimum": 5, "maximum": 180})
+r("GET", A + "/admin/antivirus", "admin", "Режим проверки файлов и доступные сканеры (system.manage)", resp=scanner_state)
+r("PUT", A + "/admin/antivirus", "admin", "Проверить и сохранить автономный сканер (system.manage)", body=scanner_selection, resp=scanner_state)
+r("POST", A + "/admin/antivirus/test", "admin", "Проверить тестовый файл без сохранения. Для общей службы передайте {} (system.manage)",
+  body={"type": "object", "properties": scanner_selection["properties"], "additionalProperties": False,
+        "oneOf": [{"required": ["target", "timeout"]}, {"maxProperties": 0}]}, resp=scanner_state)
 r("GET", A + "/admin/system", "admin", "System monitoring (admin only)", resp={"type":"object"})
 r("GET", A + "/admin/stats", "moderation", "Сводка: пользователи, активность, жалобы, тревоги, платежи",
   resp=obj(users=int_, users_new_24h=int_, users_new_7d=int_, active_24h=int_, banned=int_, posts_24h=int_,

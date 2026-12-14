@@ -7,18 +7,20 @@ const sheets=[...fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/
 const catalogSource=fs.readFileSync(path.resolve(__dirname,'../../internal/store/staff_permissions.go'),'utf8').split('// These are named')[0];
 const items=[...catalogSource.matchAll(/\{"([\w.]+)", "([^"]+)", "([^"]+)"\}/g)].map(m=>({key:m[1],label:m[2],group:m[3]}));
 const templates={moderator:['reports.read','reports.resolve'],support:['support.read','support.reply'],translator:['localization.edit']};
+let scanner={shared:true};
 const writes=[];let config={enabled:true,osm_enabled:true,default_provider:'osm',tiles:'/tiles/osm/{z}/{x}/{y}',twogis_tiles:'/tiles/2gis/{z}/{x}/{y}',yandex_tiles:'/tiles/yandex/{z}/{x}/{y}',max_zoom:22,attribution:'Test map'};
 const route={id:9,title:'Тестовый маршрут',detail:[[[55,40],[55.01,40.02]]],preview:[[55,40],[55.01,40.02]],bbox:[55,40,55.01,40.02],waypoints:[{lat:55.005,lon:40.01,name:'Точка'}],marks:[]};
 const server=http.createServer(async(req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(p.startsWith('/api/v1/')){
   let data={};
-  if(req.method!=='GET'){let body='';for await(const chunk of req)body+=chunk;writes.push({path:p,body:JSON.parse(body)});data=writes.at(-1).body;}
+  if(req.method!=='GET'){let body='';for await(const chunk of req)body+=chunk;writes.push({path:p,body:JSON.parse(body)});data=writes.at(-1).body;if(p==='/api/v1/admin/antivirus'&&req.method==='PUT')data=scanner={...scanner,...data};}
   else if(p==='/api/v1/staff/permissions')data={items,templates};
   else if(p==='/api/v1/staff/users/8/permissions')data={user_id:8,permissions:[],revision:3};
   else if(p==='/api/v1/admin/communication-limits')data={call_speakers:4,call_viewers:8,peer_live_viewers:8,server_live_viewers:0};
   else if(p==='/api/v1/client-config')data={map:config};
   else if(p==='/api/v1/admin/maps')data={osm_enabled:true,twogis_enabled:false,twogis_key:'',yandex_enabled:false,yandex_key:'',default_provider:'osm'};
+  else if(p==='/api/v1/admin/antivirus')data=scanner;
   else if(p==='/api/v1/admin/system'){res.writeHead(403,{'Content-Type':'application/json'});return res.end('{}');}
   else if(p==='/api/v1/admin/kubernetes')data={enabled:true,namespace:'mango',at:'2026-12-11T16:00:00Z',errors:[],truncated:false,deployments:[{name:'socialnet-api',desired:1,ready:0,updated:1}],pods:[{name:'api-pod',phase:'Running',reasons:[],ready:1,containers:1,restarts:0,node:'test-node'},{name:'failed-pod',phase:'Failed',reasons:['Error'],ready:0,containers:1,restarts:1,node:'test-node'},{name:'old-pod',phase:'Succeeded',reasons:['Completed'],ready:0,containers:1,restarts:0,node:'test-node'},{name:'evicted-pod',phase:'Failed',reasons:['Evicted','DiskPressure'],ready:0,containers:1,restarts:0,node:'test-node'}],events:[{type:'Warning',reason:'FailedScheduling',object:'Pod/pending',count:42,at:'2026-12-11T16:00:00Z'}]};
   res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(data));
@@ -83,6 +85,7 @@ const server=http.createServer(async(req,res)=>{
   await admin('system',['system.read']);
   assert.equal(await link.count(),0);
   await admin('system',permissions);
+  await link.waitFor();
   assert.equal(await page.locator('#admin-panel a[href*="/admin/antivirus"]').count(),1);
   assert.equal(await link.innerText(),'Управление ClamAV');
   assert.equal(await link.getAttribute('href'),'https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus');
@@ -94,6 +97,25 @@ const server=http.createServer(async(req,res)=>{
   await admin('system',['system.manage'],'en');
   assert.equal(await link.innerText(),'Manage ClamAV');
   assert.equal(await page.locator('.system-monitor').count(),0);
+  scanner={shared:false,disabled:false,target:'local:3310',targets:['local:3310','backup:3310'],timeout:45};
+  await admin('system',permissions);
+  const av=page.locator('section[aria-label=ClamAV]');
+  await av.waitFor();
+  assert.equal(await link.count(),0);
+  await av.locator('select').selectOption('backup:3310');
+  const save=av.getByRole('button',{name:'Проверить и сохранить'});
+  await av.locator('input').fill('181');
+  assert.ok(await save.isDisabled());
+  await av.locator('input').fill('90');
+  await av.getByRole('button',{name:'Проверить подключение'}).click();
+  await av.getByText('ClamAV проверил тестовый файл.').waitFor();
+  assert.equal(scanner.target,'local:3310');
+  await save.click();
+  await av.getByText('Проверка пройдена. Настройки сохранены.').waitFor();
+  assert.equal(scanner.target,'backup:3310');
+  assert.equal(scanner.timeout,90);
+  await layouts('clamav-standalone');
+  checks.push('standalone scanner, timeout bounds, separate check and save');
   await page.evaluate(()=>localStorage.removeItem('sn-locale'));
   checks.push('ClamAV only in System with management rights, disk pressure history separate');
   await mount('mapsadmin','MapsAdmin');await page.getByLabel('Яндекс Карты',{exact:true}).waitFor();await layouts('maps-admin');
