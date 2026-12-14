@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
  var role by remember{mutableStateOf("")};var username by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var query by remember{mutableStateOf("")}
  LaunchedEffect(Unit){try{val me=api.request("/users/me");username=me.getString("username");role=me.optString("role");avatar=me.optString("avatar_url")}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}}
  LaunchedEffect(api){try{advertisingSupported=api.request("/ads/settings").optString("mode")=="test"}catch(e:CancellationException){throw e}catch(_:Exception){advertisingSupported=false}}
+ var tv by remember { mutableStateOf(false) }
+ if (tv) TvOutput(null) { tv = false }
  val groups=listOf(
  "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Люди" to "search"),
  "Путешествия" to listOf("Походы" to "hikes","Записать трек" to "record","Попутчики" to "companions","Подвоз" to "rides","Статьи" to "articles","Сборы" to "fundraisers","Офлайн" to "offline"),
@@ -49,6 +51,11 @@ import kotlinx.coroutines.CancellationException
   }
  }
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+ OutlinedButton(onClick = { tv = true }, modifier = Modifier.fillMaxWidth()) {
+  TvIcon()
+  Spacer(Modifier.width(10.dp))
+  Text("На телевизор")
+ }
  SocialSearch(query,{query=it},"Найти раздел",Modifier.fillMaxWidth())
  groups.forEach{(group,entries)->val shown=entries.filter{it.first.contains(query,true)&&(it.second!="assistant"||aiSupported)&&(it.second!="ads"||advertisingSupported)&&(it.second!="admin"||role in listOf("admin","moderator"))};if(shown.isNotEmpty()){
   Text(group,Modifier.padding(start=12.dp,top=8.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)

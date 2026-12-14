@@ -453,5 +453,5 @@ class MusicSession private constructor(private val context:Context){
   if(!preserveResume)persistQueue(true)
   changed?.invoke()
  }
- fun logout(){close();transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
+ fun logout(){if (TvSender.session() != null) TvSender.stop();close();transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
 }

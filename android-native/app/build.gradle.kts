@@ -55,6 +55,8 @@ dependencies {
  implementation("androidx.exifinterface:exifinterface:1.3.7")
  implementation("com.google.mlkit:face-detection:16.1.7")
  implementation("com.google.zxing:core:3.5.3")
+ implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+ implementation("androidx.mediarouter:mediarouter:1.9.0")
  implementation("com.google.android.gms:play-services-nearby:19.5.1")
  implementation("androidx.work:work-runtime-ktx:2.10.1")
  implementation(platform("androidx.compose:compose-bom:2026.03.01"))

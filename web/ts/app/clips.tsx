@@ -1,3 +1,4 @@
+import {TvOutput} from "./tvoutput.js";
 import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -89,7 +90,7 @@ function ClipsFeed({mode,search,navigation}:{mode:string;search:string;navigatio
           <button title="Комментарии" aria-label="Комментарии к клипу" onClick={showComments}><span><Icon name="message"/></span><small>{count(current.p.comments_count)}</small></button>
           <button title="Поделиться" aria-label="Поделиться клипом" onClick={()=>void share()}><span><Icon name="share"/></span></button>
           <button title="Пропустить в этой ленте" aria-label="Не интересно" onClick={()=>{setSkipped(old=>[...old,current.p.id]);setNotice("Клип скрыт до обновления страницы");}}><span><Icon name="dislike"/></span></button>
-          <div class="clip-menu" ref={menuRef}><button title="Ещё" aria-label="Ещё действия с клипом" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><span><Icon name="more"/></span></button>{menu&&<div class="clip-menu-panel"><button disabled={actionBusy} onClick={()=>void bookmark()}><Icon name="bookmark"/>{current.p.bookmarked?"Убрать из закладок":"Сохранить в закладки"}</button><a href={`/p/${current.p.id}`}><Icon name="feed"/>Открыть публикацию</a><button class="danger" onClick={()=>{setReport({type:"post",id:current.p.id,text:current.p.text||current.v.title,author:current.p.author});setMenu(false);}}><Icon name="shield"/>Пожаловаться</button></div>}</div>
+          <div class="clip-menu" ref={menuRef}><button title="Ещё" aria-label="Ещё действия с клипом" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><span><Icon name="more"/></span></button>{menu&&<div class="clip-menu-panel"><TvOutput key={current.key} element={()=>root.current?.querySelectorAll<HTMLVideoElement>("[data-clip] video")[Math.max(0,index)]}/><button disabled={actionBusy} onClick={()=>void bookmark()}><Icon name="bookmark"/>{current.p.bookmarked?"Убрать из закладок":"Сохранить в закладки"}</button><a href={`/p/${current.p.id}`}><Icon name="feed"/>Открыть публикацию</a><button class="danger" onClick={()=>{setReport({type:"post",id:current.p.id,text:current.p.text||current.v.title,author:current.p.author});setMenu(false);}}><Icon name="shield"/>Пожаловаться</button></div>}</div>
         </div>
         <nav class="clips-navigation" aria-label="Листать клипы"><button aria-label="Предыдущий клип" disabled={index<=0} onClick={()=>step(-1)}><Icon name="arrowup"/></button><button aria-label="Следующий клип" disabled={index>=clips.length-1} onClick={()=>step(1)}><Icon name="arrowdown"/></button></nav>
       </aside>}

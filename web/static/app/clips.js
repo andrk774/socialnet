@@ -1,3 +1,4 @@
+import { TvOutput } from "./tvoutput.js";
 import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -192,6 +193,7 @@ function ClipsFeed({ mode, search, navigation }) {
                                 h("span", null,
                                     h(Icon, { name: "more" }))),
                             menu && h("div", { class: "clip-menu-panel" },
+                                h(TvOutput, { key: current.key, element: () => root.current?.querySelectorAll("[data-clip] video")[Math.max(0, index)] }),
                                 h("button", { disabled: actionBusy, onClick: () => void bookmark() },
                                     h(Icon, { name: "bookmark" }),
                                     current.p.bookmarked ? "Убрать из закладок" : "Сохранить в закладки"),
