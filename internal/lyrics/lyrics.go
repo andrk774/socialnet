@@ -21,6 +21,7 @@ import (
 
 type Result struct {
 	Text      string `json:"text"`
+	Cues      []Cue  `json:"cues,omitempty"`
 	Status    string `json:"lookup_status,omitempty"`
 	Source    string `json:"source,omitempty"`
 	SourceURL string `json:"source_url,omitempty"`
@@ -69,6 +70,24 @@ func sameArtists(a, b string) bool {
 	return slices.Equal(left, right)
 }
 
+// Only strip an explicit trailing producer credit. Versions, guests and
+// remixes are part of the recording identity, even after a producer credit.
+var producerSuffix = regexp.MustCompile(`(?i)^(.+?)\s+(?:[-–—]\s+)?([(\[]?)(?:prod\.?\s+(?:by\s+)?|produced\s+by\s+)([^()\[\]]+?)([)\]]?)$`)
+var versionCredit = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:feat|ft|featuring|remix|mix|edit|live|version|cover|remaster(?:ed)?|acoustic|instrumental|slowed|sped|radio|extended|ремикс|версия|кавер|лайв)(?:$|[^\pL\pN])`)
+
+func withoutProducer(title string) string {
+	parts := producerSuffix.FindStringSubmatch(title)
+	if parts == nil || strings.TrimSpace(parts[3]) == "" || versionCredit.MatchString(parts[3]) {
+		return ""
+	}
+	switch parts[2] + parts[4] {
+	case "", "()", "[]":
+	default:
+		return ""
+	}
+	return strings.TrimSpace(parts[1])
+}
+
 func (c *Client) Lookup(ctx context.Context, title, artist string, duration int) Result {
 	title = strings.TrimSpace(strings.Trim(title, "\ufeff"))
 	artist = strings.TrimSpace(strings.Trim(artist, "\ufeff"))
@@ -90,6 +109,20 @@ func (c *Client) Lookup(ctx context.Context, title, artist string, duration int)
 	c.next = now.Add(500 * time.Millisecond)
 	c.mu.Unlock()
 	result, backoff := c.fetch(ctx, title, artist, duration)
+	// One controlled retry after a definitive miss. The full title stays
+	// in the cache key, so distinct editions never share a shortened key.
+	if result.Status == "not_found" && duration > 0 {
+		if short := withoutProducer(title); short != "" {
+			select {
+			case <-ctx.Done():
+				result = Result{Status: "unavailable"}
+			case <-time.After(max(0, time.Until(now.Add(500*time.Millisecond)))):
+				retryStart := time.Now()
+				result, backoff = c.fetch(ctx, short, artist, duration)
+				backoff = max(backoff, time.Until(retryStart.Add(500*time.Millisecond)))
+			}
+		}
+	}
 	ttl := time.Hour
 	if result.Status == "found" || result.Status == "instrumental" {
 		ttl = 24 * time.Hour
@@ -160,12 +193,13 @@ func (c *Client) fetch(ctx context.Context, title, artist string, duration int) 
 		Duration     float64 `json:"duration"`
 		Instrumental bool    `json:"instrumental"`
 		Text         string  `json:"plainLyrics"`
+		Synced       string  `json:"syncedLyrics"`
 	}
 	if json.Unmarshal(body, &song) != nil {
 		return unavailable, 0
 	}
 	if song.ID <= 0 || normalized(song.Track) != normalized(title) || !sameArtists(song.Artist, artist) ||
-		duration > 0 && math.Abs(song.Duration-float64(duration)) > 2 {
+		duration > 0 && (song.Duration <= 0 || math.Abs(song.Duration-float64(duration)) > 2) {
 		return Result{Status: "not_found"}, 0
 	}
 	result := Result{Status: "found", Source: "LRCLIB", SourceURL: "https://lrclib.net"}
@@ -173,11 +207,17 @@ func (c *Client) fetch(ctx context.Context, title, artist string, duration int) 
 		result.Status = "instrumental"
 		return result, 0
 	}
+	timed := strings.TrimSpace(strings.ReplaceAll(song.Synced, "\r\n", "\n"))
+	if cues := Cues(timed, duration); len(cues) > 0 {
+		result.Text = timed
+		result.Cues = cues
+		return result, 0
+	}
 	result.Text = strings.TrimSpace(strings.ReplaceAll(song.Text, "\r\n", "\n"))
 	if result.Text == "" {
 		return Result{Status: "not_found"}, 0
 	}
-	if !utf8.ValidString(result.Text) || utf8.RuneCountInString(result.Text) > 20000 || strings.ContainsRune(result.Text, 0) {
+	if !validText(result.Text) {
 		return unavailable, 0
 	}
 	return result, 0

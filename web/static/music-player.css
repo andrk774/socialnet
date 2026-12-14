@@ -34,3 +34,8 @@
 .deck-track-open{display:block;max-width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.deck-track-open strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.deck-track-open:focus-visible{outline:2px solid var(--malachite);outline-offset:3px}.deck-now{cursor:default}.music-artist-link{color:inherit;text-decoration:none}.music-artist-link:hover{color:var(--malachite);text-decoration:underline}.music-artist-link:focus-visible{outline:2px solid var(--malachite);outline-offset:2px}
 
 .music-lyrics-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.9;margin:24px 0}.music-lyrics form{display:grid;gap:12px}.music-lyrics label{display:grid;gap:8px}.music-lyrics textarea{width:100%;min-height:240px;line-height:1.7}
+.music-lyrics .lyrics-timed {position:relative;max-height:48dvh;overflow:auto;overscroll-behavior:contain;margin:1rem 0}
+.music-lyrics .lyrics-timed button {display:block;width:100%;padding:.5rem .25rem;text-align:start;font-size:clamp(1.15rem,4vw,1.5rem);font-weight:600;line-height:1.4;color:inherit;opacity:.72;background:transparent;border:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.music-lyrics .lyrics-timed button:is([aria-current=true],:focus-visible,:hover) {opacity:1}
+.music-lyrics .lyrics-timed button[aria-current=true] {box-shadow:inset 3px 0 currentColor;padding-inline-start:.85rem}
+.music-lyrics .lyrics-pause {height:1rem}

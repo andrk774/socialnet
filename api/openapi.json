@@ -47845,7 +47845,7 @@
     "tags": [
      "music"
     ],
-    "summary": "Текст песни и возможность редактирования",
+    "summary": "Текст или LRC, отметки в миллисекундах и права на редактирование",
     "operationId": "get_api_v1_tracks_tid_lyrics",
     "parameters": [
      {
@@ -47859,7 +47859,61 @@
     ],
     "responses": {
      "200": {
-      "description": "Успешно"
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string"
+          },
+          "can_edit": {
+           "type": "boolean"
+          },
+          "cues": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "ms": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "line": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "ms",
+             "line"
+            ]
+           }
+          },
+          "lookup_status": {
+           "type": "string",
+           "enum": [
+            "found",
+            "not_found",
+            "unavailable",
+            "missing_metadata",
+            "instrumental"
+           ]
+          },
+          "source": {
+           "type": "string"
+          },
+          "source_url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "text",
+          "can_edit"
+         ]
+        }
+       }
+      }
      },
      "default": {
       "description": "Ошибка",
@@ -47914,7 +47968,61 @@
     },
     "responses": {
      "200": {
-      "description": "Успешно"
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string"
+          },
+          "can_edit": {
+           "type": "boolean"
+          },
+          "cues": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "ms": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "line": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "ms",
+             "line"
+            ]
+           }
+          },
+          "lookup_status": {
+           "type": "string",
+           "enum": [
+            "found",
+            "not_found",
+            "unavailable",
+            "missing_metadata",
+            "instrumental"
+           ]
+          },
+          "source": {
+           "type": "string"
+          },
+          "source_url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "text",
+          "can_edit"
+         ]
+        }
+       }
+      }
      },
      "default": {
       "description": "Ошибка",
