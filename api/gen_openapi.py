@@ -830,7 +830,7 @@ for method,path,tag,summary in [
 r("GET","/audio-covers/{file}","music","Обложка трека",resp="binary",auth=False)
 
 schemas["Self"]["properties"]["permissions"] = arr(str_)
-schemas["Self"]["properties"]["search_history_enabled"] = bool_
+schemas["Self"]["properties"]["search_history_enabled"] = {**bool_,"description":"Общий веб-поиск. Включён для новых аккаунтов с миграции 0134. Отключение удаляет историю."}
 history = obj(items=arr(obj(query=str_,created_at=dt)))
 r("GET", A+"/search/history", "search", "Мои последние 100 запросов общего поиска за 30 дней", resp=history)
 r("PUT", A+"/search/history", "search", "Включить историю общего поиска или отключить с удалением всех записей", obj(enabled=bool_), code=204)

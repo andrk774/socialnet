@@ -2035,3 +2035,10 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
 }
 .comment-sticker-panel .comment-sticker {max-width:100%;padding:5px;text-align:center}
 @media(max-width:370px){.comment-sticker-panel .comment-sticker strong {font-size:12px}}
+
+.topbar .search #history-indicator {
+  display:none; position:absolute; inset:calc(100% + 4px) 0 auto;
+  background:var(--paper); color:var(--ink); padding:.6rem .75rem;
+  border-radius:.6rem; font-size:.8125rem; box-shadow:0 3px 12px #0003; z-index:5;
+}
+.topbar .search:focus-within #history-indicator {display:block}

@@ -3268,6 +3268,10 @@ export const catalog = {
         "ru": "выключена",
         "en": "off"
     },
+    "history.indicator": {
+        "ru": "История включена · до 30 дней. Настроить",
+        "en": "History on · up to 30 days. Manage"
+    },
     "history.notice": {
         "ru": "Можно сохранить до 100 отправленных запросов общего поиска за 30 дней. Администраторы с отдельным разрешением могут просматривать их по основанию. Каждый просмотр записывается в журнал.",
         "en": "Save up to 100 submitted global searches for 30 days. Administrators with specific permission can review them for a stated reason. Every review is logged."

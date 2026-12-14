@@ -17,6 +17,15 @@ func TestSearchHistoryConsent(t *testing.T) {
 			t.Fatalf("items %d, want %d", got, want)
 		}
 	}
+	if owner.req("GET", p("/users/me"), nil, 200)["search_history_enabled"] != true {
+		t.Fatal("new account should have history enabled")
+	}
+	submit("first search", 204)
+	count(1)
+	owner.req("PUT", endpoint, map[string]any{"enabled": false}, 204)
+	if owner.req("GET", p("/users/me"), nil, 200)["search_history_enabled"] != false {
+		t.Fatal("opt-out overwritten")
+	}
 	submit("disabled", 204)
 	count(0)
 	owner.req("PUT", endpoint, map[string]any{}, 422)

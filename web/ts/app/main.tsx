@@ -1,7 +1,7 @@
 import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
-import { tr, useLocale, loadLocale } from "./i18n.js";
+import { tr, translate, useLocale, loadLocale } from "./i18n.js";
 import {SessionScreen} from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
@@ -222,7 +222,8 @@ function Shell() {
         <a href="/" class="wordmark" aria-label="socialnet — лента"><span class="brand-mark" aria-hidden="true">s</span>socialnet</a>
         <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
           <label class="sr-only" for="q">Поиск</label>
-          <Icon name="search" /><input id="q" type="search" placeholder="Люди, публикации, музыка и видео" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+          <Icon name="search" /><input id="q" aria-describedby={user.search_history_enabled ? "history-indicator" : undefined} type="search" placeholder="Люди, публикации, музыка и видео" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+          {user.search_history_enabled && <a id="history-indicator" href="/search?history=1">{translate("history.indicator")}</a>}
         </form>
         <div class="topbar-actions"><NotificationMenu unread={unread} onRead={countUnread}/><a href="/music" class="header-action" aria-label="Открыть музыку"><Icon name="music" /></a></div>
         <MiniPlayer player={player}/>
