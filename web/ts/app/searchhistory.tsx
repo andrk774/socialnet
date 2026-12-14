@@ -33,7 +33,7 @@ export function SearchHistorySettings() {
   const user = useMe();
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => new URLSearchParams(location.search).get("history") === "1");
   if (!user) return null;
   const enabled = !!user.search_history_enabled;
   async function change() {
@@ -46,7 +46,7 @@ export function SearchHistorySettings() {
       if (current && current.id === user?.id) setMe({...current, search_history_enabled: !enabled});
     } catch (e) { setError(e); } finally { setBusy(false); }
   }
-  return <details class="search-section" onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details open={open} class="search-section" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>{t("history.title")} · {t(enabled ? "history.on" : "history.off")}</summary>
     <p class="muted">{t("history.notice")}</p>
     <button class="ghost" disabled={busy} onClick={change}>{t(enabled ? "history.stop" : "history.start")}</button>

@@ -1,7 +1,7 @@
 import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
-import { tr, useLocale, loadLocale } from "./i18n.js";
+import { tr, translate, useLocale, loadLocale } from "./i18n.js";
 import { SessionScreen } from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
@@ -303,7 +303,8 @@ function Shell() {
                 h("form", { class: "search", role: "search", onSubmit: (e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); } },
                     h("label", { class: "sr-only", for: "q" }, "\u041F\u043E\u0438\u0441\u043A"),
                     h(Icon, { name: "search" }),
-                    h("input", { id: "q", type: "search", placeholder: "\u041B\u044E\u0434\u0438, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u043C\u0443\u0437\u044B\u043A\u0430 \u0438 \u0432\u0438\u0434\u0435\u043E", value: q, onInput: (e) => setQ(e.target.value) })),
+                    h("input", { id: "q", "aria-describedby": user.search_history_enabled ? "history-indicator" : undefined, type: "search", placeholder: "\u041B\u044E\u0434\u0438, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u043C\u0443\u0437\u044B\u043A\u0430 \u0438 \u0432\u0438\u0434\u0435\u043E", value: q, onInput: (e) => setQ(e.target.value) }),
+                    user.search_history_enabled && h("a", { id: "history-indicator", href: "/search?history=1" }, translate("history.indicator"))),
                 h("div", { class: "topbar-actions" },
                     h(NotificationMenu, { unread: unread, onRead: countUnread }),
                     h("a", { href: "/music", class: "header-action", "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443" },
