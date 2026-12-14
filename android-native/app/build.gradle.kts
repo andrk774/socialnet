@@ -70,3 +70,24 @@ dependencies {
  implementation("com.squareup.okhttp3:okhttp:5.1.0")
  testImplementation("junit:junit:4.13.2")
 }
+
+// Enable the separate device simulation suite only when explicitly requested.
+// Production and normal unit test builds keep the same dependencies and resources.
+if (providers.gradleProperty("socialnetStartupTests").orNull == "true") {
+ android.sourceSets.getByName("test").kotlin.srcDir("src/startupTest/kotlin")
+ android.testOptions.unitTests.isIncludeAndroidResources = true
+ val offlineSdk = providers.gradleProperty("robolectricSdkDir").orNull
+ tasks.withType<Test>().configureEach {
+  maxHeapSize = "2g"
+  if (offlineSdk != null) {
+   systemProperty("robolectric.offline", "true")
+   systemProperty("robolectric.dependency.dir", offlineSdk)
+  }
+ }
+ dependencies {
+  testImplementation("org.robolectric:robolectric:4.16.1")
+  testImplementation("androidx.compose.ui:ui-test-junit4:1.10.6")
+  debugImplementation("androidx.compose.ui:ui-test-manifest:1.10.6")
+  testImplementation("androidx.work:work-testing:2.10.1")
+ }
+}
