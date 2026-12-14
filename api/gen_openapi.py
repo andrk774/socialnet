@@ -463,10 +463,10 @@ r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ); �
 music_entry = obj(kind=enum("track","artist","album"),artist=str_,**{"title?":str_,"track_id?":str_,"playlist?":str_,"skip?":bool_})
 music_source = enum("txt","csv","json","m3u","m3u8","deezer","deezer-tracks","deezer-albums","deezer-artists","audius")
 music_preview = obj(item=music_entry,status=enum("ready","missing","choose","duplicate","existing"),
-                    **{"choices?":arr(obj(id=uuid,seconds=int_))})
+                    **{"choices?":arr(obj(id=uuid,seconds=int_)),"next_choice_offset?":int_})
 music_result = obj(item=music_entry,status=enum("imported","skipped","missing"))
 r("POST", A + "/music/imports/preview", "music", "Предпросмотр списка UTF-8 до 512 КиБ или открытой подборки по ID, до 1000 записей",
-  obj(format=music_source,**{"text?":str_,"name?":str_,"source_id?":str_}),resp=obj(items=arr(music_preview)))
+  obj(format=music_source,**{"text?":str_,"name?":str_,"source_id?":str_,"choice_offset?":{"type":"integer","minimum":0,"maximum":1000000}}),resp=obj(items=arr(music_preview)))
 r("POST", A + "/music/imports/apply", "music", "Добавить выбранные совпадения и личное избранное. Вернуть отчёт",
   obj(source=str_,items={**arr(music_entry),"minItems":1,"maxItems":1000},**{"request_id?":uuid}),resp=obj(items=arr(music_result),counts=obj(imported=int_,missing=int_,skipped=int_)))
 r("GET", A + "/music/imports/favorites", "music", "Личные исполнители и альбомы, offset от 0, limit до 50",resp=obj(items=arr(music_entry),more=bool_))

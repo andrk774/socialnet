@@ -6,7 +6,7 @@ import {useLocale} from "./i18n.js";
 import {resume} from "./musicreceipt.js";
 
 type Entry={kind:"track"|"artist"|"album";artist:string;title?:string;playlist?:string;track_id?:string;skip?:boolean};
-type Result={item:Entry;status:string;choices?:{id:string;seconds:number}[]};
+type Result={item:Entry;status:string;next_choice_offset?:number;choices?:{id:string;seconds:number}[]};
 type Report={items:Result[];counts:{imported:number;missing:number;skipped:number}};
 type Pending={request_id:string;source:string;items:Entry[]};
 const root="/music/imports/";
@@ -72,6 +72,18 @@ export function MusicList({owner,done}:{owner:number;done:()=>void}){
    valid();setRows(response.items);
   });
  }
+ function loadVersions(row:Result,index:number){
+  void request(async()=>{
+   const track={artist:row.item.artist,title:row.item.title};
+   const result=await post<{items:Result[]}>(root+"preview",{
+    format:"json",text:JSON.stringify([track]),choice_offset:row.next_choice_offset
+   });
+   valid();
+   const page=result.items[0];
+   const choices=[...new Map([...(row.choices||[]),...(page.choices||[])].map(c=>[c.id,c])).values()];
+   setRows(old=>old.map((r,i)=>i===index?{...r,choices,next_choice_offset:page.next_choice_offset}:r));
+  });
+ }
  function apply(data:Pending){
   void request(async()=>{
    remember(data);
@@ -119,6 +131,7 @@ export function MusicList({owner,done}:{owner:number;done:()=>void}){
       {s==="choose"&&<select aria-label={label(v)} value={v.track_id||""} onChange={e=>update(i,{track_id:e.currentTarget.value,skip:false})}>
        <option value="">{t("Пропустить","Skip")}</option>{choices?.map((c,n)=><option value={c.id}>#{n+1} · {c.seconds} {t("с","s")}</option>)}
       </select>}
+      {!!rows[i].next_choice_offset&&<button type="button" class="ghost" onClick={()=>loadVersions(rows[i],i)}>{t("Ещё версии","More versions")}</button>}
      </li>)}</ul>
      <button class="primary" disabled={!!pending} onClick={()=>apply({request_id:crypto.randomUUID(),source:service==="file"?"file":service+":"+id.trim(),items:transfer})}>{selected?t("Перенести выбранное","Import selection"):t("Получить отчёт","Get report")}</button>
     </div>}

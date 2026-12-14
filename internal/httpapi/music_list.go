@@ -11,12 +11,19 @@ import (
 func (s *Server) handlePreviewList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var req struct {
-		Format   string `json:"format"`
-		Text     string `json:"text"`
-		Name     string `json:"name"`
-		SourceID string `json:"source_id"`
+		ChoiceOffset int    `json:"choice_offset"`
+		Format       string `json:"format"`
+		Text         string `json:"text"`
+		Name         string `json:"name"`
+		SourceID     string `json:"source_id"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// Additional pages are looked up by one artist/title pair from the
+	// preview. Never re-download a remote playlist to page through versions.
+	if req.ChoiceOffset < 0 || req.ChoiceOffset > 1_000_000 || (req.ChoiceOffset > 0 && req.Format != "json") {
+		writeError(w, 422, "invalid_list", "Invalid choice offset")
 		return
 	}
 	var entries []musiclist.Item
@@ -47,7 +54,11 @@ func (s *Server) handlePreviewList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "invalid_list", err.Error())
 		return
 	}
-	rows, err := s.store.PreviewList(r.Context(), userIDFrom(r.Context()), entries)
+	if req.ChoiceOffset > 0 && (len(entries) != 1 || entries[0].Kind != "track") {
+		writeError(w, 422, "invalid_list", "Specify a single track for paging")
+		return
+	}
+	rows, err := s.store.PreviewList(r.Context(), userIDFrom(r.Context()), entries, req.ChoiceOffset)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

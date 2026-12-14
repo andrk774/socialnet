@@ -10,7 +10,7 @@ void(async()=>{
   while(!stopped&&round++<200){
    if(location.href!==startURL)throw Error('Страница изменилась. Откройте нужный список и начните сбор заново.');
    const text=(document.body.innerText||'').replace(panel.innerText||'\u0000','');
-   if(/Что-то пошло не так|При загрузке аудиозаписи произошла ошибка/.test(text)||/Ошибка\s+50[0234]/i.test(document.title))throw Error('источника не загрузил музыку. Сбор остановлен; повторите после восстановления страницы.');
+   if(/Что-то пошло не так|При загрузке аудиозаписи произошла ошибка/.test(text)||/Ошибка\s+50[0234]/i.test(document.title))throw Error('Сервис не загрузил музыку. Сбор остановлен; повторите после восстановления страницы.');
    const scan=SocialnetVK.collect();scan.items.forEach(t=>keys.add(t.key));
    const r=await chrome.runtime.sendMessage({op:'collectBatch',items:scan.items});if(r.error)throw Error(r.error);if(stopped)break;
    status.textContent=`Найдено в этом проходе: ${keys.size}. Всего в списке: ${r.count}; с аудиофайлом: ${r.available}. Прокручиваем страницу…`;

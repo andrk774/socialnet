@@ -4,7 +4,7 @@
   async function connect(api){
     let current=null;
     const signedIn=async()=>{
-      if(!await api.refresh()){current=null;throw Error('Сначала войдите в socialnet.');}
+      if(!await api.refresh()){current=null;throw Error('Сначала войдите в SocialNet.');}
       const user=await api.get('/users/me');
       if(!Number.isSafeInteger(user?.id)||user.id<=0){current=null;throw Error('Не удалось подтвердить аккаунт SocialNet.');}
       return user;

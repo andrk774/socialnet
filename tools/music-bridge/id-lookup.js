@@ -19,7 +19,7 @@ globalThis.VKTrackLookup=(()=>{
       /\.(m3u8|mpd)$/i.test(u.pathname)?u.href:null;}catch{return null;}
   }
   function record(raw,key){
-    if(!raw||typeof raw!=='object')throw Error('источника не вернул сведения о треке.');
+    if(!raw||typeof raw!=='object')throw Error('Сервис не вернул сведения о треке.');
     const a=Array.isArray(raw)?{id:raw[0],owner_id:raw[1],url:raw[2],title:raw[3],artist:raw[4],duration:raw[5]}:raw;
     for(const field of ['id','owner_id'])if(typeof a[field]==='number'&&!Number.isSafeInteger(a[field]))throw Error('Сервис вернул некорректный ID.');
     if(identity(`${a.owner_id}_${a.id}`)!==identity(key))throw Error('Ответ источника относится к другому треку. Результат отклонён.');
@@ -75,7 +75,7 @@ globalThis.VKTrackLookup=(()=>{
       return apiResult(json,key);
     }catch(e){
       if(signal?.aborted)throw Error('Поиск отменён.');
-      if(controller.signal.aborted)throw Error('источника не ответил за 15 секунд. Повторите поиск.');
+      if(controller.signal.aborted)throw Error('Сервис не ответил за 15 секунд. Повторите поиск.');
       if(e instanceof TypeError)throw Error('Не удалось связаться с внешней платформой. Проверьте соединение.');
       throw e;
     }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);token='';}

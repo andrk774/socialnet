@@ -42,6 +42,14 @@ internal fun readMusicList(input:java.io.InputStream):String {
  return data.toByteArray().decodeToString(throwOnInvalidSequence=true).also{require(it.isNotBlank())}
 }
 
+internal suspend fun SocialnetApi.matchTransferTracks(owner:String,entries:List<MusicTransferEntry>,offset:Int=0):List<JSONObject> {
+ val records=JSONArray()
+ for(entry in entries)records.put(JSONObject().put("artist",entry.artist).put("title",entry.title))
+ val payload=JSONObject().put("format","json").put("text",records.toString())
+ if(offset>0)payload.put("choice_offset",offset)
+ return libraryImport(owner,"preview",payload).objectItems().also{check(it.size==entries.size)}
+}
+
 private fun nameOf(v:JSONObject)=listOf(v.optString("artist"),v.optString("title")).filter{it.isNotBlank()}.joinToString(" — ")
 private fun statusLabel(s:String)=when(s){
  "ready"->R.string.transfer_ready
@@ -55,7 +63,7 @@ private fun statusLabel(s:String)=when(s){
  "track"->R.string.transfer_track
  else->R.string.transfer_skipped
 }
-private data class MusicRow(val item:JSONObject,val status:String,val choices:List<JSONObject>,val choice:String,val enabled:Boolean){
+private data class MusicRow(val item:JSONObject,val status:String,val choices:List<JSONObject>,val choice:String,val enabled:Boolean,val nextOffset:Int){
  val include get()=enabled&&(status=="ready"||status=="choose"&&choice.isNotBlank())
  fun payload()=JSONObject(item.toString()).put("track_id",choice).put("skip",!include&&status!="missing")
 }
@@ -191,7 +199,7 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
         val res=api.libraryImport(owner,"preview",payload)
         rows=res.objectItems().map{r->
          val value=r.getJSONObject("item");val state=r.getString("status")
-         MusicRow(value,state,r.objectItems("choices"),value.optString("track_id"),state=="ready")
+         MusicRow(value,state,r.objectItems("choices"),value.optString("track_id"),state=="ready",r.optInt("next_choice_offset"))
         }
        }}
       }){Text(stringResource(R.string.transfer_preview))}
@@ -224,6 +232,12 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
          Text((if(r.choice==cid)"✓ " else "")+"#"+(choice+1)+" · "+c.optInt("seconds")+" "+stringResource(R.string.transfer_seconds))
         }
        }
+       if(r.nextOffset>0)TextButton(enabled=!busy,onClick={scope.launch{execute{
+        val entry=MusicTransferEntry(r.item.getString("artist"),r.item.getString("title"))
+        val page=api.matchTransferTracks(owner,listOf(entry),r.nextOffset).single()
+        val choices=(r.choices+page.objectItems("choices")).distinctBy{it.getString("id")}
+        rows=rows.toMutableList().also{it[n]=r.copy(choices=choices,nextOffset=page.optInt("next_choice_offset"))}
+       }}}){Text(stringResource(R.string.transfer_more_versions))}
       }
      }
      report?.let{res->

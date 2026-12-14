@@ -33,7 +33,7 @@ document.getElementById('previewAudio').onclick=()=>action(async()=>{
 document.getElementById('findAudio').onclick=()=>action(findAudio);
 async function findAudio(){
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-  if(!SocialnetVK.vkPage(tab?.url))throw Error('Откройте музыку источника и включите трек.');
+  if(!SocialnetVK.vkPage(tab?.url))throw Error('Откройте музыку в исходном сервисе и включите трек.');
   const network=await chrome.runtime.sendMessage({op:'networkAudio',tabId:tab.id});
   if(network.error)throw Error(network.error);
   resetPreview();audioTrack=null;audioCandidates=[];document.getElementById('audioCandidates').hidden=true;
@@ -50,7 +50,7 @@ async function findAudio(){
   audioCandidates=audioCandidates.filter(r=>!(excluded.urls||[]).includes(r.url));
   const select=document.getElementById('audioChoice');select.replaceChildren();
   const placeholder=document.createElement('option');placeholder.value='-1';placeholder.textContent='Выберите файл для прослушивания';select.append(placeholder);
-  document.getElementById('candidateTrack').textContent=`Ищем песню из источника: ${audioTrack.artist} — ${audioTrack.title}. Выбранный файл пока НЕ опознан.`;
+  document.getElementById('candidateTrack').textContent=`Ищем песню: ${audioTrack.artist} — ${audioTrack.title}. Выбранный файл пока НЕ опознан.`;
   audioCandidates.forEach((r,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=`${i+1}. ${r.domain} — ${r.source}`;select.append(o);});
   document.getElementById('audioURL').value='';document.getElementById('audioURL').hidden=true;
   document.getElementById('audioCandidates').hidden=!audioCandidates.length;
@@ -68,18 +68,18 @@ document.getElementById('useAudio').onclick=()=>action(async()=>{
   if(!audioTrack||verified.disabled||!verified.checked)throw Error('Сначала прослушайте выбранный файл и подтвердите совпадение песни.');
   const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',files:['playing.js']});
   const raw=result?.result?.raw;
-  if(SocialnetVK.track(raw)?.key!==audioTrack.key)throw Error('В источника уже другой трек. Повторите поиск: старая ссылка не будет присвоена новой песне.');
+  if(SocialnetVK.track(raw)?.key!==audioTrack.key)throw Error('В исходном сервисе уже играет другой трек. Повторите поиск: старая ссылка не будет присвоена новой песне.');
   const track={...audioTrack,url:SocialnetVK.audioURL(chosen.url),reason:''};
   if(!track?.url)throw Error('Текущий трек не распознан. Включите песню и повторите.');
   if(!confirm(`Вы проверили, что выбранный файл — именно ${track.artist} — ${track.title}? Сохранить эту связь?`))return 'Добавление отменено.';
   preview.pause();
   const r=await chrome.runtime.sendMessage({op:'collect',items:[track],label:document.getElementById('playlist').value});
   if(r.error)throw Error(r.error);
-  return `Добавлен ${track.artist} — ${track.title}. В socialnet получите список заново.`;
+  return `Добавлен ${track.artist} — ${track.title}. В SocialNet обновите список.`;
 });
 document.getElementById("diagnose").onclick=()=>action(async()=>{
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-  if(!SocialnetVK.vkPage(tab?.url))throw Error("Откройте источник и включите трек перед проверкой.");
+  if(!SocialnetVK.vkPage(tab?.url))throw Error("Откройте вкладку с музыкой и включите трек перед проверкой.");
   const [snapshot]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:"MAIN",files:["diagnose.js"]});
   if(typeof snapshot?.result!=="string")throw Error("Не удалось получить диагностику.");
   let transfer;
@@ -89,12 +89,12 @@ document.getElementById("diagnose").onclick=()=>action(async()=>{
     transfer=`Передача в расширение: запись=${!!parsed}, поддерживаемая ссылка=${!!parsed?.url}.\n${SocialnetVK.audioDiagnostic(probe?.result?.raw?.url||probe?.result?.url)}`;
   }catch { transfer="Проверка передачи в расширение завершилась ошибкой."; }
   const report=document.getElementById("diagnostic");
-  report.hidden=false;report.value=snapshot.result+'\n'+transfer;report.focus();report.select();
+  report.hidden=false;report.value='SocialNet · '+chrome.runtime.getManifest().version+'\n'+snapshot.result+'\n'+transfer;report.focus();report.select();
   return "Отчёт готов. Скопируйте выделенный текст и пришлите его в чат.";
 });
 document.getElementById("playing").onclick=()=>action(async()=>{
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-  if(!SocialnetVK.vkPage(tab?.url))throw Error("Откройте музыку источника и включите нужный трек.");
+  if(!SocialnetVK.vkPage(tab?.url))throw Error("Откройте музыку в исходном сервисе и включите нужный трек.");
   const [snapshot]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:"MAIN",files:["playing.js"]});
   const playing=snapshot?.result;
   if(!playing||playing.error)throw Error(playing?.error||"Плеер не ответил.");
@@ -108,7 +108,7 @@ document.getElementById("playing").onclick=()=>action(async()=>{
   if(!confirm(`Добавить аудиофайл: ${track.artist} — ${track.title}?`))return "Добавление отменено.";
   const r=await chrome.runtime.sendMessage({op:"collect",items:[{...track,reason:""}],label:document.getElementById("playlist").value});
   if(r.error)throw Error(r.error);
-  return `Добавлен текущий трек: ${track.artist} — ${track.title}. Доступных файлов: ${r.available}. В socialnet получите список заново.`;
+  return `Добавлен текущий трек: ${track.artist} — ${track.title}. Доступных файлов: ${r.available}. В SocialNet обновите список.`;
 });
 async function action(fn){document.querySelectorAll("button").forEach(b=>b.disabled=true);try{status.textContent=await fn();}catch(e){status.textContent=e.message;}finally{document.querySelectorAll("button").forEach(b=>b.disabled=false);}}
 document.getElementById("collect").onclick=()=>action(async()=>{
@@ -126,11 +126,11 @@ document.getElementById("collect").onclick=()=>action(async()=>{
   return `Добавлено/обновлено: ${scan.result.items.length}. Всего: ${r.count}. Прямой аудиофайл доступен у ${r.available}. ${playerStatus}`;
 });
 document.getElementById("allow").onclick=()=>action(async()=>{
-  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!SocialnetVK.destination(tab?.url))throw Error("Откройте вкладку вашего socialnet по HTTPS и повторите. Для локального запуска поддерживается HTTP на любом порту.");
+  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!SocialnetVK.destination(tab?.url))throw Error("Откройте вкладку SocialNet по HTTPS и повторите. Для локального запуска поддерживается HTTP на любом порту.");
   const r=await chrome.runtime.sendMessage({op:"allow",tabId:tab.id,origin:new URL(tab.url).origin});if(r.error)throw Error(r.error);
   await chrome.scripting.executeScript({target:{tabId:tab.id},files:["core.js","bridge.js"]});
   await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',files:['auto-import.js']});
-  return "Разрешено на 2 часа. В socialnet открыта очередь: отметьте записи и нажмите «Перенести выбранные в socialnet». Аудио и обложки загружаются автоматически.";
+  return "Разрешено на 2 часа. В SocialNet открыта очередь: отметьте записи и нажмите «Перенести выбранные в SocialNet». Аудио и обложки загружаются автоматически.";
 });
 document.getElementById("clear").onclick=()=>action(async()=>{const r=await chrome.runtime.sendMessage({op:"clear"});if(r.error)throw Error(r.error);return "Список удалён, доступ отключён.";});
 document.getElementById('autoStart').onclick=()=>action(async()=>{

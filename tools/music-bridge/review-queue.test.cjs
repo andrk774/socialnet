@@ -1,15 +1,15 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 test('selected direct transfer imports without preview and reuses saved audio',async()=>{
- const s=await setup();await s.click('Перенести выбранные в socialnet');assert.equal(s.uploads.length,1);assert.ok(s.posts.some(p=>p.path==='/music/imports/playlists'));await s.click('Перенести выбранные в socialnet');assert.equal(s.uploads.length,1);
+ const s=await setup();await s.click('Перенести выбранные в SocialNet');assert.equal(s.uploads.length,1);assert.ok(s.posts.some(p=>p.path==='/music/imports/playlists'));await s.click('Перенести выбранные в SocialNet');assert.equal(s.uploads.length,1);
 });
 test('deselected and unavailable tracks are never uploaded',async()=>{
- const s=await setup();await s.click('Снять выбор');await s.click('Перенести выбранные в socialnet');assert.equal(s.uploads.length,0);const u=await setup({available:false});await u.click('Выбрать доступные');await u.click('Перенести выбранные в socialnet');assert.equal(u.uploads.length,0);
+ const s=await setup();await s.click('Снять выбор');await s.click('Перенести выбранные в SocialNet');assert.equal(s.uploads.length,0);const u=await setup({available:false});await u.click('Выбрать доступные');await u.click('Перенести выбранные в SocialNet');assert.equal(u.uploads.length,0);
 });
 test('direct transfer cover failure retries cover without another track',async()=>{
- const s=await setup({cover:true});await s.click('Перенести выбранные в socialnet');assert.equal(s.uploads.filter(x=>x.path==='/tracks').length,1);s.fix();await s.click('Повторить ошибки');assert.equal(s.uploads.filter(x=>x.path==='/tracks').length,1);assert.equal(s.uploads.filter(x=>x.path.endsWith('/cover')).length,2);
+ const s=await setup({cover:true});await s.click('Перенести выбранные в SocialNet');assert.equal(s.uploads.filter(x=>x.path==='/tracks').length,1);s.fix();await s.click('Повторить ошибки');assert.equal(s.uploads.filter(x=>x.path==='/tracks').length,1);assert.equal(s.uploads.filter(x=>x.path.endsWith('/cover')).length,2);
 });
 test('direct transfer does not duplicate an unknown upload outcome',async()=>{
- const s=await setup({fail:true});await s.click('Перенести выбранные в socialnet');s.fix();await s.click('Перенести выбранные в socialnet');assert.equal(s.uploads.length,1);assert.equal(JSON.parse(s.storage.get('sn-vk-import-7')).phases['audio:2_1'].status,'retry');
+ const s=await setup({fail:true});await s.click('Перенести выбранные в SocialNet');s.fix();await s.click('Перенести выбранные в SocialNet');assert.equal(s.uploads.length,1);assert.equal(JSON.parse(s.storage.get('sn-vk-import-7')).phases['audio:2_1'].status,'retry');
 });
 async function setup({fail=false,cover=false,available=true,coverRepair=false,serverReceipt=null}={}){
  const storage=new Map(),elements=[],uploads=[],posts=[];

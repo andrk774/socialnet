@@ -34,10 +34,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 import org.json.JSONObject
-import java.net.URLEncoder
 
 private val TransferBlue=Color(0xFF2787F5)
-private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<JSONObject>,val selected:String?,val limited:Boolean=false)
+private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<JSONObject>,val selected:String?,val nextOffset:Int)
 
 @Composable internal fun TransferArtwork(modifier:Modifier=Modifier){
  Canvas(modifier){withTransform({scale(size.width/180f,size.height/130f,pivot=Offset.Zero)}){
@@ -82,12 +81,15 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
  if(vk){VkMusicImport(api){vk=false};return}
  var service by rememberSaveable{mutableStateOf<String?>(null)}
  var text by rememberSaveable{mutableStateOf("")};var error by remember{mutableStateOf("")}
+ var owner by remember{mutableStateOf("")}
  var matches by remember{mutableStateOf(emptyList<TransferMatch>())}
  var busy by remember{mutableStateOf(false)};var progress by remember{mutableStateOf("")}
  var help by remember{mutableStateOf(false)}
  var playlist by remember{mutableStateOf(false)};var job by remember{mutableStateOf<Job?>(null)}
  val scope=rememberCoroutineScope();val context=LocalContext.current
- val chosen=matches.mapNotNull{r->r.choices.find{it.optString("id")==r.selected}}.distinctBy{it.optString("id")}
+ val chosen=matches.mapNotNull{r->r.selected?.let{id->
+  JSONObject().put("id",id).put("artist",r.entry.artist).put("title",r.entry.title)
+ }}.distinctBy{it.getString("id")}
  fun back(){job?.cancel();if(service!=null){service=null;matches=emptyList();error=""}else onClose()}
  if(library){MusicListImport(api){library=false};return}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null){job=scope.launch{
@@ -99,18 +101,34 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
    }};matches=emptyList()
   }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}
  }}}
- fun search(){job=scope.launch{
-  busy=true;error="";matches=emptyList()
-  try{val entries=parseTransferList(text)
-   for((i,entry)in entries.withIndex()){
-    ensureActive();progress="Поиск ${i+1} из ${entries.size}"
-    val result=api.request("/search?type=tracks&limit=50&q="+URLEncoder.encode(transferQuery(entry),"UTF-8")).objectItems()
-    ensureActive()
-    val exact=result.filter{transferKey(it.optString("title"))==transferKey(entry.title)&&transferKey(it.optString("artist"))==transferKey(entry.artist)}.distinctBy{it.optString("id")}
-    matches=matches+TransferMatch(entry,exact,if(result.size<50)exact.singleOrNull()?.optString("id") else null,result.size>=50)
-   }
-  }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false;progress=""}
- }}
+ fun search(index:Int?=null){
+  if(busy)return
+  busy=true;error="";progress=context.getString(R.string.transfer_searching)
+  job=scope.launch{
+   try{
+    if(index==null){
+     matches=emptyList()
+     val entries=parseTransferList(text)
+     owner=api.request("/users/me",allowOffline=false).getString("id")
+     val result=api.matchTransferTracks(owner,entries)
+     ensureActive()
+     matches=result.mapIndexed{i,row->
+      val choices=row.objectItems("choices")
+      val selected=if(row.getString("status")=="ready")choices.singleOrNull()?.getString("id") else null
+      TransferMatch(entries[i],choices,selected,row.optInt("next_choice_offset"))
+     }
+    }else{
+     val old=matches[index]
+     val row=api.matchTransferTracks(owner,listOf(old.entry),old.nextOffset).single()
+     ensureActive()
+     val choices=(old.choices+row.objectItems("choices")).distinctBy{it.getString("id")}
+     matches=matches.toMutableList().also{it[index]=old.copy(choices=choices,nextOffset=row.optInt("next_choice_offset"))}
+    }
+   }catch(e:CancellationException){throw e}
+   catch(e:Exception){error=if(e is ApiFailure&&e.status==404)context.getString(R.string.transfer_update_server) else e.message?:context.getString(R.string.transfer_failure)}
+   finally{busy=false;progress=""}
+  }
+ }
  MaterialTheme(colorScheme=MaterialTheme.colorScheme){
  Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false)){
   Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface){Column(Modifier.fillMaxSize().systemBarsPadding()){
@@ -142,19 +160,19 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
      SocialTextField(text,{text=it;matches=emptyList()},modifier=Modifier.fillMaxWidth(),enabled=!busy,label={Text("Список треков")},placeholder={Text("Исполнитель — Название песни")},minLines=4,maxLines=8)
      OutlinedButton(onClick={picker.launch(arrayOf("text/plain"))},enabled=!busy){Icon(Icons.Default.Description,null);Spacer(Modifier.width(8.dp));Text("Выбрать TXT-файл")}
      if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text(progress);TextButton(onClick={job?.cancel()}){Text("Остановить")}}
-     else Button(onClick=::search,enabled=text.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Найти совпадения")}
+     else Button(onClick={search()},enabled=text.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Найти совпадения")}
      if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
      if(matches.isNotEmpty())Text("Проверьте результат · выбрано ${chosen.size}",fontWeight=FontWeight.Bold)
      matches.forEachIndexed{index,r->
       Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.fillMaxWidth()){
        Column(Modifier.padding(16.dp)){
         Text(r.entry.title,fontWeight=FontWeight.SemiBold);Text(r.entry.artist,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(r.choices.isEmpty())Text("Нет точного совпадения среди проверенных результатов — пропустим",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(r.limited)Text("Показаны первые 50 результатов. Полнота поиска не подтверждена; проверьте версию вручную.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(r.choices.isEmpty())Text(stringResource(R.string.transfer_missing),color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(r.choices.size>1)Text("Несколько версий — выберите одну")
         r.choices.forEach{candidate->val id=candidate.optString("id")
-         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=r.selected==id,enabled=!busy,onCheckedChange={checked->matches=matches.mapIndexed{i,m->if(i==index)m.copy(selected=if(checked)id else null)else m}});Text(candidate.optString("title")+" · "+candidate.optInt("duration_sec")+" с")}
+         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=r.selected==id,enabled=!busy,onCheckedChange={checked->matches=matches.mapIndexed{i,m->if(i==index)m.copy(selected=if(checked)id else null)else m}});Text(r.entry.title+" · "+candidate.getInt("seconds")+" "+stringResource(R.string.transfer_seconds))}
         }
+        if(r.nextOffset>0)TextButton(enabled=!busy,onClick={search(index)}){Text(stringResource(R.string.transfer_more_versions))}
        }
       }
      }
@@ -167,6 +185,6 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
   }}
  }
  if(help)AlertDialog(onDismissRequest={help=false},title={Text("Перенос списка и скачивание")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("1. Подготовьте TXT в UTF-8: одна строка «Исполнитель — Название». До 200 строк и 64 КБ.\n\n2. Выберите файл, найдите совпадения и проверьте версии песен.\n\n3. Добавьте выбранное в плейлист. Откройте его на вкладке «Плейлисты» и нажмите «Скачать весь плейлист» для прослушивания в SocialNet без сети.\n\nДля выгрузок Spotify JSON, CSV и M3U откройте «Плейлисты и избранное». В этом поле принимается список названий в TXT. Офлайн-загрузки исходного приложения не являются файлами для импорта.")}},confirmButton={TextButton(onClick={help=false}){Text("Понятно")}})
- if(playlist)PlayerPlaylistDialog(api,chosen){playlist=false}
+ if(playlist)PlayerPlaylistDialog(api,chosen,transferOwner=owner){playlist=false}
  }
 }

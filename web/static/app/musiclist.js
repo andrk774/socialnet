@@ -109,6 +109,18 @@ export function MusicList({ owner, done }) {
             setRows(response.items);
         });
     }
+    function loadVersions(row, index) {
+        void request(async () => {
+            const track = { artist: row.item.artist, title: row.item.title };
+            const result = await post(root + "preview", {
+                format: "json", text: JSON.stringify([track]), choice_offset: row.next_choice_offset
+            });
+            valid();
+            const page = result.items[0];
+            const choices = [...new Map([...(row.choices || []), ...(page.choices || [])].map(c => [c.id, c])).values()];
+            setRows(old => old.map((r, i) => i === index ? { ...r, choices, next_choice_offset: page.next_choice_offset } : r));
+        });
+    }
     function apply(data) {
         void request(async () => {
             remember(data);
@@ -185,7 +197,8 @@ export function MusicList({ owner, done }) {
                                 " \u00B7 ",
                                 c.seconds,
                                 " ",
-                                t("с", "s"))))))),
+                                t("с", "s")))),
+                        !!rows[i].next_choice_offset && h("button", { type: "button", class: "ghost", onClick: () => loadVersions(rows[i], i) }, t("Ещё версии", "More versions"))))),
                     h("button", { class: "primary", disabled: !!pending, onClick: () => apply({ request_id: crypto.randomUUID(), source: service === "file" ? "file" : service + ":" + id.trim(), items: transfer }) }, selected ? t("Перенести выбранное", "Import selection") : t("Получить отчёт", "Get report")))),
             busy && h("p", { role: "status" }, offline ? t("Ждём подключения", "Waiting for connection") : t("Обработка…", "Processing…")),
             offline && h("button", { class: "ghost", onClick: () => abort.current?.abort() }, t("Приостановить", "Pause")),
