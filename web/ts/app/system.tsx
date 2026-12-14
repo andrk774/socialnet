@@ -8,7 +8,7 @@ import { SMTPPanel } from "./smtp.js";
 import { TURNPanel } from "./turn.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { get } from "./api.js";
+import { get,post,put } from "./api.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { KubernetesPanel } from "./kubernetes.js";
 
@@ -18,13 +18,65 @@ interface SystemState {
  requests: number; errors_5xx: number; mean_latency_ms: number;
  pool: Record<string, number>; queues: Record<string, number> | null; backup: Record<string, number> | null;
 }
+interface ScannerStatus {
+ shared:boolean; target:string; targets?:string[]; timeout:number; invalid:boolean; disabled:boolean;
+}
+function AntivirusPanel(){
+ const en=useLocale()==="en";
+ const [info,setInfo]=useState<ScannerStatus|null>(null);
+ const [revision,reload]=useState(0);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState<Error|null>(null);
+ const [message,show]=useState("");
+ useEffect(()=>{
+  const controller=new AbortController();
+  setError(null);
+  get<ScannerStatus>("/admin/antivirus",controller.signal).then(setInfo).catch(e=>{if(!controller.signal.aborted)setError(e)});
+  return ()=>controller.abort();
+ },[revision]);
+ if(!info)return error?<div><ErrorLine error={error}/><button onClick={()=>reload(revision+1)}>{en?"Retry":"Повторить"}</button></div>:<Loading/>;
+ const state=info;
+ function edit(update:Partial<ScannerStatus>){
+  setInfo({...state,...update});setError(null);show(en?"Unsaved changes":"Изменения не сохранены.");
+ }
+ async function submit(save:boolean){
+  if(busy||state.disabled||save&&state.shared)return;
+  const body=state.shared?{}:{target:state.target,timeout:state.timeout};
+  setBusy(true);setError(null);show(en?"Checking a sample file…":"Проверяем тестовый файл…");
+  try{
+   if(save)setInfo(await put<ScannerStatus>("/admin/antivirus",body));
+   else await post("/admin/antivirus/test",body);
+   show(save?(en?"Scanner verified. Settings saved.":"Проверка пройдена. Настройки сохранены."):(en?"Sample checked by ClamAV.":"ClamAV проверил тестовый файл."));
+  }catch(e){setError(e as Error);show("")}
+  finally{setBusy(false)}
+ }
+ const disabled=busy||state.disabled||(!state.shared&&(!Number.isInteger(state.timeout)||state.timeout<5||state.timeout>180));
+ return <section class="music-panel" aria-label="ClamAV">
+  {state.shared?<div class="row">
+   <a href="https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus" target="_blank" rel="noopener noreferrer">{t("system.clamav")}</a>
+   <span class="muted">{t("system.clamavHint")}</span>
+  </div>:<>
+   <h3>{en?"File scanning · Local ClamAV":"Проверка файлов · Свой ClamAV"}</h3>
+   <p class="muted">{en?"Choose a scanner approved by your server operator.":"Выберите сканер из списка разрешённых владельцем сервера."}</p>
+   <div class="row">
+    <label>{en?"Scanner address":"Адрес сканера"}<select disabled={busy} value={state.target} onChange={e=>edit({target:e.currentTarget.value})}>{state.targets?.map(a=><option key={a} value={a}>{a}</option>)}</select></label>
+    <label>{en?"Timeout (5–180 s)":"Время ожидания (5–180 с)"}<input type="number" min={5} max={180} disabled={busy} value={state.timeout||""} onInput={e=>edit({timeout:Number(e.currentTarget.value)})}/></label>
+   </div>
+  </>}
+  {state.disabled&&<p>{en?"Scanning disabled by server configuration.":"Проверка отключена в конфигурации сервера."}</p>}
+  {state.invalid&&<p>{en?"Invalid settings. Select an available scanner.":"Настройки недействительны. Выберите доступный сканер."}</p>}
+  <div class="row">
+   <button type="button" class="ghost" disabled={disabled} onClick={()=>submit(false)}>{en?"Test connection":"Проверить подключение"}</button>
+   {!state.shared&&<button type="button" class="primary" disabled={disabled} onClick={()=>submit(true)}>{en?"Test and save":"Проверить и сохранить"}</button>}
+  </div>
+  <span role="status">{message}</span><ErrorLine error={error}/>
+ </section>;
+}
+
 export function SystemTab() {
  useLocale();
  return <>
-  {can("system.manage") && <div class="music-panel row">
-   <a href="https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus" target="_blank" rel="noopener noreferrer">{t("system.clamav")}</a>
-   <span class="muted">{t("system.clamavHint")}</span>
-  </div>}
+  {can("system.manage") && <AntivirusPanel/>}
   {can("system.read") && <SystemMonitor/>}
  </>;
 }

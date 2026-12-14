@@ -25,6 +25,7 @@ class MusicSession private constructor(private val context:Context){
  }
  private val api=MobileSync.get(context).api
  private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+ var queueTitle by mutableStateOf("");private set
  var queue by mutableStateOf(listOf<JSONObject>());private set
  var index by mutableStateOf(0);private set
  val current get()=queue.getOrNull(index)
@@ -64,7 +65,7 @@ class MusicSession private constructor(private val context:Context){
   if(queue.isEmpty()){prefs.edit().remove(key).apply();return}
   val start=(index-50).coerceAtLeast(0);val window=queue.drop(start).take(200)
   val ids=org.json.JSONArray();window.forEach{ids.put(it.optString("id"))}
-  prefs.edit().putString(key,JSONObject().put("ids",ids).put("index",index-start).put("elapsed",elapsed).put("shuffle",shuffle).put("repeat",repeat).put("repeatAll",repeatAll).toString()).apply()
+  prefs.edit().putString(key,JSONObject().put("ids",ids).put("source",queueTitle).put("index",index-start).put("elapsed",elapsed).put("shuffle",shuffle).put("repeat",repeat).put("repeatAll",repeatAll).toString()).apply()
  }
  private suspend fun restoreQueue(owner:Long){
   if(queue.isNotEmpty())return
@@ -79,7 +80,7 @@ class MusicSession private constructor(private val context:Context){
    if(track!=null){if(i==saved.optInt("index")){selected=restored.size;found=true};restored.add(track)}
   }
   if(restored.isEmpty())return
-  queue=restored;index=selected;shuffle=saved.optBoolean("shuffle");repeat=saved.optBoolean("repeat");repeatAll=saved.optBoolean("repeatAll")
+  queueTitle=saved.optString("source").take(180);queue=restored;index=selected;shuffle=saved.optBoolean("shuffle");repeat=saved.optBoolean("repeat");repeatAll=saved.optBoolean("repeatAll")
   shuffledPlayed.clear();queue.take(index+1).forEach{shuffledPlayed.add(it.optString("id"))}
   pendingSeek=if(found)saved.optInt("elapsed").coerceAtLeast(0)else 0
   // Restoring the library never starts audio or a foreground service on its own.
@@ -208,7 +209,7 @@ class MusicSession private constructor(private val context:Context){
  fun removeDownloads(tracks:List<JSONObject>)=downloadAction{store->tracks.forEach{store.remove(it)}}
  fun changeWifiDownloads(value:Boolean)=downloadAction{it.setWifiOnly(value)}
  fun openShared(track:JSONObject){
-  selectionEpoch++;releasePlayer();job?.cancel();queue=listOf(track);index=0;elapsed=0;pendingSeek=0;duration=track.optInt("duration_sec")*1000
+  selectionEpoch++;releasePlayer();job?.cancel();queueTitle=context.getString(R.string.player_shared_track);queue=listOf(track);index=0;elapsed=0;pendingSeek=0;duration=track.optInt("duration_sec")*1000
   startPaused=true;playRequested=false;loading=false;error="";playbackFailure=null;shuffle=false
   persistQueue(true);changed?.invoke()
  }
@@ -238,14 +239,21 @@ class MusicSession private constructor(private val context:Context){
   try{context.startForegroundService(Intent(context,MusicPlaybackService::class.java).setAction(action));transport.connect()}
   catch(e:Exception){error="Не удалось запустить фоновый плеер";loading=false;playRequested=false;changed?.invoke()}
  }
- fun start(list:List<JSONObject>,position:Int,preserveHistory:Boolean=false){
+ fun start(list:List<JSONObject>,position:Int,preserveHistory:Boolean=false,source:String=if(list===queue)queueTitle else ""){
   if(position !in list.indices)return
   selectionEpoch++;pendingSeek=0;startPaused=false;authorizationRetried=false
   if(!preserveHistory)shuffledPlayed.clear()
   shuffledPlayed.add(list[position].optString("id"));job?.cancel();releasePlayer()
-  queue=list.toList();index=position;loading=true;playRequested=true;playbackFailure=null
+  queueTitle=source.trim().take(180);queue=list.toList();index=position;loading=true;playRequested=true;playbackFailure=null
   error="";elapsed=0;duration=0;persistQueue(true);changed?.invoke()
   if(hosted)load()else service("load")
+ }
+ internal fun useTrackMix(seed:JSONObject,mix:List<JSONObject>){
+  if(current!==seed||mix.firstOrNull()!==seed||mix.size<2)return
+  cancelIncoming()
+  queueTitle=context.getString(R.string.player_seed_mix,seed.optString("title")).take(180)
+  queue=mix;index=0;shuffledPlayed.clear();shuffledPlayed.add(seed.optString("id"))
+  persistQueue(true);changed?.invoke()
  }
  internal fun load(){
   check(hosted){"Playback must be owned by MusicPlaybackService"}
@@ -354,7 +362,7 @@ class MusicSession private constructor(private val context:Context){
  internal fun nextPlayback(){val n=if(incomingIndex>=0)incomingIndex else nextIndex();if(n>=0)start(queue,n,true)else pausePlayback()}
  fun enqueue(track:JSONObject,next:Boolean=false){if(queue.isEmpty()){start(listOf(track),0);return};cancelIncoming();val list=queue.toMutableList();list.add(if(next)index+1 else list.size,track);queue=list;persistQueue(true);changed?.invoke()}
  fun moveTrack(from:Int,to:Int){if(from !in queue.indices||to !in queue.indices||from==to)return;cancelIncoming();val list=queue.toMutableList();list.add(to,list.removeAt(from));index=movedPlaybackIndex(index,from,to);queue=list;persistQueue(true);changed?.invoke()}
- fun removeTrack(at:Int){if(at !in queue.indices)return;val list=queue.toMutableList();list.removeAt(at);if(list.isEmpty()){close();return};if(at==index){start(list,at.coerceAtMost(list.lastIndex));return};cancelIncoming();if(at<index)index--;queue=list;persistQueue(true);changed?.invoke()}
+ fun removeTrack(at:Int){if(at !in queue.indices)return;val list=queue.toMutableList();list.removeAt(at);if(list.isEmpty()){close();return};if(at==index){start(list,at.coerceAtMost(list.lastIndex),source=queueTitle);return};cancelIncoming();if(at<index)index--;queue=list;persistQueue(true);changed?.invoke()}
  fun previous(){if(!transport.send(Player.COMMAND_SEEK_TO_PREVIOUS){it.seekToPrevious()})previousPlayback()}
  internal fun previousPlayback(){if(positionMs>3000)seekPlayback(index,0)else if(index>0)start(queue,index-1)}
  fun seek(ms:Int){if(!transport.send(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM){it.seekTo(ms.toLong())})seekPlayback(index,ms.toLong())}
@@ -449,7 +457,7 @@ class MusicSession private constructor(private val context:Context){
   selectionEpoch++;elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
   if(preserveResume&&queue.isNotEmpty())persistQueue(true)
   job?.cancel();releasePlayer();loading=false;playRequested=false;playbackFailure=null
-  queue=emptyList();duration=0;elapsed=0;sleepAt=0
+  queueTitle="";queue=emptyList();duration=0;elapsed=0;sleepAt=0
   if(!preserveResume)persistQueue(true)
   changed?.invoke()
  }

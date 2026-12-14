@@ -87,6 +87,7 @@ private enum class LibraryTab(val label: Int) {
  LaunchedEffect(tab,query){if(tab==LibraryTab.TRACKS || tab==LibraryTab.DOWNLOADED) listState.scrollToItem(0)}
  val library=(tracks+s.downloads+s.cachedTracks).distinctBy{it.optString("id")}
  val source=if(tab==LibraryTab.DOWNLOADED)s.downloads else tracks
+ val sourceLabel=stringResource(if(tab==LibraryTab.DOWNLOADED) R.string.player_downloads else R.string.player_saved_tracks)
  val shown=musicRows(source,query,order)
  val picked=source.filter{it.optString("id") in selected}
  val pickedIds=picked.mapTo(mutableSetOf()){it.getString("id")}
@@ -167,13 +168,13 @@ private enum class LibraryTab(val label: Int) {
      }}
     }}
     if(shown.isNotEmpty()&&!selecting)item{Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-     FilledTonalButton(onClick={s.start(shown,0);onFull()}){Icon(Icons.Default.PlayArrow,null);Text(stringResource(R.string.library_play_all))}
-     OutlinedButton(onClick={s.start(shown.shuffled(),0);onFull()}){Icon(Icons.Default.Shuffle,null);Text(stringResource(R.string.library_shuffle))}
+     FilledTonalButton(onClick={s.start(shown,0,source=sourceLabel);onFull()}){Icon(Icons.Default.PlayArrow,null);Text(stringResource(R.string.library_play_all))}
+     OutlinedButton(onClick={s.start(shown.shuffled(),0,source=sourceLabel);onFull()}){Icon(Icons.Default.Shuffle,null);Text(stringResource(R.string.library_shuffle))}
     }}
     if(!busy&&shown.isEmpty())item{MediaEmpty(Icons.Default.LibraryMusic,if(query.isNotBlank())"Ничего не найдено"else "Пока нет треков",if(query.isNotBlank())"Попробуйте другое название или исполнителя."else if(tab==LibraryTab.DOWNLOADED)"Скачайте музыку через меню трека или массовое выделение."else "Перенесите любимую музыку из других сервисов.",if(query.isBlank()&&tab!=LibraryTab.DOWNLOADED)"Перенести музыку"else null){transfer=true}}
     itemsIndexed(shown,key={_,t->t.getString("id")}){i,t->MusicLibraryRow(api,s,t,selecting,t.getString("id") in selected,
      onSelect={focus.clearFocus();selecting=true;selected=toggleMusicSelection(selected,t.getString("id"))},
-     onPlay={s.start(shown,i);onFull()},onPlaylist={addTracks=listOf(t)},enabled=!changing)}
+     onPlay={s.start(shown,i,source=sourceLabel);onFull()},onPlaylist={addTracks=listOf(t)},enabled=!changing)}
    }
   }
  }}

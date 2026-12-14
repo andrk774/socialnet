@@ -32,4 +32,20 @@
     <string name="player_add">Add lyrics</string>
     <string name="player_edit">Edit lyrics</string>
     <string name="player_saved">Lyrics saved.</string>
+    <string name="player_phone">Phone</string>
+    <string name="player_wired">Wired headset</string>
+    <string name="player_output_playing">Playing on %1$s</string>
+    <string name="player_output_idle">Output · %1$s</string>
+    <string name="player_output_choose">Choose output</string>
+    <string name="player_minimize">Minimize</string>
+    <string name="player_queue_source">Playback queue</string>
+    <string name="player_share_track">Share track</string>
+    <string name="player_shared_track">Shared track</string>
+    <string name="player_seed_mix">Mix based on “%1$s”</string>
+    <string name="player_start_mix">Start track mix</string>
+    <string name="player_mix_empty">No other tracks for this mix</string>
+    <string name="player_personal_mix">My music mix</string>
+    <string name="player_saved_mix">Liked tracks mix</string>
+    <string name="player_downloads">Downloads</string>
+    <string name="player_saved_tracks">My tracks</string>
 </resources>

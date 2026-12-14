@@ -8,15 +8,81 @@ import { SMTPPanel } from "./smtp.js";
 import { TURNPanel } from "./turn.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { get } from "./api.js";
+import { get, post, put } from "./api.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { KubernetesPanel } from "./kubernetes.js";
+function AntivirusPanel() {
+    const en = useLocale() === "en";
+    const [info, setInfo] = useState(null);
+    const [revision, reload] = useState(0);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const [message, show] = useState("");
+    useEffect(() => {
+        const controller = new AbortController();
+        setError(null);
+        get("/admin/antivirus", controller.signal).then(setInfo).catch(e => { if (!controller.signal.aborted)
+            setError(e); });
+        return () => controller.abort();
+    }, [revision]);
+    if (!info)
+        return error ? h("div", null,
+            h(ErrorLine, { error: error }),
+            h("button", { onClick: () => reload(revision + 1) }, en ? "Retry" : "Повторить")) : h(Loading, null);
+    const state = info;
+    function edit(update) {
+        setInfo({ ...state, ...update });
+        setError(null);
+        show(en ? "Unsaved changes" : "Изменения не сохранены.");
+    }
+    async function submit(save) {
+        if (busy || state.disabled || save && state.shared)
+            return;
+        const body = state.shared ? {} : { target: state.target, timeout: state.timeout };
+        setBusy(true);
+        setError(null);
+        show(en ? "Checking a sample file…" : "Проверяем тестовый файл…");
+        try {
+            if (save)
+                setInfo(await put("/admin/antivirus", body));
+            else
+                await post("/admin/antivirus/test", body);
+            show(save ? (en ? "Scanner verified. Settings saved." : "Проверка пройдена. Настройки сохранены.") : (en ? "Sample checked by ClamAV." : "ClamAV проверил тестовый файл."));
+        }
+        catch (e) {
+            setError(e);
+            show("");
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    const disabled = busy || state.disabled || (!state.shared && (!Number.isInteger(state.timeout) || state.timeout < 5 || state.timeout > 180));
+    return h("section", { class: "music-panel", "aria-label": "ClamAV" },
+        state.shared ? h("div", { class: "row" },
+            h("a", { href: "https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus", target: "_blank", rel: "noopener noreferrer" }, t("system.clamav")),
+            h("span", { class: "muted" }, t("system.clamavHint"))) : h(Fragment, null,
+            h("h3", null, en ? "File scanning · Local ClamAV" : "Проверка файлов · Свой ClamAV"),
+            h("p", { class: "muted" }, en ? "Choose a scanner approved by your server operator." : "Выберите сканер из списка разрешённых владельцем сервера."),
+            h("div", { class: "row" },
+                h("label", null,
+                    en ? "Scanner address" : "Адрес сканера",
+                    h("select", { disabled: busy, value: state.target, onChange: e => edit({ target: e.currentTarget.value }) }, state.targets?.map(a => h("option", { key: a, value: a }, a)))),
+                h("label", null,
+                    en ? "Timeout (5–180 s)" : "Время ожидания (5–180 с)",
+                    h("input", { type: "number", min: 5, max: 180, disabled: busy, value: state.timeout || "", onInput: e => edit({ timeout: Number(e.currentTarget.value) }) })))),
+        state.disabled && h("p", null, en ? "Scanning disabled by server configuration." : "Проверка отключена в конфигурации сервера."),
+        state.invalid && h("p", null, en ? "Invalid settings. Select an available scanner." : "Настройки недействительны. Выберите доступный сканер."),
+        h("div", { class: "row" },
+            h("button", { type: "button", class: "ghost", disabled: disabled, onClick: () => submit(false) }, en ? "Test connection" : "Проверить подключение"),
+            !state.shared && h("button", { type: "button", class: "primary", disabled: disabled, onClick: () => submit(true) }, en ? "Test and save" : "Проверить и сохранить")),
+        h("span", { role: "status" }, message),
+        h(ErrorLine, { error: error }));
+}
 export function SystemTab() {
     useLocale();
     return h(Fragment, null,
-        can("system.manage") && h("div", { class: "music-panel row" },
-            h("a", { href: "https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/antivirus", target: "_blank", rel: "noopener noreferrer" }, t("system.clamav")),
-            h("span", { class: "muted" }, t("system.clamavHint"))),
+        can("system.manage") && h(AntivirusPanel, null),
         can("system.read") && h(SystemMonitor, null));
 }
 function SystemMonitor() {

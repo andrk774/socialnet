@@ -35,11 +35,11 @@ import org.json.JSONObject
  tracks.firstOrNull{it.optString("cover_url").isNotBlank()}?.let{Cover(api,it,Modifier.fillMaxSize())}
  IconButton(onClick=onClose,modifier=Modifier.align(Alignment.TopEnd)){Icon(Icons.Default.Close,"Закрыть исполнителя",tint=Color.White)}
  Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha=.55f)).padding(16.dp)){
- Row(verticalAlignment=Alignment.CenterVertically){Text(name,Modifier.weight(1f),style=MaterialTheme.typography.headlineLarge,color=Color.White);FilledIconButton(onClick={s.start(tracks,0)},enabled=tracks.isNotEmpty()){Icon(Icons.Default.PlayArrow,"Слушать исполнителя")}}
- Row(Modifier.horizontalScroll(rememberScrollState())){TextButton(onClick={s.start(tracks.shuffled(),0)},enabled=tracks.isNotEmpty()){Text("Перемешать",color=Color.White)};TextButton(onClick={share(name)}){Text("Поделиться",color=Color.White)}}
+ Row(verticalAlignment=Alignment.CenterVertically){Text(name,Modifier.weight(1f),style=MaterialTheme.typography.headlineLarge,color=Color.White);FilledIconButton(onClick={s.start(tracks,0,source=name)},enabled=tracks.isNotEmpty()){Icon(Icons.Default.PlayArrow,"Слушать исполнителя")}}
+ Row(Modifier.horizontalScroll(rememberScrollState())){TextButton(onClick={s.start(tracks.shuffled(),0,source=name)},enabled=tracks.isNotEmpty()){Text("Перемешать",color=Color.White)};TextButton(onClick={share(name)}){Text("Поделиться",color=Color.White)}}
  }}}
  item{Surface(shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),color=MaterialTheme.colorScheme.surface){Column(Modifier.fillMaxWidth().padding(16.dp)){Text("Треки исполнителя",style=MaterialTheme.typography.headlineSmall);Text("В вашей медиатеке · ${tracks.size}",color=MaterialTheme.colorScheme.onSurfaceVariant);if(busy)LinearProgressIndicator(Modifier.fillMaxWidth());if(error.isNotBlank())Text(error)}}}
- items(tracks,key={it.getString("id")}){t->ListItem(headlineContent={Text(t.optString("title"))},supportingContent={Text(t.optString("artist"))},leadingContent={Cover(api,t,Modifier.size(52.dp))},trailingContent={IconButton(onClick={selected=t}){Icon(Icons.Default.MoreVert,"Действия с треком")}},modifier=Modifier.clickable{s.start(tracks,tracks.indexOf(t))})}
+ items(tracks,key={it.getString("id")}){t->ListItem(headlineContent={Text(t.optString("title"))},supportingContent={Text(t.optString("artist"))},leadingContent={Cover(api,t,Modifier.size(52.dp))},trailingContent={IconButton(onClick={selected=t}){Icon(Icons.Default.MoreVert,"Действия с треком")}},modifier=Modifier.clickable{s.start(tracks,tracks.indexOf(t),source=name)})}
  }
  }
  selected?.let{t->ModalBottomSheet(onDismissRequest={selected=null}){Column(Modifier.padding(16.dp)){

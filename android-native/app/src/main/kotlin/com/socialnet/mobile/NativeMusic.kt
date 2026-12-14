@@ -6,7 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.AudioFocusRequest
 import android.media.audiofx.Equalizer
-import android.net.Uri
+
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -75,6 +75,26 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
 @Composable fun MusicFull(api:SocialnetApi,s:MusicSession,onClose:()->Unit){
  val context=LocalContext.current
  ObserveMusicAnalysis(s)
+ val mixScope=rememberCoroutineScope()
+ var mixing by remember { mutableStateOf(false) }
+ fun makeMix(seed:JSONObject){
+  if(mixing)return
+  mixing=true
+  mixScope.launch{
+   try{
+    val user=api.request("/users/me").getLong("id")
+    val tags=JSONObject(context.getSharedPreferences("music-discovery",0).getString("genres-$user","{}")?:"{}")
+    val hidden=api.request("/music/preferences").optJSONArray("hidden")?.let{a-> (0 until a.length()).mapTo(mutableSetOf()){a.optString(it)} }.orEmpty()
+    val catalog=api.request("/music/catalog").objectItems()
+    val mix=trackMix(seed,(catalog+s.queue).shuffled(),hidden,{it.optString("id")},{it.optString("artist")},{tags.optString(it.optString("id"))})
+    if(s.current!==seed)return@launch
+    if(mix.size>1)s.useTrackMix(seed,mix)
+    else android.widget.Toast.makeText(context,R.string.player_mix_empty,android.widget.Toast.LENGTH_SHORT).show()
+   }catch(e:CancellationException){throw e}
+   catch(e:Exception){android.widget.Toast.makeText(context,mobileOperationError(e),android.widget.Toast.LENGTH_SHORT).show()}
+   finally{mixing=false}
+  }
+ }
  var artistPage by remember{mutableStateOf<String?>(null)}
  var showLargeCover by rememberSaveable{mutableStateOf(false)}
  var sheet by remember{mutableStateOf("")}
@@ -93,7 +113,8 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
  Surface(Modifier.fillMaxSize(),color=Color(0xFF111918),contentColor=Color.White){
  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(coverColor,coverColor.copy(alpha=.65f),Color(0xFF101218)))).systemBarsPadding().verticalScroll(rememberScrollState())){
- Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.Default.KeyboardArrowDown,"Свернуть",Modifier.size(32.dp))};Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text("ПЛЕЙЛИСТ",style=MaterialTheme.typography.labelMedium,color=Color(0xFFAAAAAA));Text("Мои треки",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)};IconButton(onClick={sheet="tv"}){TvIcon()};IconButton(onClick={s.current?.let{t->shareMusic(context,t)}}){Icon(Icons.Default.Share,"Поделиться",Modifier.size(30.dp))}}
+ MusicPlayerHeader(s,onClose,{sheet="tv"}){s.current?.let{shareMusic(context,it)}}
+ if(mixing)LinearProgressIndicator(Modifier.fillMaxWidth())
  BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=20.dp),contentAlignment=Alignment.Center){
  val side=minOf((maxWidth-32.dp).coerceAtLeast(1.dp),520.dp)
  val pager=rememberPagerState(initialPage=s.index.coerceAtLeast(0),pageCount={s.queue.size})
@@ -139,10 +160,11 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  if(sheet=="actions"){
  s.current?.let{t->
  ListItem(headlineContent={Text(t.optString("title"))},supportingContent={Text(t.optString("artist"))},leadingContent={Cover(api,t,Modifier.size(52.dp))})
- fun share(){context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,t.optString("artist")+" — "+t.optString("title")+"\n"+BuildConfig.SERVER_URL.trimEnd('/')+"/music?track="+Uri.encode(t.optString("id"))),"Поделиться треком"))}
+
  PlayerAction("Добавить в плейлист",Icons.Default.PlaylistAdd){playlist=listOf(t);sheet=""}
  PlayerAction(if(s.downloaded(t))"Удалить скачанную копию"else "Скачать",Icons.Default.Download,enabled=s.downloadState(t).let{it.isBlank()||it=="Повторить"}){if(s.downloaded(t))s.removeDownload(t)else s.download(t);sheet=""}
- PlayerAction("Поделиться треком",Icons.Default.Share){share()}
+ PlayerAction(stringResource(R.string.player_share_track),Icons.Default.Share){shareMusic(context,t)}
+ PlayerAction(stringResource(R.string.player_start_mix),Icons.Default.Shuffle){sheet="";makeMix(t)}
  PlayerAction(artistLabel,Icons.Default.Person,enabled=names.isNotEmpty()){showArtist()}
  PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
  PlayerAction(stringResource(R.string.player_song_lyrics),Icons.Default.Article){sheet="lyrics"}

@@ -32,4 +32,20 @@
     <string name="player_add">Добавить текст</string>
     <string name="player_edit">Редактировать текст</string>
     <string name="player_saved">Текст сохранён.</string>
+    <string name="player_phone">Телефон</string>
+    <string name="player_wired">Проводные наушники</string>
+    <string name="player_output_playing">Играет на %1$s</string>
+    <string name="player_output_idle">Устройство · %1$s</string>
+    <string name="player_output_choose">Выбрать устройство</string>
+    <string name="player_minimize">Свернуть</string>
+    <string name="player_queue_source">Очередь воспроизведения</string>
+    <string name="player_share_track">Поделиться треком</string>
+    <string name="player_shared_track">По ссылке</string>
+    <string name="player_seed_mix">Микс по треку «%1$s»</string>
+    <string name="player_start_mix">Микс по треку</string>
+    <string name="player_mix_empty">Нет других треков для микса</string>
+    <string name="player_personal_mix">Микс по моей музыке</string>
+    <string name="player_saved_mix">Микс из любимых треков</string>
+    <string name="player_downloads">Скачанное</string>
+    <string name="player_saved_tracks">Мои треки</string>
 </resources>

@@ -68,7 +68,7 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
   MusicMixHeader(mode,mix.isNotEmpty(),!busy,user.isNotBlank(),onMode={
    mode=it
    prefs.edit().putString("mix-mode-$user",it.name).apply()
-  },onPlay={session.start(mix.shuffled(),0);onFull()})
+  },onPlay={session.start(mix.shuffled(),0,source=context.getString(when(mode){MixMode.BLEND->R.string.player_personal_mix;MixMode.SAVED->R.string.player_saved_mix;MixMode.DISCOVER->R.string.library_discoveries}));onFull()})
   MusicShortcuts(api,mine,recent,session.downloads,onTracks,{selected=recentTitle to recent},onPlaylists,onDownloads)
  }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(horizontal=16.dp,vertical=12.dp)){
@@ -89,7 +89,7 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
   ModalBottomSheet(onDismissRequest={selected=null}) {
    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
     Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-    TextButton(onClick={selected=null;session.start(songs,0);onFull()}){Text(stringResource(R.string.library_play_all))}
+    TextButton(onClick={selected=null;session.start(songs,0,source=title);onFull()}){Text(stringResource(R.string.library_play_all))}
    }
    LazyColumn(Modifier.fillMaxWidth(),contentPadding=PaddingValues(bottom=20.dp)) {
     itemsIndexed(songs,key={_,t->t.getString("id")}) { index,t ->
@@ -97,7 +97,7 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
       headlineContent={Text(t.optString("title"))},
       supportingContent={Text(t.optString("artist"))},
       leadingContent={Cover(api,t,Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)),emitColor=false)},
-      modifier=Modifier.clickable{selected=null;session.start(songs,index);onFull()}
+      modifier=Modifier.clickable{selected=null;session.start(songs,index,source=title);onFull()}
      )
     }
    }
