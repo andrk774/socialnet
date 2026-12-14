@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -91,11 +92,34 @@ func (s *Store) PreviewList(ctx context.Context, owner int64, items []musiclist.
 
 // All rows in an import are committed together. The same owner and list
 // identity resolve to one playlist on retries, including a lost HTTP reply.
-func (s *Store) SaveList(ctx context.Context, owner int64, source string, items []musiclist.Item) ([]ListResult, error) {
+func (s *Store) SaveList(ctx context.Context, owner int64, source, requestID string, items []musiclist.Item) ([]ListResult, error) {
 	out := make([]ListResult, len(items))
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, owner); err != nil {
 			return err
+		}
+		var hash [32]byte
+		if requestID != "" {
+			data, err := json.Marshal([]any{source, items})
+			if err != nil {
+				return err
+			}
+			hash = sha256.Sum256(data)
+			var previous []byte
+			var statuses []string
+			err = tx.QueryRow(ctx, `SELECT fingerprint,statuses FROM music_list_receipts WHERE user_id=$1 AND request_id=$2`, owner, requestID).Scan(&previous, &statuses)
+			if err == nil {
+				if !bytes.Equal(previous, hash[:]) || len(statuses) != len(items) {
+					return ErrImportConflict
+				}
+				for i, status := range statuses {
+					out[i] = ListResult{Item: items[i], Status: status}
+				}
+				return nil
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 		}
 		playlists := map[string]int64{}
 		for i, v := range items {
@@ -163,6 +187,18 @@ func (s *Store) SaveList(ctx context.Context, owner int64, source string, items 
 			if size > 1000 {
 				return ErrPlaylistLimit
 			}
+		}
+		if requestID != "" {
+			statuses := make([]string, len(out))
+			for i, row := range out {
+				statuses[i] = row.Status
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO music_list_receipts(user_id,request_id,fingerprint,statuses) VALUES($1,$2,$3,$4)`, owner, requestID, hash[:], statuses); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM music_list_receipts WHERE user_id=$1 AND request_id IN (
+                SELECT request_id FROM music_list_receipts WHERE user_id=$1 ORDER BY created_at DESC,request_id OFFSET 20)`, owner)
+			return err
 		}
 		return nil
 	})

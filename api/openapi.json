@@ -33826,6 +33826,10 @@
           },
           "minItems": 1,
           "maxItems": 1000
+         },
+         "request_id": {
+          "type": "string",
+          "format": "uuid"
          }
         },
         "required": [

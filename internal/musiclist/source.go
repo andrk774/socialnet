@@ -18,7 +18,7 @@ var serviceID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,40}$")
 var decimalID = regexp.MustCompile("^[0-9]{1,20}$")
 
 func Public(ctx context.Context, source, id string) ([]Item, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return readPublic(ctx, client, source, strings.TrimSpace(id))

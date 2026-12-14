@@ -468,7 +468,7 @@ music_result = obj(item=music_entry,status=enum("imported","skipped","missing"))
 r("POST", A + "/music/imports/preview", "music", "Предпросмотр списка UTF-8 до 512 КиБ или открытой подборки по ID, до 1000 записей",
   obj(format=music_source,**{"text?":str_,"name?":str_,"source_id?":str_}),resp=obj(items=arr(music_preview)))
 r("POST", A + "/music/imports/apply", "music", "Добавить выбранные совпадения и личное избранное. Вернуть отчёт",
-  obj(source=str_,items={**arr(music_entry),"minItems":1,"maxItems":1000}),resp=obj(items=arr(music_result),counts=obj(imported=int_,missing=int_,skipped=int_)))
+  obj(source=str_,items={**arr(music_entry),"minItems":1,"maxItems":1000},**{"request_id?":uuid}),resp=obj(items=arr(music_result),counts=obj(imported=int_,missing=int_,skipped=int_)))
 r("GET", A + "/music/imports/favorites", "music", "Личные исполнители и альбомы, offset от 0, limit до 50",resp=obj(items=arr(music_entry),more=bool_))
 r("POST", A + "/music/imports/favorites/remove", "music", "Убрать исполнителя или альбом из своего избранного",music_entry,code=204)
 r("GET", A + "/music/imports/capabilities", "music", "Версия и возможности протокола импорта", resp=obj(version=int_,features=arr(str_),minimum_extension=str_))

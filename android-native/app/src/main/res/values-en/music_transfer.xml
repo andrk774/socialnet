@@ -39,4 +39,5 @@
     <string name="transfer_songs">Favorite tracks</string>
     <string name="transfer_data">Playlist data</string>
     <string name="transfer_unavailable">Service unavailable. Check the ID and playlist visibility and try again later.</string>
+    <string name="transfer_seconds">s</string>
 </resources>

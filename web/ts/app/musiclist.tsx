@@ -1,6 +1,6 @@
 import {h} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
-import {get,post} from "./api.js";
+import {ApiError,get,post} from "./api.js";
 import {me} from "./session.js";
 import {useLocale} from "./i18n.js";
 import {resume} from "./musicreceipt.js";
@@ -8,7 +8,7 @@ import {resume} from "./musicreceipt.js";
 type Entry={kind:"track"|"artist"|"album";artist:string;title?:string;playlist?:string;track_id?:string;skip?:boolean};
 type Result={item:Entry;status:string;choices?:{id:string;seconds:number}[]};
 type Report={items:Result[];counts:{imported:number;missing:number;skipped:number}};
-type Pending={source:string;items:Entry[]};
+type Pending={request_id:string;source:string;items:Entry[]};
 const root="/music/imports/";
 const label=(i:Entry)=>[i.artist,i.title].filter(Boolean).join(" — ");
 export function MusicList({owner,done}:{owner:number;done:()=>void}){
@@ -58,13 +58,17 @@ export function MusicList({owner,done}:{owner:number;done:()=>void}){
  async function request(task:()=>Promise<void>){
   if(busy)return;setBusy(true);setError("");
   try{valid();await task();}
-  catch(e){if(active.current&&!abort.current?.signal.aborted)setError(e instanceof Error?e.message:t("Ошибка переноса","Import failed"));}
+  catch(e){if(active.current&&!abort.current?.signal.aborted)setError(
+    e instanceof ApiError&&e.status===502?t("Сервис недоступен. Проверьте, что список открыт, и повторите позже.","Service unavailable. Check that the list is public and try later."):
+    e instanceof ApiError&&e.code==="invalid_list"?t("Проверьте формат, кодировку UTF-8 или ID источника.","Check the format, UTF-8 encoding or source ID."):
+    e instanceof TypeError?t("Нет связи. Повторите после подключения.","Offline. Try again when connected."):
+    e instanceof Error?e.message:t("Ошибка переноса","Import failed"));}
   finally{abort.current=null;if(active.current){setBusy(false);setOffline(false);}}
  }
  function preview(){
   reset();
   void request(async()=>{
-   const response=await post<{items:Result[]}>(root+"preview",{format:service==="file"?format:service,text:service==="file"?text:"",source_id:service==="file"?"":id.trim(),name:name.trim()||options[service]});
+   const response=await post<{items:Result[]}>(root+"preview",{format:service==="file"?format:service,text:service==="file"?text:"",source_id:service==="file"?"":id.trim(),name:name.trim()||(service==="file"?"SocialNet":options[service])});
    valid();setRows(response.items);
   });
  }
@@ -105,7 +109,7 @@ export function MusicList({owner,done}:{owner:number;done:()=>void}){
      <small>{t("UTF-8 · до 512 КиБ и 1 000 строк. Поддерживаются выгрузки Spotify JSON. Для M3U используйте #EXTINF.","UTF-8 · 512 KiB and 1,000 entries maximum. Spotify JSON exports supported. Use #EXTINF in M3U.")}</small>
     </div>:<label>{service.startsWith("deezer-")?t("ID открытого профиля","Public profile ID"):t("ID открытого плейлиста","Public playlist ID")}
       <input value={id} maxLength={40} onInput={e=>{reset();setId(e.currentTarget.value);}}/></label>}
-    <label>{t("Плейлист для треков без списка","Playlist for ungrouped tracks")}<input value={name} maxLength={100} placeholder={options[service]} onInput={e=>{reset();setName(e.currentTarget.value);}}/></label>
+    <label>{t("Плейлист для треков без списка","Playlist for ungrouped tracks")}<input value={name} maxLength={100} placeholder={service==="file"?"SocialNet":options[service]} onInput={e=>{reset();setName(e.currentTarget.value);}}/></label>
     <button class="ghost" disabled={!(service==="file"?text.trim():id.trim())} onClick={preview}>{t("Предпросмотр","Preview")}</button>
     {rows.length>0&&<div>
      <p>{t("Выбрано","Selected")} {selected} / {rows.length}</p>
@@ -116,7 +120,7 @@ export function MusicList({owner,done}:{owner:number;done:()=>void}){
        <option value="">{t("Пропустить","Skip")}</option>{choices?.map((c,n)=><option value={c.id}>#{n+1} · {c.seconds} {t("с","s")}</option>)}
       </select>}
      </li>)}</ul>
-     <button class="primary" disabled={!!pending} onClick={()=>apply({source:service==="file"?"file":service+":"+id.trim(),items:transfer})}>{selected?t("Перенести выбранное","Import selection"):t("Получить отчёт","Get report")}</button>
+     <button class="primary" disabled={!!pending} onClick={()=>apply({request_id:crypto.randomUUID(),source:service==="file"?"file":service+":"+id.trim(),items:transfer})}>{selected?t("Перенести выбранное","Import selection"):t("Получить отчёт","Get report")}</button>
     </div>}
    </fieldset>
    {busy&&<p role="status">{offline?t("Ждём подключения","Waiting for connection"):t("Обработка…","Processing…")}</p>}

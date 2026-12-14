@@ -1,6 +1,6 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { get, post } from "./api.js";
+import { ApiError, get, post } from "./api.js";
 import { me } from "./session.js";
 import { useLocale } from "./i18n.js";
 import { resume } from "./musicreceipt.js";
@@ -88,7 +88,10 @@ export function MusicList({ owner, done }) {
         }
         catch (e) {
             if (active.current && !abort.current?.signal.aborted)
-                setError(e instanceof Error ? e.message : t("Ошибка переноса", "Import failed"));
+                setError(e instanceof ApiError && e.status === 502 ? t("Сервис недоступен. Проверьте, что список открыт, и повторите позже.", "Service unavailable. Check that the list is public and try later.") :
+                    e instanceof ApiError && e.code === "invalid_list" ? t("Проверьте формат, кодировку UTF-8 или ID источника.", "Check the format, UTF-8 encoding or source ID.") :
+                        e instanceof TypeError ? t("Нет связи. Повторите после подключения.", "Offline. Try again when connected.") :
+                            e instanceof Error ? e.message : t("Ошибка переноса", "Import failed"));
         }
         finally {
             abort.current = null;
@@ -101,7 +104,7 @@ export function MusicList({ owner, done }) {
     function preview() {
         reset();
         void request(async () => {
-            const response = await post(root + "preview", { format: service === "file" ? format : service, text: service === "file" ? text : "", source_id: service === "file" ? "" : id.trim(), name: name.trim() || options[service] });
+            const response = await post(root + "preview", { format: service === "file" ? format : service, text: service === "file" ? text : "", source_id: service === "file" ? "" : id.trim(), name: name.trim() || (service === "file" ? "SocialNet" : options[service]) });
             valid();
             setRows(response.items);
         });
@@ -157,7 +160,7 @@ export function MusicList({ owner, done }) {
                     h("input", { value: id, maxLength: 40, onInput: e => { reset(); setId(e.currentTarget.value); } })),
                 h("label", null,
                     t("Плейлист для треков без списка", "Playlist for ungrouped tracks"),
-                    h("input", { value: name, maxLength: 100, placeholder: options[service], onInput: e => { reset(); setName(e.currentTarget.value); } })),
+                    h("input", { value: name, maxLength: 100, placeholder: service === "file" ? "SocialNet" : options[service], onInput: e => { reset(); setName(e.currentTarget.value); } })),
                 h("button", { class: "ghost", disabled: !(service === "file" ? text.trim() : id.trim()), onClick: preview }, t("Предпросмотр", "Preview")),
                 rows.length > 0 && h("div", null,
                     h("p", null,
@@ -183,7 +186,7 @@ export function MusicList({ owner, done }) {
                                 c.seconds,
                                 " ",
                                 t("с", "s"))))))),
-                    h("button", { class: "primary", disabled: !!pending, onClick: () => apply({ source: service === "file" ? "file" : service + ":" + id.trim(), items: transfer }) }, selected ? t("Перенести выбранное", "Import selection") : t("Получить отчёт", "Get report")))),
+                    h("button", { class: "primary", disabled: !!pending, onClick: () => apply({ request_id: crypto.randomUUID(), source: service === "file" ? "file" : service + ":" + id.trim(), items: transfer }) }, selected ? t("Перенести выбранное", "Import selection") : t("Получить отчёт", "Get report")))),
             busy && h("p", { role: "status" }, offline ? t("Ждём подключения", "Waiting for connection") : t("Обработка…", "Processing…")),
             offline && h("button", { class: "ghost", onClick: () => abort.current?.abort() }, t("Приостановить", "Pause")),
             error && h("p", { role: "alert" }, error),

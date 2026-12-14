@@ -147,7 +147,7 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
     name to requireNotNull(context.contentResolver.openInputStream(uri)).use{readMusicList(it)}
    }
    filename=pair.first;input=pair.second
-   if(title.isBlank())title=filename.substringBeforeLast('.').take(100)
+   title=filename.substringBeforeLast('.').take(100)
   }}
  }
  val selected=rows.count{it.include}
@@ -175,8 +175,10 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
       }
       if(source=="file"){
        OutlinedButton(enabled=!busy,onClick={picker.launch(arrayOf("*/*"))}){Text(stringResource(R.string.transfer_file))}
-       if(filename.isNotBlank())Text(filename)
-       SocialTextField(input,{reset();filename="";input=it.take(524289)},Modifier.fillMaxWidth(),enabled=!busy,label={Text(stringResource(R.string.transfer_data))},maxLines=3)
+       if(filename.isNotBlank()){
+        Text(filename)
+        TextButton(enabled=!busy,onClick={reset();filename="";input="";title=""}){Text(stringResource(R.string.transfer_remove))}
+       }else SocialTextField(input,{reset();filename="";input=it.take(524289)},Modifier.fillMaxWidth(),enabled=!busy,label={Text(stringResource(R.string.transfer_data))},maxLines=3)
       }else SocialTextField(id,{reset();id=it.take(40)},Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,label={Text(stringResource(if(source.startsWith("deezer-"))R.string.transfer_profile else R.string.transfer_id))})
       SocialTextField(title,{reset();title=it.take(100)},Modifier.fillMaxWidth(),enabled=!busy,label={Text(stringResource(R.string.transfer_playlist))},singleLine=true)
       Button(enabled=!busy&&(if(source=="file")input.isNotBlank() else id.isNotBlank()),modifier=Modifier.fillMaxWidth(),onClick={
@@ -219,7 +221,7 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
        if(r.status=="choose")r.choices.forEachIndexed{choice,c->
         val cid=c.getString("id")
         TextButton(enabled=!busy,onClick={rows=rows.toMutableList().also{it[n]=r.copy(choice=cid,enabled=true)}}){
-         Text((if(r.choice==cid)"✓ " else "")+"#"+(choice+1)+" · "+c.optInt("seconds")+" s")
+         Text((if(r.choice==cid)"✓ " else "")+"#"+(choice+1)+" · "+c.optInt("seconds")+" "+stringResource(R.string.transfer_seconds))
         }
        }
       }
@@ -235,7 +237,7 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
     }
     if(rows.isNotEmpty()){
      Button(enabled=!busy&&pending.isEmpty(),modifier=Modifier.fillMaxWidth(),onClick={
-      val data=JSONObject().put("source",if(source=="file")source else source+":"+id.trim()).put("items",JSONArray(rows.map{it.payload()}))
+      val data=JSONObject().put("request_id",java.util.UUID.randomUUID().toString()).put("source",if(source=="file")source else source+":"+id.trim()).put("items",JSONArray(rows.map{it.payload()}))
       confirm(data.toString())
      }){Text(if(selected>0)stringResource(R.string.transfer_save)+" · "+selected else stringResource(R.string.transfer_summary))}
     }

@@ -7,7 +7,11 @@ export async function digest(value:string|ArrayBuffer) {
 }
 
 export async function fileReceipt(file:File,artist:string,title:string){
- return "file:"+await digest(JSON.stringify([artist,title,await digest(await file.arrayBuffer())]));
+ // Match the server's file:auto fingerprint, including Go JSON string escaping.
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()));
+ const bytes=btoa(String.fromCharCode(...hash));
+ const data=JSON.stringify([bytes,title,artist]).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+ return "file:"+await digest(data);
 }
 
 export async function importPlaylist(source:string,title:string,check:()=>void){

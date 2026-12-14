@@ -39,4 +39,5 @@
     <string name="transfer_songs">Любимые треки</string>
     <string name="transfer_data">Данные списка</string>
     <string name="transfer_unavailable">Сервис недоступен. Проверьте ID, доступность списка и повторите позже.</string>
+    <string name="transfer_seconds">с</string>
 </resources>

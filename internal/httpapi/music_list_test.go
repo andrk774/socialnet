@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"socialnet/internal/store"
 	"testing"
@@ -38,7 +39,14 @@ func TestMusicImportList(t *testing.T) {
 	}
 	count(0)
 	apply := map[string]any{"items": selected, "source": "file"}
-	for i := 0; i < 2; i++ {
+	apply["request_id"] = "82a8d63b-ffdb-4554-8dae-273dd2625785"
+	for _, i := range []int{0, 0, 1} {
+		if i == 1 {
+			apply["source"] = "other"
+			owner.req("POST", prefix+"apply", apply, 409)
+			apply["source"] = "file"
+			delete(apply, "request_id")
+		}
 		report := owner.req("POST", prefix+"apply", apply, 200)
 		summary := report["counts"].(map[string]any)
 		if summary["missing"] != float64(1) || summary["imported"] != float64(4-i*4) || summary["skipped"] != float64(1+i*4) {
@@ -64,4 +72,27 @@ func TestMusicImportList(t *testing.T) {
 		t.Fatal(got)
 	}
 	owner.req("POST", prefix+"preview", map[string]any{"format": "csv", "text": "bad"}, 422)
+}
+
+func TestMusicImportFileReceipt(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	srv.uploadLimiter = newIPRateLimiter(100, 100)
+	owner := register(t, ts, "fileimport")
+	verifyEmail(t, srv, owner)
+	song := genMedia(t, "music.mp3", "-f", "lavfi", "-i", "sine=frequency=455:duration=1", "-c:a", "libmp3lame")
+	fields := map[string]string{"title": "One", "artist": "A & B", "import_key": "file:auto"}
+	code, first := uploadFile(t, ts, owner, p("/tracks"), "music.mp3", song, fields)
+	if code != 201 {
+		t.Fatalf("upload %d", code)
+	}
+	digest := sha256.Sum256(song)
+	key := fmt.Sprintf("file:%x", importFingerprint(digest[:], fields["title"], fields["artist"]))
+	if got := owner.req("GET", p("/music/imports/tracks/")+key, nil, 200); got["id"] != first["id"] {
+		t.Fatal("unexpected file receipt")
+	}
+	fields["import_key"] = key
+	code, second := uploadFile(t, ts, owner, p("/tracks"), "renamed.mp3", song, fields)
+	if code != 200 || second["id"] != first["id"] {
+		t.Fatal("duplicate after retry", code)
+	}
 }

@@ -58,13 +58,14 @@ func (s *Server) handlePreviewList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleApplyList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var req struct {
-		Source string           `json:"source"`
-		Items  []musiclist.Item `json:"items"`
+		RequestID string           `json:"request_id"`
+		Source    string           `json:"source"`
+		Items     []musiclist.Item `json:"items"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if len(req.Source) > 100 || strings.ContainsRune(req.Source, 0) || musiclist.Validate(req.Items) != nil {
+	if (req.RequestID != "" && !validUUID(req.RequestID)) || strings.TrimSpace(req.Source) == "" || len(req.Source) > 100 || strings.ContainsRune(req.Source, 0) || musiclist.Validate(req.Items) != nil {
 		writeError(w, 422, "invalid_list", "Invalid source or items")
 		return
 	}
@@ -74,7 +75,7 @@ func (s *Server) handleApplyList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rows, err := s.store.SaveList(r.Context(), userIDFrom(r.Context()), req.Source, req.Items)
+	rows, err := s.store.SaveList(r.Context(), userIDFrom(r.Context()), req.Source, req.RequestID, req.Items)
 	if s.musicImportError(w, r, err) {
 		return
 	}
