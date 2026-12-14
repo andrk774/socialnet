@@ -126,7 +126,7 @@ export function MusicDeck(p) {
                 "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u00B7 ",
                 sleep,
                 " \u043C\u0438\u043D")),
-        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(MusicLyrics, { key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist }) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h("div", { class: "deck-share" },
+        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist }) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h("div", { class: "deck-share" },
             h("p", null,
                 p.track.artist,
                 " \u2014 ",

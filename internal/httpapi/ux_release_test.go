@@ -108,9 +108,19 @@ func TestUXTrackLyricsOwnership(t *testing.T) {
 	b.req("PUT", path, map[string]string{"text": "overwrite"}, 403)
 	a.req("PUT", path, map[string]string{"text": strings.Repeat("a", 20001)}, 422)
 	a.req("PUT", path, map[string]string{"text": "one\x00two"}, 422)
+	timed := "[00:00.20]Example\n[00:00.95]Next"
+	for _, got := range []map[string]any{
+		a.req("PUT", path, map[string]string{"text": timed}, 200),
+		b.req("GET", path, nil, 200),
+	} {
+		cues, ok := got["cues"].([]any)
+		if !ok || len(cues) != 2 || cues[0].(map[string]any)["ms"] != float64(200) || got["text"] != timed {
+			t.Fatal(got)
+		}
+	}
 	text := "Original test line\n<script>test only</script>"
 	a.req("PUT", path, map[string]string{"text": text}, 200)
-	if got := b.req("GET", path, nil, 200); got["text"] != text {
+	if got := b.req("GET", path, nil, 200); got["text"] != text || got["cues"] != nil {
 		t.Fatal(got)
 	}
 	if _, err := s.store.Pool().Exec(t.Context(), `UPDATE tracks SET removed_at=now() WHERE id=$1`, id); err != nil {

@@ -1,37 +1,77 @@
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
+import { useLocale } from "./i18n.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
-export function MusicLyrics({ id, title, artist }) {
+function TimedLines({ cues, elapsed, seek }) {
+    const ref = useRef(null);
+    const [follow, setFollow] = useState(true);
+    const en = useLocale() === "en";
+    let active = -1;
+    for (let i = 0; i < cues.length && cues[i].ms <= elapsed * 1000; i++)
+        active = i;
+    useEffect(() => {
+        const list = ref.current;
+        if (!list || !follow || active < 0)
+            return;
+        const row = list.children[active];
+        if (row)
+            list.scrollTop = row.offsetTop - (list.clientHeight - row.clientHeight) / 2;
+    }, [active, follow, cues]);
+    return h(Fragment, null,
+        h("div", { class: "lyrics-timed", ref: ref, onWheel: () => setFollow(false), onTouchMove: () => setFollow(false), onKeyDown: e => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Tab"].includes(e.key))
+                setFollow(false); } }, cues.map((cue, i) => cue.line ?
+            h("button", { key: cue.ms, type: "button", "aria-current": i === active ? "true" : undefined, onClick: () => { seek(cue.ms / 1000); setFollow(true); } }, cue.line) :
+            h("div", { key: cue.ms, "aria-hidden": "true", class: "lyrics-pause" }))),
+        !follow && h("button", { class: "ghost", onClick: () => setFollow(true) }, en ? "Follow lyrics" : "Следить за текстом"));
+}
+export function MusicLyrics({ id, title, artist, elapsed, seek }) {
     const data = useLoad(() => get(`/tracks/${id}/lyrics`), [id]);
     const [editing, setEditing] = useState(false), [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(null), [saved, setSaved] = useState(false);
+    const en = useLocale() === "en", t = (ru, eng) => en ? eng : ru;
+    const status = {
+        instrumental: t("Инструментальная композиция — без текста.", "Instrumental track."),
+        unavailable: t("Поиск текста временно недоступен. Попробуйте позже.", "Lyrics search is temporarily unavailable. Try again later."),
+        not_found: t("Текст песни не найден.", "No matching lyrics found."),
+        missing_metadata: t("Для поиска нужны название песни и исполнитель.", "Lyrics search needs a song title and artist.")
+    };
+    const song = data.data;
     return h("section", { class: "music-lyrics" },
         h("h3", null, title),
         h("p", { class: "muted" }, artist),
         h(ErrorLine, { error: data.error || error }),
-        data.error ? h("button", { class: "ghost", onClick: data.reload }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443") : !data.data ? h(Loading, null) : editing ? h("form", { onSubmit: async (e) => { e.preventDefault(); if (busy)
-                return; setBusy(true); setError(null); try {
-                data.set(await put(`/tracks/${id}/lyrics`, { text }));
-                setEditing(false);
-                setSaved(true);
-            }
-            catch (e) {
-                setError(e);
-            }
-            finally {
-                setBusy(false);
-            } } },
-            h("label", null,
-                "\u0422\u0435\u043A\u0441\u0442 \u043F\u0435\u0441\u043D\u0438",
-                h("textarea", { maxLength: 20000, rows: 14, value: text, disabled: busy, onInput: e => setText(e.currentTarget.value) })),
-            h("p", { class: "muted" }, "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0441\u0442, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0432\u044B \u0432\u043F\u0440\u0430\u0432\u0435 \u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C. \u041F\u0435\u0440\u0435\u043D\u043E\u0441\u044B \u0441\u0442\u0440\u043E\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442\u0441\u044F."),
-            h("button", { class: "primary", disabled: busy }, busy ? "Сохраняем…" : "Сохранить текст"),
-            h("button", { type: "button", class: "ghost", disabled: busy, onClick: () => setEditing(false) }, "\u041E\u0442\u043C\u0435\u043D\u0430")) : h(Fragment, null,
-            data.data.text ? h("div", { class: "music-lyrics-text" }, data.data.text) : h("p", null, data.data.lookup_status === "instrumental" ? "Инструментальная композиция — без текста." : data.data.lookup_status === "unavailable" ? "Поиск текста временно недоступен. Попробуйте позже." : data.data.lookup_status === "not_found" ? "Текст песни не найден." : data.data.lookup_status === "missing_metadata" ? "Для поиска нужны название песни и исполнитель." : "Текст этой песни пока не добавлен."),
-            data.data.source === "LRCLIB" && h("p", { class: "muted" },
-                "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A: ",
+        data.error ? h("button", { class: "ghost", onClick: data.reload }, t("Повторить загрузку", "Retry")) : !song ? h(Loading, null) : editing ?
+            h("form", { onSubmit: async (e) => {
+                    e.preventDefault();
+                    if (busy)
+                        return;
+                    setBusy(true);
+                    setError(null);
+                    try {
+                        data.set(await put(`/tracks/${id}/lyrics`, { text }));
+                        setEditing(false);
+                        setSaved(true);
+                    }
+                    catch (e) {
+                        setError(e);
+                    }
+                    finally {
+                        setBusy(false);
+                    }
+                } },
+                h("label", null,
+                    t("Текст песни", "Lyrics"),
+                    h("textarea", { maxLength: 20000, rows: 14, value: text, disabled: busy, onInput: e => setText(e.currentTarget.value) })),
+                h("p", { class: "muted" }, t("Добавьте текст, который вы вправе публиковать. Поддерживаются отметки времени LRC.", "Only add lyrics you have the right to publish. LRC timestamps are supported.")),
+                h("button", { class: "primary", disabled: busy }, busy ? t("Сохраняем…", "Saving…") : t("Сохранить текст", "Save lyrics")),
+                h("button", { type: "button", class: "ghost", disabled: busy, onClick: () => setEditing(false) }, t("Отмена", "Cancel"))) : h(Fragment, null,
+            song.cues?.length ? h(TimedLines, { cues: song.cues, elapsed: elapsed, seek: seek }) :
+                song.text ? h("div", { class: "music-lyrics-text" }, song.text) : h("p", null, status[song.lookup_status || ""] || t("Текст этой песни пока не добавлен.", "No lyrics added yet.")),
+            song.source === "LRCLIB" && h("p", { class: "muted" },
+                t("Источник", "Source"),
+                " \u00B7 ",
                 h("a", { href: "https://lrclib.net", target: "_blank", rel: "noopener noreferrer" }, "LRCLIB")),
-            data.data.lookup_status === "unavailable" && h("button", { class: "ghost", onClick: data.reload }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u043F\u043E\u0438\u0441\u043A"),
-            data.data.can_edit && h("button", { class: "ghost", onClick: () => { setText(data.data.text); setEditing(true); setSaved(false); } }, data.data.text ? "Редактировать текст" : "Добавить текст"),
-            saved && h("p", { role: "status" }, "\u0422\u0435\u043A\u0441\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D.")));
+            song.lookup_status === "unavailable" && h("button", { class: "ghost", onClick: data.reload }, t("Повторить поиск", "Retry lookup")),
+            song.can_edit && h("button", { class: "ghost", onClick: () => { setText(song.text); setEditing(true); setSaved(false); } }, song.text ? t("Редактировать текст", "Edit lyrics") : t("Добавить текст", "Add lyrics")),
+            saved && h("p", { role: "status" }, t("Текст сохранён.", "Lyrics saved."))));
 }

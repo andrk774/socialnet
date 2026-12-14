@@ -479,8 +479,10 @@ r("POST", A + "/music/imports/restore", "music", "Восстановить св�
 r("GET", A + "/music/imports/duplicates", "music", "До 100 групп по 50 треков с одинаковым хешем исходного файла в своей библиотеке", resp=obj(groups=arr(arr(S("Track"))),more=bool_))
 r("POST", A + "/music/imports/duplicates/merge", "music", "Объединить только свою библиотеку и плейлисты; исходные файлы и чужие ссылки сохраняются", obj(keep_id=uuid,duplicate_ids={**arr(uuid),"minItems":1,"maxItems":49,"uniqueItems":True}), resp=obj(id=uuid,merged=int_,originals_preserved=bool_))
 r("GET", A + "/tracks/{tid}", "music", "Трек", resp=S("Track"))
-r("GET", A + "/tracks/{tid}/lyrics", "music", "Текст песни и возможность редактирования")
-r("PUT", A + "/tracks/{tid}/lyrics", "music", "Сохранить текст песни автором загрузки", body=obj(text={"type":"string","maxLength":20000}))
+track_lyrics = obj(text=str_,can_edit=bool_,**{"cues?":arr(obj(ms=int_,line=str_)),
+  "lookup_status?":enum("found","not_found","unavailable","missing_metadata","instrumental"),"source?":str_,"source_url?":str_})
+r("GET", A + "/tracks/{tid}/lyrics", "music", "Текст или LRC, отметки в миллисекундах и права на редактирование",resp=track_lyrics)
+r("PUT", A + "/tracks/{tid}/lyrics", "music", "Сохранить текст песни автором загрузки", body=obj(text={"type":"string","maxLength":20000}),resp=track_lyrics)
 r("GET", A + "/friends/categories", "social", "Приватные списки моих друзей")
 r("PUT", A + "/friends/{id}/categories", "social", "Назначить списки своему другу", body=obj(categories={"type":"array","items":{"type":"string"}}))
 r("DELETE", A + "/tracks/{tid}", "music", "Удалить свой трек", code=204)

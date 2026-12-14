@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"net/http"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"socialnet/internal/lyrics"
 )
 
 func (s *Server) handleTrackLyrics(w http.ResponseWriter, r *http.Request) {
@@ -43,13 +45,18 @@ func (s *Server) handleTrackLyrics(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	cues := lyrics.Cues(body, t.DurationSec)
 	response := map[string]any{"text": body, "can_edit": canEdit}
 	if r.Method == http.MethodGet && strings.TrimSpace(body) == "" && s.lyrics != nil {
 		found := s.lyrics.Lookup(r.Context(), t.Title, t.Artist, t.DurationSec)
 		response["text"] = found.Text
+		cues = found.Cues
 		response["lookup_status"] = found.Status
 		response["source"] = found.Source
 		response["source_url"] = found.SourceURL
+	}
+	if len(cues) > 0 {
+		response["cues"] = cues
 	}
 	writeJSON(w, 200, response)
 }
