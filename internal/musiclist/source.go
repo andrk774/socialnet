@@ -58,7 +58,9 @@ func readPublic(ctx context.Context, c *http.Client, source, id string) ([]Item,
 			return nil, ErrProvider
 		}
 		b, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
-		resp.Body.Close()
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			return nil, ErrProvider
+		}
 		var page struct {
 			Error json.RawMessage
 			Next  string
