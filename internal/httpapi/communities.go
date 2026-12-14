@@ -365,6 +365,7 @@ func (s *Server) handleMyCommunities(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if typ := r.URL.Query().Get("type"); typ == "" || typ == "users" {
+		q = strings.TrimSpace(strings.TrimPrefix(q, "@"))
 		filter, err := peopleFilter(r.URL.Query())
 		if err != nil {
 			writeError(w, 400, "bad_filter", err.Error())

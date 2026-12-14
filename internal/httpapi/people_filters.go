@@ -15,6 +15,9 @@ func peopleFilter(v url.Values) (store.PeopleFilter, error) {
 	f := store.PeopleFilter{}
 	for key, dest := range map[string]*string{"city": &f.City, "gender": &f.Gender, "work": &f.Work, "education": &f.Education, "school": &f.School, "school_city": &f.SchoolCity, "graduation_year": &f.GraduationYear, "family": &f.Family, "username": &f.Username} {
 		*dest = strings.TrimSpace(v.Get(key))
+		if key == "username" {
+			*dest = strings.TrimSpace(strings.TrimPrefix(*dest, "@"))
+		}
 		if utf8.RuneCountInString(*dest) > 100 {
 			return f, fmt.Errorf("%s is too long", key)
 		}

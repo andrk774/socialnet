@@ -30,6 +30,8 @@ import org.json.JSONObject
  var people by remember(section){mutableStateOf(PeopleFilters())}
  var allPeople by remember(section){mutableStateOf(false)}
  val isPeople=section=="friends"||(section=="search"&&kind=="users")
+ val searchText=if(isPeople)query.trim().removePrefix("@").trim() else query.trim()
+ val searchReady=if(isPeople)people.canSearch(searchText) else searchText.length>=2
  val searchMode=section=="search"||(section=="friends"&&allPeople)
  var rows by remember(section){mutableStateOf(emptyList<JSONObject>())}
  var busy by remember{mutableStateOf(false)}
@@ -39,10 +41,10 @@ import org.json.JSONObject
   error="";busy=true;rows=emptyList()
   try{
    if(searchMode){
-    if(query.trim().length>=2||(isPeople&&people.serverActive&&query.isBlank())){delay(350);val r=api.request("/search?type=$kind&limit=50&q="+java.net.URLEncoder.encode(query.trim(),"UTF-8")+(if(isPeople)people.query() else ""));val a=r.optJSONArray("items");rows=a?.let{(0 until it.length()).map{i->it.getJSONObject(i)}}?:emptyList()}
+    if(searchReady){delay(350);val r=api.request("/search?type=$kind&limit=50&q="+java.net.URLEncoder.encode(searchText,"UTF-8")+(if(isPeople)people.query() else ""));val a=r.optJSONArray("items");rows=a?.let{(0 until it.length()).map{i->it.getJSONObject(i)}}?:emptyList()}
    }else{
     val filteredFriends=section=="friends"&&people.serverActive
-    val path=if(filteredFriends)"/search?type=users&friends_only=true&q="+java.net.URLEncoder.encode(query.trim(),"UTF-8")+people.query()
+    val path=if(filteredFriends)"/search?type=users&friends_only=true&q="+java.net.URLEncoder.encode(searchText,"UTF-8")+people.query()
      else if(section=="friends"){val me=api.request("/users/me");"/users/${me.getLong("id")}/friends"}else "/communities"
     val all=mutableListOf<JSONObject>();var cursor:Long?=null
     do{val page=api.request(path+(if(filteredFriends)"&" else "?")+"limit=50"+(cursor?.let{"&after=$it"}?:""));val a=page.optJSONArray("items");if(a!=null)for(i in 0 until a.length())all.add(a.getJSONObject(i));val next=if(page.isNull("next_cursor"))null else page.optLong("next_cursor");if(next==cursor)break;cursor=next}while(cursor!=null)
@@ -78,8 +80,8 @@ import org.json.JSONObject
   }
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-  val shown=rows.filter{(isPeople||((!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("username").contains(username,true)))&&(searchMode||(isPeople&&people.serverActive)||title(it).contains(query,true))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(if(isPeople)people.alphabetical else alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
-  if(!busy&&shown.isEmpty()&&error.isEmpty())Text(if(searchMode&&query.trim().length<2&&(!isPeople||!people.serverActive))"Введите минимум две буквы или выберите фильтры людей" else "Ничего не найдено")
+  val shown=rows.filter{(isPeople||((!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("username").contains(username,true)))&&(searchMode||(isPeople&&people.serverActive)||title(it).contains(searchText,true)||(isPeople&&it.optString("username").contains(searchText,true)))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(if(isPeople)people.alphabetical else alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
+  if(!busy&&shown.isEmpty()&&error.isEmpty())Text(if(searchMode&&!searchReady)"Введите минимум две буквы или выберите фильтры людей" else "Ничего не найдено")
   if(searchMode&&rows.size>=50)Text("Показаны первые 50 результатов. Уточните поиск.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   LazyColumn{items(shown,key={it.optLong("id")}){x->
    val community=section=="communities"||(section=="search"&&kind=="communities")
