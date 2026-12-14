@@ -23,6 +23,16 @@ func TestPeopleFilters(t *testing.T) {
 	if got := items(viewer.req("GET", search(params), nil, 200)); len(got) != 1 || got[0].(map[string]any)["id"] != float64(person.ID) {
 		t.Fatalf("combined filters: %v", got)
 	}
+	for _, q := range []url.Values{
+		{"type": {"users"}, "username": {" @PERSON "}},
+		{"type": {"users"}, "q": {"p"}, "city": {"Казань"}},
+		{"type": {"users"}, "q": {"@person"}},
+	} {
+		if got := items(viewer.req("GET", search(q), nil, 200)); len(got) != 1 || got[0].(map[string]any)["id"] != float64(person.ID) {
+			t.Fatalf("handle/short query %v: %v", q, got)
+		}
+	}
+	viewer.req("GET", p("/search?type=users&q=p"), nil, 400)
 	params.Del("friends_only")
 	if got := items(stranger.req("GET", search(params), nil, 200)); len(got) != 0 {
 		t.Fatal("private sections affect stranger's results")

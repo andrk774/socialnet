@@ -1198,11 +1198,11 @@ search_models={"users":S("UserCard"),"communities":S("Community"),"tracks":S("Tr
     "routes":obj(id=uuid,title=str_,distance_m=int_,gain_m=int_,author=S("UserCard"),url=str_),"posts":S("Post"),"clips":S("Post"),"videos":S("Video")}
 search_all=obj(**{key:arr(model) for key,model in search_models.items() if key!="clips"})
 R[("GET",A+"/search")].update(summary="Поиск доступных пользователей, сообществ и материалов",resp={"anyOf":[search_all]+[obj(items=nullable(arr(model)) if key in ("tracks","communities") else arr(model)) for key,model in search_models.items()]},parameters=[
-    qparam("q",{"type":"string","maxLength":64},"Обычно 2–64 символа; при активных фильтрах users разрешён пустой запрос или один символ"),
+    qparam("q",{"type":"string","maxLength":64},"Для users начальный @ необязателен. Запрос от 2 до 64 символов, с фильтром пользователей от 0 до 64"),
     qparam("type",enum("users","communities","tracks","hikes","articles","routes","posts","clips","videos","all"),"По умолчанию users; all — до 5 результатов каждого раздела, без отдельного clips"),
     qparam("limit",{"type":"integer","default":20,"minimum":1,"maximum":50},"До 50 результатов"),
     qparam("after",int_,"Курсор id только для users с активными фильтрами; ответ содержит next_cursor"),
-    *[qparam(k,{"type":"string","maxLength":100},desc) for k,desc in {"city":"Город профиля или видимого раздела контактов","work":"Название места работы","school":"Учебное заведение","school_city":"Город учебного заведения","username":"Часть имени пользователя","family":"Семейное положение, точное значение видимого раздела профиля"}.items()],
+    *[qparam(k,{"type":"string","maxLength":100},desc) for k,desc in {"city":"Город профиля или видимого раздела контактов","work":"Название места работы","school":"Учебное заведение","school_city":"Город учебного заведения","username":"Часть имени пользователя с начальным @ или без него","family":"Семейное положение, точное значение видимого раздела профиля"}.items()],
     qparam("gender",enum("Мужской","Женский"),"Пол из видимого раздела профиля"),
     qparam("education",enum("Среднее и дополнительное","Высшее"),"Уровень образования; параметры образования должны совпасть в одной записи"),
     qparam("graduation_year",str_,"Год выпуска от 1900 до текущего года + 10"),

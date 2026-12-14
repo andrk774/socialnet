@@ -22,8 +22,9 @@ internal data class PeopleFilters(
     val work:String="", val education:String="", val school:String="", val schoolCity:String="", val graduationYear:String="",
     val family:String="", val username:String="", val withPhoto:Boolean=false, val alphabetical:Boolean=false,
 ) {
-    val active get() = this != PeopleFilters()
-    val serverActive get() = copy(alphabetical=false) != PeopleFilters()
+    val active get() = alphabetical || serverActive
+    val serverActive get() = query().isNotEmpty()
+    fun canSearch(text:String) = serverActive || text.trim().let { it.codePointCount(0,it.length) >= 2 }
     val error: String? get() = when {
         listOf(ageFrom,ageTo).any { it.isNotEmpty() && (it.toIntOrNull() ?: 0) !in 1..120 } -> "Возраст должен быть от 1 до 120 лет"
         ageFrom.isNotEmpty() && ageTo.isNotEmpty() && ageFrom.toInt() > ageTo.toInt() -> "Возраст «От» не должен быть больше «До»"
@@ -32,7 +33,7 @@ internal data class PeopleFilters(
     }
     fun query():String = linkedMapOf("city" to city,"gender" to gender,"age_from" to ageFrom,"age_to" to ageTo,"work" to work,
         "education" to education,"school" to school,"school_city" to schoolCity,"graduation_year" to graduationYear,"family" to family,
-        "username" to username,"with_photo" to if(withPhoto) "true" else "").filterValues { it.isNotBlank() }
+        "username" to username.trim().removePrefix("@"),"with_photo" to if(withPhoto) "true" else "").filterValues { it.isNotBlank() }
         .entries.joinToString("") { "&${it.key}="+URLEncoder.encode(it.value.trim(),"UTF-8") }
 }
 

@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PeopleFiltersTest {
+    @Test fun filteredShortQueriesAndHandles() {
+        assertTrue(PeopleFilters(city="Казань").canSearch("а"))
+        assertFalse(PeopleFilters(alphabetical=true).canSearch("а"))
+        assertFalse(PeopleFilters(username=" @ ",city="  ").serverActive)
+        assertEquals("&username=anna", PeopleFilters(username=" @anna ").query())
+        assertTrue(PeopleFilters().canSearch("an"))
+    }
     @Test fun rejectInvalidAgeAndAllowOpenRange() {
         assertNotNull(PeopleFilters(ageFrom="50",ageTo="20").error)
         assertNotNull(PeopleFilters(ageFrom="0").error)
