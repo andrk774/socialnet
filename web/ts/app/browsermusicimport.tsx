@@ -1,3 +1,4 @@
+import {importPlaylist,resume} from "./musicreceipt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post, upload } from "./api.js";
@@ -66,12 +67,14 @@ export function VKMusicImport({done}:{done:()=>void}) {
       for(const [key,value] of Object.entries(saved.playlists||{}))if(typeof value==="number"&&Number.isSafeInteger(value)&&value>0)progress.playlists[key]=value;
       const checkpoint=()=>localStorage.setItem(storageKey,JSON.stringify(progress));checkpoint();
       const check=()=>{if(control.current?.signal.aborted||me()?.id!==user)throw Error("Импорт остановлен");};
+      const signal=control.current.signal;
+      const retry=<T,>(fn:()=>Promise<T>)=>resume(fn,check,offline=>setStatus(offline?"Ожидаем подключения…":"Продолжаем перенос…"),signal);
       for(const t of items.filter(t=>selected.includes(t.key)&&t.available)){
         if(control.current.signal.aborted||me()?.id!==user)break;
         try{
           setStatus(`Перенос: ${t.artist} — ${t.title}`);let tid=progress.tracks[t.key];
           if(tid){try{await get(`/tracks/${tid}`);}catch(e){if(e instanceof ApiError&&e.status===404){delete progress.tracks[t.key];tid="";}else throw e;}}
-          if(!tid){const file=await bridge("audio",t.key,control.current.signal) as File;check();const uploaded=await upload<{id:string}>("/tracks",file,{title:t.title,artist:t.artist});tid=uploaded.id;progress.tracks[t.key]=tid;checkpoint();}
+          if(!tid){const file=await bridge("audio",t.key,control.current.signal) as File;check();const uploaded=await retry(()=>upload<{id:string}>("/tracks",file,{title:t.title,artist:t.artist,import_key:"vk:"+t.key}));tid=uploaded.id;progress.tracks[t.key]=tid;checkpoint();}
           let coverWarning="";
           if(t.has_cover){
             try {check();const cover=await bridge("cover",t.key,control.current.signal) as File;check();await upload(`/tracks/${tid}/cover`,cover,{upgrade_only:"true"});
@@ -80,8 +83,8 @@ export function VKMusicImport({done}:{done:()=>void}) {
           for(const name of t.playlists){
             check();let pid=progress.playlists[name];
             if(pid){try{await get(`/playlists/${pid}`);}catch(e){if(e instanceof ApiError&&e.status===404){delete progress.playlists[name];pid=0;}else throw e;}}
-            if(!pid){pid=(await post<{id:number}>("/playlists",{title:name})).id;progress.playlists[name]=pid;checkpoint();}
-            check();await post(`/playlists/${pid}/tracks`,{track_id:tid});
+            if(!pid){pid=await retry(()=>importPlaylist("browser",name,check));progress.playlists[name]=pid;checkpoint();}
+            check();await retry(()=>post(`/playlists/${pid}/tracks`,{track_id:tid}));
           }
           success++;lines.push(`${t.artist} — ${t.title}: перенесён${coverWarning}`);
         }catch(e){lines.push(`${t.title}: ${e instanceof Error?e.message:"ошибка"}`);}

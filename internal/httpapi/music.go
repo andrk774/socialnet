@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -38,11 +39,15 @@ func (s *Server) handleUploadTrack(w http.ResponseWriter, r *http.Request) {
 	}
 	defer up.cleanup()
 	importKey := up.Fields["import_key"]
-	if importKey != "" && !vkImportKey.MatchString(importKey) {
+	if importKey != "" && importKey != "file:auto" && !fileImportKey.MatchString(importKey) && !vkImportKey.MatchString(importKey) {
 		writeError(w, 422, "invalid_import_key", "invalid music import key")
 		return
 	}
 	fingerprint := importFingerprint(up.SHA, up.Fields["title"], up.Fields["artist"])
+
+	if importKey == "file:auto" {
+		importKey = "file:" + hex.EncodeToString(fingerprint)
+	}
 
 	// снятый по жалобе правообладателя файл не загрузить повторно
 	blocked, err := s.store.IsBlocked(r.Context(), up.SHA)

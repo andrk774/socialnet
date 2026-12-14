@@ -43,3 +43,12 @@
 .vk-import-content ol{display:grid;gap:14px;margin:0;padding-left:22px;line-height:1.6}.vk-import-content>div{min-width:0}.vk-import-content ul{overflow-wrap:anywhere}.vk-import-content .ghost{margin:0 8px 8px 0}
 @media(max-width:640px){.import-content,.vk-import-content{padding:16px;gap:20px}.music-file-import>summary,.vk-import>summary{padding:16px;font-size:16px}.import-file-grid{grid-template-columns:1fr}.import-actions{align-items:stretch}.import-actions .import-button{flex:1 1 180px}.import-selection .import-actions{width:100%}.import-selection .import-button{flex-basis:100px}.vk-import-content>.primary{width:100%}.import-note{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.import-chevron,.music-file-import .import-button,.vk-import button{transition:none}}
+
+.music-list fieldset,.music-list fieldset>div,.music-list fieldset label {
+ display:grid;gap:10px;min-width:0;border:0;padding:0;margin:0;
+}
+.music-list fieldset .import-track-list label {display:flex;align-items:center;gap:.5rem;}
+.music-list .import-track-list {max-height:42vh;overflow:auto;overflow-wrap:anywhere}
+.music-list :is(select,textarea,input:not([type=checkbox])) {width:100%;max-width:100%;box-sizing:border-box}
+.music-list select {padding:.65rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px}
+.music-list .import-content {overflow-wrap:anywhere}

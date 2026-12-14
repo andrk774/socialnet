@@ -3,6 +3,8 @@ package com.socialnet.mobile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,7 +54,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
 }
 
 @Composable private fun TransferService(name:String,spotify:Boolean,modifier:Modifier,onClick:()->Unit){
- Column(modifier,horizontalAlignment=Alignment.CenterHorizontally){
+ Column(modifier.clickable(onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally){
   Surface(onClick=onClick,shape=RoundedCornerShape(28.dp),color=if(spotify)Color(0xFFE4F6EB)else Color(0xFFFFF8DE),modifier=Modifier.semantics{contentDescription="Перенести список из $name"}.sizeIn(maxWidth=150.dp).fillMaxWidth().aspectRatio(1f)){
    Box(contentAlignment=Alignment.Center){Canvas(Modifier.size(78.dp)){
     if(spotify){
@@ -75,6 +77,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
 }
 
 @Composable fun MusicTransfer(api:SocialnetApi,onClose:()->Unit){
+ var library by rememberSaveable{mutableStateOf(false)}
  var vk by remember{mutableStateOf(false)}
  if(vk){VkMusicImport(api){vk=false};return}
  var service by rememberSaveable{mutableStateOf<String?>(null)}
@@ -86,6 +89,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
  val scope=rememberCoroutineScope();val context=LocalContext.current
  val chosen=matches.mapNotNull{r->r.choices.find{it.optString("id")==r.selected}}.distinctBy{it.optString("id")}
  fun back(){job?.cancel();if(service!=null){service=null;matches=emptyList();error=""}else onClose()}
+ if(library){MusicListImport(api){library=false};return}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null){job=scope.launch{
   busy=true;error="";try{
    text=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)!!.use{input->
@@ -119,6 +123,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
     if(service==null){
      TransferArtwork(Modifier.align(Alignment.CenterHorizontally).width(180.dp).height(130.dp))
      Text("Перенос музыки",fontSize=28.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
+     Button(onClick={library=true},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.transfer_entry)+" · CSV, JSON, M3U")}
      Button(onClick={vk=true},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.MusicNote,null);Spacer(Modifier.width(10.dp));Text("Из браузера · треки и обложки")}
      Text("Соберите любимые треки в SocialNet",fontSize=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
      Spacer(Modifier.height(12.dp));Text("Откуда перенести?",fontSize=24.sp,fontWeight=FontWeight.SemiBold)
@@ -131,6 +136,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
      TextButton(onClick={service="Другой сервис"}){Text("Из другого сервиса")}
     }else{
      Text("Перенос из $service",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+     OutlinedButton(enabled=!busy,onClick={library=true},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.transfer_formats))}
      TextButton(onClick={help=true}){Text("Как подготовить список и скачать музыку?")}
      Text("Добавьте названия песен: по одной строке в формате «Исполнитель — Название». Прямое подключение аккаунта и импорт по ссылке пока недоступны.",color=MaterialTheme.colorScheme.onSurfaceVariant)
      SocialTextField(text,{text=it;matches=emptyList()},modifier=Modifier.fillMaxWidth(),enabled=!busy,label={Text("Список треков")},placeholder={Text("Исполнитель — Название песни")},minLines=4,maxLines=8)
@@ -160,7 +166,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
    }
   }}
  }
- if(help)AlertDialog(onDismissRequest={help=false},title={Text("Перенос списка и скачивание")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("1. Подготовьте TXT в UTF-8: одна строка «Исполнитель — Название». До 200 строк и 64 КБ.\n\n2. Выберите файл, найдите совпадения и проверьте версии песен.\n\n3. Добавьте выбранное в плейлист. Откройте его на вкладке «Плейлисты» и нажмите «Скачать весь плейлист» для прослушивания в SocialNet без сети.\n\nSpotify предоставляет архив данных JSON; его сначала нужно преобразовать в TXT. Ссылка на плейлист, CSV и JSON здесь напрямую не принимаются. Для Яндекс Музыки нужен такой же список названий. Офлайн-загрузки исходного приложения не являются файлами для импорта.")}},confirmButton={TextButton(onClick={help=false}){Text("Понятно")}})
+ if(help)AlertDialog(onDismissRequest={help=false},title={Text("Перенос списка и скачивание")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("1. Подготовьте TXT в UTF-8: одна строка «Исполнитель — Название». До 200 строк и 64 КБ.\n\n2. Выберите файл, найдите совпадения и проверьте версии песен.\n\n3. Добавьте выбранное в плейлист. Откройте его на вкладке «Плейлисты» и нажмите «Скачать весь плейлист» для прослушивания в SocialNet без сети.\n\nДля выгрузок Spotify JSON, CSV и M3U откройте «Плейлисты и избранное». В этом поле принимается список названий в TXT. Офлайн-загрузки исходного приложения не являются файлами для импорта.")}},confirmButton={TextButton(onClick={help=false}){Text("Понятно")}})
  if(playlist)PlayerPlaylistDialog(api,chosen){playlist=false}
  }
 }

@@ -12,7 +12,8 @@ import (
 )
 
 var vkImportKey = regexp.MustCompile(`^vk:-?[0-9]{1,20}_[0-9]{1,20}$`)
-var playlistImportKey = regexp.MustCompile(`^vk-playlist:[a-f0-9]{64}$`)
+var fileImportKey = regexp.MustCompile(`^file:[a-f0-9]{64}$`)
+var playlistImportKey = regexp.MustCompile(`^(vk|package)-playlist:[a-f0-9]{64}$`)
 
 func importFingerprint(sha []byte, title, artist string) []byte {
 	b, _ := json.Marshal([]any{sha, title, artist})
@@ -21,11 +22,11 @@ func importFingerprint(sha []byte, title, artist string) []byte {
 }
 
 func (s *Server) handleMusicImportCapabilities(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": 1, "features": []string{"playlist_identity", "inspect", "duplicates", "source_hash_restore"}, "minimum_extension": "0.1.44"})
+	writeJSON(w, http.StatusOK, map[string]any{"version": 1, "features": []string{"playlist_identity", "inspect", "duplicates", "source_hash_restore", "list_preview", "file_receipts"}, "minimum_extension": "0.1.44"})
 }
 func (s *Server) handleImportedTrack(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "key")
-	if !vkImportKey.MatchString(key) {
+	if !vkImportKey.MatchString(key) && !fileImportKey.MatchString(key) {
 		writeError(w, 400, "invalid_import_key", "invalid music import key")
 		return
 	}

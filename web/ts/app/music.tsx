@@ -1,3 +1,4 @@
+import { MusicList } from "./musiclist.js";
 import { MusicDeck, RepeatMode } from "./musicdeck.js";
 import { MusicDiscovery } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
@@ -223,6 +224,7 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       {dialogClose(transferDialog)}
       <header class="music-transfer-heading"><span class="music-transfer-badge"><Icon name="download"/></span><div><h2 id="music-transfer-title">Перенос музыки</h2><p id="music-transfer-description">Выберите способ добавления треков и обложек в свою библиотеку.</p></div></header>
       <div class="music-transfer-body">
+        <MusicList key={userId} owner={userId} done={()=>playlists.reload()}/>
         <MusicImport done={()=>{void load();playlists.reload();}}/>
         <VKMusicImport done={()=>{void load();playlists.reload();}}/>
       </div>

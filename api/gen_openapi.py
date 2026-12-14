@@ -459,10 +459,21 @@ r("PUT", A + "/admin/users/{id}/profile", "admin", "Edit user profile", obj(firs
 r("PUT", A + "/admin/users/{id}/password", "admin", "Assign a temporary password, revoke sessions and require email reset before login", obj(password=str_), None, 204)
 r("POST", A + "/admin/wallet/mint", "wallet", "Начислить монеты (админ)", obj(user_id=int_, **money), S("TxResult"), 201)
 # --- музыка ---
-r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ); повтор import_key возвращает существующий трек (200), другой файл с тем же ключом — 409", resp=S("Track"), code=201, content=upload_form(**{"title?": str_, "artist?": str_, "import_key?": {"type":"string", "pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"}}))
+r("POST", A + "/tracks", "music", "Загрузить трек (до 50 МБ); повтор import_key возвращает существующий трек (200), другой файл с тем же ключом — 409", resp=S("Track"), code=201, content=upload_form(**{"title?": str_, "artist?": str_, "import_key?": {"type":"string", "pattern":r"^(?:file:auto|file:[a-f0-9]{64}|vk:-?[0-9]{1,20}_[0-9]{1,20})$"}}))
+music_entry = obj(kind=enum("track","artist","album"),artist=str_,**{"title?":str_,"track_id?":str_,"playlist?":str_,"skip?":bool_})
+music_source = enum("txt","csv","json","m3u","m3u8","deezer","deezer-tracks","deezer-albums","deezer-artists","audius")
+music_preview = obj(item=music_entry,status=enum("ready","missing","choose","duplicate","existing"),
+                    **{"choices?":arr(obj(id=uuid,seconds=int_))})
+music_result = obj(item=music_entry,status=enum("imported","skipped","missing"))
+r("POST", A + "/music/imports/preview", "music", "Предпросмотр списка UTF-8 до 512 КиБ или открытой подборки по ID, до 1000 записей",
+  obj(format=music_source,**{"text?":str_,"name?":str_,"source_id?":str_}),resp=obj(items=arr(music_preview)))
+r("POST", A + "/music/imports/apply", "music", "Добавить выбранные совпадения и личное избранное. Вернуть отчёт",
+  obj(source=str_,items={**arr(music_entry),"minItems":1,"maxItems":1000},**{"request_id?":uuid}),resp=obj(items=arr(music_result),counts=obj(imported=int_,missing=int_,skipped=int_)))
+r("GET", A + "/music/imports/favorites", "music", "Личные исполнители и альбомы, offset от 0, limit до 50",resp=obj(items=arr(music_entry),more=bool_))
+r("POST", A + "/music/imports/favorites/remove", "music", "Убрать исполнителя или альбом из своего избранного",music_entry,code=204)
 r("GET", A + "/music/imports/capabilities", "music", "Версия и возможности протокола импорта", resp=obj(version=int_,features=arr(str_),minimum_extension=str_))
 r("GET", A + "/music/imports/tracks/{key}", "music", "Результат импорта по ключу источника текущего пользователя; 404 — нет записи, 410 — трек снят", resp=S("Track"))
-r("POST", A + "/music/imports/playlists", "music", "Синхронизировать известный порядок; сохранить остальные треки. Не более 1000 треков", obj(import_key={"type":"string","pattern":r"^vk-playlist:[a-f0-9]{64}$"},title=str_,track_ids=arr(uuid),**{"playlist_id?":int_,"previous_import_key?":str_}), resp=obj(id=int_))
+r("POST", A + "/music/imports/playlists", "music", "Синхронизировать известный порядок; сохранить остальные треки. Не более 1000 треков", obj(import_key={"type":"string","pattern":r"^(vk|package)-playlist:[a-f0-9]{64}$"},title=str_,track_ids=arr(uuid),**{"playlist_id?":int_,"previous_import_key?":str_}), resp=obj(id=int_))
 r("POST", A + "/music/imports/inspect", "music", "Проверить до 100 собственных импортов без записи на сервере", obj(items={**arr(obj(key=str_,**{"track_id?":str_})),"maxItems":100}), resp=obj(items=arr(obj(key=str_,state=enum("new","imported","removed"),**{"track?":S("Track")}))))
 r("POST", A + "/music/imports/restore", "music", "Восстановить связь источника по точному SHA-256 единственного собственного исходника; полный сеанс, scoped API-токены запрещены. Музыка не загружается. 409 import_conflict, 422 validation_failed", obj(key={"type":"string","pattern":r"^vk:-?[0-9]{1,20}_[0-9]{1,20}$"},source_sha256={"type":"string","pattern":r"^[a-fA-F0-9]{64}$"},title={"type":"string","minLength":1},artist={"type":"string","minLength":1}), resp={"oneOf":[obj(key=str_,state=enum("imported"),track=S("Track")),obj(key=str_,state=enum("missing","ambiguous"))]})
 r("GET", A + "/music/imports/duplicates", "music", "До 100 групп по 50 треков с одинаковым хешем исходного файла в своей библиотеке", resp=obj(groups=arr(arr(S("Track"))),more=bool_))
