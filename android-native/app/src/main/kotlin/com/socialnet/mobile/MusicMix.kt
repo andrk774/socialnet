@@ -14,3 +14,16 @@ internal fun <T> mixPool(
         .take(30).toList()
     return if (mode == MixMode.DISCOVER) discoveries else favorites + discoveries
 }
+
+// Seed stays first. Prefer shared credits and genre, then fill from the catalogue.
+internal fun <T> trackMix(seed:T, candidates:List<T>, hidden:Set<String>, id:(T)->String, credit:(T)->String, genre:(T)->String):List<T>{
+    val artists=musicArtists(credit(seed))
+    val tag=genre(seed)
+    val ranked=candidates.asSequence().filter { id(it).isNotBlank() && id(it)!=id(seed) && id(it) !in hidden }
+        .distinctBy(id).map { track ->
+            val sameArtist=artists.any { hasMusicArtist(credit(track),it) }
+            val sameGenre=tag.isNotBlank()&&tag.equals(genre(track),ignoreCase=true)
+            track to ((if(sameArtist)2 else 0)+(if(sameGenre)1 else 0))
+        }.sortedByDescending { it.second }.take(29).map { it.first }.toList()
+    return listOf(seed)+ranked
+}

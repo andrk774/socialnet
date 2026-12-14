@@ -68,7 +68,7 @@ import org.json.JSONObject
    val tracks=p.objectItems("tracks");val shown=musicRows(tracks,query,order);val picked=tracks.filter{it.getString("id") in selected}
    Text("${tracks.size} треков · ${musicDuration(tracks.sumOf{it.optLong("duration_sec")})} · скачано ${tracks.count{s.downloaded(it)}}",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
    Row(Modifier.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-    IconButton(onClick={s.start(shown,0);onFull()},enabled=shown.isNotEmpty()){Icon(Icons.Default.PlayArrow,"Слушать найденные треки")}
+    IconButton(onClick={s.start(shown,0,source=p.optString("title"));onFull()},enabled=shown.isNotEmpty()){Icon(Icons.Default.PlayArrow,"Слушать найденные треки")}
     IconButton(onClick={s.downloadMany(tracks);center=true},enabled=tracks.isNotEmpty()&&!s.downloadsBusy){Icon(Icons.Default.Download,"Скачать весь плейлист")}
     IconButton(onClick={dialog="add"},enabled=!busy){Icon(Icons.Default.PlaylistAdd,"Добавить треки из медиатеки")}
     IconButton(onClick={selecting=!selecting;selected=emptySet()},enabled=!busy){Icon(Icons.Default.Checklist,"Выбрать несколько треков")}
@@ -84,7 +84,7 @@ import org.json.JSONObject
    LazyColumn(Modifier.weight(1f)){itemsIndexed(shown,key={_,t->t.getString("id")}){i,t->
     val id=t.getString("id");val movable=query.isBlank()&&order==MusicOrder.SAVED
     MusicLibraryRow(api,s,t,selecting,id in selected,
-     onSelect={selecting=true;selected=toggleMusicSelection(selected,id)},onPlay={s.start(shown,i);onFull()},onPlaylist={addTracks=listOf(t)},
+     onSelect={selecting=true;selected=toggleMusicSelection(selected,id)},onPlay={s.start(shown,i,source=p.optString("title"));onFull()},onPlaylist={addTracks=listOf(t)},
      onRemove={removeIds=setOf(id);dialog="remove"},
      moveUp=if(movable&&i>0)({saveOrder(p,moveMusic(tracks.map{it.getString("id")},id,-1))})else null,
      moveDown=if(movable&&i<shown.lastIndex)({saveOrder(p,moveMusic(tracks.map{it.getString("id")},id,1))})else null,enabled=!busy)
