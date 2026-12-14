@@ -18,14 +18,17 @@ type ListChoice struct {
 	Seconds int    `json:"seconds"`
 }
 type ListResult struct {
-	Item    musiclist.Item `json:"item"`
-	Status  string         `json:"status"`
-	Choices []ListChoice   `json:"choices,omitempty"`
+	Item             musiclist.Item `json:"item"`
+	Status           string         `json:"status"`
+	Choices          []ListChoice   `json:"choices,omitempty"`
+	NextChoiceOffset int            `json:"next_choice_offset,omitempty"`
 }
+
+const choicePageSize = 12
 
 // Look up all titles in one query. A unique match is never inferred from a
 // truncated text-search page. Bound the number of alternate recordings returned.
-func (s *Store) PreviewList(ctx context.Context, owner int64, items []musiclist.Item) ([]ListResult, error) {
+func (s *Store) PreviewList(ctx context.Context, owner int64, items []musiclist.Item, offset int) ([]ListResult, error) {
 	data, err := json.Marshal(items)
 	if err != nil {
 		return nil, err
@@ -40,24 +43,26 @@ func (s *Store) PreviewList(ctx context.Context, owner int64, items []musiclist.
  FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(v,ord)
  ), matches AS (
  SELECT e.idx,t.id::text AS id,t.duration_sec,row_number() OVER(PARTITION BY e.idx ORDER BY t.created_at DESC,t.id) AS seq
- FROM entries e JOIN tracks t ON lower(btrim(t.artist))=e.artist AND lower(btrim(t.title))=e.title
+ FROM entries e JOIN tracks t ON lower(btrim(regexp_replace(t.artist, '[[:space:]]+', ' ', 'g')))=e.artist AND lower(btrim(regexp_replace(t.title, '[[:space:]]+', ' ', 'g')))=e.title
  WHERE e.kind='track' AND t.removed_at IS NULL)
- SELECT idx,id,duration_sec FROM matches WHERE seq<=12
- UNION ALL SELECT e.idx,'',0 FROM entries e JOIN music_import_favorites f ON f.user_id=$2
+ SELECT idx,id,duration_sec,seq FROM matches WHERE seq>$3 AND seq<=$4
+ UNION ALL SELECT e.idx,'',0,0 FROM entries e JOIN music_import_favorites f ON f.user_id=$2
  AND f.kind=e.kind AND lower(f.artist)=e.artist AND lower(f.title)=e.title
- ORDER BY 1,2`, data, owner)
+ ORDER BY 1,4`, data, owner, offset, offset+choicePageSize+1)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var n int
+		var n, seq int
 		var c ListChoice
-		if err = rows.Scan(&n, &c.ID, &c.Seconds); err != nil {
+		if err = rows.Scan(&n, &c.ID, &c.Seconds, &seq); err != nil {
 			return nil, err
 		}
 		if c.ID == "" {
 			results[n].Status = "existing"
+		} else if seq > offset+choicePageSize {
+			results[n].NextChoiceOffset = offset + choicePageSize
 		} else {
 			results[n].Choices = append(results[n].Choices, c)
 		}
@@ -73,6 +78,8 @@ func (s *Store) PreviewList(ctx context.Context, owner int64, items []musiclist.
 		if seen[key] {
 			r.Status = "duplicate"
 			v.Skip = true
+			r.NextChoiceOffset = 0
+			r.Choices = nil
 			continue
 		}
 		seen[key] = true
@@ -81,7 +88,11 @@ func (s *Store) PreviewList(ctx context.Context, owner int64, items []musiclist.
 			case 0:
 				r.Status = "missing"
 			case 1:
-				v.TrackID = r.Choices[0].ID
+				if offset == 0 {
+					v.TrackID = r.Choices[0].ID
+				} else {
+					r.Status = "choose"
+				}
 			default:
 				r.Status = "choose"
 			}
@@ -143,7 +154,7 @@ func (s *Store) SaveList(ctx context.Context, owner int64, source, requestID str
 			}
 			var valid string
 			err := tx.QueryRow(ctx, `SELECT id::text FROM tracks WHERE id=$1::uuid AND removed_at IS NULL
- AND lower(btrim(artist))=lower($2) AND lower(btrim(title))=lower($3) FOR SHARE`, v.TrackID, v.Artist, v.Title).Scan(&valid)
+ AND lower(btrim(regexp_replace(artist, '[[:space:]]+', ' ', 'g')))=lower($2) AND lower(btrim(regexp_replace(title, '[[:space:]]+', ' ', 'g')))=lower($3) FOR SHARE`, v.TrackID, v.Artist, v.Title).Scan(&valid)
 			if errors.Is(err, pgx.ErrNoRows) {
 				out[i].Status = "missing"
 				continue

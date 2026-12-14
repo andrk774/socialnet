@@ -40,4 +40,9 @@
     <string name="transfer_data">Данные списка</string>
     <string name="transfer_unavailable">Сервис недоступен. Проверьте ID, доступность списка и повторите позже.</string>
     <string name="transfer_seconds">с</string>
+    <string name="transfer_more_versions">Ещё версии</string>
+    <string name="transfer_searching">Ищем в каталоге…</string>
+    <string name="transfer_update_server">Для поиска по всему каталогу обновите сервер SocialNet.</string>
+    <string name="transfer_changed">Некоторые треки стали недоступны. Проверьте список.</string>
+    <string name="transfer_resume_name">При повторе треки добавятся в плейлист с тем же названием из предыдущего переноса.</string>
 </resources>

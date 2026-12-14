@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SocialNet — перенос музыки",
-  "version": "0.1.46",
-  "description": "Перенос выбранных записей с открытой страницы источника в локальный socialnet. Без доступа к паролям и cookies.",
+  "version": "0.1.47",
+  "description": "Перенос выбранных треков и обложек с открытой страницы в SocialNet или на компьютер.",
   "permissions": [
     "activeTab",
     "scripting",

@@ -53,7 +53,7 @@ chrome.runtime.onMessage.addListener((m,sender,reply)=>{
       }
       if(m.op==="clear"){for(const abort of transfers)abort();await chrome.storage.session.set({cancelStreamDownloads:Date.now()});await chrome.alarms.clear('socialnet-auto');await chrome.storage.session.clear();await VKCheckpoint.clear();await VKCatalogue.clear();return {};}
       if(m.op==="allow"){
-        const tab=await chrome.tabs.get(m.tabId);if(!core.destination(tab.url)||new URL(tab.url).origin!==m.origin)throw Error("Неверная вкладка socialnet");
+        const tab=await chrome.tabs.get(m.tabId);if(!core.destination(tab.url)||new URL(tab.url).origin!==m.origin)throw Error("Откройте вкладку SocialNet");
         for(const abort of transfers)abort();await chrome.storage.session.set({allowed:{tabId:m.tabId,origin:m.origin,until:Date.now()+2*60*60*1000}});return {};
       }
       if(m.op==="collect"){
@@ -87,7 +87,7 @@ chrome.runtime.onMessage.addListener((m,sender,reply)=>{
       const revision=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value||''))),b=>b.toString(16).padStart(2,'0')).join('');
       return {items:await Promise.all(catalogue.map(async({url,stream,cover,...t})=>({...t,source_revision:await revision(url||stream),cover_revision:await revision(cover),available:!!(url||stream),is_stream:!!stream,has_cover:!!(cover||t.had_cover)})))};
     }
-    throw Error("Разрешите перенос через значок расширения в этой вкладке socialnet.");
+    throw Error("Разрешите перенос через значок расширения в этой вкладке SocialNet.");
   };
   // Serialize mutations to avoid dropping tracks when two popup actions overlap.
   const task=writes.then(run);writes=task.catch(()=>{});task.then(reply,e=>reply({error:e.message}));return true;
@@ -120,7 +120,7 @@ chrome.runtime.onConnect.addListener(port=>{
         if(!await permitted(port.sender)||controller.signal.aborted)throw Error('Перенос остановлен или доступ истёк.');
         res=new Response(assembled.data,{headers:{'content-type':assembled.mime,'content-length':String(assembled.data.length)}});
       }else res=await fetch(url,{credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});
-      if(!res.ok)throw Error(`источника не отдал файл (HTTP ${res.status}). Обновите список в исходном сервисе.`);
+      if(!res.ok)throw Error(`Не удалось получить файл (HTTP ${res.status}). Обновите список в исходном сервисе.`);
       let mime=(res.headers.get("content-type")||"").split(";")[0].toLowerCase();
       if(!(cover?["image/jpeg","image/png","image/gif"]:["audio/mpeg","audio/mp3","audio/aac","audio/aacp","audio/mp4","audio/x-m4a","audio/ogg","application/ogg","audio/flac","audio/x-flac","audio/wav","audio/x-wav","application/octet-stream"]).includes(mime))throw Error(cover?"Формат обложки не поддерживается: нужны JPEG, PNG или GIF.":"Ответ источника не является поддерживаемым аудиофайлом.");
       if(Number(res.headers.get("content-length"))>limit)throw Error(cover?"Обложка больше 5 МБ.":"Аудиофайл больше 50 МБ.");

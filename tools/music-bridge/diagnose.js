@@ -33,7 +33,7 @@
     if(Object.hasOwn(recent,type))recent[type]++;
   }
   return [
-    'Диагностика источника 0.1.20',
+    'Диагностика воспроизведения',
     `Аудиоэлементов: ${audio.length}; воспроизводятся: ${active.length}.`,
     `Источники активных аудио: ${active.length?active.map(a=>kind(a.currentSrc)).join('; '):'не обнаружены'}.`,
     `Запись текущего трека источника: ${record}.`,

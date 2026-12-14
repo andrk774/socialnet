@@ -96,3 +96,71 @@ func TestMusicImportFileReceipt(t *testing.T) {
 		t.Fatal("duplicate after retry", code)
 	}
 }
+
+func TestMusicImportAllRecordings(t *testing.T) {
+	ts, s, _ := setupFull(t, 1000)
+	viewer := register(t, ts, "manyversions")
+	ids := make(map[string]bool)
+	// A unique exact match plus 61 other versions that also match a partial
+	// text query. Deliberately use different spaces and letter case.
+	for i := 0; i < 62; i++ {
+		id := fmt.Sprintf("b0000000-0000-4000-8000-%012d", i)
+		title := "Night"
+		if i > 0 {
+			title = "Night  Run"
+			ids[id] = true
+		}
+		if err := s.store.CreateTrack(t.Context(), store.NewTrack{ID: id, UploaderID: viewer.ID, Title: title, Artist: "Test  Group", DurationSec: 60 + i, Size: 200, SourceSHA: make([]byte, 32)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	endpoint := p("/music/imports/preview")
+	preview := func(offset int, title string) map[string]any {
+		data := map[string]any{"format": "json", "text": fmt.Sprintf(`[{"artist":"test group","title":"%s"}]`, title), "choice_offset": offset}
+		return items(viewer.req("POST", endpoint, data, 200))[0].(map[string]any)
+	}
+	only := preview(0, "Night")
+	if only["status"] != "ready" || only["item"].(map[string]any)["track_id"] != "b0000000-0000-4000-8000-000000000000" {
+		t.Fatal(only)
+	}
+	var offset int
+	var chosen string
+	for {
+		r := preview(offset, "Night Run")
+		if r["status"] != "choose" || r["item"].(map[string]any)["track_id"] != nil {
+			t.Fatal(r)
+		}
+		page := r["choices"].([]any)
+		for _, v := range page {
+			chosen = v.(map[string]any)["id"].(string)
+			if !ids[chosen] {
+				t.Fatal("invalid or repeated version", chosen)
+			}
+			delete(ids, chosen)
+		}
+		if r["next_choice_offset"] == nil {
+			break
+		}
+		offset += len(page)
+		if offset != int(r["next_choice_offset"].(float64)) || len(page) != 12 {
+			t.Fatal("page boundary", r)
+		}
+	}
+	if len(ids) != 0 {
+		t.Fatal("missing versions", len(ids))
+	}
+	req := map[string]any{"source": "file", "items": []map[string]any{{"kind": "track", "artist": "Test Group", "title": "Night Run", "playlist": "Transfer", "track_id": chosen}}}
+	for _, status := range []string{"imported", "skipped"} {
+		res := items(viewer.req("POST", p("/music/imports/apply"), req, 200))
+		if res[0].(map[string]any)["status"] != status {
+			t.Fatal(res)
+		}
+	}
+	for _, req := range []map[string]any{
+		{"choice_offset": -1, "format": "json", "text": "[]"},
+		{"choice_offset": 12, "format": "deezer", "source_id": "123"},
+		{"choice_offset": 12, "format": "json", "text": `[{"artist":"A","title":"B"},{"artist":"C","title":"D"}]`},
+	} {
+		viewer.req("POST", endpoint, req, 422)
+	}
+}

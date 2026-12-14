@@ -92,7 +92,7 @@ $('build').onclick=async()=>{
     if(format==='m4a'&&String.fromCharCode(...first.slice(4,8))!=='ftyp')throw Error('Отсутствует заголовок MP4: результат не сохранён.');
     const mime={m4a:'audio/mp4',aac:'audio/aac',ts:'video/mp2t'}[format];
     const blob=new Blob(chunks,{type:mime});output(blob,`vk-audio-${Date.now()}.${format}`,format);
-    $('status').textContent='Файл собран. Прослушайте и проверьте песню перед загрузкой в socialnet.'+(format==='ts'?' MPEG-TS может не воспроизводиться в Chrome; откройте сохранённый файл в совместимом плеере. Это контейнер, без преобразования в MP3.':'');
+    $('status').textContent='Файл собран. Прослушайте и проверьте песню перед загрузкой в SocialNet.'+(format==='ts'?' MPEG-TS может не воспроизводиться в Chrome; откройте сохранённый файл в совместимом плеере. Это контейнер, без преобразования в MP3.':'');
   }catch(e){$('status').textContent=e.name==='AbortError'?'Остановлено или истекло время ожидания.':e instanceof TypeError?'Не удалось загрузить поток. Ссылка могла истечь или сервер ограничил доступ.':e.message;}
   finally{clearTimeout(timeout);controller=null;busy(false);$('cancel').disabled=true;}
 };

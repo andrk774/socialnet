@@ -40,4 +40,9 @@
     <string name="transfer_data">Playlist data</string>
     <string name="transfer_unavailable">Service unavailable. Check the ID and playlist visibility and try again later.</string>
     <string name="transfer_seconds">s</string>
+    <string name="transfer_more_versions">More versions</string>
+    <string name="transfer_searching">Searching the catalog…</string>
+    <string name="transfer_update_server">Update your SocialNet server to search the full catalog.</string>
+    <string name="transfer_changed">Some tracks are no longer available. Check the list.</string>
+    <string name="transfer_resume_name">Retrying adds tracks to the previously imported playlist with the same name.</string>
 </resources>

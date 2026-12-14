@@ -18,12 +18,11 @@ class MusicTransferListTest {
   assertTrue(runCatching{readMusicList(byteArrayOf(0xC0.toByte()).inputStream())}.isFailure)
   assertTrue(runCatching{readMusicList("  ".byteInputStream())}.isFailure)
  }
- @Test fun queryFitsServerAndKeepsShortTitlesSearchable(){
-  assertEquals("artist x",transferQuery(MusicTransferEntry("Artist","X")))
-  assertEquals("a b",transferQuery(MusicTransferEntry("A","B")))
-  val long=transferQuery(MusicTransferEntry("Artist","😀".repeat(100)))
-  assertEquals(64,long.codePointCount(0,long.length));assertFalse(Character.isHighSurrogate(long.last()))
-  assertEquals(64,transferQuery(MusicTransferEntry("A".repeat(100),"X")).length)
+ @Test fun keepsCompleteTitlesIncludingSupplementaryCharacters(){
+  val longTitle="Night "+"😀".repeat(194)
+  val rows=parseTransferList("A — X\nArtist — "+longTitle)
+  assertEquals(listOf("X",longTitle),rows.map{it.title})
+  assertTrue(runCatching{parseTransferList("Artist — "+longTitle+"Z")}.isFailure)
  }
  @Test fun parsesAndDeduplicates(){
   val entries=parseTransferList("\uFEFFArtist — Track\r\n\n artist - track \nOther – Song")

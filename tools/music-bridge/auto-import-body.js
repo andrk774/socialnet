@@ -1,8 +1,8 @@
   const siteOrigin=location.origin;
-  if(location.protocol!=='https:'&&!(location.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)))throw Error('Откройте socialnet по HTTPS.');
+  if(location.protocol!=='https:'&&!(location.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)))throw Error('Откройте SocialNet по HTTPS.');
   const {upload,get,post,me}=await SocialnetImportSession.connect(await import(new URL('/static/app/api.js',siteOrigin).href));
   const user=me()?.id;
-  if(!user)throw Error('Сначала войдите в socialnet.');
+  if(!user)throw Error('Сначала войдите в SocialNet.');
   const key=`sn-vk-import-${user}`,pendingKey=`sn-vk-auto-pending-${user}`,rows=new Map(),urls=new Set();
   let busy=false,closed=false,automatic=false,autoTimer,controller=new AbortController();
   let supported=false,features=[],lastPreflight=0,preflightSignature='',lastReport=null;
@@ -15,9 +15,9 @@
   const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(parent)parent.append(n);return n;};
   const panel=el('section',null,document.body);
   panel.style.cssText='position:fixed;inset:5%;z-index:2147483647;background:#fff;color:#17212b;padding:20px;border:2px solid #2787f5;border-radius:16px;overflow:auto;font:15px sans-serif;box-shadow:0 8px 40px #0006';
-  panel.setAttribute('aria-label','Очередь переноса источника');
-  el('h2','Перенос из источника · проверка и очередь',panel);
-  el('p','Отметьте записи и нажмите «Перенести выбранные в socialnet»: аудио, обложки и плейлисты загрузятся без подготовки файлов. Для неоднозначного источника используйте прослушивание. «Включить автоперенос» загружает доступные файлы из каталога треков без прослушивания, пока открыта эта вкладка. Неопознанные сетевые кандидаты не переносятся. Это загрузка в socialnet, без отдельной копии в папке «Загрузки».',panel);
+  panel.setAttribute('aria-label','Очередь переноса музыки');
+  el('h2','Перенос музыки · проверка и очередь',panel);
+  el('p','Отметьте записи и нажмите «Перенести выбранные в SocialNet»: аудио, обложки и плейлисты загрузятся без подготовки файлов. Для неоднозначного источника используйте прослушивание. «Включить автоперенос» загружает доступные файлы из каталога треков без прослушивания, пока открыта эта вкладка. Неопознанные сетевые кандидаты не переносятся. Это загрузка в SocialNet, без отдельной копии в папке «Загрузки».',panel);
   const toolbar=el('div',null,panel),status=el('p','',panel),summary=el('div',null,panel),review=el('div',null,panel),list=el('div',null,panel);
   status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   el('p','HLS / DASH собираются в аудиофайл автоматически. Для одновременной копии на ПК включите «Автоскачивание» на странице скачивания расширения.',panel);
@@ -156,7 +156,7 @@
     const result=await inspect(selection);review.replaceChildren();el('h3','Перед переносом',review);
     const p=progress(),counts={new:0,imported:0,unavailable:0,removed:0};
     for(const v of result){counts[v.state]++;if(v.state==='new'&&!v.r.track.available)counts.unavailable++;}
-    el('p',`Новых: ${counts.new}. Уже импортировано: ${counts.imported}. Без свежего источника: ${counts.unavailable}. Снято с публикации: ${counts.removed}.`,review);
+    el('p',`Новых: ${counts.new}. Уже импортировано: ${counts.imported}. Нет действующей ссылки: ${counts.unavailable}. Снято с публикации: ${counts.removed}.`,review);
     for(const g of groups()){
       const pid=p.playlists[groupKey(g)];let description='Новый плейлист';
       const expected=[...new Set(g.items.map(t=>p.tracks[t.key]).filter(Boolean))];
@@ -265,11 +265,11 @@
   }
   button('Выбрать доступные',toolbar,()=>{if(busy)throw Error('Дождитесь окончания операции.');for(const r of rows.values())r.pick.checked=!!r.track.available;});
   button('Снять выбор',toolbar,()=>{if(busy)throw Error('Дождитесь окончания операции.');for(const r of rows.values())r.pick.checked=false;});
-  button('Перенести выбранные в socialnet',toolbar,async()=>{
+  button('Перенести выбранные в SocialNet',toolbar,async()=>{
     if(automatic)throw Error('Сначала остановите автоперенос.');
     const selection=[...rows.values()].filter(r=>r.pick.checked&&(r.track.available||progress().tracks[r.track.key]));
     if(!selection.length)throw Error('Выберите доступные записи.');
-    if(!confirm('Перенести выбранные треки ('+selection.length+') с обложками прямо в socialnet?'))return;
+    if(!confirm('Перенести выбранные треки ('+selection.length+') с обложками прямо в SocialNet?'))return;
     await run(selection,true);
   });
   button('Обновить обложки перенесённых треков',toolbar,async()=>{
@@ -305,7 +305,7 @@
   button('Отменить очередь',toolbar,()=>{stopAuto();controller.abort();status.textContent='Очередь отменена. Уже отправленный файл может завершить загрузку; результат будет сохранён.';});
   button('Разобрать незавершённую загрузку',toolbar,()=>exclusive(async()=>{
     const pending=localStorage.getItem(pendingKey);if(!pending){status.textContent='Незавершённых загрузок нет.';return;}
-    const value=prompt(`Запись источника ${pending}. Если файл появился в библиотеке, вставьте UUID записи socialnet. Если точно отсутствует — введите НЕТ.`);if(value===null)return;
+    const value=prompt(`Запись источника ${pending}. Если файл появился в библиотеке, вставьте UUID записи SocialNet. Если точно отсутствует — введите НЕТ.`);if(value===null)return;
     if(value==='НЕТ'){if(!confirm('Подтверждаете отсутствие файла? Иначе повтор создаст дубликат.'))return;}
     else{const id=value.trim();if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('Нужен UUID записи.');const t=await get(`/tracks/${id}`);if(t.uploader_id!==user)throw Error('Это не ваша запись.');const p=progress();p.tracks[pending]=id;save(p);}
     localStorage.removeItem(pendingKey);status.textContent='Состояние уточнено. Можно повторить перенос.';

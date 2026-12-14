@@ -34503,6 +34503,11 @@
          },
          "source_id": {
           "type": "string"
+         },
+         "choice_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
          }
         },
         "required": [
@@ -34586,6 +34591,10 @@
                 "seconds"
                ]
               }
+             },
+             "next_choice_offset": {
+              "type": "integer",
+              "format": "int64"
              }
             },
             "required": [

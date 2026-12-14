@@ -52,7 +52,7 @@
     if(!SocialnetVK.vkPage(tab.url))throw Error('Выбранная вкладка больше не открыта на сайте источника.');
     let raw;
     try{const rows=await chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:VKTrackLookup.pageRecord,args:[id]});raw=rows?.[0]?.result;}
-    catch{throw Error('Не удалось прочитать вкладку. Обновите источника и повторите поиск.');}
+    catch{throw Error('Не удалось прочитать вкладку. Обновите вкладку с музыкой и повторите поиск.');}
     if(!raw)throw Error('Этот ID не найден среди загруженных записей. Откройте трек в исходном сервисе и запустите его, затем повторите поиск.');
     found=VKTrackLookup.record(raw,id);
    }
