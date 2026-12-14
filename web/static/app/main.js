@@ -1,3 +1,4 @@
+import { loadNetwork, useNetwork, NetworkHome, blocked } from "./network.js";
 import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
@@ -245,6 +246,7 @@ const navGroups = [
 // короткие подписи для узкой панели; полные — в aria-label
 const tabs = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
 function Shell() {
+    const design = useNetwork();
     const path = usePath();
     const user = useMe();
     useEffect(() => {
@@ -291,7 +293,7 @@ function Shell() {
     const active = (href) => (href === "/" ? path === "/" : path.startsWith(href));
     const allGroups = !isStaff() ? navGroups
         : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
-    const groups = allGroups.map(([title, items]) => [title, items.filter(([url]) => !hidden.includes(url))]);
+    const groups = allGroups.map(([title, items]) => [title, items.filter(([url]) => !hidden.includes(url) && !blocked(design, url))]);
     const link = (href, label, cls, full) => (h("a", { key: href, href: href, class: cls, "aria-label": full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined, "aria-current": active(href) ? "page" : undefined },
         h(Icon, { name: navIcon(href) }),
         h("span", null, tr(label)),
@@ -300,9 +302,9 @@ function Shell() {
         h(CallManager, null),
         h("header", { class: "topbar" },
             h("div", { class: "topbar-in" },
-                h("a", { href: "/", class: "wordmark", "aria-label": "socialnet \u2014 \u043B\u0435\u043D\u0442\u0430" },
-                    h("span", { class: "brand-mark", "aria-hidden": "true" }, "s"),
-                    "socialnet"),
+                h("a", { href: "/", class: "wordmark", "aria-label": design.name + " — лента" },
+                    h("span", { class: "brand-mark" + ([...design.mark].length > 1 ? " brand-pair" : ""), "aria-hidden": "true" }, design.mark),
+                    h("span", { class: "network-name" }, design.name)),
                 h("form", { class: "search", role: "search", onSubmit: (e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); } },
                     h("label", { class: "sr-only", for: "q" }, "\u041F\u043E\u0438\u0441\u043A"),
                     h(Icon, { name: "search" }),
@@ -331,7 +333,7 @@ function Shell() {
                         h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, tr("Выйти")))),
                 h(SidebarFooter, null)),
             h("nav", { class: "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
-                tabs.map(([href, label, full]) => link(href, label, "tab", full)),
+                tabs.filter(([url]) => !blocked(design, url)).map(([href, label, full]) => link(href, label, "tab", full)),
                 h("button", { class: more ? "tab active" : "tab", "aria-expanded": more, onClick: () => setMore(!more) }, tr("Ещё"))),
             more && (h("div", { class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
                     setMore(false); } },
@@ -345,7 +347,10 @@ function Shell() {
                 !user.email_verified && h(VerifyBanner, { email: user.email }),
                 h("div", { hidden: !musicActive },
                     h(MusicPage, { key: user.id, userId: user.id, active: musicActive, onPlayerChange: setPlayer })),
-                routes(path, () => setUnread(0), user.id)),
+                (path === "/" || path.startsWith("/?")) && h(NetworkHome, { design: design }),
+                blocked(design, path) ? h("section", { class: "music-panel" },
+                    h("h1", null, "\u0420\u0430\u0437\u0434\u0435\u043B \u043E\u0442\u043A\u043B\u044E\u0447\u0451\u043D"),
+                    h("a", { href: "/" }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u043B\u0435\u043D\u0442\u0443")) : routes(path, () => setUnread(0), user.id)),
             h(QuickChats, { key: user.id, path: path }),
             (path === "/" || path.startsWith("/?")) && h(FeedAside, null))));
 }
@@ -363,7 +368,7 @@ function VerifyBanner({ email }) {
 }
 function App() {
     useLocale();
-    useEffect(() => { void loadLocale(); }, []);
+    useEffect(() => { void loadLocale(); loadNetwork(); window.addEventListener("online", loadNetwork); return () => window.removeEventListener("online", loadNetwork); }, []);
     const [state, setState] = useState("loading");
     const [attempt, setAttempt] = useState(0);
     const lp = usePath().split("?")[0];

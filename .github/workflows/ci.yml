@@ -110,6 +110,10 @@ jobs:
       - name: Собранный фронтенд соответствует исходникам
         run: cd web && tsc -p . && node tools/bundle.cjs && git diff --exit-code static/app
       - run: npx playwright install --with-deps chromium
+      - name: Network design and installer
+        run: |
+          python3 -B deploy/test_install.py
+          node web/e2e/network-design.cjs
       - name: Поля, карточки и меню по отчётам UI Inspector
         run: node web/tools/test-reference-layout.cjs
       - name: Конструктор согласований и настройки автозапуска

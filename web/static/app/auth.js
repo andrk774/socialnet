@@ -1,3 +1,4 @@
+import { useNetwork } from "./network.js";
 import { tr, useLocale } from "./i18n.js";
 import { LanguagePicker } from "./localization.js";
 import { h } from "../vendor/preact/index.js";
@@ -8,6 +9,7 @@ import { ErrorLine } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
 export function AuthPage() {
     useLocale();
+    const design = useNetwork();
     const [identity, setIdentity] = useState(null);
     useEffect(() => { fetch("/api/v1/auth/providers", { credentials: "same-origin" }).then(r => { if (!r.ok)
         throw new Error("Не удалось получить способы входа"); return r.json(); }).then(setIdentity).catch(setError); }, []);
@@ -45,8 +47,8 @@ export function AuthPage() {
         h("section", { class: "auth-entry" },
             h(LanguagePicker, null),
             h("div", { class: "auth-brand" },
-                "socialnet",
-                h("span", null, tr("На связи с важным"))),
+                design.name,
+                h("span", null, design.tagline || tr("На связи с важным"))),
             h("h1", { class: "auth-headline" },
                 tr("Ваши люди."),
                 h("br", null),

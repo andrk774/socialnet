@@ -199,8 +199,13 @@ r("POST", A + "/users/me/consents", "auth", "Принять действующу
   obj(age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_), code=204)
 r("DELETE", A + "/users/me", "auth", "Удалить аккаунт и отозвать согласие на обработку ПДн: публикации удаляются, аккаунт обезличивается",
   obj(password=str_), code=204)
+design = obj(name=str_,mark=str_,tagline=str_,palette=enum("blue","forest","plum","sunset"),home=arr(str_),disabled=arr(str_))
+published = obj(revision=int_,design=design)
+design_admin = obj(revision=int_,design=design,**{"previous?":design})
+r("GET", A + "/admin/network-design","admin","Оформление и разделы сети",resp=design_admin)
+r("PUT", A + "/admin/network-design","admin","Публикация или возврат оформления и разделов сети",{"oneOf":[published,obj(revision=int_,revert={"type":"boolean","enum":[True]})]},design_admin)
 r("GET", A + "/client-config", "service", "Что включено на сервере (карта: адрес тайлов, атрибуция, максимальный масштаб)", auth=False,
-  resp=obj(map=obj(enabled=bool_, tiles=str_, attribution=str_, max_zoom=int_), weather=obj(enabled=bool_), captcha=obj(enabled=bool_, site_key=str_)))
+  resp=obj(network=published,map=obj(enabled=bool_, tiles=str_, attribution=str_, max_zoom=int_), weather=obj(enabled=bool_), captcha=obj(enabled=bool_, site_key=str_)))
 r("GET", "/tiles/{z}/{x}/{y}", "service", "Тайл карты через кеширующий прокси ({y} с суффиксом .png); 404 — карта выключена или неверные координаты", auth=False, resp="binary")
 # --- аккаунт ---
 r("POST", A + "/auth/register", "auth", "Регистрация (18+; три отдельные отметки: возраст, соглашение и политика, согласие на обработку ПДн)",
@@ -1031,6 +1036,7 @@ r("GET", A+"/live/{lid}/recordings", "video", "Список доступных �
 r("GET", "/video/live/{lid}/recording", "video", "Видеозапись трансляции", resp="binary")
 r("GET", A+"/artist/me", "music", "Кабинет текущего исполнителя", resp="json")
 r("PUT", A+"/artist/me", "music", "Изменить профиль исполнителя", body=obj(name=str_,bio=str_), resp="json")
+r("GET", A+"/music/year", "music", "Личные итоги за календарный год UTC. Один трек учитывается раз в день.", resp=obj(year=int_,days=int_,tracks=int_,top_tracks=arr(obj(id=str_,title=str_,artist=str_,days=int_)),top_artists=arr(obj(artist=str_,days=int_))))
 r("GET", A+"/music/catalog", "music", "Каталог доступной музыки", resp="json")
 r("GET", A+"/music/artist", "music", "Треки по полному имени исполнителя без учёта регистра и внешних пробелов; 50 записей на страницу, новые загрузки первыми",
   resp=obj(name=str_, items=arr(S("Track")), next_offset=nullable(int_)),

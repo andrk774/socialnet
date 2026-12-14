@@ -1,3 +1,4 @@
+import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
@@ -249,6 +250,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
             compact && me() && h(Avatar, { user: me(), size: 40 }),
             h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
             h("textarea", { id: "composer-text", placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 })),
+        text.trim() && h(AIText, { text: text, apply: setText, publication: true }),
         videos.length > 0 && h("ul", { class: "doc-list" }, videos.map(v => h("li", { key: v.id, class: "doc" },
             h(Icon, { name: "video" }),
             h("span", { class: "doc-name" }, v.title),

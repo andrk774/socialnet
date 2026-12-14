@@ -52,6 +52,44 @@ function SelectionDialog({ selection, play, rows, onClose }) {
                 "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0432\u0441\u0451")),
         h("div", { class: "music-selection-body" }, rows(selection.items)));
 }
+function YearInMusic() {
+    const now = new Date().getUTCFullYear();
+    const [year, select] = useState(now);
+    const summary = useLoad(() => get("/music/year?year=" + year), [year]);
+    const data = summary.data?.year === year ? summary.data : null;
+    return h("section", { class: "music-panel" },
+        h("div", { class: "network-line" },
+            h("h2", null, "\u041C\u043E\u0439 \u0433\u043E\u0434 \u0432 \u043C\u0443\u0437\u044B\u043A\u0435"),
+            h("select", { "aria-label": "\u0413\u043E\u0434 \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u044F", style: "width:auto", value: year, onChange: e => select(Number(e.currentTarget.value)) }, Array.from({ length: now - 1999 }, (_, i) => h("option", { key: now - i, value: now - i }, now - i)))),
+        h(ErrorLine, { error: summary.error }),
+        !data && !summary.error && h(Loading, null),
+        data && (data.days > 0 ? h("div", null,
+            h("p", null,
+                "\u0414\u043D\u0435\u0439 \u0441 \u043C\u0443\u0437\u044B\u043A\u043E\u0439 \u2014 ",
+                h("strong", null, data.days),
+                ". \u0420\u0430\u0437\u043D\u044B\u0445 \u0442\u0440\u0435\u043A\u043E\u0432 \u2014 ",
+                h("strong", null, data.tracks),
+                "."),
+            h("p", { class: "muted" }, "\u041A\u0430\u0436\u0434\u044B\u0439 \u0442\u0440\u0435\u043A \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u0437\u0430 \u0434\u0435\u043D\u044C \u043F\u043E UTC. \u0420\u0435\u0439\u0442\u0438\u043D\u0433 \u0441\u0442\u0440\u043E\u0438\u0442\u0441\u044F \u043F\u043E \u0447\u0438\u0441\u043B\u0443 \u0434\u043D\u0435\u0439 \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u044F."),
+            h("h3", null, "\u0427\u0430\u0449\u0435 \u0432\u0441\u0435\u0433\u043E \u0441\u043B\u0443\u0448\u0430\u043B\u0438"),
+            h("ol", null, data.top_tracks.map(t => h("li", { key: t.id },
+                h("a", { href: "/music?track=" + encodeURIComponent(t.id) },
+                    t.title,
+                    " \u00B7 ",
+                    t.artist),
+                " ",
+                h("small", null,
+                    "(",
+                    t.days,
+                    " \u0434\u043D.)")))),
+            data.top_artists.length > 0 && h("div", null,
+                h("h3", null, "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u0438"),
+                h("ol", null, data.top_artists.map(a => h("li", { key: a.artist },
+                    a.artist,
+                    " \u00B7 ",
+                    a.days,
+                    " \u0434\u043D."))))) : h("p", { class: "muted" }, "\u0417\u0430 \u044D\u0442\u043E\u0442 \u0433\u043E\u0434 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u0439.")));
+}
 const genres = ["Поп", "Рок", "Инди", "Хип-хоп", "Электроника", "Джаз", "Метал", "Фолк", "Другое"];
 export function MusicDiscovery({ userId, mine, recent, tab, play, rows }) {
     useEffect(() => { if (!document.getElementById("music-discovery-styles")) {
@@ -123,6 +161,7 @@ export function MusicDiscovery({ userId, mine, recent, tab, play, rows }) {
                     h("select", { value: tags[t.id] || "", disabled: prefBusy || !prefs.data, onChange: e => void preference(t.id, { genre: e.currentTarget.value }) },
                         h("option", { value: "" }, "\u041D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D"),
                         genres.map(g => h("option", { value: g }, g))))))),
+        tab === "overview" && h(YearInMusic, null),
         h("section", { class: "music-panel" },
             h("details", null,
                 h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),

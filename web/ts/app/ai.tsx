@@ -38,12 +38,42 @@ export function AIPanel(){
  <p class="muted">{tr("Резерв ограничивает попытки, но не является счётом провайдера. Ошибки также расходуют резерв. Для Mango AI оператор задаёт доверенный SOCIAL_AI_GATEWAY_URL; здесь укажите тот же адрес и отдельный ключ приложения. Пустая модель отключает соответствующую возможность. OCR здесь не подключается.")}</p>
  <button type="submit" class="primary" style="justify-self:start">{busy?tr("Сохранение…"):tr("Сохранить настройки ИИ")}</button><button type="button" onClick={async()=>{setBusy(true);setError(null);try{const r=await post<{message:string}>("/admin/ai/test",{kind:"text"});alert(r.message)}catch(e){setError(e)}finally{setBusy(false)}}}>{tr("Проверить сохранённый текстовый API · возможен расход")}</button></fieldset>{saved&&<p role="status">{tr("Сохранено. Запросы провайдеру при сохранении не отправляются.")}</p>}</form>}</section>
 }
-export function AIText({text,apply}:{text:string;apply:(v:string)=>void}){
+export function AIText({text,apply,publication=false}:{text:string;apply:(v:string)=>void;publication?:boolean}){
  useLocale();
- const [enabled,setEnabled]=useState(false);const [busy,setBusy]=useState(false);const [result,setResult]=useState("");const [error,setError]=useState<unknown>(null);
- useEffect(()=>{void get<{text:boolean}>("/ai/status").then(x=>setEnabled(x.text)).catch(()=>{})},[]);
+ const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false);
+ const [reply,setReply]=useState<{text:string;source:string}|null>(null),[error,setError]=useState<unknown>(null);
+ useEffect(()=>{const c=new AbortController();void get<{text:boolean}>("/ai/status",c.signal).then(x=>setEnabled(x.text)).catch(()=>{});return()=>c.abort()},[]);
  if(!enabled)return null;
- return <aside><details class="chat-ai-details"><summary>{tr("Помощь ИИ с текстом")}</summary><p class="muted">{tr("ИИ получит только текст вашего черновика.")}</p><button type="button" disabled={busy||!text.trim()} onClick={async()=>{setBusy(true);setError(null);setResult("");try{setResult((await post<{text:string}>("/ai/generate",{kind:"text",prompt:text})).text)}catch(e){setError(e)}finally{setBusy(false)}}}>{busy?tr("ИИ работает…"):tr("Улучшить текст с ИИ")}</button><ErrorLine error={error}/>{result&&<div><p style="white-space:pre-wrap">{result}</p><button type="button" onClick={()=>{apply(result);setResult("")}}>{tr("Вставить в черновик")}</button><button type="button" onClick={()=>setResult("")}>{tr("Отмена")}</button></div>}</details></aside>
+ const limit=publication?10000:4000;
+ const actions=[
+  {name:"Улучшить текст с ИИ",task:""},
+  {name:"Сократить",task:"Сократи текст вдвое, сохрани факты, стиль и язык. Верни только результат."},
+  ...(publication?[{name:"Написать по теме",task:"Напиши короткую публикацию по этой теме, не придумывай факты. Верни только текст для публикации."}]
+     :[{name:"Перевести на русский",task:"Переведи текст на русский язык. Верни только перевод."}])
+ ];
+ async function generate(task:string){
+  const prompt=task?task+"\n\n"+text:text;
+  if(busy||!text.trim()||[...prompt].length>4000)return;
+  setBusy(true);setError(null);setReply(null);
+  try{
+   const res=await post<{text:string}>("/ai/generate",{kind:task?"chat":"text",prompt});
+   if(res.text.trim())setReply({source:text,text:res.text});
+  }catch(e){setError(e)}finally{setBusy(false)}
+ }
+ return <aside><details class="chat-ai-details">
+  <summary>{tr("Помощь ИИ с текстом")}</summary>
+  <p class="muted">После нажатия провайдер ИИ получит текст черновика и выбранное задание. Вложения не отправляются.</p>
+  <div class="network-line">{actions.map(a=><button key={a.name} type="button" disabled={busy||!text.trim()||[...text].length+(a.task?[...a.task].length+2:0)>4000} onClick={()=>void generate(a.task)}>{tr(a.name)}</button>)}</div>
+  {[...text].length>3800&&<small>Задание вместе с текстом может содержать до 4000 символов.</small>}
+  {busy&&<p role="status">{tr("ИИ работает…")}</p>}
+  <ErrorLine error={error}/>
+  {reply&&<div><p style="white-space:pre-wrap">{reply.text}</p>
+    {text!==reply.source&&<p>Черновик изменился. Запросите новый вариант.</p>}
+    {reply.text.length>limit&&<p>Ответ длиннее допустимого размера.</p>}
+    <button type="button" disabled={text!==reply.source||reply.text.length>limit} onClick={()=>{apply(reply.text);setReply(null)}}>{tr("Вставить в черновик")}</button>
+    <button type="button" onClick={()=>setReply(null)}>{tr("Отмена")}</button>
+  </div>}
+ </details></aside>
 }
 export function AISticker({created,onWorking}:{created:(p:Photo)=>Promise<void>;onWorking?:(busy:boolean)=>void}){
  useLocale();

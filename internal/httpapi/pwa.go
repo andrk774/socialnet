@@ -74,5 +74,16 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "no-cache")
+	var manifest map[string]any
+	if network, err := s.getDesign(r.Context(), false); err == nil && network.Revision > 0 && json.Unmarshal(f.data, &manifest) == nil {
+		d := network.Design
+		manifest["name"], manifest["short_name"] = d.Name, d.Name
+		if d.Tagline != "" {
+			manifest["description"] = d.Tagline
+		}
+		manifest["theme_color"] = map[string]string{"blue": "#216abe", "forest": "#087459", "plum": "#7142b4", "sunset": "#ae442a"}[d.Palette]
+		_ = json.NewEncoder(w).Encode(manifest)
+		return
+	}
 	_, _ = w.Write(f.data)
 }

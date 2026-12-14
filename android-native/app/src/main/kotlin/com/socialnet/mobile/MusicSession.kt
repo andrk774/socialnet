@@ -136,7 +136,7 @@ class MusicSession private constructor(private val context:Context){
  private var cacheJob:Job?=null
  private suspend fun refreshCache(){val store=audioCache;val snapshot=withContext(Dispatchers.IO){Pair(store?.bytes()?:0L,store?.tracks()?:emptyList())};if(store===audioCache){cacheBytes=snapshot.first;cachedTracks=snapshot.second}}
  fun changeCacheEnabled(value:Boolean){cacheEnabled=value;prefs.edit().putBoolean("cache-enabled",value).apply();if(!value){cacheJob?.cancel();cacheStatus=""}else current?.let{cacheTrack(it)}}
- fun maximumCacheLimitMb():Int=((android.os.StatFs(context.filesDir.absolutePath).availableBytes+cacheBytes)/1048576L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+ fun maximumCacheLimitMb():Int=(cacheBudget(android.os.StatFs(context.filesDir.absolutePath).availableBytes,cacheBytes,Long.MAX_VALUE)/1048576L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
  fun setCacheLimit(value:Int){require(value>=128){"Минимальный лимит — 128 МБ"};require(value<=maximumCacheLimitMb()){ "Недостаточно свободного места для выбранного лимита" };cacheLimitMb=value;prefs.edit().putInt("cache-limit",cacheLimitMb).apply();val previous=cacheJob;cacheJob=scope.launch{previous?.cancelAndJoin();withContext(Dispatchers.IO){audioCache?.trim(cacheLimitMb*1048576L)};refreshCache()}}
  fun clearCache(){val previous=cacheJob;cacheJob=scope.launch{previous?.cancelAndJoin();withContext(Dispatchers.IO){audioCache?.clear()};cacheStatus="";refreshCache()}}
  private fun cacheTrack(track:JSONObject){
@@ -175,6 +175,8 @@ class MusicSession private constructor(private val context:Context){
    if(offline!=null)close(preserveResume=true)
    cacheJob?.cancelAndJoin();offline=OfflineMusic(context,id)
    audioCache=AudioCache(java.io.File(context.filesDir,"audio-cache/$id"))
+   val cache=audioCache
+   withContext(Dispatchers.IO){cache?.maintain(cacheLimitMb*1048576L)}
    refreshDownloads();refreshCache()
   }
   if(queue.isEmpty()&&!loading)restoreQueue(id)
@@ -327,7 +329,8 @@ class MusicSession private constructor(private val context:Context){
      }
     }
     if(state==Player.STATE_ENDED){
-     if(fadeStarted&&incomingReady)promote()
+     if(sleepAt == -1L){sleepAt=0L;pausePlayback()}
+     else if(fadeStarted&&incomingReady)promote()
      else if(repeat&&playRequested){p.seekTo(0);p.play()}
      else if(playRequested)nextPlayback()
     }
@@ -423,12 +426,15 @@ class MusicSession private constructor(private val context:Context){
   }.onFailure{equalizerUnavailable()}
  }
  fun saveEqualizerCustom(){persistEqualizer()}
- fun sleep(minutes:Int){sleepAt=if(minutes==0)0 else android.os.SystemClock.elapsedRealtime()+minutes*60000L}
+ fun sleep(minutes:Int){
+  if(minutes == -1){cancelIncoming();sleepAt= -1L}
+  else sleepAt=if(minutes<=0)0 else android.os.SystemClock.elapsedRealtime()+minutes*60000L
+ }
  fun tick(){
   if(playing){elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
    if(repeat&&incoming!=null)cancelIncoming()
    val window=crossfadeWindow(duration,crossfade)
-   if(!repeat&&window>0&&!attempted&&duration-elapsed<=window+5000){val n=nextIndex();if(n>=0){attempted=true;incomingIndex=n;val epoch=selectionEpoch;val track=queue[n];preload=scope.launch{
+   if(sleepAt != -1L&&!repeat&&window>0&&!attempted&&duration-elapsed<=window+5000){val n=nextIndex();if(n>=0){attempted=true;incomingIndex=n;val epoch=selectionEpoch;val track=queue[n];preload=scope.launch{
     try{val p=create(track);if(epoch!=selectionEpoch||!hosted){p.release();return@launch};incoming=p;p.volume=0f;watch(p);p.prepare()}
     catch(e:CancellationException){throw e}catch(_:Exception){cancelIncoming();attempted=true}
    }}}

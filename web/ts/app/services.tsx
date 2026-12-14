@@ -4,6 +4,7 @@ import {me} from "./session.js";
 import {get} from "./api.js";
 import {navigate,usePath} from "./router.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
+import {useNetwork,blocked} from "./network.js";
 import {services as builtinServices} from "./servicecatalog.js";
 import {AndroidLabPanel,androidLabService,useAndroidLab} from "./androidlab.js";
 import {appColor,StoreBrand,StoreCard,StoreFacts,StoreGlyph,StoreIcon,StoreListing,storeKinds} from "./storeparts.js";
@@ -13,7 +14,8 @@ const serviceUrl=(url:string)=>`/services/${url.slice(1)}`;
 function read(key:string):string[]{try{const a:unknown=JSON.parse(localStorage.getItem(key)??"[]");return Array.isArray(a)?a.filter((v):v is string=>typeof v==="string"&&(builtinServices.some(s=>s.url===v)||v===androidLabService.url||/^\/mini-apps\/\d+$/.test(v))):[]}catch{return []}}
 
 export function ServicesPage({slug}:{slug?:string}){
- const lab=useAndroidLab(),services=lab.ready?[androidLabService,...builtinServices]:builtinServices;
+ const design=useNetwork();
+ const lab=useAndroidLab(),services=(lab.ready?[androidLabService,...builtinServices]:builtinServices).filter(s=>!blocked(design,s.url));
  const path=usePath(),params=new URLSearchParams(path.split("?")[1]??"");
  const tab=tabs.some(([id])=>id===params.get("tab"))?params.get("tab")!:"home";
  const category=params.get("category")??"",q=params.get("q")??"";

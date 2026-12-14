@@ -1,3 +1,4 @@
+import {patch} from "./api.js";
 import {TvOutput} from "./tvoutput.js";
 import {h,Fragment,RefObject} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
@@ -20,6 +21,15 @@ export function MusicDeck(p:Props){
  const engine=useRef<MusicEngine|null>(null),latest=useRef(p);latest.current=p;
  const [state,setState]=useState<EngineState>({paused:true,elapsed:0,length:p.track.duration_sec,status:"paused",message:""});
  const [panel,setPanel]=useState<"queue"|"settings"|"full"|"more"|"animation"|"download"|"share"|"lyrics"|null>(null),[volume,setVolume]=useState(1),[crossfade,setCrossfade]=useState(0),[gains,setGains]=useState([0,0,0]),[eq,setEQ]=useState(false),[sleep,setSleep]=useState(0),[retrying,setRetrying]=useState(false);
+ const [leveling,setLeveling]=useState(false),[publishing,setPublishing]=useState(false),[status,setStatus]=useState("");
+ async function musicStatus(){
+  const line=Array.from("♫ "+p.track.artist+" — "+p.track.title).slice(0,140).join("");
+  if(publishing||!confirm("Заменить статус профиля на «"+line+"»? Он останется до следующего изменения."))return;
+  setPublishing(true);
+  try{await patch("/users/me",{status_text:line});setStatus("Статус профиля обновлён.")}
+  catch{setStatus("Не удалось обновить статус. Попробуйте ещё раз.")}
+  finally{setPublishing(false)}
+ }
  const [freshArtwork,setFreshArtwork]=useState<Track|null>(null);
  const artwork=freshArtwork?.id===p.track.id?freshArtwork:p.track;
  useEffect(()=>{let active=true;void get<Track>(`/tracks/${p.track.id}`).then(t=>{if(active)setFreshArtwork(t)}).catch(()=>{});return()=>{active=false}},[p.track.id,panel==="full"]);
@@ -43,7 +53,7 @@ export function MusicDeck(p:Props){
  <div class="deck-heading"><div class="deck-now"><span class="deck-cover">{cover}</span><span><button type="button" class="deck-track-open" aria-label="Открыть полноэкранный плеер" onClick={()=>setPanel("full")}><strong>{p.track.title}</strong></button><small><ArtistLink name={p.track.artist}/></small></span></div><button class="icon-btn" aria-label="Очередь воспроизведения" onClick={()=>setPanel("queue")}><Icon name="feeds"/><small>{p.position+1}/{p.queue.length}</small></button><button class="icon-btn" aria-label="Настройки плеера" onClick={()=>setPanel("settings")}><Icon name="settings"/></button><button type="button" class="icon-btn" aria-label="Перенос из других сервисов" title="Перенос из других сервисов" aria-haspopup="dialog" aria-controls="music-transfer-dialog" onClick={p.onTransfer}><Icon name="download"/></button><button type="button" class="icon-btn" aria-label="Ещё в плеере" title="Ещё" onClick={()=>setPanel("more")}><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
  <div class="deck-controls">{transport}{timeline}<span class="playback-time">{duration(state.elapsed)} / {duration(state.length)}</span></div>
  {(state.status==="loading"||state.message)&&<div class="deck-status" role={state.status==="error"?"alert":"status"}>{state.status==="loading"?"Загружаем трек…":state.message}{state.status==="error"&&<button class="ghost" disabled={retrying} onClick={()=>void retry()}>{retrying?"Обновляем ссылку…":"Повторить"}</button>}</div>}
- {sleep>0&&<small class="deck-sleep">Таймер сна включён · {sleep} мин</small>}
+ {sleep===-1&&<small class="deck-sleep">Пауза после трека</small>}{sleep>0&&<small class="deck-sleep">Таймер сна включён · {sleep} мин</small>}
  </section>
  {panel&&<ChatDialog title={panel==="queue"?"Очередь воспроизведения":panel==="settings"?"Настройки плеера":panel==="more"?"Ещё в плеере":panel==="animation"?"Анимация":panel==="download"?"Скачать трек":panel==="lyrics"?"Текст песни":panel==="share"?"Поделиться треком":"Сейчас играет"} close={()=>setPanel(null)}>
  {panel==="lyrics"?<MusicLyrics elapsed={state.elapsed} seek={t=>engine.current?.seek(t)} key={p.track.id} id={p.track.id} title={p.track.title} artist={p.track.artist}/>:panel==="download"?<MusicDownloads key={p.track.id} track={p.track} userId={p.userId}/>:panel==="share"?<div class="deck-share"><p>{p.track.artist} — {p.track.title}</p><label>Ссылка на трек<input readOnly value={shareURL} onFocus={e=>e.currentTarget.select()}/></label><p class="muted">Скопируйте ссылку. Получателю нужен доступ к треку в SocialNet.</p></div>:panel==="more"?<div class="deck-more-menu"><div class="deck-menu-track"><span class="deck-cover">{cover}</span><div><strong>{p.track.title}</strong><small>{p.track.artist}</small></div></div>
@@ -52,6 +62,8 @@ export function MusicDeck(p:Props){
  <button type="button" onClick={()=>{setPanel(null);p.onPlaylist()}}><Icon name="plus"/><span>Добавить в плейлист</span></button>
  <button type="button" onClick={()=>setPanel("lyrics")}><Icon name="file"/><span>Текст песни</span></button>
  <button type="button" onClick={()=>setPanel("download")}><Icon name="download"/><span>Скачать и сохранить офлайн</span></button>
+ <button type="button" disabled={publishing} onClick={()=>void musicStatus()}><Icon name="music"/><span>Поставить трек в статус</span></button>
+ {status&&<small role="status">{status}</small>}
  <button type="button" onClick={()=>setPanel("share")}><Icon name="upload"/><span>Поделиться треком</span></button>
  <button type="button" onClick={()=>{setPanel(null);p.onArtist()}}><Icon name="profile"/><span>Треки исполнителя</span></button>
  <button type="button" onClick={()=>setPanel("queue")}><Icon name="feeds"/><span>Очередь воспроизведения</span></button>
@@ -59,7 +71,9 @@ export function MusicDeck(p:Props){
  <button type="button" onClick={()=>setPanel("animation")}><Icon name="music"/><span>Анимация</span><span aria-hidden="true">›</span></button></div>:panel==="animation"?<MusicAnimationPicker/>:panel==="queue"?<div class="deck-queue"><p class="muted">Порядок ниже — порядок воспроизведения. Изменения не удаляют музыку из библиотеки.</p>{p.queue.map((t,i)=><article key={i} class={i===p.position?"current":""}><button class="deck-queue-title" onClick={()=>p.choose(i)}><small>{i+1}{i===p.position?" · Сейчас играет":""}</small><strong>{t.title}</strong><span>{t.artist}</span></button><div><button aria-label={"Поднять трек "+(i+1)} disabled={i===0} onClick={()=>p.move(i,-1)}>↑</button><button aria-label={"Опустить трек "+(i+1)} disabled={i===p.queue.length-1} onClick={()=>p.move(i,1)}>↓</button><button aria-label={"Убрать из очереди трек "+(i+1)} onClick={()=>p.remove(i)}><Icon name="close"/></button></div></article>)}</div>
  :panel==="settings"?<div class="deck-settings">
  <label>Громкость<input aria-label="Громкость" type="range" min="0" max="1" step=".05" value={volume} onInput={e=>setVolume(+e.currentTarget.value)}/></label>
- <label>Таймер сна<select aria-label="Таймер сна" value={sleep} onChange={e=>{const n=+e.currentTarget.value;setSleep(n);engine.current?.setSleep(n)}}>{[0,15,30,45,60,90].map(n=><option value={n}>{n?n+" минут":"Выключен"}</option>)}</select></label>
+ <label>Таймер сна<select aria-label="Таймер сна" value={sleep} onChange={e=>{const n=+e.currentTarget.value;setSleep(n);engine.current?.setSleep(n)}}><option value={-1}>До конца трека</option>{[0,15,30,45,60,90].map(n=><option value={n}>{n?n+" минут":"Выключен"}</option>)}</select></label>
+ <button type="button" class="ghost" aria-pressed={leveling} onClick={()=>setLeveling(engine.current?.setLeveling(!leveling)??false)}>Выравнивание громкости · {leveling?"вкл.":"выкл."}</button>
+ <small class="muted">Сглаживает перепады громкости у треков SocialNet.</small>
  <label>Плавный переход<select aria-label="Плавный переход" value={crossfade} onChange={e=>setCrossfade(+e.currentTarget.value)}>{[0,2,4,6].map(n=><option value={n}>{n?n+" секунды":"Выключен"}</option>)}</select></label><small class="muted">Два соседних трека плавно перекрываются в конце. При повторе одного трека переход отключён.</small>
  <div class="deck-eq"><button class="ghost" aria-pressed={eq} onClick={()=>{const next=!eq;setEQ(next);engine.current?.setEQ(next,gains)}}>Эквалайзер: {eq?"включён":"выключен"}</button><p class="muted">Работает с файлами SocialNet. Внешние источники воспроизводятся без обработки.</p>{["Низкие","Средние","Высокие"].map((name,i)=><label>{name} · {gains[i]>0?"+":""}{gains[i]} дБ<input type="range" min="-12" max="12" step="1" value={gains[i]} disabled={!eq} aria-label={name} onInput={e=>{const values=gains.map((v,k)=>k===i?+e.currentTarget.value:v);setGains(values);engine.current?.setEQ(eq,values)}}/></label>)}<button class="ghost" onClick={()=>{setGains([0,0,0]);engine.current?.setEQ(eq,[0,0,0])}}>Сбросить эквалайзер</button></div>
  </div>:<div class="deck-full">{artwork.cover_url&&<img key={artwork.cover_url} class="deck-art-backdrop" src={artwork.cover_url} alt="" aria-hidden="true" onError={e=>{e.currentTarget.hidden=true}}/>}<div class="deck-large-cover"><Artwork url={artwork.cover_large_url||artwork.cover_original_url||artwork.cover_url} title={p.track.title}/></div><h2>{p.track.title}</h2><p><ArtistLink name={p.track.artist} onOpen={()=>setPanel(null)}/></p>{timeline}<div class="deck-full-time">{duration(state.elapsed)}<span>{duration(state.length)}</span></div>{transport}<div class="deck-full-actions"><button type="button" onClick={()=>setPanel("more")}>⋯ Действия с треком</button><button class="ghost" onClick={()=>setPanel("queue")}>Открыть очередь · {p.queue.length}</button></div></div>}

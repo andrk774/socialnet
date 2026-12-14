@@ -1,6 +1,7 @@
 export class MusicEngine {
     current = null;
     incoming = null;
+    leveling = false;
     volume = 1;
     crossfade = 0;
     repeatTrack = false;
@@ -23,13 +24,13 @@ export class MusicEngine {
     constructor() { this.timer = setInterval(() => this.tick(), 200); }
     emit(patch = {}) { this.state = { ...this.state, ...patch }; this.onState({ ...this.state }); }
     stop(channel) { if (!channel)
-        return; channel.audio.onended = null; channel.audio.onpause = null; channel.audio.onplay = null; channel.audio.ontimeupdate = null; channel.audio.onerror = null; channel.audio.pause(); channel.audio.removeAttribute("src"); channel.audio.load(); channel.source?.disconnect(); channel.filters.forEach(x => x.disconnect()); channel.preamp?.disconnect(); }
+        return; channel.audio.onended = null; channel.audio.onpause = null; channel.audio.onplay = null; channel.audio.ontimeupdate = null; channel.audio.onerror = null; channel.audio.pause(); channel.audio.removeAttribute("src"); channel.audio.load(); channel.source?.disconnect(); channel.filters.forEach(x => x.disconnect()); channel.preamp?.disconnect(); channel.compressor?.disconnect(); }
     cancelFade() { this.generation++; this.stop(this.incoming); this.incoming = null; this.fadePending = false; if (this.current) {
         this.current.gain = 1;
         this.current.audio.volume = this.volume;
     } }
     connectEQ(c) {
-        if (c.source || !this.eqEnabled)
+        if (c.source || (!this.eqEnabled && !this.leveling))
             return;
         const url = new URL(c.track.url, location.href);
         if (url.protocol !== "blob:" && url.origin !== location.origin)
@@ -44,8 +45,43 @@ export class MusicEngine {
             node = filter;
         }
         node.connect(c.preamp);
-        c.preamp.connect(this.context.destination);
+        c.compressor = this.context.createDynamicsCompressor();
+        c.compressor.threshold.value = -18;
+        c.compressor.knee.value = 12;
+        c.compressor.ratio.value = 3;
+        c.compressor.attack.value = .008;
+        c.compressor.release.value = .25;
+        this.routeOutput(c);
         this.applyEQ(c);
+    }
+    routeOutput(c) {
+        if (!c.preamp || !this.context || !c.compressor)
+            return;
+        c.preamp.disconnect();
+        c.compressor.disconnect();
+        if (this.leveling)
+            c.preamp.connect(c.compressor).connect(this.context.destination);
+        else
+            c.preamp.connect(this.context.destination);
+    }
+    setLeveling(on) {
+        this.leveling = on;
+        try {
+            for (const c of [this.current, this.incoming])
+                if (c) {
+                    this.connectEQ(c);
+                    this.routeOutput(c);
+                }
+            void this.context?.resume().catch(() => { });
+        }
+        catch {
+            this.leveling = false;
+            for (const c of [this.current, this.incoming])
+                if (c)
+                    this.routeOutput(c);
+            this.emit({ message: "Выравнивание громкости недоступно в этом браузере." });
+        }
+        return this.leveling;
     }
     applyEQ(c) { c.filters.forEach((f, i) => { f.gain.value = this.eqEnabled ? this.eq[i] : 0; }); if (c.preamp)
         c.preamp.gain.value = this.eqEnabled ? Math.pow(10, -Math.max(0, ...this.eq) / 20) : 1; }
@@ -69,7 +105,7 @@ export class MusicEngine {
         audio.preload = "auto";
         audio.src = track.url;
         audio.volume = this.volume * gain;
-        const c = { track, audio, filters: [], preamp: null, source: null, gain, listened: 0, last: 0, reported: false };
+        const c = { track, audio, filters: [], compressor: null, preamp: null, source: null, gain, listened: 0, last: 0, reported: false };
         try {
             this.connectEQ(c);
         }
@@ -102,7 +138,12 @@ export class MusicEngine {
         else if (this.incoming === c)
             this.cancelFade(); };
         audio.onended = () => { if (this.current !== c)
-            return; if (this.repeatTrack) {
+            return; if (this.sleepUntil === -1) {
+            this.sleepUntil = 0;
+            this.cancelFade();
+            this.emit({ paused: true, status: "paused", elapsed: audio.duration, message: "Таймер сна остановил музыку." });
+            return;
+        } if (this.repeatTrack) {
             audio.currentTime = 0;
             void audio.play().catch(() => { });
             return;
@@ -168,12 +209,16 @@ export class MusicEngine {
         this.current.audio.currentTime = Math.max(0, Math.min(time, d));
         this.emit({ elapsed: this.current.audio.currentTime });
     } }
-    setSleep(minutes) { this.sleepUntil = minutes > 0 ? Date.now() + minutes * 60000 : 0; }
+    setSleep(minutes) { if (minutes === -1) {
+        this.cancelFade();
+        this.sleepUntil = -1;
+        return;
+    } this.sleepUntil = minutes > 0 ? Date.now() + minutes * 60000 : 0; }
     tick() {
         const c = this.current;
         if (!c)
             return;
-        if (this.sleepUntil && Date.now() >= this.sleepUntil) {
+        if (this.sleepUntil > 0 && Date.now() >= this.sleepUntil) {
             this.sleepUntil = 0;
             this.cancelFade();
             c.audio.pause();
@@ -206,7 +251,7 @@ export class MusicEngine {
             c.audio.volume = this.volume * c.gain;
             this.incoming.audio.volume = this.volume * p;
         }
-        else if (!this.incoming && !this.fadePending && this.crossfade > 0 && !this.repeatTrack && this.next && this.next.id !== c.track.id && Number.isFinite(d) && d - t > 0 && d - t <= Math.min(this.crossfade, d / 2) && c.audio.readyState >= 3) {
+        else if (!this.incoming && !this.fadePending && this.sleepUntil !== -1 && this.crossfade > 0 && !this.repeatTrack && this.next && this.next.id !== c.track.id && Number.isFinite(d) && d - t > 0 && d - t <= Math.min(this.crossfade, d / 2) && c.audio.readyState >= 3) {
             const token = ++this.generation;
             const incoming = this.create(this.next, 0);
             this.incoming = incoming;

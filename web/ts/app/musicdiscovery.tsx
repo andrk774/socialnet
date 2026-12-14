@@ -45,6 +45,33 @@ function SelectionDialog({selection,play,rows,onClose}:{selection:Selection;play
  </dialog>;
 }
 
+interface YearSummary {
+ year:number;days:number;tracks:number;
+ top_tracks:{id:string;artist:string;title:string;days:number}[];
+ top_artists:{artist:string;days:number}[];
+}
+function YearInMusic(){
+ const now=new Date().getUTCFullYear();
+ const [year,select]=useState(now);
+ const summary=useLoad(()=>get<YearSummary>("/music/year?year="+year),[year]);
+ const data=summary.data?.year===year?summary.data:null;
+ return <section class="music-panel">
+   <div class="network-line"><h2>Мой год в музыке</h2>
+    <select aria-label="Год прослушивания" style="width:auto" value={year} onChange={e=>select(Number(e.currentTarget.value))}>
+     {Array.from({length:now-1999},(_,i)=><option key={now-i} value={now-i}>{now-i}</option>)}
+    </select>
+   </div>
+   <ErrorLine error={summary.error}/>
+   {!data&&!summary.error&&<Loading/>}
+   {data&&(data.days>0?<div>
+    <p>Дней с музыкой — <strong>{data.days}</strong>. Разных треков — <strong>{data.tracks}</strong>.</p>
+    <p class="muted">Каждый трек учитывается один раз за день по UTC. Рейтинг строится по числу дней прослушивания.</p>
+    <h3>Чаще всего слушали</h3>
+    <ol>{data.top_tracks.map(t=><li key={t.id}><a href={"/music?track="+encodeURIComponent(t.id)}>{t.title} · {t.artist}</a> <small>({t.days} дн.)</small></li>)}</ol>
+    {data.top_artists.length>0&&<div><h3>Исполнители</h3><ol>{data.top_artists.map(a=><li key={a.artist}>{a.artist} · {a.days} дн.</li>)}</ol></div>}
+   </div>:<p class="muted">За этот год пока нет прослушиваний.</p>)}
+ </section>
+}
 const genres=["Поп","Рок","Инди","Хип-хоп","Электроника","Джаз","Метал","Фолк","Другое"];
 export function MusicDiscovery({userId,mine,recent,tab,play,rows}:{userId:number;mine:Track[];recent:Track[];tab:string;play:(tracks:Track[])=>void;rows:(tracks:Track[])=>h.JSX.Element}) {
  useEffect(()=>{if(!document.getElementById("music-discovery-styles")){const link=document.createElement("link");link.id="music-discovery-styles";link.rel="stylesheet";link.href="/static/music-discovery.css";document.head.append(link)}},[]);
@@ -67,6 +94,7 @@ export function MusicDiscovery({userId,mine,recent,tab,play,rows}:{userId:number
  {(tab==="home"||tab==="updates"||tab==="overview")&&<section class="music-panel"><h2>{tab==="updates"?"Новые записи подписок":"Новое в каталоге"}</h2><p>Недавно добавленные в socialnet записи; дата загрузки может отличаться от даты выпуска.</p>{tab==="updates"?(prefs.data?.subscriptions.length?(updates.length?rows(updates):<Empty>В последних загрузках пока нет записей ваших исполнителей.</Empty>):<Empty>Подпишитесь на исполнителя на его странице, чтобы видеть новые записи здесь.</Empty>):items.length?rows(items.slice(0,8)):<Empty>В каталоге пока нет записей.</Empty>}</section>}
  {(tab==="home"||tab==="radio"||tab==="overview")&&<section class="music-panel"><h2>{tab==="radio"?"Радио по вашей музыке":"Микс по артистам"}</h2>{tab==="radio"&&<p>Музыкальные очереди из каталога socialnet.</p>}<div class="discovery-cards">{artists.map(artist=>{const list=items.filter(t=>t.artist===artist);return <div key={artist}>{card(artist,list,"Микс по артисту")}{list[0]?.cover_url&&<img class="discovery-cover" src={list[0].cover_url} alt="" loading="lazy"/>}</div>;})}</div></section>}
  {(tab==="home"||tab==="radio"||tab==="overview")&&<section class="music-panel"><h2>Жанры</h2><p>Назначьте жанры своим трекам — они появятся в подборках. Жанры сохраняются в аккаунте и доступны на других устройствах.</p><div class="discovery-cards">{genres.map(g=>card(g,items.filter(t=>tags[t.id]===g),"Подборка по жанру"))}</div><details><summary>Настроить жанры</summary>{mine.map(t=><label class="genre-editor" key={t.id}>{t.artist} — {t.title}<select value={tags[t.id]||""} disabled={prefBusy||!prefs.data} onChange={e=>void preference(t.id,{genre:e.currentTarget.value})}><option value="">Не указан</option>{genres.map(g=><option value={g}>{g}</option>)}</select></label>)}</details></section>}
+ {tab==="overview"&&<YearInMusic/>}
  <section class="music-panel"><details><summary>Настроить рекомендации</summary><p class="muted">Скрытые треки не попадут в «Для вас», «Открытия» и «Плейлист дня». Музыка останется в вашей библиотеке.</p>{items.map(t=><label class="genre-editor" key={t.id}><span>{t.artist} — {t.title}</span><input type="checkbox" aria-label={`Не рекомендовать: ${t.title}`} disabled={prefBusy||!prefs.data} checked={prefs.data?.hidden.includes(t.id)??false} onChange={e=>void preference(t.id,{hidden:e.currentTarget.checked})}/></label>)}</details></section>
  {selection&&<SelectionDialog selection={selection} play={play} rows={rows} onClose={()=>setSelection(null)}/>}
  </div>;

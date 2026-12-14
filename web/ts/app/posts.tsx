@@ -1,3 +1,4 @@
+import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
@@ -189,6 +190,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
       <textarea id="composer-text" placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
       </div>
+      {text.trim()&&<AIText text={text} apply={setText} publication/>}
       {videos.length > 0 && <ul class="doc-list">{videos.map(v=><li key={v.id} class="doc"><Icon name="video"/><span class="doc-name">{v.title}</span><button type="button" class="icon-btn" aria-label={`Убрать видео ${v.title}`} onClick={()=>setVideos(videos.filter(x=>x.id!==v.id))}>×</button></li>)}</ul>}
       {videos.length===1&&!when&&!communityId&&audience==="everyone"&&<label><input type="checkbox" checked={trial} onChange={e=>setTrial(e.currentTarget.checked)}/> Пробный показ на 24 часа. В ленте клип увидит новая аудитория. По прямой ссылке доступен всем. Затем появится у подписчиков. Нужен свой открытый клип до 3 минут.</label>}
       {videoPicker && <PostVideoPicker selected={videos} close={()=>setVideoPicker(false)} choose={v=>{setVideos([...videos,v]);setVideoPicker(false);}}/>}

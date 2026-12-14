@@ -75,6 +75,11 @@ const engineResult=await page.evaluate(async()=>{
  await new Promise(r=>setTimeout(r,500));e.seek(10.2);await new Promise(r=>setTimeout(r,600));const overlap=!!e.incoming&&e.incoming.audio.volume>0&&e.current.audio.volume<1;
  await new Promise(r=>setTimeout(r,1800));const adopted=e.current?.track.id==='engine2'&&e.current.audio.currentTime>1;
  e.setEQ(true,[3,0,-2]);const eq=e.current.filters.length===3&&e.current.filters[0].gain.value===3;
- e.setSleep(.001);await new Promise(r=>setTimeout(r,500));const sleep=e.current.audio.paused&&e.state.message.includes('Таймер');e.destroy();return{overlap,adopted,eq,sleep,transitions,clean:e.current===null&&e.incoming===null}
-});assert.deepEqual(engineResult,{overlap:true,adopted:true,eq:true,sleep:true,transitions:1,clean:true});console.log('PASS: real audio crossfade overlap/adoption, EQ filters, sleep deadline and resource cleanup.');
+ const leveling=e.setLeveling(true)&&e.current.compressor.ratio.value===3&&!e.setLeveling(false);
+ e.setSleep(-1);e.seek(11.6);
+ await new Promise(r=>setTimeout(r,1050));
+ const endPause=e.current.audio.paused&&e.sleepUntil===0&&!e.incoming&&transitions===1;
+ e.seek(0);e.toggle();await new Promise(r=>setTimeout(r,200));
+ e.setSleep(.001);await new Promise(r=>setTimeout(r,500));const sleep=e.current.audio.paused&&e.state.message.includes('Таймер');e.destroy();return{overlap,adopted,eq,leveling,endPause,sleep,transitions,clean:e.current===null&&e.incoming===null}
+});assert.deepEqual(engineResult,{overlap:true,adopted:true,eq:true,leveling:true,endPause:true,sleep:true,transitions:1,clean:true});console.log('PASS: real audio crossfade overlap/adoption, EQ filters, sleep deadline and resource cleanup.');
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

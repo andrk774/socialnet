@@ -1,3 +1,4 @@
+import {loadNetwork, useNetwork, NetworkHome, blocked} from "./network.js";
 import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
@@ -170,6 +171,7 @@ const navGroups: [string, NavItem[]][] = [
 const tabs: [string, string, string][] = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
 
 function Shell() {
+  const design=useNetwork();
   const path = usePath();
   const user = useMe();
   useEffect(() => {
@@ -211,7 +213,7 @@ function Shell() {
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const allGroups: [string, NavItem[]][] = !isStaff() ? navGroups
     : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
-  const groups: [string,NavItem[]][] = allGroups.map(([title,items])=>[title,items.filter(([url])=>!hidden.includes(url))]);
+  const groups: [string,NavItem[]][] = allGroups.map(([title,items])=>[title,items.filter(([url])=>!hidden.includes(url)&&!blocked(design,url))]);
   const link = (href: string, label: string, cls?: string, full?: string) => (
     <a key={href} href={href} class={cls} aria-label={full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined} aria-current={active(href) ? "page" : undefined}>
       <Icon name={navIcon(href)} /><span>{tr(label)}</span>{href === "/notifications" && unread > 0 && <span class="badge" aria-label={`новых: ${unread}`}>{unread}</span>}
@@ -221,7 +223,7 @@ function Shell() {
     <div class="shell">
       <CallManager />
       <header class="topbar"><div class="topbar-in">
-        <a href="/" class="wordmark" aria-label="socialnet — лента"><span class="brand-mark" aria-hidden="true">s</span>socialnet</a>
+        <a href="/" class="wordmark" aria-label={design.name+" — лента"}><span class={"brand-mark"+([...design.mark].length>1?" brand-pair":"")} aria-hidden="true">{design.mark}</span><span class="network-name">{design.name}</span></a>
         <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
           <label class="sr-only" for="q">Поиск</label>
           <Icon name="search" /><input id="q" aria-describedby={user.search_history_enabled ? "history-indicator" : undefined} type="search" placeholder="Люди, публикации, музыка и видео" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
@@ -241,7 +243,7 @@ function Shell() {
         <SidebarFooter/>
       </nav>
       <nav class="tabbar" aria-label="Главные разделы">
-        {tabs.map(([href, label, full]) => link(href, label, "tab", full))}
+        {tabs.filter(([url])=>!blocked(design,url)).map(([href, label, full]) => link(href, label, "tab", full))}
         <button class={more ? "tab active" : "tab"} aria-expanded={more} onClick={() => setMore(!more)}>{tr("Ещё")}</button>
       </nav>
       {more && (
@@ -257,7 +259,8 @@ function Shell() {
         <Calendar key={user.id} due/>
         {!user.email_verified && <VerifyBanner email={user.email} />}
         {<div hidden={!musicActive}><MusicPage key={user.id} userId={user.id} active={musicActive} onPlayerChange={setPlayer}/></div>}
-        {routes(path, () => setUnread(0), user.id)}
+        {(path==="/"||path.startsWith("/?"))&&<NetworkHome design={design}/>}
+        {blocked(design,path)?<section class="music-panel"><h1>Раздел отключён</h1><a href="/">Перейти в ленту</a></section>:routes(path, () => setUnread(0), user.id)}
       </main>
       <QuickChats key={user.id} path={path}/>
       {(path === "/" || path.startsWith("/?")) && <FeedAside />}
@@ -281,7 +284,7 @@ function VerifyBanner({ email }: { email: string }) {
 
 function App() {
   useLocale();
-  useEffect(()=>{void loadLocale();},[]);
+  useEffect(()=>{void loadLocale();loadNetwork();window.addEventListener("online",loadNetwork);return()=>window.removeEventListener("online",loadNetwork)},[]);
   const [state, setState] = useState<"loading" | "in" | "out" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const lp = usePath().split("?")[0];

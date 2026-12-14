@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SocialNet Engine · Оборотная сторона</title>
+<style>
+*{box-sizing:border-box}
+body{background:#c8d3e5;font:16px/1.45 system-ui;margin:0}
+main{margin:30px auto;width:min(730px,100%);padding:5%;padding:clamp(20px,5vw,46px);background:radial-gradient(ellipse at 96% 1%,#123b7d,transparent 50%),#081d42;color:#f6faff}
+header,footer,.screens,.row{display:flex;align-items:center;gap:16px}
+header span{color:#75daff;letter-spacing:.16em;font-size:.78em}
+header b{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#1464f2;font-size:30px;color:white}
+h1{letter-spacing:-.05em;font-size:clamp(35px,6vw,52px);line-height:1.04;margin:28px 0 18px}
+p{color:#cbdefb;margin:10px 0 18px}
+.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0 30px}
+.screens img{width:100%;aspect-ratio:.72;object-fit:cover;object-position:top;border-radius:16px;background:#fff}
+.row{border-top:1px solid #305286;font-size:15px;padding:12px 0}
+.row b{flex:0 0 27%;color:#76dcff}
+.row span{min-width:0}
+footer{margin-top:24px;justify-content:space-between;gap:8px}
+footer img{width:clamp(85px,18vw,130px);border-radius:9px}
+footer div{min-width:0;overflow-wrap:anywhere}
+footer p{font-size:.94em}
+a{color:inherit}
+@page{margin:0}
+@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;background:#081d42}main{margin:auto}}
+</style>
+<main>
+<header><b>S</b><strong>SocialNet <span>ENGINE</span></strong></header>
+<h1>Своя сеть для своего сообщества</h1>
+<p>Выберите оформление, соберите главную страницу и откройте нужные разделы. Запускайте сеть отдельно или подключайте Mango ID.</p>
+<section class="screens">
+<img src="network-mobile.png" alt="Оформление сети">
+<img src="../screenshots/maker.png" alt="Редактор стикеров">
+<img src="../screenshots/stickers.png" alt="Стикеры в комментариях">
+</section>
+<div class="row"><b>Клиенты</b><span>Веб и PWA на Preact и TypeScript · Android на Kotlin и Jetpack Compose</span></div>
+<div class="row"><b>Сервер</b><span>Go API · WebSocket · фоновая обработка медиа и видео</span></div>
+<div class="row"><b>Данные</b><span>PostgreSQL · Redis · локальные файлы или S3 · дополнительный индекс Meilisearch</span></div>
+<div class="row"><b>Установка</b><span>Docker с Compose v2 · Python 3 для мастера · Android 8.0+ для приложения</span></div>
+<div class="row"><b>Лицензия</b><span>Код нативного приложения Android распространяется по MIT. Условия остальных компонентов указаны в их каталогах.</span></div>
+<footer><div><strong>Mango · SocialNet Engine</strong><p>Откройте сайт по QR-коду</p>
+<a href="https://social.mangoecosystem.ru/">social.mangoecosystem.ru</a></div>
+<img alt="QR-код сайта SocialNet" src="qr.svg"></footer>
+</main></html>

@@ -1,3 +1,4 @@
+import {useNetwork} from "./network.js";
 import { tr, useLocale } from "./i18n.js";
 import { LanguagePicker } from "./localization.js";
 import { h } from "../vendor/preact/index.js";
@@ -9,6 +10,7 @@ import { QRLoginBox } from "./qrlogin.js";
 
 export function AuthPage() {
   useLocale();
+  const design=useNetwork();
   const [identity,setIdentity]=useState<{local:boolean;providers:{id:string;label:string;url:string}[]}|null>(null);
   useEffect(()=>{fetch("/api/v1/auth/providers",{credentials:"same-origin"}).then(r=>{if(!r.ok)throw new Error("Не удалось получить способы входа");return r.json();}).then(setIdentity).catch(setError);},[]);
   const [mode, setMode] = useState<"login" | "register">(()=>new URLSearchParams(location.search).get("mode")==="register"?"register":"login");
@@ -32,7 +34,7 @@ export function AuthPage() {
 
   return (
     <main class="auth auth-landing" id="main" tabIndex={-1}><section class="auth-entry">
-      <LanguagePicker/><div class="auth-brand">socialnet<span>{tr("На связи с важным")}</span></div>
+      <LanguagePicker/><div class="auth-brand">{design.name}<span>{design.tagline||tr("На связи с важным")}</span></div>
       <h1 class="auth-headline">{tr("Ваши люди.")}<br />{tr("Ваши истории.")}</h1>
       <p class="auth-lead">{tr("Общайтесь, делитесь моментами и находите то, что вам близко.")}</p>
       {!identity && <div class="auth-pending" role="status" aria-live="polite"><span class="auth-loading-mark" aria-hidden="true"/><p>{tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")}</p><ErrorLine error={error}/>{error && <button class="ghost" onClick={()=>location.reload()}>{tr("Повторить")}</button>}</div>}

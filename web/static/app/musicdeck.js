@@ -1,3 +1,4 @@
+import { patch } from "./api.js";
 import { TvOutput } from "./tvoutput.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -19,6 +20,23 @@ export function MusicDeck(p) {
     latest.current = p;
     const [state, setState] = useState({ paused: true, elapsed: 0, length: p.track.duration_sec, status: "paused", message: "" });
     const [panel, setPanel] = useState(null), [volume, setVolume] = useState(1), [crossfade, setCrossfade] = useState(0), [gains, setGains] = useState([0, 0, 0]), [eq, setEQ] = useState(false), [sleep, setSleep] = useState(0), [retrying, setRetrying] = useState(false);
+    const [leveling, setLeveling] = useState(false), [publishing, setPublishing] = useState(false), [status, setStatus] = useState("");
+    async function musicStatus() {
+        const line = Array.from("♫ " + p.track.artist + " — " + p.track.title).slice(0, 140).join("");
+        if (publishing || !confirm("Заменить статус профиля на «" + line + "»? Он останется до следующего изменения."))
+            return;
+        setPublishing(true);
+        try {
+            await patch("/users/me", { status_text: line });
+            setStatus("Статус профиля обновлён.");
+        }
+        catch {
+            setStatus("Не удалось обновить статус. Попробуйте ещё раз.");
+        }
+        finally {
+            setPublishing(false);
+        }
+    }
     const [freshArtwork, setFreshArtwork] = useState(null);
     const artwork = freshArtwork?.id === p.track.id ? freshArtwork : p.track;
     useEffect(() => { let active = true; void get(`/tracks/${p.track.id}`).then(t => { if (active)
@@ -123,6 +141,7 @@ export function MusicDeck(p) {
             (state.status === "loading" || state.message) && h("div", { class: "deck-status", role: state.status === "error" ? "alert" : "status" },
                 state.status === "loading" ? "Загружаем трек…" : state.message,
                 state.status === "error" && h("button", { class: "ghost", disabled: retrying, onClick: () => void retry() }, retrying ? "Обновляем ссылку…" : "Повторить")),
+            sleep === -1 && h("small", { class: "deck-sleep" }, "\u041F\u0430\u0443\u0437\u0430 \u043F\u043E\u0441\u043B\u0435 \u0442\u0440\u0435\u043A\u0430"),
             sleep > 0 && h("small", { class: "deck-sleep" },
                 "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u00B7 ",
                 sleep,
@@ -154,6 +173,10 @@ export function MusicDeck(p) {
             h("button", { type: "button", onClick: () => setPanel("download") },
                 h(Icon, { name: "download" }),
                 h("span", null, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043E\u0444\u043B\u0430\u0439\u043D")),
+            h("button", { type: "button", disabled: publishing, onClick: () => void musicStatus() },
+                h(Icon, { name: "music" }),
+                h("span", null, "\u041F\u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0442\u0440\u0435\u043A \u0432 \u0441\u0442\u0430\u0442\u0443\u0441")),
+            status && h("small", { role: "status" }, status),
             h("button", { type: "button", onClick: () => setPanel("share") },
                 h(Icon, { name: "upload" }),
                 h("span", null, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0442\u0440\u0435\u043A\u043E\u043C")),
@@ -189,7 +212,13 @@ export function MusicDeck(p) {
                     h("input", { "aria-label": "\u0413\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u044C", type: "range", min: "0", max: "1", step: ".05", value: volume, onInput: e => setVolume(+e.currentTarget.value) })),
                 h("label", null,
                     "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430",
-                    h("select", { "aria-label": "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430", value: sleep, onChange: e => { const n = +e.currentTarget.value; setSleep(n); engine.current?.setSleep(n); } }, [0, 15, 30, 45, 60, 90].map(n => h("option", { value: n }, n ? n + " минут" : "Выключен")))),
+                    h("select", { "aria-label": "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430", value: sleep, onChange: e => { const n = +e.currentTarget.value; setSleep(n); engine.current?.setSleep(n); } },
+                        h("option", { value: -1 }, "\u0414\u043E \u043A\u043E\u043D\u0446\u0430 \u0442\u0440\u0435\u043A\u0430"),
+                        [0, 15, 30, 45, 60, 90].map(n => h("option", { value: n }, n ? n + " минут" : "Выключен")))),
+                h("button", { type: "button", class: "ghost", "aria-pressed": leveling, onClick: () => setLeveling(engine.current?.setLeveling(!leveling) ?? false) },
+                    "\u0412\u044B\u0440\u0430\u0432\u043D\u0438\u0432\u0430\u043D\u0438\u0435 \u0433\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u0438 \u00B7 ",
+                    leveling ? "вкл." : "выкл."),
+                h("small", { class: "muted" }, "\u0421\u0433\u043B\u0430\u0436\u0438\u0432\u0430\u0435\u0442 \u043F\u0435\u0440\u0435\u043F\u0430\u0434\u044B \u0433\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u0438 \u0443 \u0442\u0440\u0435\u043A\u043E\u0432 SocialNet."),
                 h("label", null,
                     "\u041F\u043B\u0430\u0432\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434",
                     h("select", { "aria-label": "\u041F\u043B\u0430\u0432\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434", value: crossfade, onChange: e => setCrossfade(+e.currentTarget.value) }, [0, 2, 4, 6].map(n => h("option", { value: n }, n ? n + " секунды" : "Выключен")))),

@@ -187,7 +187,10 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Text("Плавный переход · ${s.crossfade} с");Slider(s.crossfade.toFloat(),{s.changeCrossfade(it.toInt())},valueRange=0f..12f,steps=11);Text("0 — без перехода",style=MaterialTheme.typography.bodySmall)
  Text("Громкость");Slider(s.volume,{s.setLoudness(it)})
  MusicAnalysisControls(s)
- Text(if(s.sleepAt>0)"Таймер сна включён" else "Таймер сна");Row{listOf(0,15,30,60).forEach{m->TextButton(onClick={s.sleep(m)}){Text(if(m==0)"Выкл." else "$m мин")}}}
+ Text(when{ s.sleepAt == -1L -> "Пауза после текущего трека"; s.sleepAt>0 -> "Таймер сна включён"; else -> "Таймер сна" })
+ Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+  listOf(0,-1,15,30,45,60,90).forEach{m->TextButton(onClick={s.sleep(m)}){Text(when(m){0->"Выкл."; -1->"До конца трека"; else->"$m мин"})}}
+ }
  PlayerAction("Эквалайзер · "+(MusicEqualizer.preset(s.eqMode)?.title?:"Свой режим"),Icons.Default.Tune){sheet="equalizer"}
  };Spacer(Modifier.height(24.dp))}}
  playlist?.let{PlayerPlaylistDialog(api,it){playlist=null}}

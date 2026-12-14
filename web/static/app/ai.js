@@ -123,33 +123,53 @@ export function AIPanel() {
                     } } }, tr("Проверить сохранённый текстовый API · возможен расход"))),
             saved && h("p", { role: "status" }, tr("Сохранено. Запросы провайдеру при сохранении не отправляются."))));
 }
-export function AIText({ text, apply }) {
+export function AIText({ text, apply, publication = false }) {
     useLocale();
-    const [enabled, setEnabled] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [result, setResult] = useState("");
-    const [error, setError] = useState(null);
-    useEffect(() => { void get("/ai/status").then(x => setEnabled(x.text)).catch(() => { }); }, []);
+    const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false);
+    const [reply, setReply] = useState(null), [error, setError] = useState(null);
+    useEffect(() => { const c = new AbortController(); void get("/ai/status", c.signal).then(x => setEnabled(x.text)).catch(() => { }); return () => c.abort(); }, []);
     if (!enabled)
         return null;
+    const limit = publication ? 10000 : 4000;
+    const actions = [
+        { name: "Улучшить текст с ИИ", task: "" },
+        { name: "Сократить", task: "Сократи текст вдвое, сохрани факты, стиль и язык. Верни только результат." },
+        ...(publication ? [{ name: "Написать по теме", task: "Напиши короткую публикацию по этой теме, не придумывай факты. Верни только текст для публикации." }]
+            : [{ name: "Перевести на русский", task: "Переведи текст на русский язык. Верни только перевод." }])
+    ];
+    async function generate(task) {
+        const prompt = task ? task + "\n\n" + text : text;
+        if (busy || !text.trim() || [...prompt].length > 4000)
+            return;
+        setBusy(true);
+        setError(null);
+        setReply(null);
+        try {
+            const res = await post("/ai/generate", { kind: task ? "chat" : "text", prompt });
+            if (res.text.trim())
+                setReply({ source: text, text: res.text });
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
     return h("aside", null,
         h("details", { class: "chat-ai-details" },
             h("summary", null, tr("Помощь ИИ с текстом")),
-            h("p", { class: "muted" }, tr("ИИ получит только текст вашего черновика.")),
-            h("button", { type: "button", disabled: busy || !text.trim(), onClick: async () => { setBusy(true); setError(null); setResult(""); try {
-                    setResult((await post("/ai/generate", { kind: "text", prompt: text })).text);
-                }
-                catch (e) {
-                    setError(e);
-                }
-                finally {
-                    setBusy(false);
-                } } }, busy ? tr("ИИ работает…") : tr("Улучшить текст с ИИ")),
+            h("p", { class: "muted" }, "\u041F\u043E\u0441\u043B\u0435 \u043D\u0430\u0436\u0430\u0442\u0438\u044F \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u0418\u0418 \u043F\u043E\u043B\u0443\u0447\u0438\u0442 \u0442\u0435\u043A\u0441\u0442 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430 \u0438 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435. \u0412\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u044E\u0442\u0441\u044F."),
+            h("div", { class: "network-line" }, actions.map(a => h("button", { key: a.name, type: "button", disabled: busy || !text.trim() || [...text].length + (a.task ? [...a.task].length + 2 : 0) > 4000, onClick: () => void generate(a.task) }, tr(a.name)))),
+            [...text].length > 3800 && h("small", null, "\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u043C\u043E\u0436\u0435\u0442 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0434\u043E 4000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432."),
+            busy && h("p", { role: "status" }, tr("ИИ работает…")),
             h(ErrorLine, { error: error }),
-            result && h("div", null,
-                h("p", { style: "white-space:pre-wrap" }, result),
-                h("button", { type: "button", onClick: () => { apply(result); setResult(""); } }, tr("Вставить в черновик")),
-                h("button", { type: "button", onClick: () => setResult("") }, tr("Отмена")))));
+            reply && h("div", null,
+                h("p", { style: "white-space:pre-wrap" }, reply.text),
+                text !== reply.source && h("p", null, "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u0417\u0430\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043D\u043E\u0432\u044B\u0439 \u0432\u0430\u0440\u0438\u0430\u043D\u0442."),
+                reply.text.length > limit && h("p", null, "\u041E\u0442\u0432\u0435\u0442 \u0434\u043B\u0438\u043D\u043D\u0435\u0435 \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u043E\u0433\u043E \u0440\u0430\u0437\u043C\u0435\u0440\u0430."),
+                h("button", { type: "button", disabled: text !== reply.source || reply.text.length > limit, onClick: () => { apply(reply.text); setReply(null); } }, tr("Вставить в черновик")),
+                h("button", { type: "button", onClick: () => setReply(null) }, tr("Отмена")))));
 }
 export function AISticker({ created, onWorking }) {
     useLocale();

@@ -4,6 +4,7 @@ import { me } from "./session.js";
 import { get } from "./api.js";
 import { navigate, usePath } from "./router.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
+import { useNetwork, blocked } from "./network.js";
 import { services as builtinServices } from "./servicecatalog.js";
 import { AndroidLabPanel, androidLabService, useAndroidLab } from "./androidlab.js";
 import { appColor, StoreBrand, StoreCard, StoreFacts, StoreGlyph, StoreIcon, storeKinds } from "./storeparts.js";
@@ -17,7 +18,8 @@ catch {
     return [];
 } }
 export function ServicesPage({ slug }) {
-    const lab = useAndroidLab(), services = lab.ready ? [androidLabService, ...builtinServices] : builtinServices;
+    const design = useNetwork();
+    const lab = useAndroidLab(), services = (lab.ready ? [androidLabService, ...builtinServices] : builtinServices).filter(s => !blocked(design, s.url));
     const path = usePath(), params = new URLSearchParams(path.split("?")[1] ?? "");
     const tab = tabs.some(([id]) => id === params.get("tab")) ? params.get("tab") : "home";
     const category = params.get("category") ?? "", q = params.get("q") ?? "";

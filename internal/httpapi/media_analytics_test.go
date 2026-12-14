@@ -16,6 +16,19 @@ func TestMediaAnalyticsAndSummaryPermissions(t *testing.T) {
 	b.req("GET", p("/admin/media-analytics?kind=audio"), nil, 403)
 	a.req("POST", p("/tracks/%s/listen", track), map[string]any{}, 204)
 	a.req("POST", p("/tracks/%s/listen", track), map[string]any{}, 204)
+	if m := b.req("GET", p("/music/year"), nil, 200); m["days"] != float64(0) {
+		t.Fatal(m)
+	}
+	a.req("GET", p("/music/year?year=9999"), nil, 422)
+	if m := a.req("GET", p("/music/year"), nil, 200); m["tracks"] != float64(1) || m["days"] != float64(1) || len(m["top_tracks"].([]any)) != 1 {
+		t.Fatal(m)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO track_listens (track_id,user_id,day) VALUES ($1,$2,'2001-12-31'),($1,$2,'2002-01-01')`, track, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m := a.req("GET", p("/music/year?year=2001"), nil, 200); m["days"] != float64(1) || m["top_artists"].([]any)[0].(map[string]any)["artist"] != "Artist" {
+		t.Fatal(m)
+	}
 	b.req("POST", p("/tracks/%s/listen", track), map[string]any{}, 204)
 	b.req("POST", p("/videos/%s/summary", video), map[string]any{}, 404)
 	a.req("POST", p("/videos/%s/summary", video), map[string]any{}, 422)
@@ -31,7 +44,7 @@ func TestMediaAnalyticsAndSummaryPermissions(t *testing.T) {
 		t.Fatalf("unexpected tracks: %v", result)
 	}
 	row := result[0].(map[string]any)
-	if row["count"] != float64(2) || row["people"] != float64(2) {
+	if row["count"] != float64(4) || row["people"] != float64(2) {
 		t.Fatalf("listens must deduplicate: %v", row)
 	}
 	if _, err := pool.Exec(t.Context(), `INSERT INTO video_views(video_id,user_id) VALUES($1,$2)`, video, a.ID); err != nil {
