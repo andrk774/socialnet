@@ -2042,3 +2042,27 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
   border-radius:.6rem; font-size:.8125rem; box-shadow:0 3px 12px #0003; z-index:5;
 }
 .topbar .search:focus-within #history-indicator {display:block}
+
+/* Creator analytics and supporter area */
+.sn-studio {display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.sn-studio>section,.sn-panel {padding:clamp(14px,3vw,24px);border:1px solid var(--line);background:var(--surface);border-radius:18px}
+.sn-studio header,.sn-studio form,.sn-credit,.sn-credit form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sn-studio header{justify-content:space-between;margin-bottom:12px}
+.sn-studio h1,.sn-studio h2{margin:0 0 8px;font-size:1.22rem;line-height:1.25}
+.sn-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:8px;margin:16px 0}
+.sn-summary>div{background:color-mix(in srgb,currentColor 5%,transparent);padding:14px 10px;border-radius:14px;font-size:.83rem}
+.sn-summary b{display:block;font-size:1.55rem;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.sn-retention{margin:16px 0;display:grid;gap:8px}
+.sn-retention div{display:grid;grid-template-columns:88px minmax(12px,1fr) auto;align-items:center;gap:10px;font-size:.82rem}
+.sn-retention progress{height:10px;width:100%;accent-color:#178a79}
+.sn-studio label{display:block;width:100%}
+.sn-studio input:not([type=checkbox]),.sn-studio select,.sn-studio textarea{max-width:100%;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:inherit}
+.sn-studio label :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;margin-top:5px}
+.sn-studio form{margin:12px 0}
+.sn-studio form>input,.sn-studio form>select,.sn-studio textarea{flex:1 1 12em}
+.sn-studio summary,.sn-credit summary{cursor:pointer;font-weight:600}
+.sn-studio article{border-top:1px solid var(--line);padding:12px 0;white-space:pre-wrap}
+.sn-credit{font-size:.85rem}
+.sn-credit a,.sn-credit summary{background:color-mix(in srgb,currentColor 7%,transparent);color:inherit;padding:6px 10px;border-radius:12px}
+.sn-credit input{width:90px}
+.clip-caption .sn-credit a{pointer-events:auto;color:white;background:#15161dcc;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

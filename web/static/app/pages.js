@@ -1,3 +1,4 @@
+import { StudioGroup } from "./studio.js";
 import { CommunityAnswers } from "./community-answers.js";
 import { Calendar } from "./calendar.js";
 import { tr } from "./i18n.js";
@@ -202,6 +203,7 @@ export function CommunityPage({ slug }) {
             h("a", { href: "#community-posts", "data-external": true }, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438"),
             h("a", { href: "#community-materials", "data-external": true }, "\u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
             h("a", { href: "#community-apps", "data-external": true }, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F")),
+        h(StudioGroup, { key: com.id + com.my_role, id: com.id }),
         h(CommunityFundraisers, { communityId: com.id, admin: ["admin", "owner"].includes(com.my_role) }),
         h(CommunityAnswers, { key: com.id, id: com.id }),
         h(Calendar, { community: com.id }),

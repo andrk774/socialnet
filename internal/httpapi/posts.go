@@ -18,6 +18,7 @@ import (
 const maxPhotos = 10
 
 type createPostRequest struct {
+	Trial       bool                   `json:"trial,omitempty"`
 	Location    *store.ContentLocation `json:"location,omitempty"`
 	Text        string                 `json:"text"`
 	PhotoIDs    []string               `json:"photo_ids"`
@@ -92,6 +93,9 @@ func (req *createPostRequest) validate(at time.Time) map[string]string {
 		req.AudienceIDs = ids
 	default:
 		errs["audience"] = "one of: everyone, friends, only_me, list"
+	}
+	if req.Trial && (req.CommunityID != nil || req.PublishAt != nil || len(req.VideoIDs) != 1 || req.Audience != "everyone") {
+		errs["trial"] = "Укажите один открытый клип без отложенной публикации"
 	}
 	if req.CommunityID != nil && req.Audience != "everyone" {
 		errs["audience"] = "community posts are visible to the community audience"
@@ -169,7 +173,7 @@ func (s *Server) publishPost(ctx context.Context, me int64, req createPostReques
 		AuthorID: me, CommunityID: req.CommunityID, Text: req.Text,
 		MediaIDs: req.PhotoIDs, TrackIDs: req.TrackIDs, VideoIDs: req.VideoIDs, DocumentIDs: req.DocumentIDs,
 		RouteIDs: req.RouteIDs, Hashtags: textparse.Hashtags(req.Text), Audience: req.Audience, AudienceIDs: req.AudienceIDs,
-		Poll: req.Poll, ScheduledID: scheduledID, Location: req.Location,
+		Trial: req.Trial, Poll: req.Poll, ScheduledID: scheduledID, Location: req.Location,
 	})
 	if err != nil {
 		return nil, err
@@ -655,6 +659,17 @@ func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) {
 		parentID, replyAuthor = &root, meta.AuthorID
 	}
 
+	if post.Community != nil && req.Text != "" {
+		denied, err := s.store.BlockedReply(r.Context(), me, post.ID, post.Community.ID, req.Text)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if denied {
+			writeError(w, 422, "group_rules", "Комментарий отклонён по правилам сообщества")
+			return
+		}
+	}
 	id, err := s.store.AddComment(r.Context(), post.ID, me, req.Text, parentID, req.ReplyToID, req.CommentContent)
 	if errors.Is(err, store.ErrBadMedia) {
 		writeError(w, 422, "invalid_attachments", "attachment not available")

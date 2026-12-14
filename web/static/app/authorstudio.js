@@ -18,6 +18,7 @@ export function AuthorStudio() {
     return h("section", null,
         h("h1", null, "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0430\u0432\u0442\u043E\u0440\u0430"),
         h("nav", { class: "row" },
+            h("a", { href: "/studio/insights" }, "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F, \u0441\u043E\u0430\u0432\u0442\u043E\u0440\u044B \u0438 \u0442\u043E\u0432\u0430\u0440\u044B"),
             h("a", { href: "/collections" }, "\u041A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438"),
             h("a", { href: "/live" }, "\u042D\u0444\u0438\u0440\u044B"),
             h("a", { href: "/photos" }, "\u0424\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438")),

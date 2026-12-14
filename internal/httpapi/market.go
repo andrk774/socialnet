@@ -15,7 +15,7 @@ func (s *Server) marketList(w http.ResponseWriter, r *http.Request) {
  SELECT p.*,u.username,u.first_name FROM market_products p JOIN users u ON u.id=p.seller_id
  WHERE u.deleted_at IS NULL AND u.banned_at IS NULL AND ((p.active AND p.stock>0) OR p.seller_id=$1)
  AND ($2='' OR strpos(lower(p.title||' '||p.description),lower($2))>0) AND ($3='' OR p.category=$3)
- AND ($4=false OR p.seller_id=$1) ORDER BY p.id DESC LIMIT 100) x`, userIDFrom(r.Context()), r.URL.Query().Get("q"), r.URL.Query().Get("category"), r.URL.Query().Get("mine") == "true")
+ AND ($4=false OR p.seller_id=$1) AND ($5='' OR p.id::text=$5) ORDER BY p.id DESC LIMIT 100) x`, userIDFrom(r.Context()), r.URL.Query().Get("q"), r.URL.Query().Get("category"), r.URL.Query().Get("mine") == "true", r.URL.Query().Get("product"))
 }
 func (s *Server) marketSave(w http.ResponseWriter, r *http.Request) {
 	var v struct {

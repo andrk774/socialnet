@@ -29,6 +29,7 @@ import { TicketsPage } from "./tickets.js";
 import { NotificationMenu } from "./notificationmenu.js";
 import { playNotificationSound } from "./notificationsound.js";
 import { NearbyPage } from "./nearby.js";
+import { Studio } from "./studio.js";
 import { StatisticsPage } from "./statistics.js";
 import { CommentArchivePage } from "./commentarchive.js";
 import { CallsPage, CallManager } from "./calls.js";
@@ -137,6 +138,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/music", path) || match("/music/artist", path)) return null;
   if (match("/videos", path)) return <VideoHub key={myId} userId={myId} />;
   if (match("/wallet", path)) return <WalletPage />;
+  if (match("/studio/insights", path)) return <Studio key={myId}/>;
   if (match("/statistics", path)) return <StatisticsPage />;
   if ((p=match("/calls/room/:id",path))) return <ConferencePage key={p.id} id={p.id}/>;
   if (match("/calls", path)) return <CallsPage />;
@@ -161,7 +163,7 @@ type NavItem = [string, string];
 const navGroups: [string, NavItem[]][] = [
   ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
   ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
-  ["Ещё", [["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
+  ["Ещё", [["/studio","Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
     ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label

@@ -86,7 +86,7 @@ schemas = {
     "Poll": obj(id=int_, question=str_, multiple=bool_, anonymous=bool_, closes_at={"type": ["string", "null"], "format": "date-time"}, closed=bool_,
                 voters_count=int_, results_hidden=bool_, my_votes=arr(int_),
                 options=arr(obj(id=int_, text=str_, votes=nullable(int_)))),
-    "Post": obj(id=int_, views=int_, author=S("UserCard"), **{"community?": obj(id=int_, slug=str_, name=str_)}, text=str_,
+    "Post": obj(id=int_, views=int_, author=S("UserCard"), **{"studio?":{"type":"object"},"community?": obj(id=int_, slug=str_, name=str_)}, text=str_,
                 photos=arr(S("Photo")), tracks=arr(S("PostTrack")), videos=arr(S("PostVideo")),
                 documents=arr(S("PostDocument")), routes=arr(S("Route")), poll=nullable(S("Poll")),
                 audience=enum("everyone", "friends", "only_me", "list"), bookmarked=bool_,
@@ -245,7 +245,7 @@ audience = enum("everyone", "friends", "only_me", "list")
 new_poll = obj(question=str_, options=arr(str_), **{"multiple?": bool_, "anonymous?": bool_, "closes_at?": dt})
 post_body = obj(**{"text?": str_, "photo_ids?": arr(uuid), "track_ids?": arr(uuid), "video_ids?": arr(uuid),
                    "document_ids?": arr(uuid), "route_ids?": arr(uuid), "community_id?": int_, "audience?": audience, "audience_ids?": arr(int_),
-                   "poll?": new_poll, "publish_at?": dt, "location?": nullable(S("ContentLocation"))})
+                   "trial?":bool_, "poll?": new_poll, "publish_at?": dt, "location?": nullable(S("ContentLocation"))})
 scheduled = obj(id=int_, author_id=int_, **{"community_id?": int_, "post_id?": int_, "error?": str_}, publish_at=dt,
                 payload={"type": "object"}, status=enum("pending", "published", "failed", "canceled"), created_at=dt)
 r("POST", A + "/posts", "posts", "Опубликовать пост (с publish_at — отложить: ответ 202 и отложенный пост)", post_body, S("Post"), 201)
@@ -354,6 +354,8 @@ r("PATCH", A + "/photos/{id}", "media", "Edit owned photo description (up to 200
 r("GET", A + "/photos/{id}/comments", "media", "List photo comments; owner or visible containing post required")
 r("POST", A + "/photos/{id}/comments", "media", "Add photo comment (1-2000 characters)", obj(text=str_), code=201)
 r("GET", A + "/users/me/comments", "users", "Own retained comments; optional after ID cursor, pages of 200", resp=obj(items=arr(obj(id=int_,post_id=int_,text=str_,created_at=str_)),next_cursor=nullable(int_)))
+r("GET", A + "/studio", "users", "Кабинет автора, фильтры community, panel и area",resp={"type":"object"})
+r("POST", A + "/studio", "users", "Управление публикацией, подпиской и правилами",obj(action=enum("invite","accept","leave","remove","publish","product","progress","rules","note","pass"),**{"post_id?":int_,"community_id?":int_,"product_id?":int_,"username?":str_,"video_id?":str_,"percent?":int_,"words?":str_,"auto_days?":int_,"links?":bool_,"city?":str_,"body?":str_,"price?":int_,"key?":str_}),code=204)
 r("GET", A + "/users/me/statistics", "users", "Personal statistics, UTC start/end dates, maximum 367 days", resp=obj(items=arr(obj(id=int_,kind=str_,text=str_,created_at=str_,archived=bool_,likes=int_,comments=int_,viewers=int_)),truncated=bool_))
 r("GET", A + "/photo-albums", "media", "My photo albums", resp=obj(items=arr(obj(id=int_,title=str_,count=int_,cover_url=nullable(str_)))))
 r("POST", A + "/photo-albums", "media", "Create photo album", obj(title=str_), obj(id=int_,title=str_),201)

@@ -73,6 +73,7 @@ type Poll struct {
 }
 
 type Post struct {
+	Studio               json.RawMessage  `json:"studio,omitempty"`
 	Views                int64            `json:"views"`
 	RecommendationReason string           `json:"recommendation_reason,omitempty"`
 	Location             *ContentLocation `json:"location,omitempty"`
@@ -175,7 +176,7 @@ const postSelect = `
 	        FROM polls pl WHERE pl.post_id = p.id),
 	       p.audience, p.location,
 	       EXISTS (SELECT 1 FROM bookmarks bm WHERE bm.user_id = $1 AND bm.kind = 'post' AND bm.target = p.id::text),
- GREATEST(0,(SELECT count(*) FROM post_views WHERE post_id=p.id)+COALESCE((SELECT adjustment FROM view_adjustments WHERE kind='post' AND target=p.id::text),0))
+ GREATEST(0,(SELECT count(*) FROM post_views WHERE post_id=p.id)+COALESCE((SELECT adjustment FROM view_adjustments WHERE kind='post' AND target=p.id::text),0)), ` + studioExtras + `
 	FROM posts p
 	JOIN users a ON a.id = p.author_id
 	LEFT JOIN communities c ON c.id = p.community_id`
@@ -206,7 +207,7 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 		if err := rows.Scan(&p.ID, &p.Author.ID, &p.Author.Username, &p.Author.FirstName, &p.Author.LastName, &avatar,
 			&cID, &cSlug, &cName,
 			&p.Text, &p.LikesCount, &p.CommentsCount, &p.SharesCount, &p.CreatedAt, &p.EditedAt, &p.MyReaction, &reactions, &mediaIDs,
-			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Location, &p.Bookmarked, &p.Views); err != nil {
+			&tracks, &videos, &docs, &routes, &poll, &p.Audience, &p.Location, &p.Bookmarked, &p.Views, &p.Studio); err != nil {
 			return nil, err
 		}
 		p.LikedByMe = p.MyReaction != nil
@@ -258,6 +259,7 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 }
 
 type NewPost struct {
+	Trial       bool
 	Location    *ContentLocation
 	AuthorID    int64
 	CommunityID *int64
@@ -297,6 +299,20 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (int64, error) {
 		INSERT INTO posts (author_id, community_id, text, audience, location) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 		np.AuthorID, np.CommunityID, np.Text, np.Audience, np.Location).Scan(&id); err != nil {
 		return 0, err
+	}
+	if np.Trial {
+		if len(np.VideoIDs) != 1 {
+			return 0, ErrBadMedia
+		}
+		tag, err := tx.Exec(ctx, `UPDATE posts SET trial_until=now()+interval '24 hours' WHERE id=$1 AND community_id IS NULL AND audience='everyone'
+ AND EXISTS(SELECT 1 FROM users WHERE id=$2 AND profile_visibility='everyone')
+ AND EXISTS(SELECT 1 FROM videos WHERE owner_id=$2 AND id=$3::uuid AND duration_sec BETWEEN 1 AND 180 AND status='ready' AND audience='everyone')`, id, np.AuthorID, np.VideoIDs[0])
+		if err != nil {
+			return 0, err
+		}
+		if tag.RowsAffected() != 1 {
+			return 0, ErrBadMedia
+		}
 	}
 	if np.Audience == "list" {
 		if err := setAudience(ctx, tx, id, np.AuthorID, np.AudienceIDs); err != nil {
@@ -518,8 +534,8 @@ func (s *Store) PostForViewer(ctx context.Context, viewer, postID int64) (*Post,
 // Feed: свои посты, посты тех, на кого подписан, и сообществ, где состою.
 func (s *Store) Feed(ctx context.Context, viewer, before int64, limit int) ([]Post, error) {
 	return s.queryPosts(ctx, postSelect+`
-		WHERE p.id < $2 AND `+postVisible+`
-		  AND (
+		WHERE p.id < $2 AND `+postVisible+trialDistribution+`
+		  AND (`+partnerFeed+` OR
 			(p.community_id IS NULL AND (p.author_id = $1 OR p.author_id IN
 				(SELECT followee_id FROM follows WHERE follower_id = $1)))
 			OR p.community_id IN (SELECT community_id FROM community_members WHERE user_id = $1)
@@ -530,7 +546,7 @@ func (s *Store) Feed(ctx context.Context, viewer, before int64, limit int) ([]Po
 // Wall — личная стена пользователя.
 func (s *Store) Wall(ctx context.Context, viewer, authorID, before int64, limit int) ([]Post, error) {
 	return s.queryPosts(ctx, postSelect+`
-		WHERE p.author_id = $2 AND p.community_id IS NULL AND p.id < $3 AND `+postVisible+`
+		WHERE (p.author_id = $2 OR EXISTS(SELECT 1 FROM post_partners pp JOIN users u ON u.id=pp.user_id WHERE pp.post_id=p.id AND pp.user_id=$2 AND `+partnerVisible+`)) AND p.community_id IS NULL AND p.id < $3 AND `+postVisible+trialDistribution+`
 		ORDER BY p.id DESC LIMIT $4`, viewer, authorID, before, limit)
 }
 

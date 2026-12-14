@@ -10,15 +10,18 @@ const base=process.argv[2];
    const page=await browser.newPage({viewport:{width,height:840}});
    page.setDefaultTimeout(20000);
    page.on("pageerror",e=>errors.push(e.message));
+   // Set the browser preference before the first app render. The previous
+   // page's delayed locale effect can otherwise overwrite the next language.
+   await page.addInitScript(lang=>localStorage.setItem("sn-locale",lang),locale);
    await page.goto(base);
-   await page.evaluate(async locale=>{
+   await page.evaluate(async ()=>{
     const api=await import("/static/app/api.js");
     await api.login("templatetest@example.com","password-templatetest");
-    localStorage.setItem("sn-locale",locale);
-   },locale);
+   });
    await page.goto(base+"/communities");
    const launch=page.getByRole("button",{name:locale==="ru"?"Создать сообщество":"Create community",exact:true});
    await launch.click();
+   assert.equal(await page.locator('html').getAttribute('lang'),locale);
    const modal=page.locator("dialog.community-create");
    const template=modal.locator("select").first(),visibility=modal.locator("select").last();
    const about=modal.locator("textarea");

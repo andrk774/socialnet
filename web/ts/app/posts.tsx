@@ -1,3 +1,4 @@
+import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -83,6 +84,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
   const [poll, setPoll] = useState<PollDraft | null>(null);
   const [audience, setAudience] = useState<Audience>("everyone");
   const [picked, setPicked] = useState<number[]>([]);
+  const [trial,setTrial]=useState(false);
   const [when, setWhen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -156,13 +158,14 @@ export function Composer({ communityId, onPosted, compact = false }: { community
     e.preventDefault();
     setBusy(true); setError(null); setNote("");
     const body: Record<string, unknown> = { text, location:place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
+    if(trial&&videos.length===1&&!when&&!communityId&&audience==="everyone")body.trial=true;
     if (communityId) body.community_id = communityId;
     else { body.audience = audience; if (audience === "list") body.audience_ids = picked; }
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
     if (when) body.publish_at = new Date(when).toISOString();
     try {
       const r = await post<Post | Scheduled>("/posts", body);
-      setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setRoutes([]); setPoll(null); setWhen(null);
+      setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
       if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
       else onPosted(r as Post);
       if (draftRevision !== null && draftRevision > 0) {
@@ -187,6 +190,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
       </div>
       {videos.length > 0 && <ul class="doc-list">{videos.map(v=><li key={v.id} class="doc"><Icon name="video"/><span class="doc-name">{v.title}</span><button type="button" class="icon-btn" aria-label={`Убрать видео ${v.title}`} onClick={()=>setVideos(videos.filter(x=>x.id!==v.id))}>×</button></li>)}</ul>}
+      {videos.length===1&&!when&&!communityId&&audience==="everyone"&&<label><input type="checkbox" checked={trial} onChange={e=>setTrial(e.currentTarget.checked)}/> Пробный показ на 24 часа. В ленте клип увидит новая аудитория. По прямой ссылке доступен всем. Затем появится у подписчиков. Нужен свой открытый клип до 3 минут.</label>}
       {videoPicker && <PostVideoPicker selected={videos} close={()=>setVideoPicker(false)} choose={v=>{setVideos([...videos,v]);setVideoPicker(false);}}/>}
       {photos.length > 0 && (
         <ul class="composer-photos">
@@ -471,6 +475,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
       {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
       {(p.recommendation_reason || (onHide && !mine)) && <p class="muted post-text">{p.recommendation_reason && <span>{reasonText(p.recommendation_reason)}</span>} {onHide && !mine && <button class="link" onClick={() => act(() => onHide(p))}>{wallText("post.hide")}</button>} {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
+      <Credit item={p} key={p.id}/>
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (

@@ -17,7 +17,7 @@ type recommendationSignal struct {
 // Every candidate passes the same visibility and explicit exclusions as FeedMode.
 func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit int) ([]Post, error) {
 	posts, err := s.queryPosts(ctx, postSelect+` LEFT JOIN feed_preferences fp ON fp.user_id=$1
- WHERE p.id<$2 AND p.author_id<>$1 AND `+postVisible+`
+ WHERE p.id<$2 AND p.author_id<>$1 AND `+postVisible+trialDistribution+`
  AND NOT (p.author_id=ANY(COALESCE(fp.hidden_authors,'{}')))
  AND NOT EXISTS(SELECT 1 FROM unnest(fp.hidden_words) word WHERE strpos(lower(p.text),word)>0)
  AND NOT EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id

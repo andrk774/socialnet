@@ -195,7 +195,15 @@ func (s *Server) handleJoinCommunity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if c.Visibility == "closed" && c.MyRole == "" {
-		// в закрытое — по заявке, её одобряют админы
+		joined, err := s.store.AutoJoin(r.Context(), me, c.ID)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if joined {
+			writeJSON(w, 200, map[string]string{"status": "joined"})
+			return
+		}
 		created, err := s.store.RequestJoin(r.Context(), c.ID, me)
 		if err != nil {
 			s.internalError(w, r, err)

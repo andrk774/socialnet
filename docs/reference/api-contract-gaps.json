@@ -123,6 +123,13 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/antennas/{id}/posts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
+    },
+    {
       "operation": "GET /api/v1/app-directory",
       "sections": [
         "responses"
@@ -267,6 +274,13 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/bookmarks",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "bookmarks"
+    },
+    {
       "operation": "GET /api/v1/call-rooms",
       "sections": [
         "responses"
@@ -293,6 +307,13 @@
         "responses"
       ],
       "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/clips",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
     },
     {
       "operation": "GET /api/v1/collections",
@@ -436,6 +457,13 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/communities/{id}/posts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
+    },
+    {
       "operation": "GET /api/v1/community-invitations",
       "sections": [
         "responses"
@@ -549,6 +577,13 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/feed",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
+    },
+    {
       "operation": "GET /api/v1/forms",
       "sections": [
         "responses"
@@ -589,6 +624,13 @@
         "requestBody"
       ],
       "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/hashtags/{tag}/posts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
     },
     {
       "operation": "GET /api/v1/live",
@@ -831,6 +873,27 @@
       "api_token_scope": null
     },
     {
+      "operation": "POST /api/v1/posts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
+    },
+    {
+      "operation": "GET /api/v1/posts/{id}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
+    },
+    {
+      "operation": "PATCH /api/v1/posts/{id}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
+    },
+    {
       "operation": "POST /api/v1/product-events",
       "sections": [
         "requestBody",
@@ -918,6 +981,13 @@
         "responses"
       ],
       "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/search",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "profile"
     },
     {
       "operation": "GET /api/v1/spoken",
@@ -1011,6 +1081,13 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/studio",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "POST /api/v1/tracks/{tid}/cover",
       "sections": [
         "requestBody",
@@ -1060,6 +1137,13 @@
         "responses"
       ],
       "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/{id}/posts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": "wall"
     },
     {
       "operation": "GET /api/v1/users/{id}/profile-sections",
@@ -1175,5 +1259,5 @@
       "api_token_scope": null
     }
   ],
-  "scoped_operations": 0
+  "scoped_operations": 11
 }

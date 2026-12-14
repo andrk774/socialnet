@@ -1,3 +1,4 @@
+import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, Page, Post, PostVideo, post, put } from "./api.js";
@@ -107,7 +108,16 @@ function ClipAuthor({item,video}:{item:Post;video:PostVideo}) {
 }
 
 function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;active:boolean;muted:boolean;clipKey:string}) {
-  const ref=useRef<HTMLVideoElement>(null),viewed=useRef(false);
+  const ref=useRef<HTMLVideoElement>(null),viewed=useRef(false),reported=useRef(0);
+  function measure(v:HTMLVideoElement){
+    if(!active||document.hidden||v.paused||!Number.isFinite(v.duration)||v.duration<=0)return;
+    let elapsed=0;
+    for(let i=0;i<v.played.length;i++)elapsed+=v.played.end(i)-v.played.start(i);
+    const percent=[95,75,50,25,1].find(n=>elapsed*100>=n*v.duration)??0;
+    if(percent<=reported.current)return;
+    reported.current=percent;
+    void post("/studio",{action:"progress",post_id:item.id,video_id:video.id,percent}).catch(()=>{});
+  }
   const [paused,setPaused]=useState(true),[note,setNote]=useState(""),[progress,setProgress]=useState(0),[total,setTotal]=useState(video.duration_sec);
   useEffect(()=>{
     const v=ref.current;if(!v)return;let valid=true;
@@ -119,9 +129,9 @@ function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;activ
   const nativeHLS=!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
   const src=nativeHLS&&video.hls_url?video.hls_url:video.mp4_url;
   function toggle(){const v=ref.current;if(!v||!active)return;if(v.paused)void v.play().catch(()=>setNote("Не удалось воспроизвести видео"));else v.pause();}
-  return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>setPaused(true)} onLoadedMetadata={()=>{if(ref.current&&Number.isFinite(ref.current.duration))setTotal(ref.current.duration);}} onTimeUpdate={()=>{if(ref.current)setProgress(ref.current.currentTime);}} onError={()=>setNote("Видео недоступно. Попробуйте открыть публикацию.")}/>
+  return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>setPaused(true)} onLoadedMetadata={()=>{if(ref.current&&Number.isFinite(ref.current.duration))setTotal(ref.current.duration);}} onTimeUpdate={()=>{if(ref.current){setProgress(ref.current.currentTime);measure(ref.current);}}} onError={()=>setNote("Видео недоступно. Попробуйте открыть публикацию.")}/>
     <button class={`clip-play ${paused?"is-paused":""}`} aria-label={paused?"Воспроизвести клип":"Приостановить клип"} onClick={toggle}><span><Icon name={paused?"play":"pause"}/></span></button>
-    <div class="clip-caption"><a class="clip-mobile-author" href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={32}/><strong>{item.community?.name??fullName(item.author)}</strong></a><p>{item.text||video.title}</p><span class="clip-sound-label"><Icon name="music"/>Звук клипа</span>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
+    <div class="clip-caption"><Credit item={item} compact/><a class="clip-mobile-author" href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={32}/><strong>{item.community?.name??fullName(item.author)}</strong></a><p>{item.text||video.title}</p><span class="clip-sound-label"><Icon name="music"/>Звук клипа</span>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
     <div class="clip-timeline"><input type="range" min="0" max={total||1} step="0.1" value={Math.min(progress,total||1)} aria-label="Позиция в клипе" onInput={e=>{const v=ref.current;if(v&&Number.isFinite(v.duration)){v.currentTime=Number(e.currentTarget.value);setProgress(v.currentTime);}}}/><span>{duration(Math.floor(progress))} / {duration(Math.floor(total))}</span></div>
   </article>;
 }
