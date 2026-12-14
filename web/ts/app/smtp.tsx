@@ -8,7 +8,8 @@ export function SMTPPanel(){
  useEffect(()=>{void get<Settings>("/admin/smtp").then(setData).catch(setError)},[]);
  function change(key:keyof Settings,value:string|number){if(data)setData({...data,[key]:value});setSaved(false)}
  async function save(e:Event){e.preventDefault();if(!data||busy)return;setBusy(true);setError(null);setSaved(false);try{await put("/admin/smtp",{...data,password,clear_password:clear});setPassword("");setClear(false);setData(await get<Settings>("/admin/smtp"));setSaved(true)}catch(e){setError(e)}finally{setBusy(false)}}
- return <section class="music-panel"><h2>Почта — SMTP</h2><ErrorLine error={error}/>{data&&<form onSubmit={save}><fieldset disabled={busy} style="display:grid;gap:14px;border:0;padding:0;min-width:0">
+ return <section class="music-panel"><h2>Почта — SMTP</h2>
+ <p><a href="/static/mail-examples/index.html" target="_blank" rel="noopener">Примеры почтовых уведомлений</a> · просмотр и скачивание без отправки</p><ErrorLine error={error}/>{data&&<form onSubmit={save}><fieldset disabled={busy} style="display:grid;gap:14px;border:0;padding:0;min-width:0">
  <label>SMTP-сервер<input required maxLength={253} placeholder="smtp.example.com" value={data.host} onInput={e=>change("host",e.currentTarget.value)}/></label>
  <label>Порт<input type="number" required min={1} max={65535} value={data.port} onInput={e=>change("port",Number(e.currentTarget.value))}/></label>
  <label>Шифрование<select required value={data.tls_mode} onChange={e=>change("tls_mode",e.currentTarget.value)}>{data.tls_mode==="auto"&&<option value="auto" disabled>Из окружения — выберите режим</option>}<option value="starttls">STARTTLS (обычно порт 587)</option><option value="tls">TLS (обычно порт 465)</option><option value="none">Без TLS — локальный Mailpit, без логина</option></select></label>

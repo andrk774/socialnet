@@ -114,6 +114,7 @@ jobs:
         run: |
           python3 -B deploy/test_install.py
           node web/e2e/network-design.cjs
+          node web/e2e/mail-examples.cjs
       - name: Поля, карточки и меню по отчётам UI Inspector
         run: node web/tools/test-reference-layout.cjs
       - name: Конструктор согласований и настройки автозапуска

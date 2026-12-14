@@ -28,6 +28,9 @@ export function SMTPPanel() {
     } }
     return h("section", { class: "music-panel" },
         h("h2", null, "\u041F\u043E\u0447\u0442\u0430 \u2014 SMTP"),
+        h("p", null,
+            h("a", { href: "/static/mail-examples/index.html", target: "_blank", rel: "noopener" }, "\u041F\u0440\u0438\u043C\u0435\u0440\u044B \u043F\u043E\u0447\u0442\u043E\u0432\u044B\u0445 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0439"),
+            " \u00B7 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0438 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u0431\u0435\u0437 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438"),
         h(ErrorLine, { error: error }),
         data && h("form", { onSubmit: save },
             h("fieldset", { disabled: busy, style: "display:grid;gap:14px;border:0;padding:0;min-width:0" },
