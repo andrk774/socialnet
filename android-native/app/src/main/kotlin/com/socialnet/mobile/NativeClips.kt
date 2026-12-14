@@ -61,7 +61,7 @@ import org.json.JSONObject
  if(clips.isNotEmpty())VerticalPager(state=pager,modifier=Modifier.fillMaxSize(),key={"${clips[it].first.optLong("id")}:${clips[it].second.optString("id")}"}){index->
  val (post,video)=clips[index];val author=post.optJSONObject("author")?:JSONObject()
  Box(Modifier.fillMaxSize()){
- ClipPlayback(api,video,index==pager.settledPage&&!uploading&&comments==null&&likesPost==null&&!searchOpen,muted=muted,onMute={muted=!muted})
+ ClipPlayback(api,video,post.optLong("id"),index==pager.settledPage&&!uploading&&comments==null&&likesPost==null&&!searchOpen,muted=muted,onMute={muted=!muted})
  Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom=36.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.75f)))).padding(start=16.dp,end=80.dp,top=48.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.clickable(enabled=author.optString("username").isNotBlank()){openSection(context,"u/"+Uri.encode(author.optString("username")))}){
  val avatar=author.optString("avatar_url").takeUnless{it.isBlank()||it=="null"}

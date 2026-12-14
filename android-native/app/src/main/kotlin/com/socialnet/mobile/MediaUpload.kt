@@ -17,10 +17,18 @@ import org.json.JSONArray
 @Composable fun MediaUploadDialog(api:SocialnetApi,kind:String,onClose:()->Unit,onDone:()->Unit){
  val context=LocalContext.current;val scope=rememberCoroutineScope();val video=kind!="photo";val clip=kind=="clip"
  var uri by remember{mutableStateOf<Uri?>(null)};var title by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var progress by remember{mutableIntStateOf(0)};var phase by remember{mutableStateOf("")};var uploaded by remember{mutableStateOf<JSONObject?>(null)}
+ var trial by remember { mutableStateOf(false) }
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){value->if(value!=null){uri=value;error="";context.contentResolver.query(value,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())title=it.getString(0).substringBeforeLast('.').take(200)}}}
  fun failure(e:Exception)=when((e as? ApiFailure)?.status){428->"Для загрузки нужно принять актуальные условия в настройках аккаунта.";413->"Файл слишком большой";415->"Формат файла не поддерживается";422->"Не удалось обработать файл. Проверьте формат и длительность.";503->"Обработка видео временно недоступна на сервере";else->e.message?:"Не удалось загрузить файл"}
  suspend fun refreshVideo(){val current=uploaded?:return;uploaded=api.request("/videos/${current.getString("id")}")}
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"photo"->"Загрузить фото";"clip"->"Добавить клип";else->"Загрузить видео"})},text={Column(Modifier.verticalScroll(rememberScrollState())){
+ if(clip) {
+  Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+   Checkbox(checked=trial,enabled=!busy,onCheckedChange={trial=it})
+   Text("Пробный показ на 24 часа")
+  }
+  if(trial) Text("Для открытого профиля. Клип доступен по ссылке, но первые сутки не появится в лентах подписчиков.", style=MaterialTheme.typography.bodySmall)
+ }
  Text(if(video)"MP4, MOV, MKV или WEBM · до 1 ГБ"else "JPEG, PNG или GIF · до 10 МБ")
  if(clip)Text("Клип — видео до 3 минут. После обработки можно опубликовать его для всех.")
  if(uploaded==null){TextButton(onClick={picker.launch(if(video)arrayOf("video/*")else arrayOf("image/jpeg","image/png","image/gif"))},enabled=!busy){Text(if(uri==null)"Выбрать файл"else "Выбрать другой файл")};if(uri!=null)SocialTextField(title,{title=it.take(200)},label={Text("Название")},enabled=!busy)}
@@ -38,7 +46,7 @@ import org.json.JSONArray
  phase="Загрузка";uploaded=api.uploadFile(if(video)"/videos"else "/media",cached!!,mime,title){progress=it}
  if(!video)onDone()else{phase="Обработка";repeat(8){if(uploaded!!.optString("status")=="processing"){delay(1500);refreshVideo()}}}
  }catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{cached?.delete();busy=false}}}){Text("Загрузить")}
- else if(clip&&uploaded!!.optString("status")=="ready"&&uploaded!!.optInt("duration_sec") in 1..180)TextButton(enabled=!busy,onClick={scope.launch{busy=true;error="";try{api.request("/posts",JSONObject().put("text",title).put("audience","everyone").put("video_ids",JSONArray().put(uploaded!!.getString("id"))));onDone()}catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{busy=false}}}){Text("Опубликовать для всех")}
+ else if(clip&&uploaded!!.optString("status")=="ready"&&uploaded!!.optInt("duration_sec") in 1..180)TextButton(enabled=!busy,onClick={scope.launch{busy=true;error="";try{api.request("/posts",JSONObject().put("text",title).put("audience","everyone").put("video_ids",JSONArray().put(uploaded!!.getString("id"))).apply { if(trial) put("trial",true) });onDone()}catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{busy=false}}}){Text(if(trial) "Начать пробный показ" else "Опубликовать для всех")}
  else TextButton(enabled=!busy,onClick=onDone){Text("Готово")}
  },dismissButton={TextButton(enabled=!busy,onClick={if(uploaded!=null)onDone()else onClose()}){Text("Закрыть")}})
 }

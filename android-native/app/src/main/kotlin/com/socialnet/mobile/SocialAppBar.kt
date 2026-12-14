@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
                 ) { Text("S", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
                 Text(
                     when (directory) {
+                        "studio" -> "Кабинет автора"
                         "assistant" -> "ИИ-ассистент"
                         "nearby" -> "Люди рядом"
                         "notifications" -> "Уведомления"
