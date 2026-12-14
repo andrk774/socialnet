@@ -45,7 +45,7 @@ private class ClipVideoView(context: Context) : VideoView(context) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, active: Boolean, muted: Boolean, onMute: () -> Unit) {
+internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, active: Boolean, muted: Boolean, onMute: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val url = video.optString("mp4_url").takeUnless { it.isBlank() || it == "null" }
         ?: video.optString("hls_url").takeUnless { it.isBlank() || it == "null" }.orEmpty()
@@ -82,10 +82,30 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, active: Boolean,
         if (ready) { if (shouldPlay) player?.start() else player?.pause() }
     }
     LaunchedEffect(muted, ready) { media?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) }
-    LaunchedEffect(active, ready) {
+    val videoId = video.optString("id")
+    val coverage = remember(postId, videoId) { ClipCoverage() }
+    var milestone by remember(postId, videoId) { mutableIntStateOf(0) }
+    LaunchedEffect(api, postId, videoId, milestone) {
+        if (milestone > 0 && postId > 0 && videoId.isNotBlank()) {
+            try {
+                api.request("/studio", JSONObject().put("action", "progress")
+                    .put("post_id", postId).put("video_id", videoId).put("percent", milestone))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Analytics must not interrupt playback. A later milestone includes this one.
+            }
+        }
+    }
+    LaunchedEffect(active, ready, coverage) {
+        coverage.interrupt()
         while (active && ready) {
             player?.let { position = it.currentPosition; playing = it.isPlaying }
-            delay(250)
+            if (playing && shouldPlay && !scrubbing && !buffering && firstFrame) {
+                val next = coverage.sample(position, duration)
+                if (next != 0) milestone = next
+            } else coverage.interrupt()
+            delay(if (duration in 1..5000) 40L else 200L)
         }
     }
     DisposableEffect(owner, url) {
@@ -154,7 +174,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, active: Boolean,
                 color = Color.White, style = MaterialTheme.typography.labelSmall)
             Slider(value = (if (scrubbing) target else position.toFloat()).coerceIn(0f, duration.toFloat()),
                 onValueChange = { target = it; scrubbing = true },
-                onValueChangeFinished = { player?.seekTo(target.toInt()); position = target.toInt(); scrubbing = false },
+                onValueChangeFinished = { coverage.interrupt(); player?.seekTo(target.toInt()); position = target.toInt(); scrubbing = false },
                 valueRange = 0f..duration.toFloat(), modifier = Modifier.fillMaxWidth().height(28.dp),
                 thumb = { Box(Modifier.size(if (scrubbing) 10.dp else 6.dp).background(Color.White, CircleShape)) },
                 track = { state ->
