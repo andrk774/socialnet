@@ -31,7 +31,7 @@ export function SearchHistorySettings() {
     const user = useMe();
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(() => new URLSearchParams(location.search).get("history") === "1");
     if (!user)
         return null;
     const enabled = !!user.search_history_enabled;
@@ -53,7 +53,7 @@ export function SearchHistorySettings() {
             setBusy(false);
         }
     }
-    return h("details", { class: "search-section", onToggle: e => setOpen(e.currentTarget.open) },
+    return h("details", { open: open, class: "search-section", onToggle: e => setOpen(e.currentTarget.open) },
         h("summary", null,
             t("history.title"),
             " \u00B7 ",

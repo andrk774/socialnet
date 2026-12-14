@@ -313,7 +313,8 @@
       }
      },
      "search_history_enabled": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Общий веб-поиск. Включён для новых аккаунтов с миграции 0134. Отключение удаляет историю."
      }
     },
     "required": [
