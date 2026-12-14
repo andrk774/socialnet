@@ -1,0 +1,50 @@
+import {h,Fragment} from "../vendor/preact/index.js";
+import {useEffect,useState} from "../vendor/preact/hooks.js";
+
+// The browser owns device discovery, permission prompts and the active media element.
+export function TvOutput({element}:{element:()=>HTMLMediaElement|null|undefined}){
+ const [connected,setConnected]=useState(false);
+ const [waiting,setWaiting]=useState(false);
+ const [notice,setNotice]=useState("");
+ const media=element();
+ useEffect(()=>{
+  const remote=media?.remote;
+  const refresh=()=>setConnected(remote?.state==="connected");
+  refresh();
+  if(!remote)return;
+  remote.addEventListener("connect",refresh);
+  remote.addEventListener("disconnect",refresh);
+  return ()=>{
+   remote.removeEventListener("connect",refresh);
+   remote.removeEventListener("disconnect",refresh);
+  };
+ },[media]);
+ async function choose(){
+  const target=element();
+  if(!target){setNotice("Сначала запустите воспроизведение.");return;}
+  if(!target.remote?.prompt || target.disableRemotePlayback){
+   setNotice("В этом браузере используйте трансляцию вкладки или показ экрана телефона (Miracast, Smart View). При показе экрана видны и уведомления.");
+   return;
+  }
+  setWaiting(true);setNotice("");
+  try{
+   // Invoke synchronously from the click while user activation is still available.
+   await target.remote.prompt();
+   setConnected(target.remote.state==="connected");
+  }catch(e){
+   const name=e instanceof DOMException?e.name:"";
+   if(name!=="NotAllowedError"&&name!=="AbortError")setNotice(name==="NotFoundError"
+    ?"Устройств нет. Проверьте, что телевизор и телефон или компьютер в одной сети Wi-Fi."
+    :"Для этого файла трансляция недоступна. Можно включить показ экрана устройства.");
+  }finally{setWaiting(false);}
+ }
+ return <>
+  <button type="button" class="tv-output" disabled={waiting} aria-pressed={connected} onClick={()=>void choose()}>
+   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+    <path d="M3 8V5q0-1 1-1h16q1 0 1 1v13q0 1-1 1h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.1"/>
+    {connected&&<path d="m10 10 2 2 4-4"/>}
+   </svg><span>{connected?"Управлять трансляцией":"На телевизор"}</span>
+  </button>
+  {notice&&<p class="tv-output-note" role="status">{notice}</p>}
+ </>;
+}

@@ -1,3 +1,4 @@
+import { TvOutput } from "./tvoutput.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { duration } from "./ui.js";
@@ -98,6 +99,7 @@ export function VideoControls({ video, qualities, quality, onQuality, speed, onS
             h("button", { class: "video-control", type: "button", "aria-label": "\u041D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", onClick: () => void full() },
                 h(Glyph, { name: "full" }))),
         menu && h("div", { class: "video-settings-popover", style: { maxHeight: `${menuHeight}px`, overflowY: "auto" }, role: "group", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F" },
+            h(TvOutput, { element: () => video.current }),
             h("label", null,
                 h(Glyph, { name: "settings" }),
                 h("span", null, "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E"),

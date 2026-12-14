@@ -2066,3 +2066,9 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
 .sn-credit a,.sn-credit summary{background:color-mix(in srgb,currentColor 7%,transparent);color:inherit;padding:6px 10px;border-radius:12px}
 .sn-credit input{width:90px}
 .clip-caption .sn-credit a{pointer-events:auto;color:white;background:#15161dcc;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Remote playback lives in the overflow menus so small playback toolbars keep their width. */
+.video-settings-popover button.tv-output{width:100%;justify-content:flex-start;gap:12px;padding:10px 12px}
+.tv-output svg{flex-shrink:0}
+.tv-output-note{margin:4px 8px 10px;font-size:13px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.video-settings-popover .tv-output-note,.clip-menu-panel .tv-output-note{color:#fff}

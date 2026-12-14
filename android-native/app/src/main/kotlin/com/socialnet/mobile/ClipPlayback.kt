@@ -161,6 +161,16 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
             .background(Color.Black.copy(alpha = .35f), CircleShape).border(1.dp, Color.White.copy(alpha = .2f), CircleShape)) {
             Icon(Icons.Default.PlayArrow, "Воспроизвести клип", Modifier.size(36.dp), tint = Color.White)
         }
+        if (active) {
+            val targetMedia = remember(url, video) {
+                tvMedia(BuildConfig.SERVER_URL, url, video.optString("title"))?.takeUnless { it.music }
+            }
+            TvButton(targetMedia, Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 66.dp)
+                .background(Color.Black.copy(alpha = .3f), CircleShape),
+                position = { tvStart(position.toLong(), duration.toLong()) },
+                pause = { paused = true; player?.pause() },
+                resume = { ms -> coverage.interrupt(); player?.seekTo(ms); paused = false })
+        }
         if (active) IconButton(onClick = onMute, modifier = Modifier.align(Alignment.TopEnd)
             .padding(top = 72.dp, end = 12.dp).background(Color.Black.copy(alpha = .3f), CircleShape)) {
             Icon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,

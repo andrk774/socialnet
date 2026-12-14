@@ -106,6 +106,12 @@ fun VideoDetail(
                     IconButton(onClick = { close() }) { Icon(Icons.Default.ArrowBack, "Назад к видео") }
                     Text(video.optString("title").ifBlank { "Видео" }, Modifier.weight(1f).padding(horizontal = 8.dp),
                         style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val target = remember(url, video) {
+                        tvMedia(BuildConfig.SERVER_URL, url, video.optString("title"))?.takeUnless { it.music }
+                    }
+                    TvButton(target, position = { tvStart(position.toLong(), duration.toLong()) },
+                        pause = { player?.pause(); playing = false },
+                        resume = { ms -> player?.seekTo(ms); player?.start(); playing = true })
                     IconButton(onClick = { sheet = true }) { Icon(Icons.Default.MoreHoriz, "Параметры видео") }
                 }
                 Box(

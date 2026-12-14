@@ -93,7 +93,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
  Surface(Modifier.fillMaxSize(),color=Color(0xFF111918),contentColor=Color.White){
  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(coverColor,coverColor.copy(alpha=.65f),Color(0xFF101218)))).systemBarsPadding().verticalScroll(rememberScrollState())){
- Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.Default.KeyboardArrowDown,"Свернуть",Modifier.size(32.dp))};Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text("ПЛЕЙЛИСТ",style=MaterialTheme.typography.labelMedium,color=Color(0xFFAAAAAA));Text("Мои треки",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)};IconButton(onClick={s.current?.let{t->shareMusic(context,t)}}){Icon(Icons.Default.Share,"Поделиться",Modifier.size(30.dp))}}
+ Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.Default.KeyboardArrowDown,"Свернуть",Modifier.size(32.dp))};Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text("ПЛЕЙЛИСТ",style=MaterialTheme.typography.labelMedium,color=Color(0xFFAAAAAA));Text("Мои треки",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)};IconButton(onClick={sheet="tv"}){TvIcon()};IconButton(onClick={s.current?.let{t->shareMusic(context,t)}}){Icon(Icons.Default.Share,"Поделиться",Modifier.size(30.dp))}}
  BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=20.dp),contentAlignment=Alignment.Center){
  val side=minOf((maxWidth-32.dp).coerceAtLeast(1.dp),520.dp)
  val pager=rememberPagerState(initialPage=s.index.coerceAtLeast(0),pageCount={s.queue.size})
@@ -124,7 +124,10 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  }
  }}}
  if(showLargeCover)LargeMusicCover(api,s.current,coverColor){showLargeCover=false}
- if(sheet=="artists") {
+ if(sheet=="tv"){
+  val target=s.current?.let { track -> tvMedia(BuildConfig.SERVER_URL,track.optString("url"),track.optString("title"),track.optString("artist"))?.takeIf { it.music } }
+  TvOutput(target,audio=true,position={tvStart(s.positionMs,s.duration.toLong())},pause={s.pause()},resume={s.seek(it);s.resume()}){sheet=""}
+ }else if(sheet=="artists") {
   val track=s.current
   if(track!=null && names.isNotEmpty()) PlayerArtists(api,s,track,dismiss={sheet=""}){name->sheet="";artistPage=name}
   else LaunchedEffect(Unit){sheet=""}
@@ -143,7 +146,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  PlayerAction(artistLabel,Icons.Default.Person,enabled=names.isNotEmpty()){showArtist()}
  PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
  PlayerAction(stringResource(R.string.player_song_lyrics),Icons.Default.Article){sheet="lyrics"}
- PlayerAction("Выбрать устройство",Icons.Default.SpeakerGroup){sheet="";showMusicOutputPicker(context)}
+ PlayerAction("Выбрать устройство",Icons.Default.Cast){sheet="tv"}
  PlayerAction("Эквалайзер",Icons.Default.Tune){sheet="equalizer"}
  PlayerAction("Анимация",Icons.Default.GraphicEq){sheet="animation"}
  PlayerAction("Настройки воспроизведения",Icons.Default.Settings){sheet="settings"}
