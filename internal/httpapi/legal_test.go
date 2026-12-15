@@ -27,10 +27,25 @@ func TestLegalPages(t *testing.T) {
 	if !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") || strings.Contains(body, "<script") {
 		t.Errorf("legal page must be static: %v", h)
 	}
+	srv.cfg.AppURL = "https://social.mangoecosystem.ru/"
+	srv.cfg.LegalEmail = "support@example.test"
+	for _, d := range []string{"terms", "privacy", "consent", "community", "moderation"} {
+		_, _, demo := get("/legal/" + d)
+		if !strings.Contains(demo, "Тестовые реквизиты") || strings.Contains(demo, "LEGAL_") || !strings.Contains(demo, "2026-12-15") {
+			t.Errorf("missing demo disclosure on %s", d)
+		}
+	}
+	_, _, demo := get("/legal/consent")
+	if !strings.Contains(demo, "0000000000") || !strings.Contains(demo, "г. Пример") {
+		t.Error("missing example operator details")
+	}
+	if _, out := newClient(t, ts.URL).do("GET", "/api/v1/legal", "", nil); out["test_operator"] != true || !strings.Contains(out["demo_details"].(string), "0000000000") {
+		t.Error("missing disclosure")
+	}
 	srv.cfg.LegalOperator = `ИП Иванов <b>И.И.</b>`
 	srv.cfg.LegalEmail = "pd@hike.example"
 	_, _, body = get("/legal/consent")
-	if !strings.Contains(body, "ИП Иванов &lt;b&gt;И.И.&lt;/b&gt;") || !strings.Contains(body, "pd@hike.example") {
+	if strings.Contains(body, "Тестовые реквизиты") || !strings.Contains(body, "ИП Иванов &lt;b&gt;И.И.&lt;/b&gt;") || !strings.Contains(body, "pd@hike.example") {
 		t.Errorf("operator details not substituted or not escaped: %.500s", body)
 	}
 	if !strings.Contains(body, `<a href="/legal/privacy">Политикой обработки персональных данных</a>`) {
@@ -72,7 +87,7 @@ func TestConsents(t *testing.T) {
 	}
 
 	// новая редакция документов: читать можно, менять — только после принятия
-	if _, err := srv.store.Pool().Exec(t.Context(), `UPDATE users SET legal_rev = 0 WHERE id = $1`, anna.ID); err != nil {
+	if _, err := srv.store.Pool().Exec(t.Context(), `UPDATE users SET legal_rev = 2 WHERE id = $1`, anna.ID); err != nil {
 		t.Fatal(err)
 	}
 	if me := anna.req("GET", p("/users/me"), nil, 200); me["consent_required"] != true {

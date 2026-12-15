@@ -59,7 +59,7 @@ export function AuthPage() {
           </fieldset>
         )}
         <ErrorLine error={error} />
-        <button class="primary wide" disabled={busy}>{tr(mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт")}</button>
+        <button class="primary wide" disabled={busy || (mode==="register" && !mfa && (!consents.age_confirmed || !consents.accept_terms || !consents.pd_consent))}>{tr(mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт")}</button>
       </form>)}
       {identity?.providers.map(p=><a class="primary wide" data-external style={p.id==="mango"?"display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none":""} href={p.url}>{p.label}</a>)}
       {identity?.local && !mfa && !qr && (
@@ -72,7 +72,7 @@ export function AuthPage() {
       )}
       {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><button class="link" onClick={() => setQr(true)}>{tr("Вход по QR-коду с телефона")}</button></p>}
       {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><a href="/forgot-password">{tr("Забыли пароль?")}</a></p>}
-      <p class="legal-links muted"><a href="/legal/terms">{tr("Соглашение")}</a> · <a href="/legal/privacy">{tr("Персональные данные")}</a></p>
+      <p class="legal-links muted"><a href="/legal/terms">{tr("Соглашение")}</a> · <a href="/legal/privacy">{tr("Персональные данные")}</a> · <a href="/legal-info">Все правила</a> · <a href="/help">Помощь</a></p>
     </section><aside class="auth-art" aria-hidden="true"><img class="auth-people" src="/static/login-people.png" alt="" width="1254" height="1254" fetchPriority="high" /><p>{tr("Всё начинается")}<br />{tr("с общения.")}</p></aside></main>
   );
 }

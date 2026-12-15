@@ -2,9 +2,11 @@ import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get } from "./api.js";
 import { Empty, ErrorLine, Loading, useLoad } from "./ui.js";
+import { DemoNotice } from "./legal.js";
 import { Icon } from "./shellparts.js";
 import { usePath } from "./router.js";
 const questions = [
+    { category: "Аккаунт", q: "Как проверить покупку монет или запросить возврат?", a: "В кошельке откройте «Покупки за рубли» и проверьте статус заказа. Для обращения подготовьте номер, дату и сумму заказа. Не передавайте данные карты и коды подтверждения." },
     { category: "Аккаунт", q: "Как найти все мои комментарии?", a: "Выгрузите сохранённые комментарии своего аккаунта в CSV. В файле будут текст, дата и ID записи. Удалённые комментарии не восстанавливаются.", href: "/help/comments", label: "Скачать мои комментарии" },
     { category: "Аккаунт", q: "Как настроить приватность профиля?", a: "Откройте настройки приватности. Выберите, кто видит профиль, список друзей и ваш статус онлайн, кто может писать вам и находить через поиск. Нажмите «Сохранить».", href: "/settings?tab=privacy", label: "Приватность" },
     { category: "Аккаунт", q: "Как защитить вход в аккаунт?", a: "Откройте настройки безопасности. Для профиля с входом через Mango ID выберите «Настроить защиту в Mango ID»: пароль и второй фактор проверяются там. Для локального аккаунта SocialNet подключите приложение-аутентификатор, подтвердите одноразовый код и сохраните резервные коды. Активные сеансы SocialNet доступны в этом же разделе.", href: "/settings?tab=security", label: "Безопасность" },
@@ -110,6 +112,7 @@ export function HelpPage() {
                                 " ",
                                 h("span", { "aria-hidden": "true" }, "\u2192")))))))),
             h("aside", { class: "help-side" },
+                h("a", { class: "help-text-button", href: "/coins" }, "\u041C\u043E\u043D\u0435\u0442\u044B, \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B \u2192"),
                 h("section", { class: "help-contact-card" },
                     h("span", { class: "help-contact-icon" },
                         h(Icon, { name: "message" })),
@@ -134,6 +137,9 @@ export function HelpPage() {
 }
 export function LegalIndex() { const docs = useLoad(() => get("/legal"), []); return h("section", { class: "library-panel info-page" },
     h("h1", null, "\u041F\u0440\u0430\u0432\u043E\u0432\u0430\u044F \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044F"),
+    docs.data?.test_operator && h(DemoNotice, null),
+    h("p", null,
+        h("a", { href: "/coins" }, "\u041C\u043E\u043D\u0435\u0442\u044B, \u043F\u043B\u0430\u0442\u0435\u0436\u0438 \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B")),
     h("p", null, "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u044B socialnet: \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u044F \u0438 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0430 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445."),
     docs.error ? h(ErrorLine, { error: docs.error }) : !docs.data ? h(Loading, null) : h("ul", { class: "info-links" }, docs.data.documents.map(d => h("li", null,
         h("a", { href: d.url, "data-external": true }, d.title),

@@ -393,6 +393,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/feed/news/preferences", s.handleNewsPreferences)
 				r.Put("/feed/news/preferences", s.handleNewsPreferences)
 				r.Get("/clips", s.handleClips)
+				r.Get("/feed/discover", s.handleFeedDiscovery)
 				r.Get("/feed/preferences", s.handleFeedPreferences)
 				r.Put("/feed/preferences", s.handleFeedPreferences)
 				r.Get("/post-drafts/{scope}", s.handlePostDraft)

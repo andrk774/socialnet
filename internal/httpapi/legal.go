@@ -22,8 +22,16 @@ func (s *Server) legalOperator() legal.Operator {
 	if email == "" {
 		email = s.cfg.SecurityContact
 	}
-	return legal.Operator{Name: s.cfg.LegalOperator, INN: s.cfg.LegalINN, Address: s.cfg.LegalAddress,
+	op := legal.Operator{Name: s.cfg.LegalOperator, INN: s.cfg.LegalINN, Address: s.cfg.LegalAddress,
 		Email: email, SiteURL: s.cfg.AppURL}
+	// Only the empty SocialNet deployment uses the requested examples for revision 3.
+	// Never combine illustrative details with configured operator information.
+	if strings.TrimRight(op.SiteURL, "/") == "https://social.mangoecosystem.ru" && strings.TrimSpace(op.Name+op.INN+op.Address) == "" && legal.Revision == 3 {
+		op.Name = "Тестовый оператор SocialNet (пример)"
+		op.INN = "0000000000"
+		op.Address = "Тестовый адрес, г. Пример, ул. Тестовая, д. 0"
+	}
+	return op
 }
 
 // handleLegalPage: GET /legal/{doc} — документ как обычная HTML-страница
@@ -34,13 +42,14 @@ func (s *Server) handleLegalPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	blocks, err := legal.Render(d, s.legalOperator())
+	op := s.legalOperator()
+	blocks, err := legal.Render(d, op)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	var b bytes.Buffer
-	if err := legal.Page.Execute(&b, map[string]any{"Doc": d, "Blocks": blocks, "All": legal.Docs}); err != nil {
+	if err := legal.Page.Execute(&b, map[string]any{"Doc": d, "Blocks": blocks, "All": legal.Docs, "Demo": op.INN == "0000000000"}); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -69,7 +78,13 @@ func legalDocs() []legalDocView {
 
 // handleLegal: GET /api/v1/legal — список документов и текущая редакция.
 func (s *Server) handleLegal(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"revision": legal.Revision, "documents": legalDocs()})
+	op := s.legalOperator()
+	demo := op.INN == "0000000000"
+	details := ""
+	if demo {
+		details = op.Name + " · ИНН " + op.INN + " · " + op.Address
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revision": legal.Revision, "documents": legalDocs(), "test_operator": demo, "demo_details": details})
 }
 
 // consentRequest — три отдельные отметки; ни одна не ставится за пользователя.

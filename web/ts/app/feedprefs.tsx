@@ -21,6 +21,13 @@ function PreferenceForm({ initial, onSaved, source }: { source?:Post; initial: P
  const [words,setWords] = useState(initial.hidden_words.join(", "));
  const [authors,setAuthors] = useState(initial.hidden_authors.join(", "));
  const tags=[...new Set(Array.from((source?.text??"").matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,64})(?![\p{L}\p{N}_])/gu),x=>x[1].toLowerCase()))];
+ const matched=tags.filter(tag=>initial.topics.some(x=>x.replace(/^#/,"").toLowerCase()===tag));
+ const explanation:Record<string,string>={
+   "По вашим интересам":matched.length?"В записи есть выбранные вами темы — "+matched.map(tag=>"#"+tag).join(", ")+".":"При подборе учитывались сохранённые интересы.",
+   "Похоже на понравившееся":"Вы отмечали похожие темы, записи этого автора или сообщества.",
+   "Новое и популярное":"На место в ленте влияют время публикации, реакции и комментарии.",
+   "Сначала свежие":"В этой подборке записи упорядочены по времени публикации.",
+ };
  const without=(value:string,tag:string)=>terms(value).filter(x=>x.replace(/^#/,"").toLowerCase()!==tag).join(", ");
  function toggle(tag:string,hide:boolean){
    const current=hide?hiddenTopics:topics;
@@ -46,7 +53,8 @@ function PreferenceForm({ initial, onSaved, source }: { source?:Post; initial: P
  return <form class="stack feed-preferences-form" onSubmit={save}>
   {source&&<fieldset disabled={busy}>
     <legend>{t("feed.why")}</legend>
-    <p>{reasonText(source.recommendation_reason??"")}</p>
+    <p><strong>{reasonText(source.recommendation_reason??"")}</strong></p>
+    <p class="feed-explanation">{explanation[source.recommendation_reason??""]??"Запись доступна в выбранной ленте."} Можно изменить список тем или скрыть автора из рекомендаций.</p>
     <button type="button" class="chip" aria-pressed={excluded} onClick={()=>setAuthors((excluded?terms(authors).filter(x=>x!==author):[...terms(authors),author]).join(", "))}>
       {t(excluded?"feed.restoreAuthor":"feed.hideAuthor")} @{source.author.username}
     </button>

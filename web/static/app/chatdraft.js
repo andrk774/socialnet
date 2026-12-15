@@ -139,12 +139,16 @@ export function useChatDraft(id) {
         if (confirm(description))
             flush(!saved.enabled);
     }
+    const label = saved?.enabled ? (busy || saved.body !== text ? "Сохраняем черновик…" : text ? "Черновик сохранён" : "Синхронизация включена") : "Облачный черновик";
+    const compact = saved?.enabled ? (busy || saved.body !== text ? "Сохраняем…" : text ? "Сохранено" : "Синхронизация") : "Черновик";
     const controls = h("div", { class: "chat-sync" }, failed ? h("button", { type: "button", onClick: reload }, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u00B7 \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C") :
         conflict ? h("div", { class: "chat-sync-conflict", role: "alert" },
             h("strong", null, "\u041D\u0430 \u0434\u0440\u0443\u0433\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435 \u0435\u0441\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F"),
             h("p", null, conflict.body || "Облачный черновик удалён"),
             h("button", { type: "button", onClick: () => { accept(conflict); show(conflict.body); } }, "\u041F\u0440\u0438\u043D\u044F\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F"),
             h("button", { type: "button", onClick: () => { accept(conflict); flush(); } }, "\u041E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u043C\u043E\u0439 \u0442\u0435\u043A\u0441\u0442")) : saved?.encrypted ? h("small", null, "\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0412\u0435\u0431-\u0432\u0435\u0440\u0441\u0438\u044F \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442 \u0442\u0435\u043A\u0441\u0442 \u0431\u0435\u0437 \u0441\u043A\u0432\u043E\u0437\u043D\u043E\u0433\u043E \u0448\u0438\u0444\u0440\u043E\u0432\u0430\u043D\u0438\u044F.") :
-            saved && h("button", { type: "button", disabled: busy, onClick: toggle, "aria-pressed": saved.enabled }, saved.enabled ? (busy || saved.body !== text ? "Сохраняем черновик…" : text ? "Черновик сохранён" : "Синхронизация включена") : "Облачный черновик"));
+            saved && h("button", { type: "button", disabled: busy, onClick: toggle, "aria-pressed": saved.enabled, "aria-label": label, title: label },
+                h("span", { class: "sync-full" }, label),
+                h("span", { class: "sync-short", "aria-hidden": "true" }, compact)));
     return { text, setText, clearSent, controls, saved, reload };
 }

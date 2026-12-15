@@ -2179,3 +2179,35 @@ dialog.sn-video-sheet.sn-anchored::backdrop{background:#08152526}
 .video-stage video::cue{font-size:clamp(14px,2.3vmin,22px);background-color:#000c;color:#fff}
 .video-stage.sn-mini-player video::cue{font-size:14px}
 @container (max-width:316px){.sn-video-actions .sn-action{flex-direction:column;font-size:12px}}
+
+/* Public help, legal disclosures, wallet and feed suggestions */
+.content.public-reference { width:min(100% - 24px, 1060px); margin-inline:auto; min-width:0; overflow-wrap:anywhere }
+.public-reference > nav { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; padding:16px; margin:12px 0; border-radius:16px; background:var(--surface); border:1px solid var(--line) }
+.public-reference .wordmark { font-size:1.3rem; font-weight:800; margin-right:auto; color:var(--deep) }
+.public-reference > nav:first-child > a:last-child { font-weight:650 }
+.demo-operator { margin:12px 0; padding:12px 15px; border-radius:12px; border:1px solid #e8c789; background:#fffaec; color:#744309; font-size:.92rem; line-height:1.5; overflow-wrap:anywhere }
+.demo-operator p { margin:8px 0 0; font-size:.86rem }
+.legal, .consents, .coin-guide, .purchase-history, .wallet-page { overflow-wrap:anywhere; min-width:0 }
+.consent-gate { max-width:32rem; margin-block:4vh }
+.wallet-overview { padding:20px; border-radius:16px; border:1px solid var(--line); background:linear-gradient(120deg,var(--surface),var(--tint)); margin:12px 0 20px }
+.wallet-overview .balance { margin:4px 0 12px; line-height:1.3; font-size:clamp(1.45rem,5vw,2rem) }
+.wallet-overview a, .coin-guide a { font-weight:600 }
+.coin-guide { line-height:1.6; padding:clamp(12px,3vw,28px) }
+.coin-guide h2 { font-size:1.2rem; margin-top:1.6rem }
+.purchase-history { margin:18px 0; padding:14px 16px; border:1px solid var(--line); background:var(--surface); border-radius:14px }
+.purchase-history summary { font-weight:650; cursor:pointer }
+.purchase-history article { display:grid; gap:5px; padding:14px 0; border-top:1px solid var(--line) }
+.feed-discovery { display:grid; gap:10px; overflow-wrap:anywhere }
+.feed-discovery h2 { margin-bottom:0 }
+.feed-discovery small, .purchase-history small, .post-draft-hint { color:var(--ink-2); font-size:.86rem; line-height:1.45 }
+.discovery-link, .discovery-authors a { display:grid; min-width:0; gap:4px; padding:12px 14px; border-radius:12px; background:var(--paper) }
+.discovery-authors { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:10px }
+.feed-explanation { line-height:1.5; overflow-wrap:anywhere }
+.post-draft-hint { margin:8px 0 0; overflow-wrap:anywhere }
+.post-draft-hint button { margin-left:6px }
+@media(max-width:540px) {
+  .content.public-reference { width:calc(100% - 16px); padding-top:0 }
+  .public-reference > nav { padding:12px; gap:8px 14px; font-size:.9rem }
+  .public-reference .wordmark { flex-basis:100% }
+  .wallet-page .wallet-history-heading { flex-wrap:wrap }
+}

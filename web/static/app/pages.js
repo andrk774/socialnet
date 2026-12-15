@@ -10,7 +10,7 @@ export { CommunitiesPage } from "./communities.js";
 import { rememberCommunity } from "./communities.js";
 import { useMe } from "./session.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, get, post, upload } from "./api.js";
 import { Composer, PostList, PostView, communityEmoji } from "./posts.js";
 import { query } from "./router.js";
@@ -25,7 +25,9 @@ import { CommunitySections } from "./communitysections.js";
 import { CommunityApps } from "./appdirectory.js";
 import { Icon } from "./shellparts.js";
 // ---------- лента, запись, хэштег ----------
+const feedLabels = { recommendations: "Умная лента", subscriptions: "По времени", interests: "По интересам", friends: "Друзья", communities: "Сообщества" };
 export function FeedPage() {
+    const appendPost = useRef();
     const [mode, setMode] = useState("recommendations");
     const [revision, setRevision] = useState(0);
     const [settingsVersion, bumpSettings] = useState(0);
@@ -41,7 +43,7 @@ export function FeedPage() {
                 h("nav", { class: "feed-view-tabs", "aria-label": "\u0412\u0438\u0434 \u043B\u0435\u043D\u0442\u044B" }, [["recommendations", "Рекомендации"], ["subscriptions", "Подписки"]].map(([value, label]) => h("button", { class: mode === value ? "active" : "", "aria-pressed": mode === value, onClick: () => setMode(value) }, label))),
                 h("details", { class: "feed-options" },
                     h("summary", { "aria-label": "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B" },
-                        mode === "recommendations" ? "Умная лента" : "По времени",
+                        feedLabels[mode],
                         " ",
                         h("span", { "aria-hidden": "true" }, "\u2304")),
                     h("div", { class: "feed-options-panel" },
@@ -58,9 +60,9 @@ export function FeedPage() {
                             h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u0438 \u0441\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
                             h(FeedPreferences, { key: settingsVersion, onSaved: () => setRevision(n => n + 1) }))))),
             h(Stories, null)),
-        h(PostList, { key: `${mode}:${revision}`, path: `/feed?mode=${mode}`, empty: mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров.", header: (add) => h(Fragment, null,
-                h(Composer, { compact: true, onPosted: add }),
-                h(FeedWelcome, { onSaved: () => setRevision(n => n + 1) }),
+        h(Composer, { compact: true, onPosted: p => appendPost.current?.(p) }),
+        h(PostList, { appendRef: appendPost, key: `${mode}:${revision}`, path: `/feed?mode=${mode}`, empty: mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров.", header: (_, isEmpty) => h(Fragment, null,
+                h(FeedWelcome, { empty: isEmpty, key: settingsVersion, onSaved: () => { bumpSettings(n => n + 1); setRevision(n => n + 1); } }),
                 h(FeedNews, null),
                 h(AdvertisementSlot, null)) })));
 }
@@ -261,7 +263,8 @@ function EmojiManager({ communityId }) {
 }
 // ---------- кошелёк ----------
 import { productEvent } from "./productevents.js";
-const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Вывод", refund: "Возврат платежа", debt: "Погашение долга" };
+import { coins, rubles, PurchaseHistory, paymentLabel } from "./coins.js";
+const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Зачисление за заказ", refund: "Возврат платежа", debt: "Погашение долга" };
 export function WalletPage() {
     useEffect(() => { productEvent("store_view"); }, []);
     const w = useLoad(() => get("/wallet"), []);
@@ -269,59 +272,93 @@ export function WalletPage() {
     const [error, setError] = useState(null);
     const [status, setStatus] = useState("");
     const paymentId = query("payment");
+    const [pending, setPending] = useState(false);
+    const [refresh, setRefresh] = useState(0);
+    const purchases = useLoad(() => get("/wallet/purchases"), []);
     useEffect(() => {
-        if (!paymentId)
+        if (!paymentId || !packs.data?.enabled)
             return;
+        let active = true;
+        setStatus("Проверяем платёж…");
         // вернулись со страницы оплаты: сервер сам сверит статус с ЮKassa
         get(`/wallet/purchases/${encodeURIComponent(paymentId)}`).then((p) => {
-            setStatus(p.status === "succeeded" ? `Готово: начислено ${p.coins} монет.` : p.status === "pending" ? "Платёж обрабатывается. Монеты придут в течение минуты." : "Платёж не прошёл.");
+            if (!active)
+                return;
+            setStatus(paymentLabel(p));
             w.reload();
-        }, setError);
-    }, [paymentId]);
+            purchases.reload();
+        }, e => { if (active) {
+            setStatus("");
+            setError(e);
+        } });
+        return () => { active = false; };
+    }, [paymentId, refresh, packs.data?.enabled]);
     async function buy(id) {
+        if (pending)
+            return;
+        setPending(true);
         productEvent("buy_click");
         setError(null);
         try {
             const p = await post("/wallet/purchases", { package_id: id });
             const u = new URL(p.confirmation_url);
-            if (u.protocol === "https:")
-                location.assign(u.href); // страница оплаты ЮKassa
+            if (u.protocol !== "https:")
+                throw new Error("Страница оплаты недоступна");
+            location.assign(u.href);
         }
         catch (e) {
             setError(e);
+            setPending(false);
+            purchases.reload();
         }
     }
     async function bonus() {
         setError(null);
+        if (pending)
+            return;
+        setPending(true);
         try {
             await post("/wallet/daily-bonus");
+            setStatus("Бонус получен.");
             w.reload();
         }
         catch (e) {
             setError(e);
         }
+        finally {
+            setPending(false);
+        }
     }
     return (h("section", { class: "wallet-page" },
         h("h1", null, "\u041A\u043E\u0448\u0435\u043B\u0451\u043A"),
-        w.data && h("p", { class: "balance" },
-            h("strong", null, w.data.balance.toLocaleString("ru")),
-            " \u043C\u043E\u043D\u0435\u0442"),
+        h("div", { class: "wallet-overview" },
+            h("span", null, "\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u043E"),
+            w.data && h("p", { class: "balance" },
+                h("strong", null, coins(w.data.balance))),
+            h("a", { href: "/coins" }, "\u041A\u0430\u043A \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u043C\u043E\u043D\u0435\u0442\u044B \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B \u2192")),
+        h(ErrorLine, { error: w.error || packs.error }),
         w.data && w.data.debt > 0 && (h("p", { class: "banner", role: "status" },
-            "\u0417\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0451\u043D\u043D\u0443\u044E \u043F\u043E\u043A\u0443\u043F\u043A\u0443 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0433\u0430\u0441\u0438\u0442\u044C ",
-            w.data.debt,
-            " \u043C\u043E\u043D\u0435\u0442 \u2014 \u043E\u043D\u0438 \u0443\u0436\u0435 \u0431\u044B\u043B\u0438 \u043F\u043E\u0442\u0440\u0430\u0447\u0435\u043D\u044B. \u041F\u043E\u043A\u0430 \u0434\u043E\u043B\u0433 \u043D\u0435 \u043F\u043E\u0433\u0430\u0448\u0435\u043D, \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u044B \u0438 \u043F\u043E\u0434\u0430\u0440\u043A\u0438 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B; \u043D\u043E\u0432\u044B\u0435 \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u0438\u0434\u0443\u0442 \u0432 \u0441\u0447\u0451\u0442 \u0434\u043E\u043B\u0433\u0430.")),
+            "\u0414\u043E\u043B\u0433 \u043F\u043E\u0441\u043B\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u2014 ",
+            coins(w.data.debt),
+            ". \u0427\u0430\u0441\u0442\u044C \u043C\u043E\u043D\u0435\u0442 \u0443\u0436\u0435 \u0431\u044B\u043B\u0430 \u043F\u043E\u0442\u0440\u0430\u0447\u0435\u043D\u0430. \u041F\u043E\u043A\u0430 \u0434\u043E\u043B\u0433 \u043D\u0435 \u043F\u043E\u0433\u0430\u0448\u0435\u043D, \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u044B \u0438 \u043F\u043E\u0434\u0430\u0440\u043A\u0438 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B. \u041D\u043E\u0432\u044B\u0435 \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u0438\u0434\u0443\u0442 \u0432 \u0441\u0447\u0451\u0442 \u0434\u043E\u043B\u0433\u0430.")),
         status && h("p", { class: "note", role: "status" }, status),
         h(ErrorLine, { error: error }),
         h("div", { class: "row" },
-            h("button", { class: "ghost", onClick: bonus }, "\u0417\u0430\u0431\u0440\u0430\u0442\u044C \u0435\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441")),
+            h("button", { class: "ghost", disabled: pending, onClick: bonus }, "\u0417\u0430\u0431\u0440\u0430\u0442\u044C \u0435\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441")),
+        h("p", { class: "muted" }, "5 \u043C\u043E\u043D\u0435\u0442 \u0440\u0430\u0437 \u0432 \u0434\u0435\u043D\u044C \u043F\u043E UTC. \u041D\u0443\u0436\u043D\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u0430\u044F \u043F\u043E\u0447\u0442\u0430."),
+        packs.data && !packs.data.enabled && h("p", null, "\u041F\u043E\u043A\u0443\u043F\u043A\u0430 \u043C\u043E\u043D\u0435\u0442 \u0437\u0430 \u0440\u0443\u0431\u043B\u0438 \u0441\u0435\u0439\u0447\u0430\u0441 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430."),
         packs.data?.enabled && (h(Fragment, null,
             h("h2", null, "\u041A\u0443\u043F\u0438\u0442\u044C \u043C\u043E\u043D\u0435\u0442\u044B"),
             h("ul", { class: "packs" }, packs.data.items.map((p) => h("li", { key: p.id },
-                h("button", { class: "pack", onClick: () => buy(p.id) },
-                    h("strong", null, p.coins),
-                    " \u043C\u043E\u043D\u0435\u0442 ",
-                    h("span", null, p.price))))),
-            h("p", { class: "muted" }, "\u041E\u043F\u043B\u0430\u0442\u0430 \u0447\u0435\u0440\u0435\u0437 \u042EKassa. \u0427\u0435\u043A \u043F\u0440\u0438\u0434\u0451\u0442 \u043D\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u0443\u044E \u043F\u043E\u0447\u0442\u0443."))),
+                h("button", { class: "pack", disabled: pending, onClick: () => buy(p.id) },
+                    h("strong", null, coins(p.coins)),
+                    " ",
+                    h("span", null, rubles(p.price_kopecks)))))),
+            h("p", { class: "muted" },
+                "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043A\u0435\u0442 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430 \u043A \u043E\u043F\u043B\u0430\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u042EKassa. \u041F\u043E\u043B\u043D\u0430\u044F \u0446\u0435\u043D\u0430 \u0443\u043A\u0430\u0437\u0430\u043D\u0430 \u0432 \u0440\u0443\u0431\u043B\u044F\u0445. ",
+                h("a", { href: "/legal/terms" }, "\u0423\u0441\u043B\u043E\u0432\u0438\u044F \u043F\u043E\u043A\u0443\u043F\u043A\u0438")))),
+        h(ErrorLine, { error: purchases.error }),
+        purchases.data && h(PurchaseHistory, { items: purchases.data.items ?? [], enabled: !!packs.data?.enabled, reload: () => { purchases.reload(); w.reload(); setRefresh(n => n + 1); } }),
         h("div", { class: "row wallet-history-heading" },
             h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F"),
             h("button", { class: "ghost", disabled: !w.data?.transactions.items.length, onClick: async () => { if (!confirm("Очистить видимую историю кошелька? Баланс и финансовые записи сохранятся."))
@@ -332,7 +369,7 @@ export function WalletPage() {
                 catch (e) {
                     setError(e);
                 } } }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u044E")),
-        !w.data ? h(Loading, null) : w.data.transactions.items.length === 0 ? h(Empty, null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043F\u0443\u0441\u0442\u0430. \u041D\u043E\u0432\u044B\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0437\u0434\u0435\u0441\u044C.") : (h("table", { class: "tx" },
+        !w.data ? (w.error ? null : h(Loading, null)) : w.data.transactions.items.length === 0 ? h(Empty, null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043F\u0443\u0441\u0442\u0430. \u041D\u043E\u0432\u044B\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0437\u0434\u0435\u0441\u044C.") : (h("table", { class: "tx" },
             h("thead", null,
                 h("tr", null,
                     h("th", { scope: "col" }, "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F"),

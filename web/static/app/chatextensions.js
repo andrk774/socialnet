@@ -135,7 +135,11 @@ export function ScheduleDraft({ id, body, done }) {
         }
     }
     return h("div", null,
-        h("button", { type: "button", class: "chip", onClick: () => { setError(null); setDraft(body); } }, "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C"),
+        h("button", { type: "button", class: "chip schedule-draft", "aria-label": "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", title: "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", onClick: () => { setError(null); setDraft(body); } },
+            h("svg", { "aria-hidden": "true", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round" },
+                h("circle", { cx: "12", cy: "12", r: "9" }),
+                h("path", { d: "M12 6v6l4 2" })),
+            h("span", null, "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C")),
         draft && h(ChatDialog, { title: "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: close },
             h("form", { class: "schedule-compose", onSubmit: schedule },
                 h("p", { class: "chat-scheduled-preview" }, draft),

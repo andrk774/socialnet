@@ -130,3 +130,12 @@ func (s *Server) handleNotificationRemove(w http.ResponseWriter, r *http.Request
 	}
 	w.WriteHeader(204)
 }
+
+func (s *Server) handleFeedDiscovery(w http.ResponseWriter, r *http.Request) {
+	data, err := s.store.FeedDiscovery(r.Context(), userIDFrom(r.Context()))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}

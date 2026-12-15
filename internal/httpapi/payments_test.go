@@ -263,7 +263,7 @@ func TestYooKassaRefunds(t *testing.T) {
 	if b, d := wallet(anna); b != 275 || d != 0 {
 		t.Fatalf("after partial refund: balance %v debt %v", b, d)
 	}
-	if got := anna.req("GET", p("/wallet/purchases/%s", pay["id"]), nil, 200); got["status"] != "partially_refunded" {
+	if got := anna.req("GET", p("/wallet/purchases/%s", pay["id"]), nil, 200); got["status"] != "partially_refunded" || got["refunded_kopecks"] != float64(24950) {
 		t.Fatalf("payment status: %v", got["status"])
 	}
 	// возврат, который ЮKassa ещё не провела, — не списываем
@@ -280,7 +280,7 @@ func TestYooKassaRefunds(t *testing.T) {
 	if b, d := wallet(anna); b != 0 || d != 200 {
 		t.Fatalf("after full refund: balance %v debt %v", b, d)
 	}
-	if got := anna.req("GET", p("/wallet/purchases/%s", pay["id"]), nil, 200); got["status"] != "refunded" {
+	if got := anna.req("GET", p("/wallet/purchases/%s", pay["id"]), nil, 200); got["status"] != "refunded" || got["refunded_kopecks"] != float64(49900) {
 		t.Fatalf("payment status: %v", got["status"])
 	}
 	// возврат сверх суммы платежа — ошибка в логе, монеты не трогаем

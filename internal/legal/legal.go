@@ -19,7 +19,7 @@ import (
 
 // Revision — общая редакция комплекта. Пользователь, принявший меньшую,
 // должен принять документы заново.
-const Revision = 2
+const Revision = 3
 
 type Doc struct {
 	Key     string // terms | privacy | consent
@@ -29,11 +29,11 @@ type Doc struct {
 }
 
 var Docs = []Doc{
-	{Key: "terms", Title: "Пользовательское соглашение", Version: "2026-11-27", file: "docs/terms.md"},
-	{Key: "privacy", Title: "Политика обработки персональных данных", Version: "2026-11-27", file: "docs/privacy.md"},
-	{Key: "consent", Title: "Согласие на обработку персональных данных", Version: "2026-10-26", file: "docs/consent.md"},
-	{Key: "community", Title: "Правила сообщества", Version: "2026-11-27", file: "docs/community.md"},
-	{Key: "moderation", Title: "Модерация и обжалование", Version: "2026-11-27", file: "docs/moderation.md"},
+	{Key: "terms", Title: "Пользовательское соглашение", Version: "2026-12-15", file: "docs/terms.md"},
+	{Key: "privacy", Title: "Политика обработки персональных данных", Version: "2026-12-15", file: "docs/privacy.md"},
+	{Key: "consent", Title: "Согласие на обработку персональных данных", Version: "2026-12-15", file: "docs/consent.md"},
+	{Key: "community", Title: "Правила сообщества", Version: "2026-12-15", file: "docs/community.md"},
+	{Key: "moderation", Title: "Модерация и обжалование", Version: "2026-12-15", file: "docs/moderation.md"},
 }
 
 //go:embed docs/*.md
@@ -137,9 +137,10 @@ var Page = template.Must(template.New("legal").Funcs(template.FuncMap{"inlineLin
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/styles.css">
 </head><body class="legal-page"><main class="legal">
-<p><a href="/">← socialnet</a></p>
+<p><a href="/">← socialnet</a> · <a href="/legal-info">Все документы</a> · <a href="/coins">Монеты</a></p>
 <h1>{{.Doc.Title}}</h1>
 <p class="muted">Редакция от {{.Doc.Version}}</p>
+{{if .Demo}}<aside class="demo-operator"><strong>Тестовые реквизиты</strong><br>Название оператора, ИНН и адрес приведены для примера. Они не подтверждают личность оператора.</aside>{{end}}
 {{range .Blocks}}{{if eq .Kind "h2"}}<h2>{{.Text}}</h2>
 {{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{inlineLinks .}}</li>{{end}}</ul>
 {{else}}<p>{{inlineLinks .Text}}</p>

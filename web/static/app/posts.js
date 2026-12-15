@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "../vendor/preact/hooks.js";
+import { usePostDraft } from "./postdraft.js";
 import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
@@ -64,7 +66,10 @@ function PostDate({ post }) {
 const audienceLabel = { everyone: "Все", friends: "Друзья", only_me: "Только я", list: "Выбранные друзья" };
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-export function Composer({ communityId, onPosted, compact = false }) {
+export function Composer(props) {
+    return h(PostEditor, { key: `${me()?.id}:${props.communityId ?? "personal"}`, ...props });
+}
+function PostEditor({ communityId, onPosted, compact = false }) {
     const [place, setPlace] = useState(null);
     const [placePicker, setPlacePicker] = useState(false);
     const [advanced, setAdvanced] = useState(!compact);
@@ -84,68 +89,32 @@ export function Composer({ communityId, onPosted, compact = false }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [note, setNote] = useState("");
-    const [draftRevision, setDraftRevision] = useState(null);
     const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
-    const draftReady = useRef(false);
-    useEffect(() => {
-        let active = true;
-        draftReady.current = false;
-        get(draftPath).then(d => {
-            if (active) {
-                setDraftRevision(d.revision);
-                draftReady.current = true;
-                if (d.revision)
-                    setNote("В аккаунте есть черновик. Нажмите «Загрузить черновик», чтобы продолжить.");
-            }
-        }, e => { if (active)
-            setError(e); });
-        return () => { active = false; };
-    }, [draftPath]);
-    async function saveDraft() {
-        if (!draftReady.current || draftRevision === null)
-            return;
-        setBusy(true);
-        setError(null);
-        try {
-            const d = await put(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when, place } });
-            setDraftRevision(d.revision);
-            setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
-        }
-        catch (e) {
-            setError(e);
-        }
-        finally {
-            setBusy(false);
-        }
-    }
-    async function loadDraft() {
-        if ((text || photos.length || docs.length || videos.length || routes.length || poll) && !confirm("Заменить содержимое редактора сохранённым черновиком?"))
-            return;
-        setBusy(true);
-        setError(null);
-        try {
-            const d = await get(draftPath);
-            setPlace(d.data.place ?? null);
-            setText(d.data.text ?? "");
-            setPhotos(d.data.photos ?? []);
-            setDocs(d.data.docs ?? []);
-            setRoutes(d.data.routes ?? []);
-            setVideos(d.data.videos ?? []);
-            setPoll(d.data.poll ?? null);
-            setAudience(d.data.audience ?? "everyone");
-            setPicked(d.data.picked ?? []);
-            setWhen(d.data.when ?? null);
-            setDraftRevision(d.revision);
-            draftReady.current = true;
-            setNote("Черновик загружен.");
-        }
-        catch (e) {
-            setError(e);
-        }
-        finally {
-            setBusy(false);
-        }
-    }
+    const fields = { text, photos, docs, videos, routes, poll, audience, picked, when, place, trial, hideEnds };
+    const encode = (v) => v.text || v.photos.length || v.docs.length || v.videos.length || v.routes.length ||
+        v.poll || v.place || v.when || v.audience !== "everyone" || v.picked.length || v.trial ? JSON.stringify(v) : "{}";
+    const draft = usePostDraft(draftPath, encode(fields), data => {
+        const value = {
+            text: data.text ?? "", photos: data.photos ?? [], docs: data.docs ?? [], videos: data.videos ?? [], routes: data.routes ?? [],
+            poll: data.poll ?? null, audience: data.audience ?? "everyone", picked: data.picked ?? [], when: data.when ?? null,
+            place: data.place ?? null, trial: data.trial ?? false, hideEnds: data.hideEnds ?? "200",
+        };
+        setText(value.text);
+        setPhotos(value.photos);
+        setDocs(value.docs);
+        setVideos(value.videos);
+        setRoutes(value.routes);
+        setPoll(value.poll);
+        setAudience(value.audience);
+        setPicked(value.picked);
+        setWhen(value.when);
+        setPlace(value.place);
+        setTrial(value.trial);
+        setHideEnds(value.hideEnds);
+        if (value.when || value.poll || value.audience !== "everyone")
+            setAdvanced(true);
+        return encode(value);
+    });
     const file = useRef(null);
     const docFile = useRef(null);
     const gpxFile = useRef(null);
@@ -212,6 +181,8 @@ export function Composer({ communityId, onPosted, compact = false }) {
         if (when)
             body.publish_at = new Date(when).toISOString();
         try {
+            if (!await draft.pause())
+                return;
             const r = await post("/posts", body);
             setPlace(null);
             setText("");
@@ -222,24 +193,20 @@ export function Composer({ communityId, onPosted, compact = false }) {
             setRoutes([]);
             setPoll(null);
             setWhen(null);
+            setAudience("everyone");
+            setPicked([]);
+            setHideEnds("200");
+            await draft.clear();
             if (when)
                 setNote(`Запись выйдет ${new Date(r.publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
             else
                 onPosted(r);
-            if (draftRevision !== null && draftRevision > 0) {
-                try {
-                    const cleared = await put(draftPath, { revision: draftRevision, data: {} });
-                    setDraftRevision(cleared.revision);
-                }
-                catch {
-                    setNote("Запись отправлена. Сохранённый черновик не очищен: возможно, он изменён на другом устройстве.");
-                }
-            }
         }
         catch (err) {
             setError(err);
         }
         finally {
+            draft.resume();
             setBusy(false);
         }
     }
@@ -250,7 +217,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
         h("div", { class: "composer-input-row" },
             compact && me() && h(Avatar, { user: me(), size: 40 }),
             h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
-            h("textarea", { id: "composer-text", placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 })),
+            h("textarea", { id: "composer-text", disabled: busy, placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 })),
         text.trim() && h(AIText, { text: text, apply: setText, publication: true }),
         videos.length > 0 && h("ul", { class: "doc-list" }, videos.map(v => h("li", { key: v.id, class: "doc" },
             h(Icon, { name: "video" }),
@@ -312,11 +279,14 @@ export function Composer({ communityId, onPosted, compact = false }) {
             h("button", { type: "button", class: "link", onClick: () => setWhen(null) }, "\u0421\u0435\u0439\u0447\u0430\u0441"))),
         h(ErrorLine, { error: error }),
         note && h("p", { class: "note", role: "status" }, note),
+        draft.status && h("p", { class: "post-draft-hint", role: "status" },
+            draft.status,
+            draft.needsLoad && h("button", { type: "button", class: "link", disabled: busy, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0432\u0435\u0440\u0441\u0438\u044E \u0438\u0437 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430")),
         livePicker && h(LivePostPicker, { close: () => setLivePicker(false), choose: id => { setText(value => `${value.trim()}${value.trim() ? "\n" : ""}${location.origin}/live/${id}`); setLivePicker(false); } }),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: photos[0]?.url }),
         h("div", { class: "row composer-advanced", hidden: !advanced },
-            h("button", { type: "button", class: "ghost", disabled: busy || draftRevision === null, onClick: saveDraft }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
-            h("button", { type: "button", class: "ghost", disabled: busy, onClick: loadDraft }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
+            h("button", { type: "button", class: "ghost", disabled: busy || draft.needsLoad, onClick: draft.save }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
+            h("button", { type: "button", class: "ghost", disabled: busy, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
         place && h("div", { class: "geo-attached" },
             h(LocationLink, { place: place }),
             h("button", { type: "button", class: "link", onClick: () => setPlace(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E")),
@@ -1124,7 +1094,7 @@ export function Comments({ post: p, onCount, onReport }) {
         h(ErrorLine, { error: error })));
 }
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header }) {
+export function PostList({ path, empty, header, appendRef }) {
     useWallLocale();
     const [tuning, setTuning] = useState(null);
     const [pinned, setPinned] = useState(null);
@@ -1220,8 +1190,14 @@ export function PostList({ path, empty, header }) {
             setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
         } });
     const add = (p) => setItems((xs) => [p, ...(xs ?? [])]);
+    useLayoutEffect(() => {
+        if (!appendRef)
+            return;
+        appendRef.current = add;
+        return () => { appendRef.current = undefined; };
+    }, [appendRef]);
     return (h("div", { class: "post-list" },
-        header?.(add),
+        header?.(add, ordered?.length === 0 && !error),
         tuning && h(PreferenceDialog, { source: tuning, close: () => setTuning(null), saved: () => {
                 setTuning(null);
                 window.dispatchEvent(new Event("feed-preferences-updated"));

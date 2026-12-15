@@ -54,6 +54,7 @@ import { CommunitiesPage, CommunityPage, FeedPage, NotificationsPage, OAuthPage,
 import { ProfilePage } from "./profile.js";
 import { EventPage, HikeForm, HikesPage } from "./hikes.js";
 import { CompanionsPage } from "./companions.js";
+import { CoinGuide } from "./coins.js";
 import { ConsentGate } from "./legal.js";
 import { PrintPage } from "./print.js";
 import { OfflinePage } from "./offlinepage.js";
@@ -197,6 +198,8 @@ function routes(path, onRead, myId) {
         return null;
     if (match("/videos", path))
         return h(VideoHub, { key: myId, userId: myId });
+    if (match("/coins", path))
+        return h(CoinGuide, null);
     if (match("/wallet", path))
         return h(WalletPage, null);
     if (match("/studio/insights", path))
@@ -290,6 +293,8 @@ function Shell() {
     }, [user?.id]);
     if (!user)
         return h(Loading, null);
+    if (user.consent_required && isReference(path.split("?")[0]))
+        return h(ReferencePage, { path: path.split("?")[0] });
     if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection"))
         return h(ConsentGate, null);
     const active = (href) => (href === "/" ? path === "/" : path.startsWith(href));
@@ -367,6 +372,28 @@ function VerifyBanner({ email }) {
         sent ? h("p", { class: "muted" }, "\u041F\u0438\u0441\u044C\u043C\u043E \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043E. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u043E\u0447\u0442\u0443 \u0438 \u043F\u0430\u043F\u043A\u0443 \u00AB\u0421\u043F\u0430\u043C\u00BB.") :
             h("button", { class: "ghost", onClick: () => post("/users/me/email/verification").then(() => setSent(true), setError) }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043F\u0438\u0441\u044C\u043C\u043E \u0435\u0449\u0451 \u0440\u0430\u0437"),
         h(ErrorLine, { error: error })));
+}
+const publicInfo = ["/about", "/authors", "/business", "/safety"];
+function isReference(path) {
+    return publicInfo.includes(path) || ["/help", "/legal-info", "/coins"].includes(path)
+        || (path === "/developers" && ["home", "docs", "api", "rules"].includes(query("tab") || "home"));
+}
+function ReferencePage({ path }) {
+    return h("main", { class: "content public-reference" },
+        h("nav", { "aria-label": "\u0418\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044F \u043E \u0441\u0435\u0440\u0432\u0438\u0441\u0435" },
+            h("a", { class: "wordmark", href: "/" }, "socialnet"),
+            h("a", { href: "/help" }, "\u041F\u043E\u043C\u043E\u0449\u044C"),
+            h("a", { href: "/legal-info" }, "\u041F\u0440\u0430\u0432\u0438\u043B\u0430"),
+            h("a", { href: "/coins" }, "\u041C\u043E\u043D\u0435\u0442\u044B"),
+            h("a", { href: "/" }, me() ? "К согласию" : "Войти")),
+        path === "/legal-info" ? h(LegalIndex, null) : path === "/help" ? h(HelpPage, null) : path === "/coins" ? h(CoinGuide, null) :
+            path === "/developers" ? h(DevelopersPage, null) : h(InfoPage, { kind: path.slice(1) }),
+        h("nav", { "aria-label": "\u041E SocialNet" },
+            h("a", { href: "/about" }, "\u041E \u0441\u0435\u0440\u0432\u0438\u0441\u0435"),
+            h("a", { href: "/authors" }, "\u0410\u0432\u0442\u043E\u0440\u0430\u043C"),
+            h("a", { href: "/business" }, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430\u043C"),
+            h("a", { href: "/developers" }, "\u0420\u0430\u0437\u0440\u0430\u0431\u043E\u0442\u0447\u0438\u043A\u0430\u043C"),
+            h("a", { href: "/safety" }, "\u0426\u0438\u0444\u0440\u043E\u0432\u043E\u0439 \u043A\u043E\u043C\u0444\u043E\u0440\u0442")));
 }
 function App() {
     useLocale();
@@ -460,6 +487,8 @@ function App() {
                 h("a", { href: "/" }, "\u0412\u043E\u0439\u0442\u0438")));
     if (state === "in")
         return h(Shell, null);
+    if (isReference(lp))
+        return h(ReferencePage, { path: lp });
     // гость на главной — форма входа и витрина; по ссылке вглубь — только вход
     return lp === "/" ? h(Fragment, null,
         h(AuthPage, null),

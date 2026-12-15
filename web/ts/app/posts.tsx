@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "../vendor/preact/hooks.js";
+import { usePostDraft } from "./postdraft.js";
 import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
@@ -70,7 +72,11 @@ interface PollDraft { question: string; options: string[]; multiple: boolean; an
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-export function Composer({ communityId, onPosted, compact = false }: { communityId?: number; onPosted: (p: Post) => void; compact?: boolean }) {
+type ComposerProps = { communityId?: number; onPosted: (p: Post) => void; compact?: boolean };
+export function Composer(props:ComposerProps) {
+  return <PostEditor key={`${me()?.id}:${props.communityId??"personal"}`} {...props}/>;
+}
+function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
   const [place,setPlace] = useState<ContentLocation|null>(null);
   const [placePicker,setPlacePicker] = useState(false);
   const [advanced, setAdvanced] = useState(!compact);
@@ -90,36 +96,23 @@ export function Composer({ communityId, onPosted, compact = false }: { community
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
-  const [draftRevision, setDraftRevision] = useState<number | null>(null);
   const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
-  const draftReady = useRef(false);
-  useEffect(() => {
-    let active = true;
-    draftReady.current = false;
-    get<{ revision: number }>(draftPath).then(d => {
-      if (active) { setDraftRevision(d.revision); draftReady.current = true; if (d.revision) setNote("В аккаунте есть черновик. Нажмите «Загрузить черновик», чтобы продолжить."); }
-    }, e => { if (active) setError(e); });
-    return () => { active = false; };
-  }, [draftPath]);
-  async function saveDraft() {
-    if (!draftReady.current || draftRevision === null) return;
-    setBusy(true); setError(null);
-    try {
-      const d = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when, place } });
-      setDraftRevision(d.revision); setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
-    } catch (e) { setError(e); } finally { setBusy(false); }
-  }
-  async function loadDraft() {
-    if ((text || photos.length || docs.length || videos.length || routes.length || poll) && !confirm("Заменить содержимое редактора сохранённым черновиком?")) return;
-    setBusy(true); setError(null);
-    try {
-      const d = await get<{ revision: number; data: { place?: ContentLocation|null; text?: string; photos?: Photo[]; docs?: Doc[]; videos?: PostVideo[]; routes?: Route[]; poll?: PollDraft | null; audience?: Audience; picked?: number[]; when?: string | null } }>(draftPath);
-      setPlace(d.data.place ?? null); setText(d.data.text ?? ""); setPhotos(d.data.photos ?? []); setDocs(d.data.docs ?? []); setRoutes(d.data.routes ?? []);
-      setVideos(d.data.videos ?? []);
-      setPoll(d.data.poll ?? null); setAudience(d.data.audience ?? "everyone"); setPicked(d.data.picked ?? []); setWhen(d.data.when ?? null);
-      setDraftRevision(d.revision); draftReady.current = true; setNote("Черновик загружен.");
-    } catch (e) { setError(e); } finally { setBusy(false); }
-  }
+  const fields={text,photos,docs,videos,routes,poll,audience,picked,when,place,trial,hideEnds};
+  type Draft = typeof fields;
+  const encode=(v:Draft)=>v.text||v.photos.length||v.docs.length||v.videos.length||v.routes.length||
+    v.poll||v.place||v.when||v.audience!=="everyone"||v.picked.length||v.trial?JSON.stringify(v):"{}";
+  const draft=usePostDraft<Draft>(draftPath,encode(fields),data=>{
+    const value:Draft={
+      text:data.text??"", photos:data.photos??[], docs:data.docs??[], videos:data.videos??[], routes:data.routes??[],
+      poll:data.poll??null, audience:data.audience??"everyone", picked:data.picked??[], when:data.when??null,
+      place:data.place??null, trial:data.trial??false, hideEnds:data.hideEnds??"200",
+    };
+    setText(value.text); setPhotos(value.photos); setDocs(value.docs); setVideos(value.videos); setRoutes(value.routes);
+    setPoll(value.poll); setAudience(value.audience); setPicked(value.picked); setWhen(value.when); setPlace(value.place);
+    setTrial(value.trial); setHideEnds(value.hideEnds);
+    if(value.when||value.poll||value.audience!=="everyone")setAdvanced(true);
+    return encode(value);
+  });
   const file = useRef<HTMLInputElement>(null);
   const docFile = useRef<HTMLInputElement>(null);
   const gpxFile = useRef<HTMLInputElement>(null);
@@ -165,19 +158,14 @@ export function Composer({ communityId, onPosted, compact = false }: { community
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
     if (when) body.publish_at = new Date(when).toISOString();
     try {
+      if(!await draft.pause())return;
       const r = await post<Post | Scheduled>("/posts", body);
       setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
+      setAudience("everyone"); setPicked([]); setHideEnds("200");
+      await draft.clear();
       if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
       else onPosted(r as Post);
-      if (draftRevision !== null && draftRevision > 0) {
-        try {
-          const cleared = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: {} });
-          setDraftRevision(cleared.revision);
-        } catch {
-          setNote("Запись отправлена. Сохранённый черновик не очищен: возможно, он изменён на другом устройстве.");
-        }
-      }
-    } catch (err) { setError(err); } finally { setBusy(false); }
+    } catch (err) { setError(err); } finally { draft.resume(); setBusy(false); }
   }
 
   const setOpt = (i: number, v: string) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
@@ -187,7 +175,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
     <form class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
       <div class="composer-input-row">{compact && me() && <Avatar user={me()!} size={40} />}
       <label class="sr-only" for="composer-text">Текст записи</label>
-      <textarea id="composer-text" placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
+      <textarea id="composer-text" disabled={busy} placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
       </div>
       {text.trim()&&<AIText text={text} apply={setText} publication/>}
@@ -265,11 +253,14 @@ export function Composer({ communityId, onPosted, compact = false }: { community
       )}
       <ErrorLine error={error} />
       {note && <p class="note" role="status">{note}</p>}
+      {draft.status&&<p class="post-draft-hint" role="status">{draft.status}
+        {draft.needsLoad&&<button type="button" class="link" disabled={busy} onClick={draft.reload}>Загрузить версию из аккаунта</button>}
+      </p>}
       {livePicker && <LivePostPicker close={()=>setLivePicker(false)} choose={id=>{setText(value=>`${value.trim()}${value.trim()?"\n":""}${location.origin}/live/${id}`);setLivePicker(false);}}/>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={photos[0]?.url}/>}
       <div class="row composer-advanced" hidden={!advanced}>
-        <button type="button" class="ghost" disabled={busy || draftRevision === null} onClick={saveDraft}>Сохранить черновик</button>
-        <button type="button" class="ghost" disabled={busy} onClick={loadDraft}>Загрузить черновик</button>
+        <button type="button" class="ghost" disabled={busy || draft.needsLoad} onClick={draft.save}>Сохранить черновик</button>
+        <button type="button" class="ghost" disabled={busy} onClick={draft.reload}>Загрузить черновик</button>
       </div>
       {place && <div class="geo-attached"><LocationLink place={place}/><button type="button" class="link" onClick={()=>setPlace(null)}>Убрать место</button></div>}
       {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
@@ -774,7 +765,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 }
 
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header }: { path: string; empty: string; header?: (add: (p: Post) => void) => h.JSX.Element | null }) {
+export function PostList({ path, empty, header, appendRef }: { appendRef?:{current:((p:Post)=>void)|undefined}; path: string; empty: string; header?: (add: (p: Post) => void, isEmpty:boolean) => h.JSX.Element | null }) {
   useWallLocale();
   const [tuning,setTuning]=useState<Post|null>(null);
   const [pinned,setPinned]=useState<Post|null>(null);
@@ -828,9 +819,14 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
     setItems(xs=>xs?.filter(x=>x.id!==p.id)??[]);
   }}/>;
   const add = (p: Post) => setItems((xs) => [p, ...(xs ?? [])]);
+  useLayoutEffect(()=>{
+    if(!appendRef)return;
+    appendRef.current=add;
+    return ()=>{appendRef.current=undefined};
+  },[appendRef]);
   return (
     <div class="post-list">
-      {header?.(add)}
+      {header?.(add,ordered?.length===0&&!error)}
       {tuning&&<PreferenceDialog source={tuning} close={()=>setTuning(null)} saved={()=>{
         setTuning(null);window.dispatchEvent(new Event("feed-preferences-updated"));void load();
       }}/>}

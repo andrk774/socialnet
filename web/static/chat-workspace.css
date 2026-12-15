@@ -40,3 +40,23 @@
   .chat-folder-row .chip {padding:.35rem .5rem}
 }
 .chat-scheduled-preview {max-height:28vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid var(--malachite);padding-left:.8rem}
+
+.chat-compose-tools {
+  justify-content:flex-start; padding:6px 8px; gap:6px; container-type:inline-size;
+}
+.chat-compose-tools .chat-sync:has(button) {margin:0}
+.chat-compose-tools .chip, .chat-compose-tools .chat-sync>button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  margin:0; min-width:44px; height:44px; padding:0 12px; line-height:1.2;
+  font:inherit; font-size:13px; font-weight:600; border:1px solid transparent;
+  border-radius:12px; background:var(--paper); color:var(--ink-2); white-space:nowrap
+}
+.chat-compose-tools .chat-sync>button[aria-pressed=true] { color:var(--malachite); background:var(--tint) }
+.chat-compose-tools .chip:hover, .chat-compose-tools .chat-sync>button:hover {border-color:var(--malachite)}
+.chat-compose-tools .sync-short {display:none}
+@container (max-width:470px) {
+ .chat-compose-tools .sync-full,.chat-compose-tools .schedule-draft span {display:none}
+ .chat-compose-tools .sync-short {display:inline}
+ .chat-compose-tools .chat-sync>button, .chat-compose-tools .chip {padding-inline:8px}
+ .chat-compose-tools .chip.schedule-draft {padding-inline:0;width:44px}
+}

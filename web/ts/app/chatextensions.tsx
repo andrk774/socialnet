@@ -65,7 +65,7 @@ export function ScheduleDraft({id,body,done}:{id:number;body:string;done:(sent:s
    }catch(e){setError(e)}finally{setBusy(false)}
  }
  return <div>
-   <button type="button" class="chip" onClick={()=>{setError(null);setDraft(body)}}>Отложить</button>
+   <button type="button" class="chip schedule-draft" aria-label="Отложить" title="Отложить" onClick={()=>{setError(null);setDraft(body)}}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span>Отложить</span></button>
    {draft&&<ChatDialog title="Отложить сообщение" close={close}>
      <form class="schedule-compose" onSubmit={schedule}>
        <p class="chat-scheduled-preview">{draft}</p>

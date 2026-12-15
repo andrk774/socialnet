@@ -20,15 +20,7 @@ const digestPosts = `
    coalesce(nullif(left(btrim(p.text),100),''),'Публикация #'||p.id),
    'Реакций '||p.likes_count||' · Комментариев '||p.comments_count,
    '/p/'||p.id
- FROM posts p JOIN users a ON a.id=p.author_id LEFT JOIN communities c ON c.id=p.community_id
- LEFT JOIN feed_preferences fp ON fp.user_id=$1
- WHERE p.created_at>=$2 AND p.author_id<>$1 AND a.deleted_at IS NULL
-   AND p.audience='everyone' AND a.profile_visibility='everyone'
-   AND (c.id IS NULL OR c.visibility='open')
-   AND NOT EXISTS (SELECT 1 FROM blocks b
-       WHERE (b.blocker_id=$1 AND b.blocked_id IN (p.author_id,c.owner_id))
-          OR (b.blocked_id=$1 AND b.blocker_id IN (p.author_id,c.owner_id)))
-   AND ` + postVisible + trialDistribution + recommendationExclusions + `
+` + publicDiscoveryFrom + `
  ORDER BY p.likes_count+p.comments_count DESC,p.id DESC LIMIT 3`
 
 const digestMusic = `

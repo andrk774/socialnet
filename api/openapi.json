@@ -30570,6 +30570,99 @@
     "description": "API-токен: нужен scope wall. Проверки владельца, приватности и роли сохраняются. Ботам сообщества маршрут недоступен."
    }
   },
+  "/api/v1/feed/discover": {
+   "get": {
+    "tags": [
+     "posts"
+    ],
+    "summary": "Популярные открытые записи и авторы с учётом настроек ленты",
+    "operationId": "get_api_v1_feed_discover",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "popular": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "title": {
+              "type": "string"
+             },
+             "reactions": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "comments": {
+              "type": "integer",
+              "format": "int64"
+             }
+            },
+            "required": [
+             "id",
+             "title",
+             "reactions",
+             "comments"
+            ]
+           }
+          },
+          "authors": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "username": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "posts": {
+              "type": "integer",
+              "format": "int64"
+             }
+            },
+            "required": [
+             "username",
+             "name",
+             "posts"
+            ]
+           }
+          }
+         },
+         "required": [
+          "popular",
+          "authors"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/feed/news": {
    "get": {
     "tags": [
@@ -32451,7 +32544,9 @@
               "enum": [
                "terms",
                "privacy",
-               "consent"
+               "consent",
+               "community",
+               "moderation"
               ]
              },
              "title": {
@@ -32471,11 +32566,19 @@
              "url"
             ]
            }
+          },
+          "test_operator": {
+           "type": "boolean"
+          },
+          "demo_details": {
+           "type": "string"
           }
          },
          "required": [
           "revision",
-          "documents"
+          "documents",
+          "test_operator",
+          "demo_details"
          ]
         }
        }
@@ -52004,7 +52107,9 @@
               "enum": [
                "terms",
                "privacy",
-               "consent"
+               "consent",
+               "community",
+               "moderation"
               ]
              },
              "title": {
@@ -56869,6 +56974,10 @@
               "type": "integer",
               "format": "int64"
              },
+             "refunded_kopecks": {
+              "type": "integer",
+              "format": "int64"
+             },
              "currency": {
               "type": "string"
              },
@@ -56897,6 +57006,7 @@
              "package_id",
              "coins",
              "amount_kopecks",
+             "refunded_kopecks",
              "currency",
              "status",
              "created_at"
@@ -56974,6 +57084,10 @@
            "type": "integer",
            "format": "int64"
           },
+          "refunded_kopecks": {
+           "type": "integer",
+           "format": "int64"
+          },
           "currency": {
            "type": "string"
           },
@@ -57002,6 +57116,7 @@
           "package_id",
           "coins",
           "amount_kopecks",
+          "refunded_kopecks",
           "currency",
           "status",
           "created_at"
@@ -57067,6 +57182,10 @@
            "type": "integer",
            "format": "int64"
           },
+          "refunded_kopecks": {
+           "type": "integer",
+           "format": "int64"
+          },
           "currency": {
            "type": "string"
           },
@@ -57095,6 +57214,7 @@
           "package_id",
           "coins",
           "amount_kopecks",
+          "refunded_kopecks",
           "currency",
           "status",
           "created_at"
@@ -57743,7 +57863,7 @@
     "tags": [
      "service"
     ],
-    "summary": "Документ HTML-страницей: terms, privacy, consent",
+    "summary": "Документ HTML-страницей: terms, privacy, consent, community, moderation",
     "operationId": "get_legal_doc",
     "parameters": [
      {

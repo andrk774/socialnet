@@ -189,9 +189,9 @@ r("GET", "/sitemap.xml", "service", "Карта сайта: каталог и д
 r("GET", "/sw.js", "service", "Сервис-воркер (офлайн-режим приложения)", auth=False, resp="text")
 r("GET", "/manifest.webmanifest", "service", "Манифест веб-приложения", auth=False, resp="json")
 r("GET", A + "/openapi.json", "service", "Эта спецификация", auth=False, resp="json")
-legal_doc = obj(key=enum("terms", "privacy", "consent"), title=str_, version=str_, url=str_)
-r("GET", A + "/legal", "service", "Юридические документы и текущая редакция", auth=False, resp=obj(revision=int_, documents=arr(legal_doc)))
-r("GET", "/legal/{doc}", "service", "Документ HTML-страницей: terms, privacy, consent", auth=False, resp="text")
+legal_doc = obj(key=enum("terms", "privacy", "consent", "community", "moderation"), title=str_, version=str_, url=str_)
+r("GET", A + "/legal", "service", "Юридические документы и текущая редакция", auth=False, resp=obj(revision=int_, documents=arr(legal_doc), test_operator=bool_, demo_details=str_))
+r("GET", "/legal/{doc}", "service", "Документ HTML-страницей: terms, privacy, consent, community, moderation", auth=False, resp="text")
 r("GET", A + "/users/me/consents", "auth", "Принятые документы, журнал согласий; required — нужно принять новую редакцию",
   resp=obj(required=bool_, revision=int_, accepted_revision=int_, documents=arr(legal_doc),
            log=arr(obj(document=str_, version=str_, action=enum("accept", "revoke"), created_at=dt))))
@@ -302,6 +302,7 @@ r("GET", A + "/comments/{id}/reactions", "posts", "Comment reactions, after user
 r("POST", A + "/comments/{id}/reactions", "posts", "Set comment reaction", obj(reaction=enum("like","love","haha","wow","sad","angry")), code=204)
 r("DELETE", A + "/comments/{id}/reactions", "posts", "Remove comment reaction", code=204)
 r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=obj(items=arr(S("Post")),next_cursor=nullable(int_),can_pin=bool_,**{"pinned_post?":S("Post")}))
+r("GET", A + "/feed/discover", "posts", "Популярные открытые записи и авторы с учётом настроек ленты",resp=obj(popular=arr(obj(id=int_, title=str_, reactions=int_, comments=int_)),authors=arr(obj(username=str_, name=str_, posts=int_))))
 r("GET", A + "/feed", "posts", "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы", resp=lst(S("Post")))
 r("PUT", A + "/posts/{id}/recommendation-hide", "posts", "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен", resp=obj(hidden=bool_))
 r("DELETE", A + "/posts/{id}/recommendation-hide", "posts", "Отменить скрытие записи из своих рекомендаций", resp=obj(hidden=bool_))
@@ -688,7 +689,7 @@ r("GET", A + "/admin/alerts", "moderation", "Тревоги детектора �
 r("POST", A + "/admin/alerts/{id}/ack", "moderation", "Отметить тревогу разобранной", code=204)
 
 # --- покупка монет ---
-pay = obj(id=uuid, package_id=str_, coins=int_, amount_kopecks=int_, currency=str_,
+pay = obj(id=uuid, package_id=str_, coins=int_, amount_kopecks=int_, refunded_kopecks=int_, currency=str_,
           status=enum("created", "pending", "succeeded", "canceled", "error", "refunded", "partially_refunded"),
           **{"confirmation_url?": str_}, created_at=dt)
 r("GET", A + "/wallet/packages", "wallet", "Пакеты монет и цены", resp=obj(enabled=bool_, items=arr(obj(id=str_, coins=int_, price_kopecks=int_, price=str_))))

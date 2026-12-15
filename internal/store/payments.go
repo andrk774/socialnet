@@ -15,18 +15,19 @@ type Payment struct {
 	PackageID         string    `json:"package_id"`
 	Coins             int64     `json:"coins"`
 	AmountKopecks     int64     `json:"amount_kopecks"`
+	RefundedKopecks   int64     `json:"refunded_kopecks"`
 	Currency          string    `json:"currency"`
 	Status            string    `json:"status"`
 	ConfirmationURL   *string   `json:"confirmation_url,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
-const paymentCols = `id::text, user_id, provider_payment_id, package_id, coins, amount_kopecks, currency, status, confirmation_url, created_at`
+const paymentCols = `id::text, user_id, provider_payment_id, package_id, coins, amount_kopecks, refunded_kopecks, currency, status, confirmation_url, created_at`
 
 func scanPayment(row pgx.Row) (*Payment, error) {
 	p := &Payment{}
 	err := row.Scan(&p.ID, &p.UserID, &p.ProviderPaymentID, &p.PackageID, &p.Coins, &p.AmountKopecks,
-		&p.Currency, &p.Status, &p.ConfirmationURL, &p.CreatedAt)
+		&p.RefundedKopecks, &p.Currency, &p.Status, &p.ConfirmationURL, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

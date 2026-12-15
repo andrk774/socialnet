@@ -55,6 +55,7 @@ import { ProfilePage } from "./profile.js";
 
 import { EventPage, HikeForm, HikesPage } from "./hikes.js";
 import { CompanionsPage } from "./companions.js";
+import { CoinGuide } from "./coins.js";
 import { ConsentGate } from "./legal.js";
 import { PrintPage } from "./print.js";
 import { OfflinePage } from "./offlinepage.js";
@@ -139,6 +140,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if ((p = match("/c/:slug", path))) return <CommunityPage slug={p.slug} />;
   if (match("/music", path) || match("/music/artist", path)) return null;
   if (match("/videos", path)) return <VideoHub key={myId} userId={myId} />;
+  if (match("/coins", path)) return <CoinGuide />;
   if (match("/wallet", path)) return <WalletPage />;
   if (match("/studio/insights", path)) return <Studio key={myId}/>;
   if (match("/statistics", path)) return <StatisticsPage />;
@@ -211,6 +213,7 @@ function Shell() {
   }, [user?.id]);
 
   if (!user) return <Loading />;
+  if (user.consent_required && isReference(path.split("?")[0])) return <ReferencePage path={path.split("?")[0]} />;
   if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection")) return <ConsentGate />;
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const allGroups: [string, NavItem[]][] = !isStaff() ? navGroups
@@ -284,6 +287,27 @@ function VerifyBanner({ email }: { email: string }) {
   );
 }
 
+const publicInfo = ["/about","/authors","/business","/safety"];
+function isReference(path:string) {
+  return publicInfo.includes(path) || ["/help","/legal-info","/coins"].includes(path)
+    || (path === "/developers" && ["home","docs","api","rules"].includes(query("tab")||"home"));
+}
+function ReferencePage({path}:{path:string}) {
+  return <main class="content public-reference">
+    <nav aria-label="Информация о сервисе">
+      <a class="wordmark" href="/">socialnet</a>
+      <a href="/help">Помощь</a><a href="/legal-info">Правила</a><a href="/coins">Монеты</a>
+      <a href="/">{me()?"К согласию":"Войти"}</a>
+    </nav>
+    {path==="/legal-info"?<LegalIndex/>:path==="/help"?<HelpPage/>:path==="/coins"?<CoinGuide/>:
+      path==="/developers"?<DevelopersPage/>:<InfoPage kind={path.slice(1)}/>}
+    <nav aria-label="О SocialNet">
+      <a href="/about">О сервисе</a><a href="/authors">Авторам</a><a href="/business">Сообществам</a>
+      <a href="/developers">Разработчикам</a><a href="/safety">Цифровой комфорт</a>
+    </nav>
+  </main>;
+}
+
 function App() {
   useLocale();
   useEffect(()=>{void loadLocale();loadNetwork();window.addEventListener("online",loadNetwork);return()=>window.removeEventListener("online",loadNetwork)},[]);
@@ -334,6 +358,7 @@ function App() {
   // без сети войти нельзя, но сохранённые маршруты доступны
   if (state === "out" && (!navigator.onLine || location.pathname === "/offline")) return <main class="content offline-only"><OfflinePage /><p><a href="/">Войти</a></p></main>;
   if (state === "in") return <Shell />;
+  if (isReference(lp)) return <ReferencePage path={lp}/>;
   // гость на главной — форма входа и витрина; по ссылке вглубь — только вход
   return lp === "/" ? <><AuthPage /><Showcase /></> : <AuthPage />;
 }
