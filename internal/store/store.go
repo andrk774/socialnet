@@ -125,18 +125,18 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (*User, err
 
 // AuthInfo — минимум, нужный на каждый запрос: роль, бан, жива ли сессия
 // и какую редакцию юридических документов принял пользователь.
-func (s *Store) AuthInfo(ctx context.Context, id int64, sid string) (role string, banned, sessionOK bool, legalRev int, err error) {
+func (s *Store) AuthInfo(ctx context.Context, id int64, sid string) (role string, banned, sessionOK bool, legalRev, operatorChanges int, err error) {
 	var bannedAt *time.Time
 	err = s.pool.QueryRow(ctx, `
-		SELECT mango_effective_role(u.id::text,u.role,'admin','user'), u.banned_at, u.legal_rev,
+		SELECT mango_effective_role(u.id::text,u.role,'admin','user'), u.banned_at, u.legal_rev, COALESCE((SELECT max(revision) FROM legal_operators),0),
 		       EXISTS (SELECT 1 FROM refresh_tokens t
 		               WHERE t.user_id = u.id AND t.session_id = $2::uuid
 		                 AND t.revoked_at IS NULL AND t.expires_at > now())
-		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`, id, sid).Scan(&role, &bannedAt, &legalRev, &sessionOK)
+		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`, id, sid).Scan(&role, &bannedAt, &legalRev, &operatorChanges, &sessionOK)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, false, 0, ErrNotFound
+		return "", false, false, 0, 0, ErrNotFound
 	}
-	return role, bannedAt != nil, sessionOK, legalRev, err
+	return role, bannedAt != nil, sessionOK, legalRev, operatorChanges, err
 }
 
 type ProfileUpdate struct {

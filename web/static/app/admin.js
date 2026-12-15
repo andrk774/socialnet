@@ -11,6 +11,7 @@ import { ReportChat } from "./reportchat.js";
 import { LiveAdmin } from "./liveadmin.js";
 import { TicketsPage } from "./tickets.js";
 import { MapsAdmin } from "./mapsadmin.js";
+import { YooKassaTab } from "./yookassa.js";
 import { MonetizationTab } from "./monetization.js";
 // Админка: сводка, пользователи, жалобы, тревоги, журнал аудита.
 // Модератор видит только жалобы. Паролей здесь нет и быть не может:
@@ -37,13 +38,13 @@ const tabs = [
     ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
     ["ads", "Реклама", "ads.read"], ["video-analytics", "Видеоаналитика", "analytics.read"],
     ["audio-analytics", "Аудиоаналитика", "analytics.read"], ["live", "Эфиры", "system.read"],
-    ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"],
+    ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"], ["yookassa", "ЮKassa", "finance.manage"],
     ["system", "Система", "system.read|system.manage"], ["android-releases", "Обновления APK", "releases.manage"], ["errors", "Ошибки приложения", "system.read"], ["security", "Журнал безопасности", "security.read"],
     ["alerts", "Тревоги", "security.read"], ["audit", "Журнал", "audit.read"],
 ];
 export function AdminPage() {
     const isAdmin = can("system.manage");
-    const available = tabs.filter(([, , permission]) => permission.split("|").some(can));
+    const available = tabs.filter(([key, , permission]) => (key !== "yookassa" || isAdmin) && permission.split("|").some(can));
     const requested = query("tab");
     const tab = available.find(([key]) => key === requested)?.[0] ?? available[0]?.[0];
     const user = query("user");
@@ -67,6 +68,7 @@ export function AdminPage() {
             tab === "live" && h(LiveAdmin, null),
             tab === "maps" && h(MapsAdmin, null),
             tab === "monetization" && h(MonetizationTab, null),
+            tab === "yookassa" && h(YooKassaTab, null),
             tab === "stats" && h(StatsTab, { key: me()?.id, user: me().id }),
             tab === "recommendations" && h(RecommendationPanel, null),
             tab === "audience" && h(AudiencePanel, null),

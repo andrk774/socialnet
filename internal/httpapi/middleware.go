@@ -104,7 +104,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 				return
 			}
 		}
-		role, banned, sessionOK, legalRev, err := s.store.AuthInfo(r.Context(), id, sid)
+		role, banned, sessionOK, legalRev, operatorChanges, err := s.store.AuthInfo(r.Context(), id, sid)
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "user no longer exists")
 			return
@@ -132,7 +132,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), viewerKey, viewer{ID: id, Role: role, SID: sid, Permissions: permissions,
-			NeedsConsent: legalRev < legal.Revision})
+			NeedsConsent: legalRev < legal.Revision+operatorChanges})
 		consentGate(next).ServeHTTP(w, r.WithContext(ctx))
 	})
 }

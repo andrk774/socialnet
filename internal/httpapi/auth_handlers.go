@@ -92,6 +92,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	edition, ok := s.consentEdition(w, r, req.LegalRevision)
+	if !ok {
+		return
+	}
 	hash, err := auth.HashPassword(req.Password)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -113,7 +117,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.recordConsent(r, user.ID); err != nil {
+	if err := s.recordConsent(r, user.ID, edition); err != nil {
 		s.internalError(w, r, err)
 		return
 	}

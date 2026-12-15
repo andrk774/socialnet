@@ -19,11 +19,16 @@ export function ConsentChecks({ value, onChange }) {
     const info = useLoad(() => get("/legal"), []);
     const box = (k) => ({
         type: "checkbox", required: true, disabled: !info.data, checked: value[k],
-        onChange: (e) => onChange({ ...value, [k]: e.target.checked }),
+        onChange: (e) => onChange({ ...value, legal_revision: info.data?.revision, [k]: e.target.checked }),
     });
     return (h("fieldset", { class: "consents" },
         h("legend", { class: "sr-only" }, tr("Согласия")),
-        info.error ? h("button", { type: "button", class: "link", onClick: info.reload }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u043E\u0432") : !info.data ? h("span", { role: "status" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u044B\u2026") : info.data.test_operator ? h(DemoNotice, { details: info.data.demo_details }) : null,
+        info.error ? h("button", { type: "button", class: "link", onClick: info.reload }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u043E\u0432") : !info.data ? h("span", { role: "status" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u044B\u2026") : info.data.test_operator ? h(DemoNotice, { details: info.data.demo_details }) : info.data.operator_name ? h("p", null,
+            "\u041E\u043F\u0435\u0440\u0430\u0442\u043E\u0440 \u2014 ",
+            info.data.operator_name,
+            ". \u0420\u0435\u0434\u0430\u043A\u0446\u0438\u044F \u2116",
+            info.data.revision,
+            ".") : null,
         h("label", { class: "check" },
             h("input", { ...box("age_confirmed") }),
             " ",
@@ -71,7 +76,7 @@ export function ConsentGate() {
         h("h1", null, tr("Мы обновили документы")),
         h("p", null, tr("Чтобы продолжить, прочитайте новую редакцию и подтвердите согласие. Если не согласны, можно выйти или удалить аккаунт в разделе «Безопасность».")),
         h("p", null,
-            "\u041C\u044B \u0443\u0442\u043E\u0447\u043D\u0438\u043B\u0438 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u044F \u043C\u043E\u043D\u0435\u0442, \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u043E\u0432, \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439, \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u043E\u0432 \u0438 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0445 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432. ",
+            "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u044B \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430 \u0438 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u0430, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B. ",
             h("a", { href: "/coins" }, "\u041E \u043C\u043E\u043D\u0435\u0442\u0430\u0445")),
         h("form", { class: "auth-form", onSubmit: submit },
             h(ConsentChecks, { value: c, onChange: setC }),

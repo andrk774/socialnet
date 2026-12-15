@@ -1,3 +1,4 @@
+import { can } from "./session.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
@@ -49,6 +50,7 @@ export function MonetizationTab() {
         h("section", null,
             h("div", { class: "row" },
                 h("h2", null, "\u041C\u043E\u043D\u0435\u0442\u0438\u0437\u0430\u0446\u0438\u044F"),
+                can("system.manage") && h("a", { href: "/admin?tab=yookassa" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u042EKassa"),
                 h("label", null,
                     "\u041F\u0435\u0440\u0438\u043E\u0434 ",
                     h("select", { value: days, onChange: e => setDays(+e.currentTarget.value) }, [7, 30, 90].map(d => h("option", { value: d },

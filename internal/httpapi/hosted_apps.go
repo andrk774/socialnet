@@ -75,7 +75,7 @@ func (s *Server) handleHostedContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "invalid_ticket", "open the app again")
 		return
 	}
-	_, banned, active, _, err := s.store.AuthInfo(r.Context(), ticket.User, ticket.Session)
+	_, banned, active, _, _, err := s.store.AuthInfo(r.Context(), ticket.User, ticket.Session)
 	if err != nil || banned || !active {
 		writeError(w, 403, "invalid_ticket", "session ended")
 		return

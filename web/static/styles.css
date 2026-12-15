@@ -2211,3 +2211,40 @@ dialog.sn-video-sheet.sn-anchored::backdrop{background:#08152526}
   .public-reference .wordmark { flex-basis:100% }
   .wallet-page .wallet-history-heading { flex-wrap:wrap }
 }
+
+/* Настройки приёма платежей. Размеры зависят от ширины самой панели. */
+.yk-panel{container:checkout / inline-size}
+.yk-panel,.yk-form,.yk-card,.yk-actions,.yk-intro{display:grid;min-width:0;gap:16px;grid-template-columns:minmax(0,1fr)}
+.yk-intro,.yk-card{padding:20px;border-radius:16px;border:1px solid var(--line);align-content:start;background:var(--surface)}
+.yk-intro{background:linear-gradient(115deg,var(--tint),var(--surface));gap:18px}
+.yk-panel h2,.yk-panel h3,.yk-panel p,.yk-steps{margin:0}
+.yk-panel h2{font-size:1.55rem;letter-spacing:-.035em}
+.yk-panel h3{display:flex;gap:10px;align-items:center;font-size:1.08rem;line-height:1.3}
+.yk-panel .nav-icon{color:var(--malachite);flex-shrink:0}
+.yk-panel p,.yk-panel a,.yk-steps,.yk-panel code,.yk-panel label{font-size:.9rem;line-height:1.48;overflow-wrap:anywhere}
+.yk-panel p:not(.error),.yk-steps{color:var(--ink-2)}
+.yk-panel a{justify-self:start}
+.yk-panel .yk-row,.yk-buttons,.yk-copy,.yk-steps,.yk-events{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.yk-panel .yk-row,.yk-copy{justify-content:space-between}
+.yk-state,.yk-events code{padding:6px 10px;background:var(--paper);border-radius:9px;font-size:.82rem}
+.yk-state.active,.yk-steps .done,.yk-panel [role=status]{color:var(--deep);font-weight:600}
+.yk-state.active{background:var(--tint)}
+.yk-steps{list-style:none;padding:0;gap:8px 22px}
+.yk-steps li{display:flex;align-items:center;gap:6px}
+.yk-steps li>span:first-child{font-size:1.08rem}
+.yk-grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.yk-panel label{display:grid;gap:6px;min-width:0;font-weight:500}
+.yk-panel input:not([type=checkbox]),.yk-panel select{display:block;margin:0;min-width:0;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-size:1rem;min-height:44px}
+.yk-panel .yk-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-weight:400}
+.yk-panel .yk-check input{flex:none;accent-color:var(--malachite);width:18px;height:18px;margin:2px 0 0}
+.yk-copy{padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.yk-copy code{flex:1 1 260px;user-select:all}
+.yk-panel button{max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:42px;justify-self:start}
+.yk-panel button:disabled{opacity:.58}
+.yk-actions{gap:10px;margin-bottom:8px}
+@container checkout (max-width:680px){
+ .yk-grid{grid-template-columns:minmax(0,1fr)}
+ .yk-intro,.yk-card{padding:14px;gap:12px}
+ .yk-panel button{width:100%;font-size:.92rem;padding-inline:10px}
+ .yk-steps{gap:4px 14px}
+}

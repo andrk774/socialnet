@@ -7,7 +7,7 @@ import { api, get, logout, post } from "./api.js";
 import { loadMe } from "./session.js";
 import { ErrorLine, useLoad } from "./ui.js";
 
-export interface Consents { age_confirmed: boolean; accept_terms: boolean; pd_consent: boolean }
+export interface Consents { legal_revision?: number; age_confirmed: boolean; accept_terms: boolean; pd_consent: boolean }
 export const noConsents: Consents = { age_confirmed: false, accept_terms: false, pd_consent: false };
 
 const doc = (key: string, text: string) => <a href={`/legal/${key}`} target="_blank" rel="noopener">{text}</a>;
@@ -17,15 +17,15 @@ export function DemoNotice({details}:{details?:string}) {
 }
 
 export function ConsentChecks({ value, onChange }: { value: Consents; onChange: (v: Consents) => void }) {
-  const info = useLoad(() => get<{test_operator:boolean;demo_details:string}>("/legal"), []);
-  const box = (k: keyof Consents) => ({
+  const info = useLoad(() => get<{test_operator:boolean;demo_details:string;revision:number;operator_name:string}>("/legal"), []);
+  const box = (k: Exclude<keyof Consents,"legal_revision">) => ({
     type: "checkbox", required: true, disabled: !info.data, checked: value[k],
-    onChange: (e: Event) => onChange({ ...value, [k]: (e.target as HTMLInputElement).checked }),
+    onChange: (e: Event) => onChange({ ...value, legal_revision:info.data?.revision, [k]: (e.target as HTMLInputElement).checked }),
   });
   return (
     <fieldset class="consents">
       <legend class="sr-only">{tr("Согласия")}</legend>
-      {info.error ? <button type="button" class="link" onClick={info.reload}>Повторить загрузку документов</button> : !info.data ? <span role="status">Загружаем документы…</span> : info.data.test_operator ? <DemoNotice details={info.data.demo_details}/> : null}
+      {info.error ? <button type="button" class="link" onClick={info.reload}>Повторить загрузку документов</button> : !info.data ? <span role="status">Загружаем документы…</span> : info.data.test_operator ? <DemoNotice details={info.data.demo_details}/> : info.data.operator_name ? <p>Оператор — {info.data.operator_name}. Редакция №{info.data.revision}.</p> : null}
       <label class="check"><input {...box("age_confirmed")} /> <span>{tr("Мне исполнилось 18 лет")}</span></label>
       <label class="check"><input {...box("accept_terms")} /> <span>{tr("Принимаю")}{" "}{doc("terms", tr("пользовательское соглашение"))}, {doc("privacy", tr("политику обработки персональных данных"))}, {doc("community", tr("правила сообщества"))} {" "}{tr("и")}{" "}{doc("moderation", tr("порядок модерации и обжалования"))}</span></label>
       <label class="check"><input {...box("pd_consent")} /> <span>{tr("Даю")}{" "}{doc("consent", tr("согласие на обработку персональных данных"))}</span></label>
@@ -46,7 +46,7 @@ export function ConsentGate() {
     <main class="auth consent-gate">
       <h1>{tr("Мы обновили документы")}</h1>
       <p>{tr("Чтобы продолжить, прочитайте новую редакцию и подтвердите согласие. Если не согласны, можно выйти или удалить аккаунт в разделе «Безопасность».")}</p>
-      <p>Мы уточнили правила использования монет, возвратов, рекомендаций, черновиков и автоматических субтитров. <a href="/coins">О монетах</a></p>
+      <p>Проверьте реквизиты оператора и правила использования сервиса, включая покупки и возвраты. <a href="/coins">О монетах</a></p>
       <form class="auth-form" onSubmit={submit}>
         <ConsentChecks value={c} onChange={setC} />
         <ErrorLine error={error} />

@@ -1,3 +1,4 @@
+import {can} from "./session.js";
 import {h} from "../vendor/preact/index.js";
 import {useState} from "../vendor/preact/hooks.js";
 import {get,put} from "./api.js";
@@ -33,7 +34,7 @@ export function MonetizationTab(){
  const kpis:[string,string,number|null,string][]=[["arpu","ARPU",arpu,rub(arpu)],["arppu","ARPPU",arppu,rub(arppu)],["conversion","Первый платёж",conversion,pct(conversion)],["paying","Доля платящих",paying,pct(paying)],["ltv","Накопленный доход / пользователь",ltv,rub(ltv)],["roi","ROI по указанным расходам",roi,pct(roi)]];
  const download=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({metrics:m,plan:p},null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="socialnet-monetization.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  return <div class="monetization">
-  <section><div class="row"><h2>Монетизация</h2><label>Период <select value={days} onChange={e=>setDays(+e.currentTarget.value)}>{[7,30,90].map(d=><option value={d}>{d} дней</option>)}</select></label><button class="ghost" onClick={()=>data.reload()}>Обновить</button><button class="ghost" onClick={download}>Экспорт JSON</button></div><ErrorLine error={data.error}/>
+  <section><div class="row"><h2>Монетизация</h2>{can("system.manage")&&<a href="/admin?tab=yookassa">Настройки ЮKassa</a>}<label>Период <select value={days} onChange={e=>setDays(+e.currentTarget.value)}>{[7,30,90].map(d=><option value={d}>{d} дней</option>)}</select></label><button class="ghost" onClick={()=>data.reload()}>Обновить</button><button class="ghost" onClick={download}>Экспорт JSON</button></div><ErrorLine error={data.error}/>
   <p class="muted">Заказы за выбранный период по дате создания, RUB. Возвраты учтены на текущий момент. Начисления администратора и переводы монет не являются выручкой.</p>
   <ul class="tiles">{kpis.map(([key,label,value,text])=><li class="tile" key={key}><span>{label}</span><strong class="tile-value">{text}</strong><small>Цель: {p.targets[key]??"не задана"}{p.targets[key]!==undefined&&value!==null?value>=p.targets[key]?" · достигнута":" · ниже цели":""}</small></li>)}</ul>
   <p>Оплачено: {rub(m.gross/100)} · Возвраты: {rub(m.refunds/100)} · После возвратов: {rub(m.net/100)}</p>

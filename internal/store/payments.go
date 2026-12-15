@@ -34,11 +34,29 @@ func scanPayment(row pgx.Row) (*Payment, error) {
 	return p, err
 }
 
+const CheckoutLock int64 = 7148148
+
 // CreatePayment: не больше 5 незавершённых покупок за час — защита от
 // накрутки запросов к платёжному шлюзу.
-func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string) (*Payment, error) {
+func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string, checkoutVersion int) (*Payment, error) {
+	// Serialize the short order reservation with settings changes, never the provider call.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, CheckoutLock); err != nil {
+		return nil, err
+	}
+	var active bool
+	if err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT enabled AND version=$1 FROM checkout_settings WHERE id),$1=0)`, checkoutVersion).Scan(&active); err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, ErrConflict
+	}
 	var n int
-	if err := s.pool.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM payments WHERE user_id = $1 AND status IN ('created', 'pending')
 		AND created_at > now() - interval '1 hour'`, user).Scan(&n); err != nil {
 		return nil, err
@@ -46,9 +64,13 @@ func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins
 	if n >= 5 {
 		return nil, ErrLimit
 	}
-	return scanPayment(s.pool.QueryRow(ctx, `
+	p, err := scanPayment(tx.QueryRow(ctx, `
 		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email)
 		VALUES ($1, $2, $3, $4, $5) RETURNING `+paymentCols, user, pkg, coins, kopecks, email))
+	if err != nil {
+		return nil, err
+	}
+	return p, tx.Commit(ctx)
 }
 
 func (s *Store) PaymentCreated(ctx context.Context, id, providerID, confirmationURL string) error {

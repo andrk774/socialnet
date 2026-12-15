@@ -190,13 +190,13 @@ r("GET", "/sw.js", "service", "Сервис-воркер (офлайн-режи�
 r("GET", "/manifest.webmanifest", "service", "Манифест веб-приложения", auth=False, resp="json")
 r("GET", A + "/openapi.json", "service", "Эта спецификация", auth=False, resp="json")
 legal_doc = obj(key=enum("terms", "privacy", "consent", "community", "moderation"), title=str_, version=str_, url=str_)
-r("GET", A + "/legal", "service", "Юридические документы и текущая редакция", auth=False, resp=obj(revision=int_, documents=arr(legal_doc), test_operator=bool_, demo_details=str_))
+r("GET", A + "/legal", "service", "Юридические документы и текущая редакция", auth=False, resp=obj(revision=int_, documents=arr(legal_doc), test_operator=bool_, demo_details=str_, operator_name=str_))
 r("GET", "/legal/{doc}", "service", "Документ HTML-страницей: terms, privacy, consent, community, moderation", auth=False, resp="text")
 r("GET", A + "/users/me/consents", "auth", "Принятые документы, журнал согласий; required — нужно принять новую редакцию",
   resp=obj(required=bool_, revision=int_, accepted_revision=int_, documents=arr(legal_doc),
            log=arr(obj(document=str_, version=str_, action=enum("accept", "revoke"), created_at=dt))))
 r("POST", A + "/users/me/consents", "auth", "Принять действующую редакцию (до этого изменения запрещены: 428 consent_required)",
-  obj(age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_), code=204)
+  obj(age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_, **{"legal_revision?": int_}), code=204)
 r("DELETE", A + "/users/me", "auth", "Удалить аккаунт и отозвать согласие на обработку ПДн: публикации удаляются, аккаунт обезличивается",
   obj(password=str_, **{"reason?":str_}), code=204)
 design = obj(name=str_,mark=str_,tagline=str_,palette=enum("blue","forest","plum","sunset"),home=arr(str_),disabled=arr(str_))
@@ -209,7 +209,7 @@ r("GET", A + "/client-config", "service", "Что включено на серв
 r("GET", "/tiles/{z}/{x}/{y}", "service", "Тайл карты через кеширующий прокси ({y} с суффиксом .png); 404 — карта выключена или неверные координаты", auth=False, resp="binary")
 # --- аккаунт ---
 r("POST", A + "/auth/register", "auth", "Регистрация (18+; три отдельные отметки: возраст, соглашение и политика, согласие на обработку ПДн)",
-  obj(email=str_, username=str_, password=str_, age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_,
+  obj(email=str_, username=str_, password=str_, age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_, **{"legal_revision?": int_},
       **{"first_name?": str_, "last_name?": str_, "captcha_token?": str_, "source?": str_}), S("Auth"), 201, auth=False)
 r("POST", A + "/auth/login", "auth", "Вход (шаг 1). При 2FA вернёт mfa_token", obj(email=str_, password=str_), {"oneOf": [S("Auth"), S("MFARequired")]}, auth=False)
 r("POST", A + "/auth/2fa/verify", "auth", "Вход (шаг 2): код 2FA или резервный код", obj(mfa_token=str_, **{"code?": str_, "backup_code?": str_}), S("Auth"), auth=False)
@@ -458,6 +458,18 @@ news_preferences=obj(enabled=bool_,collapsed=bool_,shared=bool_,career=bool_,sou
 r("GET",A+"/feed/news/preferences","posts","Personal news sources and shared technology/career selections",resp=news_preferences)
 r("PUT",A+"/feed/news/preferences","posts","Save own news preferences; HTTPS feeds only",body=news_preferences,resp=news_preferences)
 r("GET",A+"/feed/news","posts","RSS/Atom news with partial-source errors; cached 10 minutes",resp=obj(items=arr(obj(title=str_,url=str_,source=str_,excerpt=str_,topic=enum('tech','career','personal'),**{'published?':dt})),failed_sources=arr(str_)))
+operator_fields = dict(name=str_, inn=str_, address=str_, email=str_, revision=int_)
+checkout_fields = dict(version=int_, shop_id=str_, vat_code=int_, tax_system_code=int_, webhook_confirmed=bool_, enabled=bool_)
+checkout_view = obj(**checkout_fields, key_set=bool_, source=str_, webhook_url=str_, is_test=bool_, shop_active=bool_,
+                    verified_at=nullable(dt), receipts_enabled=bool_, receipt_provider=str_, operator=obj(**operator_fields),
+                    operator_ready=bool_, inn_mismatch=bool_, last_event=str_, last_event_at=nullable(dt),
+                    last_receipt=str_, last_receipt_at=nullable(dt))
+r("GET", A + "/admin/yookassa", "admin", "ЮKassa и оператор без секретного ключа", resp=checkout_view)
+r("PUT", A + "/admin/yookassa", "admin", "Проверить магазин через /me и сохранить настройки",
+  obj(**checkout_fields, **{"secret_key?": {"type":"string","writeOnly":True,"format":"password"}}), checkout_view)
+r("POST", A + "/admin/yookassa/pause", "admin", "Остановить новые продажи, сохранив уведомления и возвраты", resp=checkout_view)
+r("PUT", A + "/admin/yookassa/operator", "admin", "Опубликовать реквизиты с повторным принятием документов",
+  obj(**operator_fields, publish=bool_), code=204)
 r("GET", A + "/admin/smtp", "admin", "SMTP settings without password", None, obj(host=str_, port=int_, username=str_, sender=str_, tls_mode=str_, password_set=bool_, source=str_))
 r("PUT", A + "/admin/smtp", "admin", "Save encrypted SMTP settings", obj(host=str_, port=int_, username=str_, sender=str_, tls_mode=str_, password=str_, clear_password=bool_), None, 204)
 r("GET", A + "/admin/turn", "admin", "TURN settings without secret", None, obj(enabled=bool_, stun_url=str_, turn_url=str_, secret_set=bool_, source=str_))
