@@ -1,6 +1,6 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { Hours, Comparison, Demographics, AudienceChoice } from "./audience-insights.js";
+import { reportUnit, Hours, Comparison, Demographics, AudienceChoice } from "./audience-insights.js";
 import { get, post } from "./api.js";
 import { Loading, ErrorLine, useLoad } from "./ui.js";
 const names = { registration: "Источники регистраций", traffic: "Источники сеансов", departure: "Причины ухода", age: "Возраст", gender: "Пол", country: "Страны", region: "Регионы", city: "Города", sections: "Время в разделах, мин", platform: "Платформы", model: "Модели телефонов", os: "Операционные системы", version: "Версии приложения" };
@@ -22,8 +22,8 @@ function Chart({ rows, unit }) {
             " \u00B7 ",
             h("b", null, num(row.value)),
             " ",
-            unit),
-        h("div", null, rows.map((r, i) => h("button", { type: "button", key: r.date, title: r.date + " · " + r.value, "aria-label": r.date + ", " + r.value + " " + unit, "aria-pressed": r.date === row.date, onFocus: () => set(i), onMouseEnter: () => set(i), onClick: () => set(i) },
+            reportUnit(row.value, unit)),
+        h("div", null, rows.map((r, i) => h("button", { type: "button", key: r.date, title: r.date + " · " + r.value, "aria-label": r.date + ", " + r.value + " " + reportUnit(r.value, unit), "aria-pressed": r.date === row.date, onFocus: () => set(i), onMouseEnter: () => set(i), onClick: () => set(i) },
             h("span", { style: { height: Math.max(2, 100 * r.value / top) + "%" } })))),
         h("small", null,
             short(rows[0].date),
@@ -96,7 +96,7 @@ function Report({ days }) {
             h("article", null,
                 h("h3", null, joined ? "Регистрации" : "Посетители по дням"),
                 h("button", { class: "ghost", onClick: () => setJoined(!joined) }, joined ? "Показать посещения" : "Показать регистрации"),
-                h(Chart, { rows: a.series.map(r => ({ date: r.d, value: joined ? r.joined : r.active })), unit: joined ? "регистраций" : "посетителей" })),
+                h(Chart, { rows: a.series.map(r => ({ date: r.d, value: joined ? r.joined : r.active })), unit: joined ? "registrations" : "visitors" })),
             h("article", null,
                 h("h3", null, "\u0412\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043C\u043E\u0441\u0442\u044C"),
                 a.retention.map(r => h("div", { class: "au-row", key: r.n },
@@ -156,7 +156,7 @@ export function UserAudience({ id }) {
                 num(d.account_days)),
             h("p", null, [d.city, d.region, d.country].filter(Boolean).join(" · ") || "Нет открытых данных о месте проживания"),
             h("h4", null, "\u0427\u0430\u0441\u044B \u0441 \u043F\u043E\u0441\u0435\u0449\u0435\u043D\u0438\u044F\u043C\u0438 \u0437\u0430 30 \u0434\u043D\u0435\u0439"),
-            h(Chart, { rows: d.activity.map(r => ({ date: r.d, value: r.hours })), unit: "\u0447. \u0441 \u043F\u043E\u0441\u0435\u0449\u0435\u043D\u0438\u044F\u043C\u0438" }),
+            h(Chart, { rows: d.activity.map(r => ({ date: r.d, value: r.hours })), unit: "hours" }),
             h("h4", null, "\u0423\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u0437\u0430 30 \u0434\u043D\u0435\u0439"),
             d.devices.length ? d.devices.map(v => h("p", null,
                 [v.model, v.os || v.platform, v.version && "SocialNet " + v.version].filter(Boolean).join(" · "),

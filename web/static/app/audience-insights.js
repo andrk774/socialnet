@@ -2,6 +2,17 @@ import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
 import { ErrorLine, useLoad } from "./ui.js";
+const nouns = {
+    sessions: ["сеанс", "сеанса", "сеансов"],
+    visitors: ["посетитель", "посетителя", "посетителей"],
+    registrations: ["регистрация", "регистрации", "регистраций"],
+    hours: ["час с посещениями", "часа с посещениями", "часов с посещениями"]
+};
+const plurals = new Intl.PluralRules("ru");
+export function reportUnit(value, metric) {
+    const form = plurals.select(value);
+    return nouns[metric][form === "one" ? 0 : form === "few" ? 1 : 2];
+}
 const dayNames = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const measures = [["active", "Посетители"], ["joined", "Регистрации"], ["departed", "Удаления"]];
 function WeeklyReports({ weeks }) {
@@ -51,7 +62,7 @@ export function Hours({ a }) {
     for (const v of a.hours || [])
         slots[(v.weekday - 1) * 24 + v.hour] = v.sessions;
     const peak = Math.max(...slots, 1);
-    const describe = (i) => dayNames[Math.floor(i / 24)] + " · " + String(i % 24).padStart(2, "0") + ":00 UTC · " + slots[i] + " сеансов";
+    const describe = (i) => dayNames[Math.floor(i / 24)] + " · " + String(i % 24).padStart(2, "0") + ":00 UTC · " + slots[i] + " " + reportUnit(slots[i], "sessions");
     return h("article", { class: "ai-hours" },
         h("h3", null, "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u043F\u043E \u0447\u0430\u0441\u0430\u043C"),
         h("p", null, "\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0441\u0435\u0430\u043D\u0441 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0430 \u0432 \u0442\u0435\u0447\u0435\u043D\u0438\u0435 \u0447\u0430\u0441\u0430. \u0411\u043E\u043B\u0435\u0435 \u043D\u0430\u0441\u044B\u0449\u0435\u043D\u043D\u044B\u0439 \u0446\u0432\u0435\u0442 \u043E\u0437\u043D\u0430\u0447\u0430\u0435\u0442 \u0431\u043E\u043B\u044C\u0448\u0435 \u0441\u0435\u0430\u043D\u0441\u043E\u0432."),

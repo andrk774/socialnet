@@ -1,7 +1,7 @@
 .audience-report {--ink-accent:var(--accent,#5159d9)}
 .audience-report .ai-compare,.audience-report .ai-hours,.audience-report .ai-geo{min-width:0}
 .ai-values,.ai-weeks>div,.ai-target,.ai-toggle {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;padding-block:8px}
-.ai-values .ai-diff,.ai-percent{color:var(--ink-accent)}
+.ai-values .ai-diff,.ai-percent{color:inherit;color:color-mix(in srgb,var(--ink-accent) 35%,currentColor);font-weight:650}
 .ai-percent{display:block;font-size:1.65rem;letter-spacing:-.03em}
 .ai-values,.ai-weeks {border-top:1px solid #8883}
 .ai-weeks{padding-top:12px;margin-top:8px;font-size:.93em}

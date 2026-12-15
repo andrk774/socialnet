@@ -1,6 +1,6 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { Hours, Comparison, Demographics, AudienceChoice, Insights } from "./audience-insights.js";
+import { reportUnit, Hours, Comparison, Demographics, AudienceChoice, Insights } from "./audience-insights.js";
 import { get, post } from "./api.js";
 import { Loading, ErrorLine, useLoad } from "./ui.js";
 
@@ -24,15 +24,15 @@ const label=(g:Group)=>g.kind==="sections"?section[g.label]||"Другие ра�
 const num=(n:number|null)=>n===null?"—":n.toLocaleString("ru-RU");
 const percent=(n:number,d:number)=>d?num(Math.round(n/d*1000)/10)+"%":"—";
 const short=(d:string)=>d.slice(8,10)+"."+d.slice(5,7);
-function Chart({rows,unit}:{rows:{date:string;value:number}[];unit:string}){
+function Chart({rows,unit}:{rows:{date:string;value:number}[];unit:Parameters<typeof reportUnit>[1]}){
  const top=Math.max(1,...rows.map(r=>r.value));
  const [selected,set]=useState(rows.length-1);
  const row=rows[selected]||rows[rows.length-1];
  if(!row)return null;
  return <div class="au-chart">
-  <span aria-live="polite">{short(row.date)} · <b>{num(row.value)}</b> {unit}</span>
+  <span aria-live="polite">{short(row.date)} · <b>{num(row.value)}</b> {reportUnit(row.value,unit)}</span>
   <div>{rows.map((r,i)=><button type="button" key={r.date} title={r.date+" · "+r.value}
-   aria-label={r.date+", "+r.value+" "+unit} aria-pressed={r.date===row.date}
+   aria-label={r.date+", "+r.value+" "+reportUnit(r.value,unit)} aria-pressed={r.date===row.date}
    onFocus={()=>set(i)} onMouseEnter={()=>set(i)} onClick={()=>set(i)}>
    <span style={{height:Math.max(2,100*r.value/top)+"%"}}/></button>)}</div>
   <small>{short(rows[0].date)}<span>{short(rows[rows.length-1].date)}</span></small>
@@ -93,7 +93,7 @@ function Report({days}:{days:number}){
   <div class="au-grid">
    <article><h3>{joined?"Регистрации":"Посетители по дням"}</h3>
     <button class="ghost" onClick={()=>setJoined(!joined)}>{joined?"Показать посещения":"Показать регистрации"}</button>
-    <Chart rows={a.series.map(r=>({date:r.d,value:joined?r.joined:r.active}))} unit={joined?"регистраций":"посетителей"}/>
+    <Chart rows={a.series.map(r=>({date:r.d,value:joined?r.joined:r.active}))} unit={joined?"registrations":"visitors"}/>
    </article>
    <article><h3>Возвращаемость</h3>
     {a.retention.map(r=><div class="au-row" key={r.n}><span>День {r.n}</span><strong>{r.returned} из {r.cohort} · {percent(r.returned,r.cohort)}</strong><progress aria-label={"День "+r.n} value={r.returned} max={r.cohort||1}/></div>)}
@@ -125,7 +125,7 @@ export function UserAudience({id}:{id:number}){
   <p>Возраст в годах — {num(d.age)} · Пол — {d.gender||"не указан"} · Дней с регистрации — {num(d.account_days)}</p>
   <p>{[d.city,d.region,d.country].filter(Boolean).join(" · ")||"Нет открытых данных о месте проживания"}</p>
   <h4>Часы с посещениями за 30 дней</h4>
-  <Chart rows={d.activity.map(r=>({date:r.d,value:r.hours}))} unit="ч. с посещениями"/>
+  <Chart rows={d.activity.map(r=>({date:r.d,value:r.hours}))} unit="hours"/>
   <h4>Устройства за 30 дней</h4>
   {d.devices.length?d.devices.map(v=><p>{[v.model,v.os||v.platform,v.version&&"SocialNet "+v.version].filter(Boolean).join(" · ")} — {new Date(v.last).toLocaleDateString("ru")}</p>):<p>Нет данных от устройств с включённой статистикой.</p>}
   {d.actions&&<details><summary>Действия администраторов · последние 50</summary>

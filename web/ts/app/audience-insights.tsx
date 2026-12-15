@@ -13,6 +13,17 @@ export interface Insights {
  completeness:number;
  places:{country:string|null;city:string;amount:number}[];
 }
+const nouns={
+ sessions:["сеанс","сеанса","сеансов"],
+ visitors:["посетитель","посетителя","посетителей"],
+ registrations:["регистрация","регистрации","регистраций"],
+ hours:["час с посещениями","часа с посещениями","часов с посещениями"]
+};
+const plurals=new Intl.PluralRules("ru");
+export function reportUnit(value:number, metric:keyof typeof nouns){
+ const form=plurals.select(value);
+ return nouns[metric][form==="one"?0:form==="few"?1:2];
+}
 const dayNames=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const measures=[["active","Посетители"],["joined","Регистрации"],["departed","Удаления"]] as const;
 function WeeklyReports({weeks}:{weeks:Insights["weeks"]}){
@@ -38,7 +49,7 @@ export function Hours({a}:{a:Insights}){
  const slots=Array<number>(168).fill(0);
  for(const v of a.hours||[])slots[(v.weekday-1)*24+v.hour]=v.sessions;
  const peak=Math.max(...slots,1);
- const describe=(i:number)=>dayNames[Math.floor(i/24)]+" · "+String(i%24).padStart(2,"0")+":00 UTC · "+slots[i]+" сеансов";
+ const describe=(i:number)=>dayNames[Math.floor(i/24)]+" · "+String(i%24).padStart(2,"0")+":00 UTC · "+slots[i]+" "+reportUnit(slots[i],"sessions");
  return <article class="ai-hours"><h3>Активность по часам</h3>
  <p>Учитывается один сеанс человека в течение часа. Более насыщенный цвет означает больше сеансов.</p>
  <div class="ai-hourbox"><div class="ai-axis"><span/>{[0,4,8,12,16,20].map(n=><span key={n}>{n}</span>)}</div>

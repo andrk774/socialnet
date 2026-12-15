@@ -36,6 +36,10 @@ const sample=days=>({
   render(h(AdminPage,{}),document.querySelector("#mount"));
  });
  await page.getByText("Средний возраст",{exact:false}).first().waitFor();
+ assert.deepEqual(await page.evaluate(async()=>{
+  const {reportUnit}=await import("/static/app/audience-insights.js");
+  return [0,1,2,5,11,21,24,111].map(n=>reportUnit(n,"sessions"));
+ }),["сеансов","сеанс","сеанса","сеансов","сеансов","сеанс","сеанса","сеансов"]);
  const series=page.locator(".au-chart button");
  for(const days of [7,90,30]){
    await page.getByLabel("Период отчёта").selectOption(String(days));
