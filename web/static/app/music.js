@@ -3,6 +3,7 @@ import { MusicDeck } from "./musicdeck.js";
 import { MusicDiscovery } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import { connectPlayback, publishPlayback } from "./playback.js";
+import { ListenControls } from "./listen.js";
 import { MusicFriends } from "./musicfriends.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -396,6 +397,30 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             catch {
                 setError(new Error("Не удалось обновить ссылку на трек."));
             } } }),
+        h(ListenControls, { active: active, queue: queue, position: position, audio: audio, restore: v => {
+                selectionVersion.current++;
+                userStarted.current = true;
+                setRestored(true);
+                setSharedLinkError("");
+                setRestoreNotice("");
+                const at = v.position_ms / 1000, el = audio.current;
+                if (el && playing?.id === v.tracks[v.index].id) {
+                    el.currentTime = at;
+                    if (v.playing)
+                        void el.play().catch(() => setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));
+                    else
+                        el.pause();
+                }
+                else
+                    el?.pause();
+                setRepeat("off");
+                setShuffle(false);
+                setAutoplay(v.playing);
+                setResumeAt(at);
+                setElapsed(at);
+                setQueue(v.tracks);
+                setPosition(v.index);
+            } }),
         artistPage ? h(Fragment, null,
             h(ErrorLine, { error: error ?? playlists.error }),
             h(MusicArtist, { key: artistName, name: artistName, play: play, rows: rows })) : h(Fragment, null,

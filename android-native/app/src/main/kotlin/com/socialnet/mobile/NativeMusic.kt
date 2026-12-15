@@ -43,20 +43,6 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 internal fun time(ms:Int)="${ms/60000}:${(ms/1000%60).toString().padStart(2,'0')}"
-@Composable internal fun Cover(api:SocialnetApi,t:JSONObject?,modifier:Modifier,fit:Boolean=false,original:Boolean=false,emitColor:Boolean=true,onColor:(Color)->Unit={}){
- var refreshed by remember(t){mutableStateOf(t)}
- // Refresh metadata for old restored queues; offline playback keeps its cached cover.
- LaunchedEffect(t?.optString("id"),fit){if(fit)t?.optString("id")?.takeIf{it.isNotBlank()}?.let{id->try{refreshed=api.request("/tracks/$id")}catch(e:CancellationException){throw e}catch(_:Exception){}}}
- val url=musicCoverURL(refreshed,if(original)ArtworkVariant.ORIGINAL else if(fit)ArtworkVariant.LARGE else ArtworkVariant.THUMB)
- var targetPixels by remember{mutableIntStateOf(if(fit)1080 else 160)}
- var bitmap by remember(url){mutableStateOf<android.graphics.Bitmap?>(null)}
- var shade by remember(url){mutableStateOf(Color(0xFF354B43))}
- val notifyColor by rememberUpdatedState(onColor)
- LaunchedEffect(shade,emitColor){if(emitColor)notifyColor(shade)}
- LaunchedEffect(url,targetPixels){if(url.isNotBlank())try{val bytes=api.download(api.mediaPath(url));bitmap=withContext(Dispatchers.Default){val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds);val options=BitmapFactory.Options().apply{inSampleSize=artworkSampleSize(bounds.outWidth,bounds.outHeight,targetPixels)};BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)}
- bitmap?.let{b->shade=withContext(Dispatchers.Default){var r=0L;var g=0L;var blue=0L;var count=0;for(y in 0 until b.height step maxOf(1,b.height/24))for(x in 0 until b.width step maxOf(1,b.width/24)){val c=b.getPixel(x,y);val red=android.graphics.Color.red(c);val green=android.graphics.Color.green(c);val bl=android.graphics.Color.blue(c);val weight=1+(maxOf(red,green,bl)-minOf(red,green,bl))/24;r+=red*weight;g+=green*weight;blue+=bl*weight;count+=weight};Color(android.graphics.Color.rgb((r/count*0.65).toInt(),(g/count*0.65).toInt(),(blue/count*0.65).toInt()))}}}catch(e:CancellationException){throw e}catch(_:Exception){}}
- Box(modifier.onSizeChanged{targetPixels=maxOf(it.width,it.height).coerceIn(64,2048)}.clip(RoundedCornerShape(if(fit)24.dp else 12.dp)).background(Brush.linearGradient(listOf(Color(0xFF345B64),Color(0xFF19172C)))),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap!!.asImageBitmap(),if(fit)"Обложка: ${t?.optString("title").orEmpty()}"else null,Modifier.fillMaxSize(),contentScale=if(fit)ContentScale.Fit else ContentScale.Crop)else Icon(Icons.Default.MusicNote,null,Modifier.size(48.dp),tint=Color.White)}
-}
 private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
 @Composable fun MusicMini(api:SocialnetApi,s:MusicSession,onOpen:()->Unit){
  val track=s.current ?: return
@@ -148,7 +134,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  HorizontalPager(state=pager,contentPadding=PaddingValues(horizontal=(maxWidth-side)/2),pageSpacing=16.dp,modifier=Modifier.fillMaxWidth(),key={s.queue[it].optString("id")+it}){page->
  val track=s.queue[page]
  Column(horizontalAlignment=Alignment.CenterHorizontally){Box{
- Cover(api,track,Modifier.size(side).clickable(onClickLabel="Увеличить обложку"){showLargeCover=true},fit=true,emitColor=page==s.index,onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
+ Cover(api,track,Modifier.size(side).clickable(onClickLabel="Увеличить обложку"){showLargeCover=true},fit=true,animate=s.playing && page==s.index && !showLargeCover && sheet.isEmpty(),emitColor=page==s.index,onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
  FilledIconButton(onClick={showLargeCover=true},modifier=Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Black.copy(alpha=.45f),contentColor=Color.White)){Icon(Icons.Default.OpenInFull,"Увеличить обложку")}
  }
  if(track.optString("cover_url").isBlank())Text("У трека нет обложки",Modifier.padding(top=8.dp),color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
@@ -192,6 +178,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
   Column(Modifier.fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState())){
    Text(if(sheet=="animation")"Анимация"else "Настройки воспроизведения",style=MaterialTheme.typography.headlineSmall)
    if(sheet=="settings"){
+    ListenControls(api,s)
     PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
     PlayerAction(stringResource(R.string.player_song_lyrics),Icons.Default.Article){sheet="lyrics"}
     PlayerAction("Выбрать устройство",Icons.Default.Cast){sheet="tv"}

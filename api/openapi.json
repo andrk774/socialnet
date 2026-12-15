@@ -4921,6 +4921,55 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/admin/audience": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Сводная статистика пользователей за 7, 30 или 90 дней",
+    "operationId": "get_api_v1_admin_audience",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "schema": {
+       "type": "integer",
+       "enum": [
+        7,
+        30,
+        90
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/admin/audit": {
    "get": {
     "tags": [
@@ -8588,6 +8637,52 @@
     "responses": {
      "204": {
       "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/admin/users/{id}/audience": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Данные профиля, активность, устройства и доступный журнал",
+    "operationId": "get_api_v1_admin_users_id_audience",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
      },
      "default": {
       "description": "Ошибка",
@@ -35524,6 +35619,245 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/music/listen": {
+   "delete": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Удалить сохранённую очередь и прекратить передачу",
+    "operationId": "delete_api_v1_music_listen",
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "get": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Сохранённая очередь и друзья в эфире",
+    "operationId": "get_api_v1_music_listen",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "state": {
+           "type": "object",
+           "nullable": true
+          },
+          "friends": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "name": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "name"
+            ]
+           }
+          }
+         },
+         "required": [
+          "state",
+          "friends"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Сохранить очередь и режим совместного прослушивания",
+    "operationId": "put_api_v1_music_listen",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "minItems": 1,
+          "maxItems": 200
+         },
+         "index": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "position_ms": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "playing": {
+          "type": "boolean"
+         },
+         "sharing": {
+          "type": "boolean"
+         },
+         "revision": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ids",
+         "index",
+         "position_ms",
+         "playing",
+         "sharing"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "revision": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "revision"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/music/listen/{id}": {
+   "get": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Текущий трек друга с его разрешения",
+    "operationId": "get_api_v1_music_listen_id",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "track": {
+           "type": "object"
+          },
+          "position_ms": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "playing": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "track",
+          "position_ms",
+          "playing"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/music/preferences": {
    "get": {
     "tags": [
@@ -35590,6 +35924,206 @@
     "responses": {
      "204": {
       "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/music/recognize": {
+   "post": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Поиск музыки по аудиоотпечатку",
+    "operationId": "post_api_v1_music_recognize",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fingerprint": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "fingerprint"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "track": {
+           "type": "object",
+           "nullable": true
+          },
+          "indexed": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "track",
+          "indexed"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/music/stats": {
+   "get": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Личная статистика прослушиваний за период",
+    "operationId": "get_api_v1_music_stats",
+    "parameters": [
+     {
+      "name": "period",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "30",
+        "90",
+        "all",
+        "year"
+       ]
+      }
+     },
+     {
+      "name": "year",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "period": {
+           "type": "string"
+          },
+          "year": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "days": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "tracks": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "artists": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "top_tracks": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           }
+          },
+          "top_artists": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           }
+          },
+          "months": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "month": {
+              "type": "string"
+             },
+             "days": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "tracks": {
+              "type": "integer",
+              "format": "int64"
+             }
+            },
+            "required": [
+             "month",
+             "days",
+             "tracks"
+            ]
+           }
+          },
+          "years": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "format": "int64"
+           }
+          }
+         },
+         "required": [
+          "period",
+          "year",
+          "days",
+          "tracks",
+          "artists",
+          "top_tracks",
+          "top_artists",
+          "months",
+          "years"
+         ]
+        }
+       }
+      }
      },
      "default": {
       "description": "Ошибка",
@@ -48685,6 +49219,10 @@
           "concert": {
            "type": "object",
            "properties": {
+            "ticket_url": {
+             "type": "string",
+             "maxLength": 2048
+            },
             "date": {
              "type": "string",
              "format": "date"
@@ -48756,6 +49294,10 @@
           "concert": {
            "type": "object",
            "properties": {
+            "ticket_url": {
+             "type": "string",
+             "maxLength": 2048
+            },
             "date": {
              "type": "string",
              "format": "date"
@@ -48823,6 +49365,10 @@
        "schema": {
         "type": "object",
         "properties": {
+         "ticket_url": {
+          "type": "string",
+          "maxLength": 2048
+         },
          "date": {
           "type": "string",
           "format": "date"
@@ -48856,6 +49402,10 @@
           "concert": {
            "type": "object",
            "properties": {
+            "ticket_url": {
+             "type": "string",
+             "maxLength": 2048
+            },
             "date": {
              "type": "string",
              "format": "date"
@@ -50898,6 +51448,68 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/users/me/screen-minute": {
+   "post": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Добровольная статистика открытого экрана. Одна отметка в минуту",
+    "operationId": "post_api_v1_users_me_screen_minute",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "section": {
+          "type": "string"
+         },
+         "platform": {
+          "type": "string"
+         },
+         "model": {
+          "type": "string"
+         },
+         "os": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "section",
+         "platform",
+         "model",
+         "os",
+         "version"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/users/me/security-methods": {
    "get": {
     "tags": [
@@ -51017,6 +51629,95 @@
          "required": [
           "items",
           "truncated"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/users/me/statistics/audience": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Публичные группы читателей и зрителей от 10 человек",
+    "operationId": "get_api_v1_users_me_statistics_audience",
+    "parameters": [
+     {
+      "in": "query",
+      "required": true,
+      "name": "start",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "required": true,
+      "name": "end",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "required": true,
+      "name": "kind",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "groups": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "kind": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             },
+             "count": {
+              "type": "integer",
+              "format": "int64"
+             }
+            },
+            "required": [
+             "kind",
+             "label",
+             "count"
+            ]
+           }
+          }
+         },
+         "required": [
+          "groups"
          ]
         }
        }

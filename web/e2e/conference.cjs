@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const fixture=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const out=process.env.CONFERENCE_ARTIFACTS||path.resolve(__dirname,'../../artifacts/conference');fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+ const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
  const problems=[],pages=[];
  const until=async(fn,message,timeout=90000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,300))}throw new Error(message)};
  async function user(name,width=1280){

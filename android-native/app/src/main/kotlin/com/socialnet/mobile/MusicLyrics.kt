@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,107 +61,137 @@ import org.json.JSONObject
     }
 
     val text = result?.optString("text").orEmpty()
-    val cues = remember(text) { lyricCues(text) }
+    val duration = session?.duration ?: 0
+    val timeline = remember(text, duration) { karaoke(text, duration) }
+    var original by remember { mutableStateOf(false) }
+    val cues = if (original) emptyList() else timeline.lines
     val active by remember(cues, session) { derivedStateOf { cues.activeCue(session?.elapsed ?: 0) } }
     val scroll = rememberLazyListState()
     val dragging by scroll.interactionSource.collectIsDraggedAsState()
     var following by remember { mutableStateOf(true) }
     LaunchedEffect(dragging) { if (dragging) following = false }
-    LaunchedEffect(active, following, editing) {
-        if (editing) scroll.scrollToItem(0)
+    LaunchedEffect(active, following, editing, original) {
+        if (editing || original) scroll.scrollToItem(0)
         else if (following && active >= 0) {
             scroll.animateScrollToItem(active)
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = scroll, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 72.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (loading) item {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(stringResource(R.string.player_loading))
-            }
-            if (error.isNotBlank()) item {
-                Text(error, color = MaterialTheme.colorScheme.error)
-                if (!editing) TextButton(onClick = { revision++ }, enabled = !loading) {
-                    Text(stringResource(R.string.player_retry))
+    Column(Modifier.fillMaxSize()) {
+        if (!editing && session != null && timeline.lines.isNotEmpty() && duration > 0) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                val timing = when {
+                    timeline.estimatedLines -> R.string.karaoke_plain
+                    timeline.estimatedWords -> R.string.karaoke_interpolated
+                    else -> R.string.karaoke_timed
+                }
+                Text(if (original) stringResource(R.string.karaoke_original) else stringResource(timing),
+                    Modifier.weight(1f), color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { original = !original; following = true }) {
+                    Text(stringResource(if (original) R.string.karaoke_on else R.string.karaoke_original), color = Color.White)
                 }
             }
-            val lyrics = result ?: return@LazyColumn
-            if (editing) {
-                item {
-                    SocialTextField(value = draft, onValueChange = { if (it.length <= 20000) draft = it },
-                        label = { Text(stringResource(R.string.player_song_lyrics)) }, enabled = !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp))
-                    Text(stringResource(R.string.player_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                state = scroll, modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 72.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (loading) item {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.player_loading))
                 }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(enabled = !saving, onClick = {
-                            saving = true
-                            error = ""
-                            scope.launch {
-                                try {
-                                    result = checked(api.update(path, JSONObject().put("text", draft)))
-                                    editing = false
-                                    saved = true
-                                    following = true
-                                } catch (e: CancellationException) { throw e }
-                                catch (e: Exception) {
-                                    error = context.getString(R.string.player_save_error, mobileOperationError(e))
-                                    scroll.scrollToItem(0)
-                                } finally { saving = false }
-                            }
-                        }) { Text(stringResource(if (saving) R.string.player_saving else R.string.player_save)) }
-                        TextButton(enabled = !saving, onClick = { editing = false; error = "" }) {
-                            Text(stringResource(R.string.player_cancel))
-                        }
+                if (error.isNotBlank()) item {
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                    if (!editing) TextButton(onClick = { revision++ }, enabled = !loading) {
+                        Text(stringResource(R.string.player_retry))
                     }
                 }
-                return@LazyColumn
-            }
-            if (text.isBlank()) item {
-                Text(stringResource(when (lyrics.optString("lookup_status")) {
-                    "instrumental" -> R.string.player_instrumental
-                    "not_found" -> R.string.player_missing
-                    "missing_metadata" -> R.string.player_metadata
-                    "unavailable" -> R.string.player_unavailable
-                    else -> R.string.player_empty
-                }))
-            } else if (cues.isEmpty()) item {
-                SelectionContainer {
-                    Text(text, fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+                val lyrics = result ?: return@LazyColumn
+                if (editing) {
+                    item {
+                        SocialTextField(value = draft, onValueChange = { if (it.length <= 20000) draft = it },
+                            label = { Text(stringResource(R.string.player_song_lyrics)) }, enabled = !saving,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp))
+                        Text(stringResource(R.string.player_hint), style = MaterialTheme.typography.bodySmall)
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(enabled = !saving, onClick = {
+                                saving = true
+                                error = ""
+                                scope.launch {
+                                    try {
+                                        result = checked(api.update(path, JSONObject().put("text", draft)))
+                                        editing = false
+                                        saved = true
+                                        following = true
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        error = context.getString(R.string.player_save_error, mobileOperationError(e))
+                                        scroll.scrollToItem(0)
+                                    } finally { saving = false }
+                                }
+                            }) { Text(stringResource(if (saving) R.string.player_saving else R.string.player_save)) }
+                            TextButton(enabled = !saving, onClick = { editing = false; error = "" }) {
+                                Text(stringResource(R.string.player_cancel))
+                            }
+                        }
+                    }
+                    return@LazyColumn
                 }
-            } else itemsIndexed(cues) { index, cue ->
-                val canSeek = session != null && !session.loading && cue.ms < session.duration && cue.line.isNotBlank()
-                Text(cue.line, Modifier.fillMaxWidth().clickable(enabled = canSeek,
-                    onClickLabel = stringResource(R.string.player_jump)) {
-                    session?.seek(cue.ms)
-                    following = true
-                }.padding(vertical = 4.dp), fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (index == active) Color.White else Color.White.copy(alpha = .48f))
-            }
-            if (lyrics.optString("source") == "LRCLIB") item {
-                TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) {
-                    Text(stringResource(R.string.player_source))
+                if (text.isBlank()) item {
+                    Text(stringResource(when (lyrics.optString("lookup_status")) {
+                        "instrumental" -> R.string.player_instrumental
+                        "not_found" -> R.string.player_missing
+                        "missing_metadata" -> R.string.player_metadata
+                        "unavailable" -> R.string.player_unavailable
+                        else -> R.string.player_empty
+                    }))
+                } else if (cues.isEmpty()) item {
+                    SelectionContainer {
+                        Text(text, fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else itemsIndexed(cues) { index, cue ->
+                    val canSeek = session != null && !session.loading && cue.ms < session.duration && cue.line.isNotBlank()
+                    val words = timeline.words[index]
+                    val word by remember(words, session) {
+                        derivedStateOf { session?.let { words.activeWord(it.elapsed) } }
+                    }
+                    val line = buildAnnotatedString {
+                        append(cue.line)
+                        if (index == active) word?.let {
+                            addStyle(SpanStyle(color = Color(0xFF91E9FF), textDecoration = TextDecoration.Underline),
+                                it.chars.first, it.chars.last + 1)
+                        }
+                    }
+                    Text(line, Modifier.fillMaxWidth().clickable(enabled = canSeek,
+                        onClickLabel = stringResource(R.string.player_jump)) {
+                        session?.seek(cue.ms)
+                        following = true
+                    }.padding(vertical = 4.dp), fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (index == active) Color.White else Color.White.copy(alpha = .48f))
                 }
-            }
-            if (lyrics.optString("lookup_status") == "unavailable") item {
-                TextButton(onClick = { revision++ }) { Text(stringResource(R.string.player_search_again)) }
-            }
-            if (lyrics.getBoolean("can_edit")) item {
-                TextButton(onClick = { draft = text; editing = true; saved = false; error = "" }) {
-                    Text(stringResource(if (text.isBlank()) R.string.player_add else R.string.player_edit))
+                if (lyrics.optString("source") == "LRCLIB") item {
+                    TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) {
+                        Text(stringResource(R.string.player_source))
+                    }
                 }
+                if (lyrics.optString("lookup_status") == "unavailable") item {
+                    TextButton(onClick = { revision++ }) { Text(stringResource(R.string.player_search_again)) }
+                }
+                if (lyrics.getBoolean("can_edit")) item {
+                    TextButton(onClick = { draft = text; editing = true; saved = false; error = "" }) {
+                        Text(stringResource(if (text.isBlank()) R.string.player_add else R.string.player_edit))
+                    }
+                }
+                if (saved) item { Text(stringResource(R.string.player_saved)) }
             }
-            if (saved) item { Text(stringResource(R.string.player_saved)) }
-        }
-        if (!following && !editing && active >= 0) {
-            FilledTonalButton(onClick = { following = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
-                Text(stringResource(R.string.player_follow))
+            if (!following && !editing && active >= 0) {
+                FilledTonalButton(onClick = { following = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
+                    Text(stringResource(R.string.player_follow))
+                }
             }
         }
     }

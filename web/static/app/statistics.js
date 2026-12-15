@@ -49,7 +49,7 @@ export function StatisticsPage() {
                     h("option", { value: "active" }, "\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0435 \u0441\u0435\u0439\u0447\u0430\u0441"),
                     h("option", { value: "archive" }, "\u0410\u0440\u0445\u0438\u0432\u043D\u044B\u0435"))),
             stats.data.truncated && h("p", { role: "status" }, "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 1000 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439. \u0418\u0442\u043E\u0433\u0438 \u0438 \u044D\u043A\u0441\u043F\u043E\u0440\u0442 \u043E\u0442\u043D\u043E\u0441\u044F\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u043A \u043D\u0438\u043C."),
-            tab === "audience" ? h("p", { class: "empty" }, "\u0414\u0435\u043C\u043E\u0433\u0440\u0430\u0444\u0438\u044F \u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u0437\u0440\u0438\u0442\u0435\u043B\u0435\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435 \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F. \u0414\u0430\u043D\u043D\u044B\u0445 \u0434\u043B\u044F \u0434\u0438\u0430\u0433\u0440\u0430\u043C\u043C \u0430\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u0438 \u043D\u0435\u0442.") : h(Fragment, null,
+            tab === "audience" ? h(CreatorAudience, { key: kind + period.start + period.end, kind: kind, start: period.start, end: period.end }) : h(Fragment, null,
                 tab === "overview" && h("div", { class: "stats-metrics" },
                     h("article", null,
                         h("span", null, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u043F\u0435\u0440\u0438\u043E\u0434\u0430"),
@@ -87,4 +87,21 @@ export function StatisticsPage() {
                             h("td", null, new Date(r.created_at).toLocaleDateString("ru-RU", { timeZone: "UTC" })),
                             h("td", null, kind === "post" ? r.likes : r.viewers),
                             h("td", null, kind === "post" ? r.comments : r.archived ? "Архивная" : "Активная")))))) : h("p", { class: "empty" }, "\u041D\u0435\u0442 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0439 \u0434\u043B\u044F \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u043F\u0435\u0440\u0438\u043E\u0434\u0430 \u0438 \u0444\u0438\u043B\u044C\u0442\u0440\u0430."))));
+}
+function CreatorAudience({ kind, start, end }) {
+    const { data, error } = useLoad(() => get(`/users/me/statistics/audience?start=${start}&end=${end}&kind=${kind}`), [kind, start, end]);
+    if (error)
+        return h(ErrorLine, { error: error });
+    if (!data)
+        return h(Loading, null);
+    return h("section", null,
+        h("h2", null, kind === "story" ? "Зрители историй" : "Читатели, оставившие реакцию или комментарий"),
+        h("p", null, "\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u043C \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u0438. \u041E\u0434\u0438\u043D \u0447\u0435\u043B\u043E\u0432\u0435\u043A \u0432\u0445\u043E\u0434\u0438\u0442 \u0432 \u043A\u0430\u0436\u0434\u0443\u044E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044E \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u0437\u0430 \u043F\u0435\u0440\u0438\u043E\u0434. \u0413\u0440\u0443\u043F\u043F\u044B \u043C\u0435\u043D\u044C\u0448\u0435 10 \u0447\u0435\u043B\u043E\u0432\u0435\u043A \u0441\u043A\u0440\u044B\u0442\u044B."),
+        data.groups.length === 0 ? h("p", { class: "empty" }, "\u0417\u0430 \u044D\u0442\u043E\u0442 \u043F\u0435\u0440\u0438\u043E\u0434 \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u0434\u0430\u043D\u043D\u044B\u0445.") :
+            h("div", { class: "stats-metrics" }, data.groups.map(g => h("article", { key: g.kind + g.label },
+                h("span", null,
+                    g.kind === "gender" ? "Пол" : "Возраст",
+                    " \u00B7 ",
+                    g.label),
+                h("strong", null, g.count)))));
 }

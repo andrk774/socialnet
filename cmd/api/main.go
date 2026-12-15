@@ -239,6 +239,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	go api.RunVideoCaptionWorker(ctx)
+	go api.RunMusicRecognitionWorker(ctx)
 	go api.RunFormsWorker(ctx)
 	go api.RunWorkflowScheduler(ctx)
 	go api.RunAdminNotificationsWorker(ctx)

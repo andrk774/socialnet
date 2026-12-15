@@ -1,3 +1,4 @@
+import { useScreenSamples } from "./audience.js";
 import {loadNetwork, useNetwork, NetworkHome, blocked} from "./network.js";
 import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
@@ -174,6 +175,7 @@ function Shell() {
   const design=useNetwork();
   const path = usePath();
   const user = useMe();
+  useScreenSamples(user && !user.consent_required ? user.id : undefined);
   useEffect(() => {
     if (!user || user.consent_required) return;
     const track = () => { if (document.visibilityState === "visible") productEvent("session"); };

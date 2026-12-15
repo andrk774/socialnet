@@ -3,6 +3,7 @@ import { MusicDeck, RepeatMode } from "./musicdeck.js";
 import { MusicDiscovery } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import {connectPlayback,publishPlayback} from "./playback.js";
+import { ListenControls } from "./listen.js";
 import { MusicFriends } from "./musicfriends.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -201,6 +202,16 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       onState={s=>{setPaused(s.paused);setElapsed(s.elapsed);setLength(s.length)}} onHeard={heard} onListen={t=>{void post("/tracks/"+t.id+"/listen",{}).catch(()=>{})}}
       next={nextTrack} previous={()=>choosePosition(Math.max(0,position-1))} choose={choosePosition} move={moveQueue} remove={removeQueue} setRepeat={setRepeat} toggleShuffle={toggleShuffle}
       retry={async()=>{try{const fresh=await get<Track>("/tracks/"+playing.id);setQueue(q=>q.map(t=>t.id===fresh.id?fresh:t))}catch{setError(new Error("Не удалось обновить ссылку на трек."))}}}/>}
+    <ListenControls active={active} queue={queue} position={position} audio={audio} restore={v=>{
+      selectionVersion.current++;userStarted.current=true;setRestored(true);setSharedLinkError("");setRestoreNotice("");
+      const at=v.position_ms/1000,el=audio.current;
+      if(el&&playing?.id===v.tracks[v.index].id){
+        el.currentTime=at;
+        if(v.playing)void el.play().catch(()=>setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));else el.pause();
+      }else el?.pause();
+      setRepeat("off");setShuffle(false);setAutoplay(v.playing);setResumeAt(at);setElapsed(at);
+      setQueue(v.tracks);setPosition(v.index);
+    }}/>
     {artistPage?<><ErrorLine error={error??playlists.error}/><MusicArtist key={artistName} name={artistName} play={play} rows={rows}/></>:<>
     <div class="music-panel music-top">
 

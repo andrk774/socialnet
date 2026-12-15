@@ -9,6 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -29,7 +30,25 @@ class OfflineMusic(private val context:Context,val owner:Long) {
  var wifiOnly:Boolean
   get()=prefs.getBoolean("wifi-$owner",false)
   private set(value){prefs.edit().putBoolean("wifi-$owner",value).commit()}
- fun audio(track:JSONObject):File?=runCatching{File(root,id(track)+".audio").takeIf{it.isFile&&it.length()>0&&File(root,id(track)+".json").isFile}}.getOrNull()
+ private fun audioFile(key:String)=File(root,"$key.audio")
+ private fun hlsFolder(key:String)=File(root,"$key.hls")
+ private fun partial(key:String)=File(root,"$key.part")
+ private fun File.valid()=isFile && length()>0
+ fun audio(track:JSONObject):File?=runCatching {
+  val key=id(track)
+  if(!File(root,"$key.json").isFile)return@runCatching null
+  audioFile(key).takeIf{it.valid()} ?: File(hlsFolder(key),"index.m3u8").takeIf{
+   it.valid() && File(it.parentFile,"media.bin").valid()
+  }
+ }.getOrNull()
+ private fun bytes(file:File?)=when {
+  file==null -> 0L
+  file.extension=="m3u8" -> File(file.parentFile,"media.bin").length()+file.length()
+  else -> file.length()
+ }
+ private fun discard(file:File){
+  check(!file.exists()||file.deleteRecursively()){ "Не удалось удалить файл с устройства" }
+ }
  fun tracks():List<JSONObject> = root.listFiles()?.filter{it.extension=="json"}?.mapNotNull{runCatching{JSONObject(AtomicFile(it).openRead().bufferedReader().use{r->r.readText()}).takeIf{t->audio(t)!=null}}.getOrNull()}?:emptyList()
  private fun write(file:File,value:JSONObject){val atomic=AtomicFile(file);val out=atomic.startWrite();try{out.write(value.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}}
  private fun readRequest(key:String)=runCatching{JSONObject(AtomicFile(File(requests,"$key.json")).openRead().bufferedReader().use{it.readText()})}.getOrNull()
@@ -57,7 +76,7 @@ class OfflineMusic(private val context:Context,val owner:Long) {
  suspend fun remove(track:JSONObject)=withContext(Dispatchers.IO){
   val key=id(track);cancel(track)
   lock(key).withLock{
-   listOf(File(root,"$key.audio"),File(root,"$key.json")).forEach{file->check(!file.exists()||file.delete()){ "Не удалось удалить файл с устройства" }}
+   listOf(audioFile(key),hlsFolder(key),partial(key),File(root,"$key.json")).forEach(::discard)
   };Unit
  }
  suspend fun setWifiOnly(value:Boolean)=withContext(Dispatchers.IO){
@@ -93,26 +112,52 @@ class OfflineMusic(private val context:Context,val owner:Long) {
     info?.state==WorkInfo.State.SUCCEEDED->"Файл отсутствует"
     else->"Не загружено"
    }
-   MusicDownload(track,state,if(file!=null)100 else info?.progress?.getInt("percent",0)?.coerceIn(0,100)?:0,active,file?.length()?:0,info?.outputData?.getString("error").orEmpty())
+   MusicDownload(track,state,if(file!=null)100 else info?.progress?.getInt("percent",0)?.coerceIn(0,100)?:0,active,bytes(file),info?.outputData?.getString("error").orEmpty())
   }
   val known=rows.map{it.track.optString("id")}.toSet()
-  return (rows+tracks().filter{it.optString("id") !in known}.map{MusicDownload(it,"Скачано",100,false,audio(it)?.length()?:0)})
+  return (rows+tracks().filter{it.optString("id") !in known}.map{MusicDownload(it,"Скачано",100,false,bytes(audio(it)))})
    .sortedWith(compareByDescending<MusicDownload>{it.active}.thenBy{it.track.optString("title").lowercase()})
  }
  suspend fun save(track:JSONObject,api:SocialnetApi,progress:suspend(Int)->Unit)=withContext(Dispatchers.IO){
   val key=id(track)
   lock(key).withLock{
-   val temp=File(root,"$key-${UUID.randomUUID()}.part");val dest=File(root,"$key.audio")
+   if(audio(track)!=null)return@withLock
+   val temp=partial(key)
+   discard(temp) // Also recover a staging directory left after process death.
+   val url=track.getString("url")
+   val hls=isMusicStream(url,track.optString("mime"))
+   val dest=if(hls)hlsFolder(key) else audioFile(key)
+   fun checkNetwork(){
+    if(wifiOnly&&!hasUnmeteredWifi(context))throw java.io.IOException("Ожидание Wi-Fi")
+   }
+   suspend fun checkOwner(){
+    check(MobileSync.get(context).cached().optJSONObject("user")?.optLong("id")==owner){"Аккаунт изменился"}
+   }
    try{
     currentCoroutineContext().ensureActive()
-    api.downloadAudio(track.getString("url"),temp){percent->
-     if(wifiOnly&&!hasUnmeteredWifi(context))throw java.io.IOException("Ожидание Wi-Fi")
+    checkNetwork()
+    if(hls){
+     val source=(BuildConfig.SERVER_URL.trimEnd('/')+api.mediaPath(url)).toHttpUrl()
+     var auth=api.mediaHeaders(url)
+     OfflineHls(api.networkClient(),{ refresh ->
+      if(refresh){
+       checkOwner()
+       auth=api.mediaHeaders(url,forceRefresh=true)
+      }
+      auth
+     },::checkNetwork).save(source,temp,progress)
+    }else api.downloadAudio(url,temp){percent->
+     checkNetwork()
      progress(percent)
     }
+    checkOwner()
     currentCoroutineContext().ensureActive()
-    check(temp.renameTo(dest)){"Не удалось сохранить трек"}
+    checkNetwork()
+    discard(audioFile(key))
+    discard(hlsFolder(key))
     write(File(root,"$key.json"),track)
-   }finally{temp.delete()}
+    check(temp.renameTo(dest)){"Не удалось сохранить трек"}
+   }finally{temp.deleteRecursively()}
   }
  }
 }
@@ -133,8 +178,8 @@ class MusicDownloadWorker(context:Context,params:WorkerParameters):CoroutineWork
    // The legacy payload remains readable for work enqueued by the preceding app version.
    val old=inputData.getString("track")?.let{JSONObject(it)}
    val key=inputData.getString("track_id")?:old?.getString("id")?:return@withContext Result.failure()
-   val track=sync.api.request("/tracks/${UUID.fromString(key)}")
-   if(isMusicStream(track.optString("url"),track.optString("mime")))return@withContext Result.failure(workDataOf("error" to "Скачивание HLS пока не поддерживается"))
+   val track=sync.api.request("/tracks/${UUID.fromString(key)}",allowOffline=false)
+   check(UUID.fromString(track.getString("id"))==UUID.fromString(key)){"Сервер вернул другой трек"}
    check(sync.cached().optJSONObject("user")?.optLong("id")==owner){"Аккаунт изменился"}
    store.save(track,sync.api){setProgress(workDataOf("percent" to it))}
    Result.success()

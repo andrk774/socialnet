@@ -1,3 +1,4 @@
+import { AudiencePanel, UserAudience } from "./audience.js";
 import { AdminSearchHistory } from "./searchhistory.js";
 import {translate as t} from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
@@ -53,7 +54,7 @@ interface Alert { id: number; rule: string; subject: string; severity: "low" | "
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
 const tabs = [
- ["stats","Сводка","analytics.read"], ["view-counts","Просмотры","system.manage"], ["users","Пользователи","users.read"],
+ ["stats","Сводка","analytics.read"], ["audience","Аудитория","analytics.read"], ["view-counts","Просмотры","system.manage"], ["users","Пользователи","users.read"],
  ["reports","Жалобы","reports.read"], ["notices","Предупреждения","notices.manage"],
  ["tickets","Поддержка и ошибки","support.read"], ["localization","Переводы","localization.edit|localization.publish"], ["verification","Верификация","verification.manage"],
  ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
@@ -90,6 +91,7 @@ export function AdminPage() {
       {tab === "maps" && <MapsAdmin/>}
       {tab === "monetization" && <MonetizationTab/>}
       {tab === "stats" && <StatsTab />}
+      {tab === "audience" && <AudiencePanel/>}
       {tab === "view-counts" && <ViewCountsAdmin/>}
       {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
       {tab === "audio-analytics" && <MediaAnalytics key="audio" kind="audio"/>}
@@ -323,6 +325,7 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Подал жалоб</dt><dd>{u.reports_filed}</dd></div>
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
+      {can("analytics.read") && !u.is_bot && <UserAudience key={id} id={id}/> }
       <AdminSearchHistory key={id} id={id}/>
       <AdminSubscription subscription={u.subscription}/>
       {can("finance.manage") && <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>}

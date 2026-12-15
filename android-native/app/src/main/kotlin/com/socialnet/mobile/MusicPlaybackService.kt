@@ -6,6 +6,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Build
+import android.os.Binder
+import android.os.Process
+import android.content.pm.PackageManager
+import androidx.media3.common.Player
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import com.google.android.gms.common.GoogleSignatureVerifier
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.media3.session.*
@@ -16,15 +22,25 @@ import java.io.ByteArrayOutputStream
 
 /** Owns the ExoPlayer engine and one logical queue, independent of Compose screens. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-class MusicPlaybackService : MediaSessionService() {
+class MusicPlaybackService : MediaLibraryService() {
+    companion object {
+        // The service is exported for Auto. Only the in-process player can send
+        // the private foreground start commands, even with an explicit Intent.
+        private val caller = Binder()
+        internal fun playbackIntent(context: Context, action: String): Intent =
+            Intent(context, MusicPlaybackService::class.java).setAction(action)
+                .putExtras(Bundle().apply { putBinder("player", caller) })
+    }
     private lateinit var music: MusicSession
     private lateinit var sessionPlayer: MusicSessionPlayer
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var artworkKey = ""
     private var artworkJob: Job? = null
     private var pausedSince = 0L
     private var lastSaved: Boolean? = null
+    private var lastQueue: List<*>? = null
+    private var lastDownloads: List<*>? = null
     private val saveCommand = SessionCommand("socialnet.music.save", Bundle.EMPTY)
     private val stopCommand = SessionCommand("socialnet.music.close", Bundle.EMPTY)
     private val noisy = object : BroadcastReceiver() {
@@ -42,16 +58,25 @@ class MusicPlaybackService : MediaSessionService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_MUSIC)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        session = MediaSession.Builder(this, sessionPlayer).setSessionActivity(open)
-            .setCallback(object : MediaSession.Callback {
+        session = MediaLibrarySession.Builder(this, sessionPlayer,
+            object : MusicCarLibrary(this@MusicPlaybackService, music, scope) {
                 override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-                    if (!allowed(session, controller)) return MediaSession.ConnectionResult.reject()
+                    val local = controller.uid == Process.myUid()
+                    val car = isCar(session, controller)
+                    if (!local && !car && !controller.isTrusted) return MediaSession.ConnectionResult.reject()
+                    val commands = if (local || car) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                        else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    val player = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                    if (!local && !car) player.remove(Player.COMMAND_SET_MEDIA_ITEM)
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                        .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                            .buildUpon().add(saveCommand).add(stopCommand).build()).build()
+                        .setAvailablePlayerCommands(player.build())
+                        .setAvailableSessionCommands(if (local) commands.buildUpon()
+                            .add(saveCommand).add(stopCommand).build() else commands).build()
                 }
                 override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
                     customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+                    if (controller.uid != Process.myUid())
+                        return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
                     when (customCommand.customAction) {
                         saveCommand.customAction -> music.toggleSaved()
                         stopCommand.customAction -> { music.close(); stopPlaybackHost() }
@@ -59,7 +84,7 @@ class MusicPlaybackService : MediaSessionService() {
                     }
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
-            }).build()
+            }).setSessionActivity(open).build()
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy,
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
@@ -71,25 +96,41 @@ class MusicPlaybackService : MediaSessionService() {
                 if (count++ % 10 == 0) update()
                 if (!music.playRequested && !music.loading) {
                     if (pausedSince == 0L) pausedSince = SystemClock.elapsedRealtime()
-                    if (SystemClock.elapsedRealtime() - pausedSince > 300_000) { stopPlaybackHost(); break }
+                    if (SystemClock.elapsedRealtime() - pausedSince > 300_000) {
+                        stopPlaybackHost()
+                        pausedSince = 0L
+                    }
                 } else pausedSince = 0
                 delay(100)
             }
         }
     }
 
-    private fun allowed(session: MediaSession, controller: MediaSession.ControllerInfo) =
-        controller.packageName == packageName || controller.isTrusted || session.isMediaNotificationController(controller)
+    @Suppress("DEPRECATION")
+    private fun isCar(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean {
+        if (session.isAutomotiveController(controller)) return controller.isTrusted && controller.isPackageNameVerified
+        if (!session.isAutoCompanionController(controller)) return false
+        // Legacy platform browsers do not always set isPackageNameVerified.
+        return runCatching {
+            val info = packageManager.getPackageInfo(controller.packageName, PackageManager.GET_SIGNATURES)
+            info.applicationInfo?.uid == controller.uid &&
+                GoogleSignatureVerifier.getInstance(this).isGooglePublicSignedPackage(info)
+        }.getOrDefault(false)
+    }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
-        session?.takeIf { allowed(it, controllerInfo) }
+    // Legacy MediaBrowser binds with a placeholder identity. The real UID is
+    // available in onConnect, which gates both browsing and playback commands.
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        session?.takeIf { controllerInfo.uid == Process.myUid() || controllerInfo.isTrusted ||
+            (controllerInfo.uid == -1 && controllerInfo.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME) ||
+            isCar(it, controllerInfo) }
 
     private fun stopPlaybackHost() {
         // Media3 retains foreground status briefly after pause. Disable that timeout,
         // and release bound controllers, before requesting service destruction.
         music.pausePlayback(); music.releaseController()
+        // A bound car browser may continue using this session after stopSelf.
         pauseAllPlayersAndStopSelf()
-        session?.release(); session = null
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -99,13 +140,15 @@ class MusicPlaybackService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Meet the foreground deadline during auth/source resolution. Media3 takes over
         // the SAME notification ID, so there is never a second playback notification.
-        if (intent?.action in listOf("load", "play", "prepare")) {
+        val action = intent?.action?.takeIf { it in listOf("load", "play", "prepare") &&
+            intent.extras?.getBinder("player") === caller }
+        if (action != null) {
             startForeground(2301, Notification.Builder(this, "music")
                 .setSmallIcon(R.drawable.ic_music_notification).setContentTitle("Музыка")
                 .setContentText("Подготовка воспроизведения…").setOnlyAlertOnce(true).build())
         }
         val result = super.onStartCommand(intent, flags, startId)
-        when (intent?.action) {
+        when (action) {
             "load" -> music.load()
             "play" -> music.resumePlayback()
             "prepare" -> music.preparePlayback()
@@ -115,6 +158,14 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     private fun update() {
+        if (lastQueue !== music.queue) {
+            lastQueue = music.queue
+            session?.notifyChildrenChanged("queue", music.queue.size, null)
+        }
+        if (lastDownloads !== music.downloads) {
+            lastDownloads = music.downloads
+            session?.notifyChildrenChanged("offline", music.downloads.size, null)
+        }
         val cover = musicCoverURL(music.current, ArtworkVariant.LARGE)
         val key = music.current?.optString("id").orEmpty() + ":" + cover
         if (key != artworkKey) {
@@ -137,7 +188,11 @@ class MusicPlaybackService : MediaSessionService() {
                             try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it); it.toByteArray() } }
                             finally { bitmap.recycle() }
                         }
-                        if (artworkKey == key) { sessionPlayer.artwork = thumbnail; sessionPlayer.refresh() }
+                        if (artworkKey == key) {
+                            sessionPlayer.artwork = thumbnail
+                            sessionPlayer.refresh()
+                            MusicWidgetProvider.publish(this@MusicPlaybackService, music, thumbnail)
+                        }
                         break
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) {
@@ -159,6 +214,7 @@ class MusicPlaybackService : MediaSessionService() {
                     .setSessionCommand(stopCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()))
         }
         sessionPlayer.refresh()
+        MusicWidgetProvider.publish(this, music, sessionPlayer.artwork)
     }
 
     override fun onDestroy() {
@@ -166,6 +222,7 @@ class MusicPlaybackService : MediaSessionService() {
         scope.cancel(); unregisterReceiver(noisy)
         session?.release(); session = null
         sessionPlayer.release(); music.detachHost()
+        MusicWidgetProvider.publish(this, music, sessionPlayer.artwork)
         super.onDestroy()
     }
 }

@@ -13,7 +13,7 @@ import (
 
 var profileSectionFields = map[string][]string{
 	"profile":   {"summary", "hometown", "languages", "family_status", "gender", "birth_date"},
-	"contacts":  {"city", "address", "phone", "additional_phone", "website"},
+	"contacts":  {"country", "region", "city", "address", "phone", "additional_phone", "website"},
 	"interests": {"activities", "interests", "music", "films", "shows", "books", "games", "quotes", "about"},
 	"education": {"kind", "name", "city", "start_year", "end_year", "graduation_year", "specialization", "class"},
 	"career":    {"name", "city", "position", "start_year", "end_year"},

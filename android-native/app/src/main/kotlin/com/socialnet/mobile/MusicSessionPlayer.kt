@@ -17,7 +17,7 @@ internal class MusicSessionPlayer(private val music: MusicSession) : SimpleBaseP
 
     override fun getState(): State {
         val commands = Player.Commands.Builder().addAll(
-            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP,
+            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP, Player.COMMAND_SET_MEDIA_ITEM,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE,
             Player.COMMAND_GET_METADATA, Player.COMMAND_GET_VOLUME, Player.COMMAND_SET_VOLUME,
             Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE,
@@ -61,6 +61,12 @@ internal class MusicSessionPlayer(private val music: MusicSession) : SimpleBaseP
     }
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) = done {
         if (playWhenReady) music.resumePlayback() else music.pausePlayback()
+    }
+    override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) = done {
+        val selection = mediaItems.singleOrNull()?.localConfiguration?.tag as? CarSelection ?: return@done
+        if (selection.owner != music.offline?.owner) return@done
+        music.start(selection.rows, selection.index, source = selection.source,
+            resumeMs = startPositionMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), autoplay = music.playRequested)
     }
     override fun handlePrepare() = done { music.preparePlayback() }
     override fun handleStop() = done { music.close() }

@@ -80,6 +80,7 @@ func (s *Server) handleCreateCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.Publish(target.ID, "call", map[string]int64{"id": id})
+	s.pushCall(target.ID)
 	writeJSON(w, 201, map[string]int64{"id": id})
 }
 
@@ -198,6 +199,10 @@ func (s *Server) handleCallAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Action != "heartbeat" {
 		s.hub.Publish(items[0].Peer.ID, "call", map[string]int64{"id": id})
+		if items[0].Status == "ringing" {
+			// Dismiss incoming notifications on the callee's other devices too.
+			s.pushCall(items[0].CalleeID)
+		}
 	}
 	w.WriteHeader(204)
 }

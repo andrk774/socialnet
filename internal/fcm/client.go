@@ -53,10 +53,20 @@ func New(path string) (*Client, error) {
 }
 
 func (c *Client) Send(ctx context.Context, token, binding, user string) (string, error) {
+	return c.send(ctx, token, binding, user, "socialnet_update", "300s", "socialnet_updates")
+}
+
+// SendCall wakes only the recipient's authenticated client. Never send SDP,
+// TURN credentials, caller identity, or even a call ID through Firebase.
+func (c *Client) SendCall(ctx context.Context, token, binding, user string) (string, error) {
+	return c.send(ctx, token, binding, user, "socialnet_call", "45s", "socialnet_calls")
+}
+
+func (c *Client) send(ctx context.Context, token, binding, user, kind, ttl, collapseKey string) (string, error) {
 	// No title/body from private content is entrusted to the OS notification renderer.
 	body, _ := json.Marshal(map[string]any{"message": map[string]any{"token": token,
-		"data":    map[string]string{"kind": "socialnet_update", "binding": binding, "user_id": user},
-		"android": map[string]any{"priority": "HIGH", "ttl": "300s", "collapse_key": "socialnet_updates"}}})
+		"data":    map[string]string{"kind": kind, "binding": binding, "user_id": user},
+		"android": map[string]any{"priority": "HIGH", "ttl": ttl, "collapse_key": collapseKey}}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return "", err

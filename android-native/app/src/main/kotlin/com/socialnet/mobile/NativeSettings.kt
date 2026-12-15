@@ -49,6 +49,7 @@ import org.json.JSONObject
  when(page){
  "Подключение"->{SettingsRow("Прокси","SOCKS5 · список серверов и проверка"){page="Прокси"}}
  "Настройки"->{
+ user?.let{AudiencePreference(it.optLong("id"))}
  user?.let{Text((it.optString("first_name")+" "+it.optString("last_name")).trim(),style=MaterialTheme.typography.headlineSmall);Text("@"+it.optString("username"),color=MaterialTheme.colorScheme.onSurfaceVariant)}
  SettingsRow("Уведомления",icon=Icons.Outlined.Notifications){page="Уведомления"}
  HorizontalDivider()

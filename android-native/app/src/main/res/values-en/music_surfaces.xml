@@ -1,0 +1,8 @@
+<resources>
+    <string name="music_auto_recent">Recently added</string>
+    <string name="music_auto_search">Music search</string>
+    <string name="music_widget_name">Music · Socialnet</string>
+    <string name="music_widget_empty">Choose music</string>
+    <string name="music_widget_previous">Previous track</string>
+    <string name="music_cover_description">Cover · %1$s</string>
+</resources>

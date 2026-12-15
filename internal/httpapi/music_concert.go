@@ -3,6 +3,8 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -12,9 +14,34 @@ import (
 )
 
 type trackConcert struct {
-	Date  string `json:"date"`
-	Place string `json:"place"`
-	Venue string `json:"venue"`
+	Date      string  `json:"date"`
+	Place     string  `json:"place"`
+	Venue     string  `json:"venue"`
+	TicketURL *string `json:"ticket_url,omitempty"`
+}
+
+// Links come from the uploader. Only permit unambiguous HTTPS URLs with a
+// DNS host, no credentials and the default port. Never fetch these from the API.
+var ticketHost = regexp.MustCompile(`(?i)^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$`)
+
+func validTicketURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if len(raw) > 2048 || strings.ContainsAny(raw, "\\<>\"{}|^\x60") || strings.IndexFunc(raw, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	}) >= 0 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if len(host) > 253 || !ticketHost.MatchString(host) || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return false
+	}
+	return u.Host == u.Hostname() || u.Host == u.Hostname()+":443"
 }
 
 func (c *trackConcert) valid(today string) bool {
@@ -27,7 +54,7 @@ func (c *trackConcert) valid(today string) bool {
 	single := func(s string, max int) bool {
 		return s != "" && utf8.RuneCountInString(s) <= max && strings.IndexFunc(s, unicode.IsControl) < 0 && !strings.ContainsAny(s, "\u2028\u2029")
 	}
-	return single(c.Place, 80) && single(c.Venue, 160)
+	return single(c.Place, 80) && single(c.Venue, 160) && (c.TicketURL == nil || validTicketURL(*c.TicketURL))
 }
 
 func (s *Server) handleTrackConcert(w http.ResponseWriter, r *http.Request) {
@@ -49,8 +76,8 @@ func (s *Server) handleTrackConcert(w http.ResponseWriter, r *http.Request) {
 	earliest := time.Now().UTC().Add(-12 * time.Hour).Format(time.DateOnly)
 	switch r.Method {
 	case http.MethodGet:
-		err = pool.QueryRow(ctx, `SELECT to_char(concert_date,'YYYY-MM-DD'),place,venue FROM track_concerts
-    WHERE track_id=$1 AND concert_date >= $2::date`, t.ID, earliest).Scan(&c.Date, &c.Place, &c.Venue)
+		err = pool.QueryRow(ctx, `SELECT to_char(concert_date,'YYYY-MM-DD'),place,venue,ticket_url FROM track_concerts
+    WHERE track_id=$1 AND concert_date >= $2::date`, t.ID, earliest).Scan(&c.Date, &c.Place, &c.Venue, &c.TicketURL)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = nil
 		}
@@ -62,12 +89,13 @@ func (s *Server) handleTrackConcert(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "validation_failed", "invalid concert details")
 			return
 		}
-		cmd, e := pool.Exec(ctx, `INSERT INTO track_concerts(track_id,concert_date,place,venue)
-    SELECT id,$2::date,$3,$4 FROM tracks WHERE id=$1 AND uploader_id=$5 AND removed_at IS NULL
-    ON CONFLICT(track_id) DO UPDATE SET concert_date=excluded.concert_date,place=excluded.place,venue=excluded.venue`,
-			t.ID, c.Date, c.Place, c.Venue, me)
-		err = e
-		if err == nil && cmd.RowsAffected() == 0 {
+		// Older clients do not send ticket_url. An explicit empty string clears the link.
+		err = pool.QueryRow(ctx, `INSERT INTO track_concerts(track_id,concert_date,place,venue,ticket_url)
+    SELECT id,$2::date,$3,$4,coalesce($6::text,'') FROM tracks WHERE id=$1 AND uploader_id=$5 AND removed_at IS NULL
+    ON CONFLICT(track_id) DO UPDATE SET concert_date=excluded.concert_date,place=excluded.place,venue=excluded.venue,
+    ticket_url=coalesce($6::text,track_concerts.ticket_url) RETURNING ticket_url`,
+			t.ID, c.Date, c.Place, c.Venue, me, c.TicketURL).Scan(&c.TicketURL)
+		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, 404, "not_found", "track not found")
 			return
 		}

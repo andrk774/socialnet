@@ -57,6 +57,8 @@ private enum class LibraryTab(val label: Int) {
 
 @Composable fun NativeMusic(api:SocialnetApi,s:MusicSession,onBack:()->Unit={},onFull:()->Unit){
  var tab by remember{mutableStateOf(LibraryTab.HOME)}
+ var recognition by remember{mutableStateOf(false)}
+ if(recognition) MusicRecognitionDialog(api,s,{recognition=false},onFull)
  val focus = LocalFocusManager.current
  val listState = rememberLazyListState()
  var revision by remember{mutableIntStateOf(0)}
@@ -129,6 +131,14 @@ private enum class LibraryTab(val label: Int) {
    MusicPlaylists(api,s,library,query,onPlaylistChanged={insidePlaylist=it;query=""},onFull=onFull)
   }else if(tab==LibraryTab.HOME){
    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=20.dp)){
+    item{
+     OutlinedButton(onClick={recognition=true},modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp)){
+      Icon(Icons.Default.Mic,null)
+      Spacer(Modifier.width(8.dp))
+      Text(stringResource(R.string.recognition_entry))
+     }
+     ListenControls(api,s)
+    }
     if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
     if(error.isNotBlank())item{Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)}
     item{

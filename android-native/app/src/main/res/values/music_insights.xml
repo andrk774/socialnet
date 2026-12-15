@@ -1,0 +1,19 @@
+<resources>
+    <string name="music_insights">Моя статистика</string>
+    <string name="music_insights_subtitle">Любимые треки, исполнители и итоги года</string>
+    <string name="music_insights_year">Итоги %1$d года</string>
+    <string name="music_insights_current_year">Этот год</string>
+    <string name="music_insights_30">30 дней</string>
+    <string name="music_insights_90">90 дней</string>
+    <string name="music_insights_all">Всё время</string>
+    <string name="music_insights_empty">За этот период пока нет прослушиваний.</string>
+    <string name="music_insights_days">Дней с музыкой</string>
+    <string name="music_insights_tracks">Треков</string>
+    <string name="music_insights_artists">Исполнителей</string>
+    <string name="music_insights_day_count">%1$d дн.</string>
+    <string name="music_insights_note">Каждый трек учитывается один раз за день по UTC. Рейтинг зависит от числа дней с прослушиваниями. Скрытые и удалённые треки исключены.</string>
+    <string name="music_insights_top_tracks">Любимые треки</string>
+    <string name="music_insights_top_artists">Любимые исполнители</string>
+    <string name="music_insights_months">Дней с музыкой по месяцам</string>
+    <string name="music_insights_about_picks">Учитываем подписки на исполнителей, жанры, сохранённые треки и недавние прослушивания.</string>
+</resources>

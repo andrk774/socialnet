@@ -107,3 +107,43 @@ body:has(.admin>mango-projects){background:var(--mp-wash) fixed;color:var(--mp-i
 .admin .social-activity>div:nth-child(even) progress{--mp-accent:#297dda}
 .admin:has(>mango-projects) .tile.attn .tile-value{color:var(--mp-ink)}
 .admin:has(>mango-projects) .admin-content:has(.social-activity){background:none;box-shadow:none;border:0;padding:0}
+
+/* SocialNet — audience reports and per-account activity. */
+.audience-report{display:grid;min-width:0;gap:16px;color:var(--mp-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.audience-report :is(h2,h3,h4,p){margin:0;line-height:1.42}
+.audience-report>header{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.audience-report>header>:first-child{margin-right:auto}
+.audience-report>header select{width:auto;max-width:100%}
+.audience-report :is(small,p,header>span){font-size:14px;color:var(--mp-muted)}
+.audience-report h3{font-size:17px}
+.audience-report :is(.au-grid,.au-kpis){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px;min-width:0}
+.audience-report .au-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.audience-report article{border:1px solid var(--mp-line);padding:18px;display:flex;flex-direction:column;align-items:stretch;gap:12px;border-radius:18px;background:var(--mp-panel);box-shadow:var(--mp-shadow);min-width:0;break-inside:avoid}
+.audience-report .au-kpis article{font-size:14px;color:var(--mp-muted);justify-content:space-between}
+.audience-report .au-kpis strong{font-size:clamp(21px,2vw,32px);letter-spacing:-.03em;color:var(--mp-ink)}
+.audience-report .au-kpis article:first-child{background:linear-gradient(125deg,#332781,#5559d6);color:#f2f1ff}
+.audience-report .au-kpis article:first-child strong{color:white}
+.audience-report .au-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:14px}
+.audience-report .au-row progress{grid-column:1/-1;width:100%;height:7px;border:0;border-radius:8px;background:var(--mp-soft);accent-color:var(--mp-accent);overflow:hidden}
+.au-row progress::-webkit-progress-bar{background:var(--mp-soft)}
+.au-row progress::-webkit-progress-value{background:linear-gradient(90deg,#465fde,#8564ed);border-radius:10px}
+.audience-report .au-chart>div{display:flex;height:110px;gap:1px;margin:10px 0;border-bottom:1px solid var(--mp-line);background:repeating-linear-gradient(to bottom,var(--mp-line) 0 1px,transparent 1px 25%)}
+.audience-report .au-chart button{appearance:none;min-width:0;max-width:100%;min-height:0;height:100%;flex:1 1 0;display:flex;align-items:end;justify-content:center;padding:0;border:0;background:transparent;box-shadow:none}
+.audience-report .au-chart button span{width:90%;border-radius:5px 5px 0 0;background:#9589e7}
+.audience-report .au-chart button[aria-pressed=true] span{background:var(--mp-accent)}
+.au-chart small{display:flex;justify-content:space-between}
+.audience-report details summary{cursor:pointer;font-weight:600}
+.audience-report details p{border-bottom:1px solid var(--mp-line);padding-block:10px}
+@media(max-width:480px){
+ .audience-report{gap:12px}
+ .audience-report article{padding:13px}
+ .audience-report .au-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .audience-report .au-row{font-size:13px}
+}
+@media print{
+ body:has(.audience-report) :is(header,nav,aside,footer,mango-projects,.admin-heading,.admin-navigation,.audience-report button):not(.au-chart button,.audience-report header){display:none!important}
+ body:has(.audience-report),.audience-report,.audience-report article,.audience-report strong,.audience-report p,.audience-report small{background:white!important;color:black!important;box-shadow:none!important}
+ .audience-report{display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .audience-report>*{margin-bottom:12px}
+ .audience-report .au-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

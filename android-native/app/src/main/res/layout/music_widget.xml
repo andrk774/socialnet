@@ -1,0 +1,34 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="horizontal"
+    android:gravity="center" android:paddingHorizontal="8dp"
+    android:background="@drawable/music_widget_surface">
+    <ImageView android:id="@+id/widget_cover"
+        android:layout_width="84dp" android:layout_height="84dp" android:layout_marginEnd="4dp"
+        android:src="@drawable/ic_music_notification" android:scaleType="centerCrop"
+        android:contentDescription="@string/player_back" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_title"
+            android:layout_width="match_parent" android:layout_height="24dp"
+            android:gravity="center" android:textSize="16sp" android:textStyle="bold"
+            android:singleLine="true" android:ellipsize="end" android:textColor="#FFFFFF"
+            android:text="@string/music_widget_name" />
+        <TextView android:id="@+id/widget_artist"
+            android:layout_width="match_parent" android:layout_height="20dp"
+            android:gravity="center" android:textSize="13sp" android:textColor="#CBDBE4"
+            android:singleLine="true" android:ellipsize="end" android:text="@string/music_widget_empty" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+            android:gravity="center" android:orientation="horizontal" android:layout_marginTop="4dp">
+            <ImageButton android:id="@+id/widget_previous" android:layout_width="48dp"
+                android:layout_height="48dp" android:background="@android:color/transparent"
+                android:contentDescription="@string/music_widget_previous" android:src="@drawable/music_widget_previous" />
+            <ImageButton android:id="@+id/widget_toggle" android:layout_width="48dp"
+                android:layout_height="48dp" android:background="@drawable/music_widget_circle"
+                android:contentDescription="@string/player_play" android:src="@drawable/music_widget_play" />
+            <ImageButton android:id="@+id/widget_next" android:layout_width="48dp"
+                android:layout_height="48dp" android:background="@android:color/transparent"
+                android:contentDescription="@string/player_next" android:src="@drawable/music_widget_next" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

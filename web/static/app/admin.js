@@ -1,3 +1,4 @@
+import { AudiencePanel, UserAudience } from "./audience.js";
 import { AdminSearchHistory } from "./searchhistory.js";
 import { translate as t } from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
@@ -29,7 +30,7 @@ import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
 import { ViewCountsAdmin } from "./viewcounts.js";
 const tabs = [
-    ["stats", "Сводка", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["users", "Пользователи", "users.read"],
+    ["stats", "Сводка", "analytics.read"], ["audience", "Аудитория", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["users", "Пользователи", "users.read"],
     ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
     ["tickets", "Поддержка и ошибки", "support.read"], ["localization", "Переводы", "localization.edit|localization.publish"], ["verification", "Верификация", "verification.manage"],
     ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
@@ -66,6 +67,7 @@ export function AdminPage() {
             tab === "maps" && h(MapsAdmin, null),
             tab === "monetization" && h(MonetizationTab, null),
             tab === "stats" && h(StatsTab, null),
+            tab === "audience" && h(AudiencePanel, null),
             tab === "view-counts" && h(ViewCountsAdmin, null),
             tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
             tab === "audio-analytics" && h(MediaAnalytics, { key: "audio", kind: "audio" }),
@@ -515,6 +517,7 @@ function UserCardView({ id }) {
                     u.balance,
                     " \u043C\u043E\u043D\u0435\u0442",
                     u.debt > 0 && `, долг ${u.debt}`))),
+        can("analytics.read") && !u.is_bot && h(UserAudience, { key: id, id: id }),
         h(AdminSearchHistory, { key: id, id: id }),
         h(AdminSubscription, { subscription: u.subscription }),
         can("finance.manage") && h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),

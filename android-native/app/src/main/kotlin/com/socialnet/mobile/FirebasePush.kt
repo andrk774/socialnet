@@ -52,6 +52,7 @@ object FirebasePush {
             val request = registration(c)
             p.edit().putBoolean("enabled", false).remove("binding").remove("user").remove("token").apply()
             ConversationNotifications.clear(c)
+            incomingNotification(c, false)
             WorkManager.getInstance(c).cancelUniqueWork(WORK)
             if (available(c)) {
                 FirebaseMessaging.getInstance().isAutoInitEnabled = false
@@ -87,6 +88,10 @@ object FirebasePush {
     } }
     fun received(c: Context, data: Map<String, String>) {
         val p = prefs(c)
+        if (data["kind"] == "socialnet_call") {
+            CallPushWorker.enqueue(c, data)
+            return
+        }
         if (!matchesPushBinding(enabled(c), MobileSync.get(c).api.hasSession(), p.getString("binding", null), p.getString("user", null), data)) return
         val now = System.currentTimeMillis()
         p.edit().putLong("received_at", now).apply()

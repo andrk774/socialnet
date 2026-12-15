@@ -5,10 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"socialnet/internal/fcm"
 	"socialnet/internal/store"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type fcmRegistration struct {
@@ -95,13 +97,33 @@ func (s *Server) pushFCM(ctx context.Context, user int64) {
 	if s.fcm == nil {
 		return
 	}
+	s.deliverFCM(ctx, user, s.fcm.Send)
+}
+
+func (s *Server) pushCall(user int64) {
+	if s.fcm == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		settings, err := s.store.NotificationSettings(ctx, user)
+		if err != nil || !settings.PushEnabled || inQuietHours(settings, time.Now()) ||
+			slices.Contains(settings.MutedTypes, "call") || slices.Contains(settings.MutedTypes, "message") {
+			return
+		}
+		s.deliverFCM(ctx, user, s.fcm.SendCall)
+	}()
+}
+
+func (s *Server) deliverFCM(ctx context.Context, user int64, send func(context.Context, string, string, string) (string, error)) {
 	devices, err := s.store.FCMDevices(ctx, user)
 	if err != nil {
 		s.log.Warn("FCM device lookup failed")
 		return
 	}
 	for _, d := range devices {
-		_, err = s.fcm.Send(ctx, d.Token, d.Binding, strconv.FormatInt(user, 10))
+		_, err = send(ctx, d.Token, d.Binding, strconv.FormatInt(user, 10))
 		if errors.Is(err, fcm.ErrUnregistered) {
 			_ = s.store.DeleteFCMDevice(ctx, user, d.Token, d.Binding)
 		} else if err != nil {

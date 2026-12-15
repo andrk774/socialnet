@@ -188,11 +188,9 @@ class MusicSession private constructor(private val context:Context){
  fun downloadMany(tracks:List<JSONObject>){downloadAction{store->
   var queued=0
   var existing=0
-  var streams=0
   for(track in tracks.distinctBy{it.optString("id")}){
    check(offline===store){"Аккаунт изменился"}
    when {
-    isHls(track) -> streams++
     store.enqueue(track) -> queued++
     else -> existing++
    }
@@ -200,7 +198,6 @@ class MusicSession private constructor(private val context:Context){
   downloadNotice=buildList {
    if(queued>0)add(context.getString(R.string.library_queued,queued))
    if(existing>0)add(context.getString(R.string.library_existing,existing))
-   if(streams>0)add(context.getString(R.string.library_streams,streams))
   }.joinToString("\n")
  }}
  private fun downloadAction(block:suspend(OfflineMusic)->Unit){val store=offline?:run{downloadNotice=context.getString(R.string.library_unavailable);return};if(downloadsBusy)return;downloadsBusy=true;downloadNotice="";scope.launch{try{block(store)}catch(e:CancellationException){throw e}catch(e:Exception){downloadNotice=e.message?:"Не удалось выполнить действие"}finally{try{refreshDownloads()}finally{downloadsBusy=false}}}}
@@ -238,16 +235,16 @@ class MusicSession private constructor(private val context:Context){
  }
  internal fun preparePlayback(){if(current!=null&&player==null){if(hosted)load()else service("prepare")}}
  private fun service(action:String){
-  try{context.startForegroundService(Intent(context,MusicPlaybackService::class.java).setAction(action));transport.connect()}
+  try{context.startForegroundService(MusicPlaybackService.playbackIntent(context,action));transport.connect()}
   catch(e:Exception){error="Не удалось запустить фоновый плеер";loading=false;playRequested=false;changed?.invoke()}
  }
- fun start(list:List<JSONObject>,position:Int,preserveHistory:Boolean=false,source:String=if(list===queue)queueTitle else ""){
+ fun start(list:List<JSONObject>,position:Int,preserveHistory:Boolean=false,source:String=if(list===queue)queueTitle else "",resumeMs:Int=0,autoplay:Boolean=true){
   if(position !in list.indices)return
-  selectionEpoch++;pendingSeek=0;startPaused=false;authorizationRetried=false
+  selectionEpoch++;pendingSeek=resumeMs.coerceAtLeast(0);startPaused=!autoplay;authorizationRetried=false
   if(!preserveHistory)shuffledPlayed.clear()
   shuffledPlayed.add(list[position].optString("id"));job?.cancel();releasePlayer()
-  queueTitle=source.trim().take(180);queue=list.toList();index=position;loading=true;playRequested=true;playbackFailure=null
-  error="";elapsed=0;duration=0;persistQueue(true);changed?.invoke()
+  queueTitle=source.trim().take(180);queue=list.toList();index=position;loading=true;playRequested=autoplay;playbackFailure=null
+  error="";elapsed=pendingSeek;duration=0;persistQueue(true);changed?.invoke()
   if(hosted)load()else service("load")
  }
  internal fun useTrackMix(seed:JSONObject,mix:List<JSONObject>){
@@ -309,7 +306,7 @@ class MusicSession private constructor(private val context:Context){
   try{
    val item=MediaItem.Builder().setMediaId(track.optString("id"))
     .setUri(if(local!=null)Uri.fromFile(local)else Uri.parse(BuildConfig.SERVER_URL.trimEnd('/')+path))
-   if(local==null&&isHls(track))item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+   if(local?.extension=="m3u8" || (local==null&&isHls(track)))item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
    p.setMediaItem(item.build());p.volume=volume;return p
   }catch(e:Exception){p.release();throw e}
  }
@@ -430,8 +427,14 @@ class MusicSession private constructor(private val context:Context){
   if(minutes == -1){cancelIncoming();sleepAt= -1L}
   else sleepAt=if(minutes<=0)0 else android.os.SystemClock.elapsedRealtime()+minutes*60000L
  }
+ private var listenProgress=ListenProgress()
  fun tick(){
   if(playing){elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+   val trackId=current?.optString("id").orEmpty()
+   if(listenProgress.record(trackId,elapsed,duration,android.os.SystemClock.elapsedRealtime())){
+    scope.launch {try{api.request("/tracks/$trackId/listen",JSONObject())}
+     catch(e:CancellationException){throw e}catch(_:Exception){listenProgress.retry(trackId)}}
+   }
    if(repeat&&incoming!=null)cancelIncoming()
    val window=crossfadeWindow(duration,crossfade)
    if(sleepAt != -1L&&!repeat&&window>0&&!attempted&&duration-elapsed<=window+5000){val n=nextIndex();if(n>=0){attempted=true;incomingIndex=n;val epoch=selectionEpoch;val track=queue[n];preload=scope.launch{
@@ -465,7 +468,9 @@ class MusicSession private constructor(private val context:Context){
   job?.cancel();releasePlayer();loading=false;playRequested=false;playbackFailure=null
   queueTitle="";queue=emptyList();duration=0;elapsed=0;sleepAt=0
   if(!preserveResume)persistQueue(true)
+  listenProgress=ListenProgress()
   changed?.invoke()
+  if(changed==null) MusicWidgetProvider.clear(context)
  }
- fun logout(){if (TvSender.session() != null) TvSender.stop();close();transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
+ fun logout(){if (TvSender.session() != null) TvSender.stop();close();MusicWidgetProvider.clear(context);transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
 }

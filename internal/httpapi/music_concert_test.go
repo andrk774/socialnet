@@ -41,6 +41,22 @@ func TestTrackConcert(t *testing.T) {
 	if request("GET", reader.Token, nil, 200).(map[string]any)["place"] != listing["place"] {
 		t.Fatal("missing city")
 	}
+	listing["ticket_url"] = "http://tickets.example.org"
+	request("PUT", uploader.Token, listing, 422)
+	const ticket = "https://tickets.example.org/tour/123"
+	listing["ticket_url"] = ticket
+	request("PUT", reader.Token, listing, 403)
+	request("PUT", uploader.Token, listing, 200)
+	delete(listing, "ticket_url") // older app
+	request("PUT", uploader.Token, listing, 200)
+	if request("GET", reader.Token, nil, 200).(map[string]any)["ticket_url"] != ticket {
+		t.Fatal("lost ticket URL")
+	}
+	listing["ticket_url"] = ""
+	request("PUT", uploader.Token, listing, 200)
+	if request("GET", reader.Token, nil, 200).(map[string]any)["ticket_url"] != "" {
+		t.Fatal("ticket not cleared")
+	}
 	request("DELETE", reader.Token, nil, 403)
 	if _, err := s.store.Pool().Exec(t.Context(), "UPDATE track_concerts SET concert_date='2000-01-01' WHERE track_id=$1", id); err != nil {
 		t.Fatal(err)
@@ -103,6 +119,19 @@ func TestTrackRelease(t *testing.T) {
 		hiddenIDs, _ := prefs["hidden"].([]any)
 		if (len(hiddenIDs) == 1) != hidden {
 			t.Fatal(prefs)
+		}
+	}
+}
+
+func TestConcertTicketURL(t *testing.T) {
+	for _, valid := range []string{"", "https://tickets.example.org/event/1?code=foo#date", "HTTPS://t.example.ru:443/Тур"} {
+		if !validTicketURL(valid) {
+			t.Errorf("rejected ticket URL %q", valid)
+		}
+	}
+	for _, invalid := range []string{"http://tickets.example.org", "javascript:alert(1)", "https://", "https://example.org@wrong.example", "https://example.org:8443", "https://example.org\\@wrong.example/", "https://127.0.0.1/", "https://example.local/", "https://example.org\n", "https://foo.example.org/\u202eabc", "https://example.org/" + strings.Repeat("x", 2048)} {
+		if validTicketURL(invalid) {
+			t.Errorf("accepted invalid URL %q", invalid)
 		}
 	}
 }

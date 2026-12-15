@@ -32,6 +32,8 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
  var mode by remember { mutableStateOf(MixMode.BLEND) }
  var recent by remember { mutableStateOf(emptyList<JSONObject>()) }
  var hidden by remember { mutableStateOf(emptySet<String>()) }
+ var subscriptions by remember { mutableStateOf(emptySet<String>()) }
+ var accountGenres by remember { mutableStateOf(emptyMap<String,String>()) }
  LaunchedEffect(revision,musicPreferenceRevision.intValue) {
   busy=true
   error=""
@@ -41,6 +43,12 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
    val saved=JSONObject(prefs.getString("genres-$user","{}")?:"{}")
    tags=saved.keys().asSequence().associateWith{saved.getString(it)}
    val preferences=api.request("/music/preferences")
+   subscriptions=preferences.optJSONArray("subscriptions")?.let { names ->
+    (0 until names.length()).mapTo(mutableSetOf()) { names.optString(it) }
+   }.orEmpty()
+   accountGenres=preferences.optJSONObject("genres")?.let { genres ->
+    genres.keys().asSequence().associateWith { genres.optString(it) }
+   }.orEmpty()
    recent=preferences.objectItems("recent").distinctBy { it.optString("id") }
    hidden=preferences.optJSONArray("hidden")?.let { ids ->
     (0 until ids.length()).mapTo(mutableSetOf()) { ids.optString(it) }
@@ -51,28 +59,33 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
   finally{busy=false}
  }
  val seed=user+":"+java.time.LocalDate.now()
- val ranked=remember(mine,catalog,hidden,seed){
-  val affinity=mine.groupingBy{it.optString("artist").trim().lowercase()}.eachCount()
-  catalog.distinctBy{it.optString("id")}.filterNot{it.optString("id") in hidden}
-   .sortedWith(compareByDescending<JSONObject>{affinity[it.optString("artist").trim().lowercase()]?:0}
-    .thenBy{discoveryScore(it.optString("id"),seed)})
+ val suggestions=remember(mine,catalog,recent,subscriptions,accountGenres,tags,hidden,seed) {
+  musicSuggestions(catalog,mine,recent,subscriptions,accountGenres+tags,hidden,seed,
+   id={it.optString("id")},artist={it.optString("artist")},inLibrary={it.optBoolean("in_my_music")})
  }
- val mix=remember(mine,ranked,hidden,mode){mixPool(mine,ranked,hidden,mode){it.optString("id")}}
+ val ranked=suggestions.forYou
+ val mix=remember(mine,suggestions,hidden,mode){
+  mixPool(mine,suggestions.discoveries,hidden,mode){it.optString("id")}
+ }
  val choices=listOf(
   stringResource(R.string.library_for_you) to ranked.take(30),
-  stringResource(R.string.library_discoveries) to mixPool(mine,ranked,hidden,MixMode.DISCOVER){it.optString("id")},
+  stringResource(R.string.library_discoveries) to suggestions.discoveries.take(30),
   stringResource(R.string.library_daily) to ranked.take(80).sortedBy{discoveryScore(it.optString("id"),seed)}.take(30)
  ).filter{it.second.isNotEmpty()}
  val recentTitle=stringResource(R.string.library_recent)
  Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
-  MusicMixHeader(mode,mix.isNotEmpty(),!busy,user.isNotBlank(),onMode={
+  MusicMixHeader(mode,!busy&&error.isBlank()&&mix.isNotEmpty(),!busy,user.isNotBlank(),onMode={
    mode=it
    prefs.edit().putString("mix-mode-$user",it.name).apply()
   },onPlay={session.start(mix.shuffled(),0,source=context.getString(when(mode){MixMode.BLEND->R.string.player_personal_mix;MixMode.SAVED->R.string.player_saved_mix;MixMode.DISCOVER->R.string.library_discoveries}));onFull()})
   MusicShortcuts(api,mine,recent,session.downloads,onTracks,{selected=recentTitle to recent},onPlaylists,onDownloads)
  }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(horizontal=16.dp,vertical=12.dp)){
- if(choices.isNotEmpty())Text(stringResource(R.string.library_picks),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+ MusicInsights(api,user,session,onFull)
+ if(choices.isNotEmpty()){
+  Text(stringResource(R.string.library_picks),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+  Text(stringResource(R.string.music_insights_about_picks),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+ }
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(error.isNotBlank()){Text(error,color=MaterialTheme.colorScheme.error);TextButton(onClick={revision++}){Text(stringResource(R.string.library_retry))}}
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)){choices.forEach{choice->Column(Modifier.width(160.dp).clickable(enabled=choice.second.isNotEmpty()){selected=choice},verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -81,7 +94,7 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
  }}}
  Text("Жанры",style=MaterialTheme.typography.titleMedium)
  val genres=listOf("Поп","Рок","Инди","Хип-хоп","Электроника","Джаз","Метал","Фолк","Другое")
- Row(Modifier.horizontalScroll(rememberScrollState())){genres.forEach{genre->val tracks=(catalog+mine).distinctBy{it.optString("id")}.filter{tags[it.optString("id")]==genre};TextButton(enabled=tracks.isNotEmpty(),onClick={selected=genre to tracks}){Text("$genre · ${tracks.size}")}}}
+ Row(Modifier.horizontalScroll(rememberScrollState())){genres.forEach{genre->val tracks=(catalog+mine).distinctBy{it.optString("id")}.filter{it.optString("id") !in hidden && tags[it.optString("id")]==genre};TextButton(enabled=tracks.isNotEmpty(),onClick={selected=genre to tracks}){Text("$genre · ${tracks.size}")}}}
  TextButton(onClick={genresOpen=!genresOpen}){Text(if(genresOpen)"Скрыть настройку жанров"else "Настроить жанры")}
  if(genresOpen){Text("Жанры сохраняются на этом устройстве для вашего аккаунта.",style=MaterialTheme.typography.bodySmall);mine.forEach{track->var menu by remember{mutableStateOf(false)};Row{Text(track.optString("title"),Modifier.weight(1f));Box{TextButton(onClick={menu=true}){Text(tags[track.optString("id")]?:"Не указан")};SocialDropdownMenu(menu,{menu=false}){(listOf("Не указан")+genres).forEach{genre->SocialDropdownMenuItem(text={Text(genre)},onClick={val id=track.optString("id");tags=if(genre=="Не указан")tags-id else tags+(id to genre);prefs.edit().putString("genres-$user",JSONObject(tags).toString()).apply();menu=false})}}}}}}
  }
