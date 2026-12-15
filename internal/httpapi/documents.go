@@ -87,7 +87,7 @@ func (s *Server) handleUploadDocument(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many uploads, slow down")
 		return
 	}
-	up, ok := s.receiveUpload(w, r, maxDocBytes)
+	up, ok := s.receiveUpload(w, r, int64(s.plusLimit(r, userIDFrom(r.Context()), maxDocBytes, 2*maxDocBytes)))
 	if !ok {
 		return
 	}

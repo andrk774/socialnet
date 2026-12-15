@@ -148,7 +148,7 @@ schemas = {
     "ModAction": obj(id=int_, moderator_id=int_, action=str_, target_type=str_, target_id=int_, note=str_, created_at=dt),
     "VulnReport": obj(id=int_, contact=str_, title=str_, description=str_, status=str_, created_at=dt),
     "NotificationSettings": obj(muted_types=arr(str_), email_digest=bool_, push_enabled=bool_,
-                                quiet_start=nullable(int_), quiet_end=nullable(int_), timezone=str_),
+                                quiet_start=nullable(int_), quiet_end=nullable(int_), timezone=str_, **{"digest?":obj(frequency=enum("daily","weekly"),categories=arr(str_))}),
     "Tx": obj(id=int_, kind=str_, direction=enum("in", "out"), amount=int_,
               counterparty=obj(type=enum("user", "community", "system"), id=int_, name=str_), memo=str_, created_at=dt),
     "TxResult": obj(transaction_id=int_, amount=int_, replayed=bool_, balance=int_),
@@ -198,7 +198,7 @@ r("GET", A + "/users/me/consents", "auth", "Принятые документы,
 r("POST", A + "/users/me/consents", "auth", "Принять действующую редакцию (до этого изменения запрещены: 428 consent_required)",
   obj(age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_), code=204)
 r("DELETE", A + "/users/me", "auth", "Удалить аккаунт и отозвать согласие на обработку ПДн: публикации удаляются, аккаунт обезличивается",
-  obj(password=str_), code=204)
+  obj(password=str_, **{"reason?":str_}), code=204)
 design = obj(name=str_,mark=str_,tagline=str_,palette=enum("blue","forest","plum","sunset"),home=arr(str_),disabled=arr(str_))
 published = obj(revision=int_,design=design)
 design_admin = obj(revision=int_,design=design,**{"previous?":design})
@@ -210,7 +210,7 @@ r("GET", "/tiles/{z}/{x}/{y}", "service", "Тайл карты через кеш
 # --- аккаунт ---
 r("POST", A + "/auth/register", "auth", "Регистрация (18+; три отдельные отметки: возраст, соглашение и политика, согласие на обработку ПДн)",
   obj(email=str_, username=str_, password=str_, age_confirmed=bool_, accept_terms=bool_, pd_consent=bool_,
-      **{"first_name?": str_, "last_name?": str_, "captcha_token?": str_}), S("Auth"), 201, auth=False)
+      **{"first_name?": str_, "last_name?": str_, "captcha_token?": str_, "source?": str_}), S("Auth"), 201, auth=False)
 r("POST", A + "/auth/login", "auth", "Вход (шаг 1). При 2FA вернёт mfa_token", obj(email=str_, password=str_), {"oneOf": [S("Auth"), S("MFARequired")]}, auth=False)
 r("POST", A + "/auth/2fa/verify", "auth", "Вход (шаг 2): код 2FA или резервный код", obj(mfa_token=str_, **{"code?": str_, "backup_code?": str_}), S("Auth"), auth=False)
 r("POST", A + "/auth/refresh", "auth", "Новый access-токен по refresh-cookie", resp=S("Auth"), auth=False)
@@ -909,7 +909,9 @@ def build(routes_file=None):
         elif d["body"] is not None:
             op["requestBody"] = {"required": True, "content": {"application/json": {"schema": d["body"]}}}
         resp = d["resp"]
-        if resp == "binary":
+        if resp in ("svg","html"):
+            ok = {"description":"Документ", "content":{("image/svg+xml" if resp=="svg" else "text/html"): {"schema": str_}}}
+        elif resp == "binary":
             ok = {"description": "Файл", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
         elif resp == "text":
             ok = {"description": "Текст", "content": {"text/plain": {"schema": str_}}}
@@ -1052,7 +1054,7 @@ r("POST", A+"/music/recognize", "music", "Поиск музыки по ауди�
 r("GET", A+"/music/stats", "music", "Личная статистика прослушиваний за период", resp=obj(period=str_,year=int_,days=int_,tracks=int_,artists=int_,top_tracks=arr({"type":"object"}),top_artists=arr({"type":"object"}),months=arr(obj(month=str_,days=int_,tracks=int_)),years=arr(int_)),parameters=[{"name":"period","in":"query","schema":{"type":"string","enum":["30","90","all","year"]}},{"name":"year","in":"query","schema":int_}])
 r("GET", A+"/music/listen", "music", "Сохранённая очередь и друзья в эфире",resp=obj(state=nullable({"type":"object"}),friends=arr(obj(id=int_,name=str_))))
 r("GET", A+"/music/listen/{id}", "music", "Текущий трек друга с его разрешения",resp=obj(track={"type":"object"},position_ms=int_,playing=bool_))
-r("PUT", A+"/music/listen", "music", "Сохранить очередь и режим совместного прослушивания",body=obj(ids={**arr({"type":"string","format":"uuid"}),"minItems":1,"maxItems":200},index=int_,position_ms=int_,playing=bool_,sharing=bool_,**{"revision?":str_}),resp=obj(revision=str_))
+r("PUT", A+"/music/listen", "music", "Сохранить очередь и режим совместного прослушивания",body=obj(ids={**arr({"type":"string","format":"uuid"}),"minItems":1,"maxItems":200},index=int_,position_ms=int_,playing=bool_,sharing=bool_,**{"revision?":str_, "poll?":arr(uuid)}),resp=obj(revision=str_))
 r("DELETE", A+"/music/listen", "music", "Удалить сохранённую очередь и прекратить передачу",code=204)
 r("GET", A+"/music/year", "music", "Личные итоги за календарный год UTC. Один трек учитывается раз в день.", resp=obj(year=int_,days=int_,tracks=int_,top_tracks=arr(obj(id=str_,title=str_,artist=str_,days=int_)),top_artists=arr(obj(artist=str_,days=int_))))
 r("GET", A+"/music/catalog", "music", "Каталог доступной музыки", resp="json")
@@ -1294,6 +1296,39 @@ contract("GET","/error-groups","Требуется system.read. Последни
 r("POST",A+"/error-groups/{fingerprint}/resolve","moderation","Отметить группу решённой",code=204)
 contract("POST","/error-groups/{fingerprint}/resolve","Требуется system.manage. Новое повторение автоматически открывает группу снова.")
 
+# SocialNet 0.2.15
+consent=obj(enabled=bool_)
+r("GET",A+"/users/me/audience-consent","profile","Участие в демографической статистике",resp=consent)
+r("PUT",A+"/users/me/audience-consent","profile","Согласиться или отозвать согласие",consent,consent)
+showcase=obj(theme=enum("default","sea","forest","sunset","plum"),blocks=arr(str_),cover_video=str_,avatar_video=str_,track=str_,revision=int_)
+r("GET",A+"/users/{id}/showcase","profile","Оформление страницы и видимые разделы",resp="json",parameters=[qparam("preview",enum("guest","friend"),"Предпросмотр владельца")])
+r("PUT",A+"/users/me/showcase","profile","Настроить страницу",showcase,showcase)
+r("GET",A+"/users/me/profile-qr.svg","profile","Код со ссылкой на свой профиль",resp="svg")
+r("GET",A+"/users/me/memories","profile","Мои воспоминания",resp="json",parameters=[qparam("kind",enum("stories","posts"),"Тип"),qparam("day",str_,"Месяц и день MM-DD"),qparam("before",int_,"До записи")])
+r("GET",A+"/users/me/login-history","profile","Мои входы",resp="json")
+draft=obj(user_id=int_,enabled=bool_,body=str_,revision=int_)
+r("GET",A+"/conversations/{id}/draft","messages","Личный черновик",resp="json")
+r("PUT",A+"/conversations/{id}/draft","messages","Изменить хранение или текст черновика",draft,"json")
+r("PUT",A+"/conversations/{id}/folder","messages","Назначить рабочую папку",obj(folder=enum("work","")),code=204)
+r("GET",A+"/conversations/{id}/channel","messages","Показатели канала",resp="json")
+r("PUT",A+"/conversations/{id}/channel","messages","Включить или отключить канал",consent,code=204)
+business=obj(auto_reply=str_,templates=arr(str_))
+r("GET",A+"/messages/business","messages","Шаблоны и автоответ",resp=business)
+r("PUT",A+"/messages/business","messages","Обновить шаблоны и автоответ",business,business)
+r("PUT",A+"/voice/{vid}/transcription-consent","messages","Разрешение автора на расшифровку",obj(allowed=bool_),code=204)
+r("POST",A+"/conversations/{id}/messages/{mid}/transcribe","messages","Расшифровать голосовое с разрешения",obj(voice_id=uuid,consent=bool_),obj(text=str_))
+R[("GET",A+"/conversations")]["parameters"]=[qparam("folder",enum("personal","work","groups","channels","drafts"),"Папка"),qparam("conversation_id",int_,"Диалог")]
+r("GET",A+"/music/listen/{id}/votes","music","Голосование друзей",resp="json")
+r("PUT",A+"/music/listen/{id}/votes","music","Выбрать трек",obj(round=uuid,track_id=uuid),code=204)
+r("GET",A+"/music/concerts","music","Персональная афиша",resp="json")
+policy=obj(mode=enum("balanced","recent","diverse"),rollout=int_,revision=int_)
+r("GET",A+"/admin/recommendations","moderation","Настройки рекомендаций",resp=policy)
+r("PUT",A+"/admin/recommendations","moderation","Изменить правила рекомендаций",policy,policy)
+r("GET",A+"/mail/unsubscribe/{key}","notifications","Подтверждение отписки",auth=False,resp="html")
+r("POST",A+"/mail/unsubscribe/{key}","notifications","Отказ от сводок",auth=False,resp="html",
+  content={t:{"schema":obj(**{"List-Unsubscribe":enum("One-Click")})} for t in ("application/x-www-form-urlencoded","multipart/form-data")})
+
+r("PATCH",A+"/conversations/{id}/scheduled-messages/{scheduled}","messages","Перенести отправку сообщения",obj(send_at=dt),code=204)
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openapi.json")
     with open(out, "w", encoding="utf-8") as f:

@@ -1,3 +1,14 @@
+// Use a gated, smoothed RMS estimate before the compressor. The user's
+// volume and the transition envelope must never be counteracted by gain.
+export function musicLevel(rms) {
+    if (!Number.isFinite(rms) || rms < .005)
+        return null;
+    return Math.min(2, Math.max(.25, .125 / rms));
+}
+export function fadeLevels(progress) {
+    const phase = Math.min(1, Math.max(0, progress)) * Math.PI / 2;
+    return [Math.cos(phase), Math.sin(phase)];
+}
 export class MusicEngine {
     current = null;
     incoming = null;
@@ -24,7 +35,7 @@ export class MusicEngine {
     constructor() { this.timer = setInterval(() => this.tick(), 200); }
     emit(patch = {}) { this.state = { ...this.state, ...patch }; this.onState({ ...this.state }); }
     stop(channel) { if (!channel)
-        return; channel.audio.onended = null; channel.audio.onpause = null; channel.audio.onplay = null; channel.audio.ontimeupdate = null; channel.audio.onerror = null; channel.audio.pause(); channel.audio.removeAttribute("src"); channel.audio.load(); channel.source?.disconnect(); channel.filters.forEach(x => x.disconnect()); channel.preamp?.disconnect(); channel.compressor?.disconnect(); }
+        return; channel.audio.onended = null; channel.audio.onpause = null; channel.audio.onplay = null; channel.audio.ontimeupdate = null; channel.audio.onerror = null; channel.audio.pause(); channel.audio.removeAttribute("src"); channel.audio.load(); channel.source?.disconnect(); channel.filters.forEach(x => x.disconnect()); channel.preamp?.disconnect(); channel.compressor?.disconnect(); channel.meter?.node.disconnect(); channel.meter?.gain.disconnect(); }
     cancelFade() { this.generation++; this.stop(this.incoming); this.incoming = null; this.fadePending = false; if (this.current) {
         this.current.gain = 1;
         this.current.audio.volume = this.volume;
@@ -59,10 +70,37 @@ export class MusicEngine {
             return;
         c.preamp.disconnect();
         c.compressor.disconnect();
-        if (this.leveling)
-            c.preamp.connect(c.compressor).connect(this.context.destination);
-        else
+        c.meter?.node.disconnect();
+        c.meter?.gain.disconnect();
+        if (this.leveling) {
+            const node = this.context.createAnalyser(), gain = this.context.createGain();
+            node.fftSize = 4096;
+            c.meter = { node, gain, data: new Float32Array(node.fftSize), power: 0, last: 0 };
+            c.preamp.connect(node).connect(gain).connect(c.compressor).connect(this.context.destination);
+        }
+        else {
+            c.meter = undefined;
             c.preamp.connect(this.context.destination);
+        }
+    }
+    normalize(c, now) {
+        const m = c.meter;
+        if (!m || !this.context || c.audio.paused || c.audio.seeking || now - m.last < 175 || c.audio.volume < .01)
+            return;
+        m.last = now;
+        m.node.getFloatTimeDomainData(m.data);
+        let power = 0;
+        for (const sample of m.data)
+            power += sample * sample;
+        power /= m.data.length * c.audio.volume * c.audio.volume;
+        // Do not amplify silence. Estimate the sustained level over several seconds
+        // and approach the target slowly, leaving sharp peaks to the compressor.
+        if (musicLevel(Math.sqrt(power)) === null)
+            return;
+        m.power = m.power ? m.power * .94 + power * .06 : power;
+        const gain = musicLevel(Math.sqrt(m.power));
+        if (gain !== null)
+            m.gain.gain.setTargetAtTime(gain, this.context.currentTime, gain < 1 ? .35 : 1.5);
     }
     setLeveling(on) {
         this.leveling = on;
@@ -232,6 +270,11 @@ export class MusicEngine {
             return;
         }
         const now = performance.now(), d = c.audio.duration, t = c.audio.currentTime;
+        if (this.leveling) {
+            this.normalize(c, now);
+            if (this.incoming)
+                this.normalize(this.incoming, now);
+        }
         if (c.audio.readyState >= 3 && !c.audio.seeking) {
             if (c.last)
                 c.listened += Math.min((now - c.last) / 1000, .5);
@@ -246,10 +289,9 @@ export class MusicEngine {
         this.emit({ elapsed: t, length: Number.isFinite(d) ? d : c.track.duration_sec, paused: false });
         if (this.incoming && !this.fadePending) {
             const p = Math.max(0, Math.min(1, (t - this.fadeStart) / this.fadeSeconds));
-            c.gain = 1 - p;
-            this.incoming.gain = p;
+            [c.gain, this.incoming.gain] = fadeLevels(p);
             c.audio.volume = this.volume * c.gain;
-            this.incoming.audio.volume = this.volume * p;
+            this.incoming.audio.volume = this.volume * this.incoming.gain;
         }
         else if (!this.incoming && !this.fadePending && this.sleepUntil !== -1 && this.crossfade > 0 && !this.repeatTrack && this.next && this.next.id !== c.track.id && Number.isFinite(d) && d - t > 0 && d - t <= Math.min(this.crossfade, d / 2) && c.audio.readyState >= 3) {
             const token = ++this.generation;

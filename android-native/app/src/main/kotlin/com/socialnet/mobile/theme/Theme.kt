@@ -49,11 +49,11 @@ fun MangoTheme(
             }
         }
     }
+    val accent = appearancePreference("accent", "blue")
     val colorScheme = when {
-        useDark -> SocialDarkColors
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        (dynamicColor || accent == "dynamic") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> SocialLightColors
+        else -> accentColors(accent, useDark)
     }
 
     val semanticColors = if (useDark) DarkSemanticColors else LightSemanticColors

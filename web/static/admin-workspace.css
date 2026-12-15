@@ -1,0 +1,67 @@
+/* Live dashboard, scoped to avoid changing the base admin and mobile grids. */
+.admin .workspace { container-type: inline-size; }
+.admin .workspace > :first-child { margin-top: 0; }
+.workspace-toolbar, .workspace-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .8rem;
+  align-items: end;
+}
+.workspace-toolbar label, .workspace-copy label, .workspace-editor > label {
+  display: grid;
+  gap: .35rem;
+  font-size: .85rem;
+  font-weight: 600;
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.workspace-toolbar :is(select, button), .workspace-copy :is(input, button) { min-height: 42px; margin: 0; max-width: 100%; }
+.workspace-time { font-size: .82rem; margin: .8rem 0; }
+.workspace-editor, .workspace-policy fieldset, .digest-fields {
+  min-width: 0;
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.workspace-editor h2, .workspace-policy h2 { margin: 0; font-size: 1.18rem; }
+.workspace-checks { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(215px,100%), 1fr)); margin: 1rem 0; }
+.workspace-checks label, .workspace-mode { display: flex; gap: .5rem; font-size: .875rem; align-items: start; }
+.workspace-checks input, .workspace-mode input { margin: .15rem 0; flex: none; }
+.workspace-copy { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.admin:has(>mango-projects) .tiles.workspace-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.admin .workspace-grid .tile { align-content: start; overflow-wrap: anywhere; gap: .4rem; }
+.workspace-grid .tile[draggable=true] { cursor: grab; }
+.workspace-grid .tile.over { outline: 3px dashed var(--mp-accent); outline-offset: -3px; }
+.workspace-grid .tile.wide { grid-column: span 2; }
+.workspace-grid .workspace-delta { display: inline-block; color: var(--ink-2); font-size: .8rem; margin-inline-start: .5rem; }
+.workspace-move { display: flex; flex-wrap: wrap; gap: 5px; margin-top: .3rem; }
+.admin .workspace-move button.ghost { min-height: 34px; padding: .25rem .55rem; font-size: .875rem; }
+.workspace-mode { padding: .9rem; margin-bottom: .6rem; border: 1px solid var(--line); border-radius: .8rem; }
+.workspace-mode:has(:checked) { background: var(--mp-soft); border-color: var(--mp-accent); }
+.workspace-mode small { display: block; color: var(--ink-2); font-size: .9rem; margin-top: .25rem; }
+.workspace-policy input[type=range] { display: block; accent-color: var(--mp-accent); width: 100%; padding-inline: 0; }
+.digest-fields select { width: auto; max-width: 100%; }
+.digest-fields p { font-size: .9rem; }
+.digest-fields:disabled { opacity: .7; }
+@container (max-width: 760px) {
+  .admin:has(>mango-projects) .tiles.workspace-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@container (max-width: 560px) {
+  .admin:has(>mango-projects) .tiles.workspace-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .workspace-toolbar label, .workspace-toolbar button { flex: 1 1 42%; }
+}
+@container (max-width: 300px) {
+  .admin:has(>mango-projects) .tiles.workspace-grid { grid-template-columns: minmax(0,1fr); }
+  .workspace-grid .tile.wide { grid-column: auto; }
+}
+.admin-timeline { margin-block: 1.25rem; }
+.admin-timeline summary, .announcement-builder summary { cursor: pointer; font-weight: 600; }
+.admin-timeline ol { margin: 1rem 0 0 .5rem; list-style: none; border-left: 2px solid var(--line); padding: 0; }
+.admin-timeline li { position: relative; display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding: .55rem 0 .55rem 1rem; }
+.admin-timeline li::before { position: absolute; content: ""; width: .6rem; height: .6rem; background: var(--mp-accent); border-radius: 50%; left: calc(-.3rem - 1px); top: 1rem; }
+.admin-timeline time { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.announcement-builder > * + * { margin-top: .8rem; }
+.announcement-builder small { display: block; }

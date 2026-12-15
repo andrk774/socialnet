@@ -179,6 +179,13 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
    Text(if(sheet=="animation")"Анимация"else "Настройки воспроизведения",style=MaterialTheme.typography.headlineSmall)
    if(sheet=="settings"){
     ListenControls(api,s)
+    s.current?.let { t ->
+     val start=s.elapsed/1000
+     val end=minOf(start+30,t.optInt("duration_sec"))
+     if(end>start)PlayerAction("Поделиться фрагментом · "+time(start*1000)+" – "+time(end*1000),Icons.Default.Share){
+      shareMusic(context,t,start to end)
+     }
+    }
     PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
     PlayerAction(stringResource(R.string.player_song_lyrics),Icons.Default.Article){sheet="lyrics"}
     PlayerAction("Выбрать устройство",Icons.Default.Cast){sheet="tv"}

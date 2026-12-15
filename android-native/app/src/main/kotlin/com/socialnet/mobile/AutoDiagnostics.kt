@@ -16,11 +16,39 @@ internal object AutoDiagnostics {
     private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"auto-diagnostic.enc"))
     private val binding="socialnet:auto-diagnostic:v1".toByteArray()
     private fun cipher()=LocalStorageCipher("socialnet_auto_diagnostic_v1")
-    fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
-    fun enable(c:Context,value:Boolean){prefs(c).edit().putBoolean("enabled",value).commit();if(value)schedule(c)else{clear(c);WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-now");WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-periodic")}}
+    // Previous releases assumed consent by default. Never migrate it as explicit consent.
+    fun enabled(c:Context): Boolean {
+        val preferences = prefs(c)
+        val owner = preferences.getString("owner", null)
+        return !owner.isNullOrBlank() && preferences.getString("consent-owner-v2", null) == owner
+    }
+    fun install(c: Context) {
+        if (enabled(c)) schedule(c)
+        else if (!prefs(c).getBoolean("migrated-v2", false)) {
+            // Stop periodic jobs left by older versions that did not require consent.
+            enable(c, false)
+            prefs(c).edit().putBoolean("migrated-v2", true).apply()
+        }
+    }
+
+    @Synchronized fun enable(c:Context,value:Boolean) {
+        val consent = if (value) prefs(c).getString("owner", null) else null
+        clear(c)
+        prefs(c).edit().putString("consent-owner-v2", consent).remove("enabled").commit()
+        if (enabled(c)) schedule(c)
+        else {
+            WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-now")
+            WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-periodic")
+        }
+    }
     @Synchronized fun clear(c:Context){file(c).delete()}
     fun lastSent(c:Context)=prefs(c).getLong("sent_at",0)
-    fun owner(c:Context,value:String){prefs(c).edit().putString("owner",value).apply()}
+    @Synchronized fun owner(c:Context,value:String) {
+        if (prefs(c).getString("owner", null) != value) {
+            clear(c)
+            prefs(c).edit().putString("owner",value).remove("consent-owner-v2").apply()
+        }
+    }
     @Synchronized fun pending(c:Context):JSONObject? = runCatching {
         val f=file(c);if(!f.baseFile.exists())return@runCatching null
         if(f.baseFile.length()>12000){f.delete();return@runCatching null}
@@ -45,9 +73,9 @@ class AutoDiagnosticsWorker(c:Context,p:WorkerParameters):CoroutineWorker(c,p){
         val c=applicationContext;if(!AutoDiagnostics.enabled(c)||!Diagnostics.enabled(c))return Result.success()
         return try{
             val api=MobileSync.get(c).api;if(!api.hasSession())return Result.success()
-            val owner=api.request("/users/me").getLong("id").toString();AutoDiagnostics.owner(c,owner)
             val report=AutoDiagnostics.pending(c)?:return Result.success()
-            if(report.optString("owner").let{it.isNotEmpty()&&it!=owner}){AutoDiagnostics.clear(c);return Result.success()}
+            val owner=api.request("/users/me",allowOffline=false).getLong("id").toString()
+            if(report.optString("owner")!=owner){AutoDiagnostics.clear(c);return Result.success()}
             val id=report.getString("id");val subject="Автодиагностика Android $id"
             // Retrying a lost response first checks this owner's existing report.
             if(!api.deliverDiagnostic(owner,id,subject,report.getString("body")){AutoDiagnostics.enabled(c)&&Diagnostics.enabled(c)}){AutoDiagnostics.clear(c);return Result.success()}

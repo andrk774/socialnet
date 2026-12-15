@@ -12,9 +12,9 @@ function snapshot(p) {
     return { tracks: p.queue.slice(start, start + 200), index: p.position - start,
         position_ms: Math.max(0, Math.round(audio.currentTime * 1000)), playing: !audio.paused && !audio.ended };
 }
-function save(v, sharing, revision) {
+function save(v, sharing, revision, poll) {
     return put(path, { ids: v.tracks.map(t => t.id), index: v.index,
-        position_ms: v.position_ms, playing: v.playing, sharing, revision });
+        position_ms: v.position_ms, playing: v.playing, sharing, revision, poll });
 }
 function errorText(e) {
     if (e instanceof ApiError) {
@@ -33,9 +33,25 @@ export function ListenControls(props) {
     const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
     const [data, setData] = useState(null), [message, setMessage] = useState("");
     const [session, setSession] = useState(null);
+    const [poll, setPoll] = useState(null), [voting, setVoting] = useState(false);
+    const key = "sn-auto-listen-" + props.owner;
+    const [auto, setAuto] = useState(() => { try {
+        return localStorage.getItem(key) === "1";
+    }
+    catch {
+        return false;
+    } });
+    const [sound, setSound] = useState(() => { try {
+        return localStorage.getItem(key + "-audio") === "1";
+    }
+    catch {
+        return false;
+    } });
+    const tried = useRef(false);
     const generation = useRef(0), working = useRef(false);
     function end(text = "") {
         generation.current++;
+        setPoll(null);
         setSession(null);
         setMessage(text);
         setBusy(false);
@@ -52,6 +68,76 @@ export function ListenControls(props) {
     }, []);
     useEffect(() => { if (!props.active)
         setOpen(false); }, [props.active]);
+    // Restore only on first opening Music. Never take over a live session,
+    // start sharing, or override a track link or a local playback action.
+    useEffect(() => {
+        if (!props.active || tried.current || document.hidden)
+            return;
+        tried.current = true;
+        if (!auto || !props.autoAllowed)
+            return;
+        const seq = generation.current;
+        void get(path).then(({ state }) => {
+            const p = latest.current;
+            if (seq !== generation.current || !state || state.playing || state.sharing || document.hidden ||
+                !p.active || !p.autoAllowed || (p.audio.current && !p.audio.current.paused))
+                return;
+            const play = sound && state.resume_audio === true;
+            p.restore({ ...state, playing: play });
+            setMessage(play ? "Восстановлено недавнее прослушивание." : "Очередь и позиция восстановлены из аккаунта.");
+        }).catch(() => { });
+    }, [props.active]);
+    const current = props.queue[props.position]?.id;
+    const host = session?.kind === "guest" ? session.friend.id : props.owner;
+    const ballot = session?.kind === "source" && session.ballot?.track === current ? session.ballot : null;
+    const pollPath = path + "/" + host + "/votes";
+    const [refreshPoll, setRefreshPoll] = useState(0);
+    useEffect(() => {
+        setPoll(null);
+        if (!session || (!ballot && !(open && session.kind === "guest")))
+            return;
+        let done = false, inflight = false;
+        const load = async () => {
+            if (inflight || document.hidden)
+                return;
+            inflight = true;
+            try {
+                const result = await get(pollPath);
+                if (done || latest.current.queue[latest.current.position]?.id !== result.track_id)
+                    return;
+                setPoll(result);
+                const winner = result.options[0];
+                if (ballot && winner?.votes && ballot.ids.includes(winner.id))
+                    latest.current.promote(winner.id);
+            }
+            catch {
+                if (!done)
+                    setPoll(null);
+            }
+            finally {
+                inflight = false;
+            }
+        };
+        void load();
+        const timer = setInterval(() => void load(), 3500);
+        return () => { done = true; clearInterval(timer); };
+    }, [session, current, open, refreshPoll]);
+    async function vote(id) {
+        if (!poll || voting)
+            return;
+        setVoting(true);
+        setMessage("");
+        try {
+            await put(pollPath, { round: poll.round, track_id: id });
+            setRefreshPoll(n => n + 1);
+        }
+        catch {
+            setMessage("Не удалось принять голос. Проверьте, открыт ли ещё опрос.");
+        }
+        finally {
+            setVoting(false);
+        }
+    }
     function follow(v, first = false) {
         const p = latest.current, audio = p.audio.current;
         if (first || !audio || p.queue[p.position]?.id !== v.track.id) {
@@ -94,7 +180,9 @@ export function ListenControls(props) {
                 if (live.kind === "source" && value) {
                     last = value;
                     lastTime = performance.now();
-                    live.revision = (await save(value, live.sharing, live.revision)).revision;
+                    if (live.ballot?.track !== value.tracks[value.index].id)
+                        live.ballot = undefined;
+                    live.revision = (await save(value, live.sharing, live.revision, live.ballot?.ids)).revision;
                 }
                 else if (live.kind === "guest") {
                     const v = await get(path + "/" + live.friend.id);
@@ -123,6 +211,7 @@ export function ListenControls(props) {
         const timer = window.setInterval(() => void tick(), live.kind === "guest" ? 2500 : 1000);
         return () => window.clearInterval(timer);
     }, [session]);
+    const candidates = [...new Map(props.queue.slice(props.position + 1).filter(t => t.id !== current).map(t => [t.id, t])).values()].slice(0, 3);
     async function run(action) {
         if (busy || document.hidden)
             return;
@@ -178,13 +267,16 @@ export function ListenControls(props) {
                         setMessage("Нет доступной очереди.");
                     return;
                 }
-                const sharing = action === "share";
-                const { revision } = await save(v, sharing, saved?.revision);
+                const sharing = action === "share" || action === "room";
+                const ballot = action === "room" ? { track: current, ids: candidates.map(t => t.id) } : undefined;
+                if (ballot && ballot.track !== v.tracks[v.index].id)
+                    return;
+                const { revision } = await save(v, sharing, saved?.revision, ballot?.ids);
                 if (seq !== generation.current)
                     return;
                 if (saved)
                     latest.current.restore(saved);
-                setSession({ kind: "source", revision, sharing });
+                setSession({ kind: "source", revision, sharing, ballot });
             }
             setOpen(false);
             setData(null);
@@ -215,6 +307,16 @@ export function ListenControls(props) {
                     h("strong", null, label),
                     h("p", { class: "muted" }, session.kind === "guest" ? "Ведущий выбирает треки. Пауза отключит вас от сеанса." :
                         session.sharing ? "Друзья видят текущий трек и могут слушать одновременно с вами." : "Очередь и позиция сохраняются только для вас."),
+                    poll && poll.track_id === current && h("div", { style: "display:grid;gap:6px" },
+                        h("strong", null, "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0442\u0440\u0435\u043A \u00B7 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u0435"),
+                        poll.options.map(o => h("button", { type: "button", key: o.id, class: "ghost", disabled: session.kind === "source" || voting, "aria-pressed": o.mine, onClick: () => void vote(o.id) },
+                            o.mine ? "✓ " : "",
+                            o.artist,
+                            " \u2014 ",
+                            o.title,
+                            " \u00B7 ",
+                            o.votes)),
+                        h("small", null, "\u041F\u0435\u0440\u0432\u044B\u043C \u0438\u0434\u0451\u0442 \u043B\u0438\u0434\u0435\u0440. \u041F\u0440\u0438 \u0440\u0430\u0432\u0435\u043D\u0441\u0442\u0432\u0435 \u0433\u043E\u043B\u043E\u0441\u043E\u0432 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u043F\u043E\u0440\u044F\u0434\u043E\u043A.")),
                     h("button", { class: "ghost", disabled: busy, onClick: () => void run("stop") }, session.kind === "guest" ? "Выйти из сеанса" : "Отключить синхронизацию")) : h(Fragment, null,
                     h("strong", null, "\u041C\u043E\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"),
                     h("small", null, "\u0421\u043E\u0445\u0440\u0430\u043D\u044F\u0439\u0442\u0435 \u043F\u043E\u0437\u0438\u0446\u0438\u044E \u0438 \u0434\u043E 200 \u0442\u0440\u0435\u043A\u043E\u0432, \u043F\u043E\u043A\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u0430 \u043D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435. \u041D\u0430 \u0434\u0440\u0443\u0433\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \u00AB\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0437\u0434\u0435\u0441\u044C\u00BB."),
@@ -229,9 +331,47 @@ export function ListenControls(props) {
                         h("button", { class: "link", disabled: busy, onClick: () => { if (confirm("Удалить сохранённую очередь со всех устройств и остановить синхронизацию?"))
                                 void run("clear"); } }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435")),
                     h("button", { class: "ghost", disabled: busy || !props.queue.length, onClick: () => void run("sync") }, "\u0421\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u044C \u0441 \u044D\u0442\u043E\u0433\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"),
+                    h("label", null,
+                        h("input", { type: "checkbox", checked: auto, onChange: e => {
+                                const enabled = e.currentTarget.checked;
+                                try {
+                                    localStorage.setItem(key, enabled ? "1" : "0");
+                                    setAuto(enabled);
+                                    if (!enabled) {
+                                        localStorage.removeItem(key + "-audio");
+                                        setSound(false);
+                                    }
+                                }
+                                catch {
+                                    setMessage("Браузер запретил сохранение настройки.");
+                                }
+                            } }),
+                        " \u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0442\u044C \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u0438 \u043F\u043E\u0437\u0438\u0446\u0438\u044E \u0438\u0437 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u043C\u0443\u0437\u044B\u043A\u0438 \u0437\u0434\u0435\u0441\u044C"),
+                    auto && h("label", null,
+                        h("input", { type: "checkbox", checked: sound, onChange: e => {
+                                const enabled = e.currentTarget.checked;
+                                try {
+                                    localStorage.setItem(key + "-audio", enabled ? "1" : "0");
+                                    setSound(enabled);
+                                }
+                                catch {
+                                    setMessage("Браузер запретил сохранение настройки.");
+                                }
+                            } }),
+                        " \u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u0442\u044C \u0441\u043E \u0437\u0432\u0443\u043A\u043E\u043C, \u0435\u0441\u043B\u0438 \u043C\u0443\u0437\u044B\u043A\u0430 \u0438\u0433\u0440\u0430\u043B\u0430 \u0432 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 10 \u043C\u0438\u043D\u0443\u0442"),
+                    h("small", null, "\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0435 \u0441\u0435\u0430\u043D\u0441\u044B \u043D\u0435 \u043F\u0435\u0440\u0435\u0445\u0432\u0430\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F. \u0411\u0440\u0430\u0443\u0437\u0435\u0440 \u043C\u043E\u0436\u0435\u0442 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u044C \u043D\u0430\u0436\u0430\u0442\u044C \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u0435."),
                     h("strong", null, "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435"),
                     h("small", null, "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044E \u0441 \u0434\u0440\u0443\u0437\u044C\u044F\u043C\u0438, \u0447\u0442\u043E\u0431\u044B \u043E\u043D\u0438 \u0432\u0438\u0434\u0435\u043B\u0438 \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0442\u0440\u0435\u043A \u0438 \u043C\u043E\u0433\u043B\u0438 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u044C\u0441\u044F. \u041E\u0447\u0435\u0440\u0435\u0434\u044C \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F \u043B\u0438\u0447\u043D\u043E\u0439. \u0421\u0435\u0430\u043D\u0441 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0441\u044F \u043F\u0440\u0438 \u0441\u043A\u0440\u044B\u0442\u0438\u0438 \u0432\u043A\u043B\u0430\u0434\u043A\u0438."),
                     h("button", { class: "ghost", disabled: busy || !props.queue.length, onClick: () => void run("share") }, "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0434\u043B\u044F \u0434\u0440\u0443\u0437\u0435\u0439"),
+                    candidates.length >= 2 && h("details", null,
+                        h("summary", null, "\u041A\u043E\u043C\u043D\u0430\u0442\u0430 \u0441 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u0435\u043C"),
+                        h("p", null, "\u0414\u043E \u0441\u043C\u0435\u043D\u044B \u0442\u0440\u0435\u043A\u0430 \u0434\u0440\u0443\u0437\u044C\u044F \u0442\u0430\u043A\u0436\u0435 \u0443\u0432\u0438\u0434\u044F\u0442 \u044D\u0442\u0438 \u0432\u0430\u0440\u0438\u0430\u043D\u0442\u044B. \u041B\u0438\u0434\u0435\u0440 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0441\u0442\u0430\u043D\u0435\u0442 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u043C \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438."),
+                        h("ol", null, candidates.map(t => h("li", { key: t.id },
+                            t.artist,
+                            " \u2014 ",
+                            t.title))),
+                        h("button", { class: "ghost", disabled: busy, onClick: () => void run("room") }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u043E\u043C\u043D\u0430\u0442\u0443 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u0435")),
+                    props.queue.length > 0 && candidates.length < 2 && h("small", null, "\u0414\u043B\u044F \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u0435\u0449\u0451 \u0434\u0432\u0430 \u0440\u0430\u0437\u043D\u044B\u0445 \u0442\u0440\u0435\u043A\u0430."),
                     !props.queue.length && h("small", { class: "muted" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0440\u0435\u043A \u0432 \u043F\u043B\u0435\u0435\u0440\u0435."),
                     data?.friends.map(f => h("button", { key: f.id, class: "ghost", disabled: busy, onClick: () => void run(f) },
                         "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0441 \u0434\u0440\u0443\u0433\u043E\u043C \u00B7 ",

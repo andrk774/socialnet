@@ -1,10 +1,12 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { Hours, Comparison, Demographics, AudienceChoice } from "./audience-insights.js";
 import { get, post } from "./api.js";
 import { Loading, ErrorLine, useLoad } from "./ui.js";
-const names = { age: "Возраст", gender: "Пол", country: "Страны", region: "Регионы", city: "Города", sections: "Время в разделах, мин", platform: "Платформы", model: "Модели телефонов", os: "Операционные системы", version: "Версии приложения" };
+const names = { registration: "Источники регистраций", traffic: "Источники сеансов", departure: "Причины ухода", age: "Возраст", gender: "Пол", country: "Страны", region: "Регионы", city: "Города", sections: "Время в разделах, мин", platform: "Платформы", model: "Модели телефонов", os: "Операционные системы", version: "Версии приложения" };
 const section = { feed: "Лента", music: "Музыка", clips: "Клипы", messages: "Сообщения", video: "Видео", search: "Поиск", profile: "Профиль", groups: "Сообщества", other: "Другие разделы" };
-const label = (g) => g.kind === "sections" ? section[g.label] || "Другие разделы" : g.label;
+const channels = { direct: "Прямой переход", mail: "Почта", search: "Поиск", other: "Другое", social: "Соцсети", invite: "Приглашение", unknown: "Без данных", privacy: "Приватность", quality: "Стабильность", time: "Занимает много времени", unused: "Больше не пользуюсь", content: "Контент" };
+const label = (g) => g.kind === "sections" ? section[g.label] || "Другие разделы" : ["traffic", "registration", "departure"].includes(g.kind) ? channels[g.label] || "Без данных" : g.label;
 const num = (n) => n === null ? "—" : n.toLocaleString("ru-RU");
 const percent = (n, d) => d ? num(Math.round(n / d * 1000) / 10) + "%" : "—";
 const short = (d) => d.slice(8, 10) + "." + d.slice(5, 7);
@@ -35,10 +37,13 @@ function exportExcel(a, days) {
         return '<Worksheet ss:Name="' + name + '"><Table>' + columns + rows.map(row => '<Row>' + row.map(v => '<Cell><Data ss:Type="' + (typeof v === "number" ? "Number" : "String") + '">' + esc(String(v ?? "—")) + '</Data></Cell>').join("") + '</Row>').join("") + '</Table></Worksheet>';
     }
     const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
-        sheet("Сводка", [["Показатель", "Значение"], ["Период, дней UTC", days], ["Пользователи", a.total], ["Возраст известен", a.age_count], ["Средний возраст", a.mean_age], ["Активные за 7 дней", a.week], ["Активные за 30 дней", a.month], ["Участники измерения", a.reporters], ["Минут за активный день", a.mean_minutes]]) +
+        sheet("Сводка", [["Показатель", "Значение"], ["Период, дней UTC", days], ["Пользователи", a.total], ["Возраст известен", a.age_count], ["Средний возраст", a.mean_age], ["Заполненность, %", a.completeness], ["Согласие на статистику", a.participating], ["Активные за 7 дней", a.week], ["Активные за 30 дней", a.month], ["Участники измерения", a.reporters], ["Минут за активный день", a.mean_minutes]]) +
         sheet("Распределение", [["Группа", "Категория", "Значение"], ...a.groups.map(g => [names[g.kind], label(g), g.count])]) +
         sheet("Активность", [["Дата UTC", "Посетители", "Новые аккаунты"], ...a.series.map(r => [r.d, r.active, r.joined])]) +
-        sheet("Возвращаемость", [["День", "Группа", "Вернулись", "Доля"], ...a.retention.map(r => [r.n, r.cohort, r.returned, percent(r.returned, r.cohort)])]) + '</Workbook>';
+        sheet("Возвращаемость", [["День", "Группа", "Вернулись", "Доля"], ...a.retention.map(r => [r.n, r.cohort, r.returned, percent(r.returned, r.cohort)])]) +
+        sheet("По часам", [["День недели, пн = 1", "Час UTC", "Сеансы"], ...(a.hours || []).map(r => [r.weekday, r.hour, r.sessions])]) +
+        sheet("Возраст и пол", [["Возраст", "Пол", "Человек"], ...(a.mix || []).map(g => [g.band, g.gender, g.size])]) +
+        sheet("Периоды", [["Период", "Посетители", "Регистрации", "Удаления"], ...(a.comparison || []).map((w, i) => [i ? "Предыдущий" : "Текущий", w.active, w.joined, w.departed]), ...(a.weeks || []).map(w => [w.monday, w.active, w.joined, w.departed])]) + '</Workbook>';
     const url = URL.createObjectURL(new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
@@ -67,7 +72,7 @@ function Report({ days }) {
         return h(Loading, null);
     function group(kind) {
         const rows = a.groups.filter(g => g.kind === kind);
-        const population = kind === "sections" ? rows.reduce((n, g) => n + g.count, 0) : ["model", "os", "version", "platform"].includes(kind) ? a.reporters : a.total;
+        const population = ["sections", "traffic", "registration", "departure"].includes(kind) ? rows.reduce((n, g) => n + g.count, 0) : ["model", "os", "version", "platform"].includes(kind) ? a.reporters : a.total;
         return h("article", { key: kind },
             h("h3", null, names[kind]),
             !rows.length && h("p", null, "\u041D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445 \u0437\u0430 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u043F\u0435\u0440\u0438\u043E\u0434."),
@@ -107,13 +112,20 @@ function Report({ days }) {
                     h("progress", { "aria-label": "День " + r.n, value: r.returned, max: r.cohort || 1 }))),
                 h("small", null, "\u0418\u0437 \u0442\u0435\u0445, \u043A\u0442\u043E \u0431\u044B\u043B \u0430\u043A\u0442\u0438\u0432\u0435\u043D \u0432 \u0434\u0435\u043D\u044C \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0438. \u0412 \u0440\u0430\u0441\u0447\u0451\u0442\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043D\u043D\u044B\u0435 \u0434\u043D\u0438 UTC."))),
         h("p", null, "\u0417\u0430 7 \u0438 30 \u0434\u043D\u0435\u0439 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C. \u041D\u0430 \u0433\u0440\u0430\u0444\u0438\u043A\u0435 \u043F\u043E\u0441\u0435\u0449\u0435\u043D\u0438\u0439 \u0438 \u0432 \u0440\u0430\u0441\u0447\u0451\u0442\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u043E\u0432 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442\u0441\u044F \u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0441\u0435\u0430\u043D\u0441\u044B \u0441\u0430\u0439\u0442\u0430 \u0438 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F."),
+        h("div", { class: "au-grid" },
+            h(Comparison, { a: a, days: days }),
+            h(Hours, { a: a })),
+        h("h3", null, "\u041F\u0435\u0440\u0435\u0445\u043E\u0434\u044B \u0438 \u0443\u0445\u043E\u0434"),
+        h("p", null, "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0438 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0439 \u0438 \u0434\u043E\u0431\u0440\u043E\u0432\u043E\u043B\u044C\u043D\u044B\u0435 \u043E\u0442\u0432\u0435\u0442\u044B \u043F\u0440\u0438 \u0443\u0434\u0430\u043B\u0435\u043D\u0438\u0438 \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u0441 \u0437\u0430\u043F\u0443\u0441\u043A\u0430 \u043E\u0442\u0447\u0451\u0442\u0430. \u0423 \u0441\u0442\u0430\u0440\u044B\u0445 \u043A\u043B\u0438\u0435\u043D\u0442\u043E\u0432 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043D."),
+        h("div", { class: "au-grid" }, ["traffic", "registration", "departure"].map(group)),
         h("h3", null, "\u041F\u0440\u043E\u0444\u0438\u043B\u0438"),
         h("p", null,
             "\u0412\u043E\u0437\u0440\u0430\u0441\u0442 \u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043D \u0443 ",
             num(a.age_count),
             " \u0438\u0437 ",
             num(a.total),
-            ". \u041F\u043E\u043B \u0438 \u0433\u0435\u043E\u0433\u0440\u0430\u0444\u0438\u044F \u0431\u0435\u0440\u0443\u0442\u0441\u044F \u0438\u0437 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u043F\u0440\u043E\u0444\u0438\u043B\u0435\u0439. \u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E \u0434\u043E 15 \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0439 \u0432 \u043A\u0430\u0436\u0434\u043E\u0439 \u0433\u0440\u0443\u043F\u043F\u0435."),
+            ". \u0412\u043E\u0437\u0440\u0430\u0441\u0442 \u0438 \u043F\u043E\u043B \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0441 \u0441\u043E\u0433\u043B\u0430\u0441\u0438\u044F. \u0414\u043B\u044F \u043D\u0438\u0445 \u043F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u0433\u0440\u0443\u043F\u043F\u044B \u043E\u0442 5 \u0447\u0435\u043B\u043E\u0432\u0435\u043A. \u0413\u0435\u043E\u0433\u0440\u0430\u0444\u0438\u044F \u0431\u0435\u0440\u0451\u0442\u0441\u044F \u0438\u0437 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u043F\u0440\u043E\u0444\u0438\u043B\u0435\u0439. \u0412 \u0441\u043F\u0438\u0441\u043A\u0430\u0445 \u0434\u043E 15 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0439."),
+        a.completeness !== undefined && h(Demographics, { a: a }),
         h("div", { class: "au-grid" }, ["age", "gender", "country", "region", "city"].map(group)),
         h("h3", null, "\u0423\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u0438 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u0435"),
         h("p", null,
@@ -173,6 +185,7 @@ export function UsagePreference({ id }) {
     const [on, set] = useState(enabled(id));
     const [error, fail] = useState(false);
     return h("div", null,
+        h(AudienceChoice, null),
         h("label", null,
             h("input", { type: "checkbox", checked: on, onChange: e => {
                     const v = e.currentTarget.checked;

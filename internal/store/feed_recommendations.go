@@ -2,10 +2,20 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"math"
 	"sort"
+	"strconv"
 	"time"
 )
+
+const recommendationExclusions = ` AND NOT (p.author_id=ANY(COALESCE(fp.hidden_authors,'{}')))
+ AND NOT EXISTS(SELECT 1 FROM unnest(fp.hidden_words) word WHERE strpos(lower(p.text),word)>0)
+ AND NOT EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
+ WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.hidden_topics,'{}')))
+ AND NOT EXISTS(SELECT 1 FROM feed_hidden_posts fh WHERE fh.user_id=$1 AND fh.post_id=p.id)
+`
 
 type recommendationSignal struct {
 	topics, likedTopics int
@@ -17,13 +27,7 @@ type recommendationSignal struct {
 // Every candidate passes the same visibility and explicit exclusions as FeedMode.
 func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit int) ([]Post, error) {
 	posts, err := s.queryPosts(ctx, postSelect+` LEFT JOIN feed_preferences fp ON fp.user_id=$1
- WHERE p.id<$2 AND p.author_id<>$1 AND `+postVisible+trialDistribution+`
- AND NOT (p.author_id=ANY(COALESCE(fp.hidden_authors,'{}')))
- AND NOT EXISTS(SELECT 1 FROM unnest(fp.hidden_words) word WHERE strpos(lower(p.text),word)>0)
- AND NOT EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
- WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.hidden_topics,'{}')))
- AND NOT EXISTS(SELECT 1 FROM feed_hidden_posts fh WHERE fh.user_id=$1 AND fh.post_id=p.id)
- ORDER BY p.id DESC LIMIT $3`, viewer, before, limit)
+ WHERE p.id<$2 AND p.author_id<>$1 AND `+postVisible+trialDistribution+recommendationExclusions+` ORDER BY p.id DESC LIMIT $3`, viewer, before, limit)
 	if err != nil || len(posts) == 0 {
 		return posts, err
 	}
@@ -35,7 +39,7 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
  SELECT p.id,p.author_id,p.community_id FROM post_likes l JOIN posts p ON p.id=l.post_id
  WHERE l.user_id=$1 AND p.deleted_at IS NULL AND p.hidden_at IS NULL ORDER BY l.post_id DESC LIMIT 200
  ), liked_tags AS (SELECT DISTINCT ph.hashtag_id FROM post_hashtags ph JOIN recent_likes l ON l.id=ph.post_id)
- SELECT p.id,
+ SELECT p.id,rp.mode,rp.rollout,
  (SELECT count(*) FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
  WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.topics,'{}'))),
  (SELECT count(*) FROM post_hashtags ph JOIN liked_tags lt ON lt.hashtag_id=ph.hashtag_id WHERE ph.post_id=p.id),
@@ -43,16 +47,18 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
  (p.community_id IS NOT NULL AND l.community_id=p.community_id) OR
  (p.community_id IS NULL AND l.community_id IS NULL AND l.author_id=p.author_id)),
  EXISTS(SELECT 1 FROM post_views v WHERE v.post_id=p.id AND v.user_id=$1)
- FROM posts p LEFT JOIN feed_preferences fp ON fp.user_id=$1 WHERE p.id=ANY($2)`, viewer, ids)
+ FROM posts p CROSS JOIN recommendation_policy rp LEFT JOIN feed_preferences fp ON fp.user_id=$1 WHERE p.id=ANY($2)`, viewer, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	signals := map[int64]recommendationSignal{}
+	var mode string
+	var rollout int
 	for rows.Next() {
 		var id int64
 		var v recommendationSignal
-		if err = rows.Scan(&id, &v.topics, &v.likedTopics, &v.familiar, &v.seen); err != nil {
+		if err = rows.Scan(&id, &mode, &rollout, &v.topics, &v.likedTopics, &v.familiar, &v.seen); err != nil {
 			return nil, err
 		}
 		signals[id] = v
@@ -60,10 +66,30 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return rankRecommendedPosts(posts, signals, time.Now()), nil
+	// Apply the experiment only after visibility and paging. If a candidate
+	// concurrently disappeared the query can be empty; retain the default.
+	penalty := 3
+	if recommendationBucket(viewer) < rollout {
+		switch mode {
+		case "recent":
+			for i := range posts {
+				posts[i].RecommendationReason = "Сначала свежие"
+			}
+			return posts, nil
+		case "diverse":
+			penalty = 12
+		}
+	}
+	return rankRecommendedPosts(posts, signals, time.Now(), penalty), nil
 }
 
-func rankRecommendedPosts(posts []Post, signals map[int64]recommendationSignal, now time.Time) []Post {
+// Expanding an experiment must not move previous participants out of it.
+func recommendationBucket(viewer int64) int {
+	sum := sha256.Sum256([]byte("socialnet/feed/v1/" + strconv.FormatInt(viewer, 10)))
+	return int(binary.BigEndian.Uint32(sum[:4]) % 100)
+}
+
+func rankRecommendedPosts(posts []Post, signals map[int64]recommendationSignal, now time.Time, penalty int) []Post {
 	scores := make(map[int64]float64, len(posts))
 	for i := range posts {
 		p := &posts[i]
@@ -104,7 +130,7 @@ func rankRecommendedPosts(posts []Post, signals map[int64]recommendationSignal, 
 	for i := range posts {
 		sort.SliceStable(posts[i:], func(a, b int) bool {
 			x, y := posts[i+a], posts[i+b]
-			sx, sy := scores[x.ID]-float64(3*sources[source(x)]), scores[y.ID]-float64(3*sources[source(y)])
+			sx, sy := scores[x.ID]-float64(penalty*sources[source(x)]), scores[y.ID]-float64(penalty*sources[source(y)])
 			if sx == sy {
 				return x.ID > y.ID
 			}

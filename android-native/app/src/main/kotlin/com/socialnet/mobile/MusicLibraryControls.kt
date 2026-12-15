@@ -23,8 +23,8 @@ import org.json.JSONObject
 
 internal fun musicEntry(t:JSONObject)=MusicLibraryEntry(t.optString("id"),t.optString("title"),t.optString("artist"),t.optLong("duration_sec").coerceAtLeast(0))
 internal fun musicRows(rows:List<JSONObject>,query:String,order:MusicOrder):List<JSONObject>{val byId=rows.associateBy{it.optString("id")};return filterMusic(rows.map(::musicEntry),query,order).mapNotNull{byId[it.id]}}
-internal fun shareMusic(context:android.content.Context,t:JSONObject){
- val text=t.optString("artist")+" — "+t.optString("title")+"\n"+MusicLinks.share(BuildConfig.SERVER_URL,t.getString("id"))
+internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<Int,Int>?=null){
+ val text=t.optString("artist")+" — "+t.optString("title")+"\n"+MusicLinks.share(BuildConfig.SERVER_URL,t.getString("id"))+clip?.let{"&start=${it.first}&end=${it.second}"}.orEmpty()
  context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"Поделиться треком"))
 }
 

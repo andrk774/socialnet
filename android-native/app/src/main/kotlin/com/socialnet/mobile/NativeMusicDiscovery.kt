@@ -67,11 +67,23 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
  val mix=remember(mine,suggestions,hidden,mode){
   mixPool(mine,suggestions.discoveries,hidden,mode){it.optString("id")}
  }
- val choices=listOf(
+ val moods = listOf(
+  "Для отдыха" to "chill|acoustic|акустик|relax|lounge|джаз|jazz|lo[ -]?fi|спокой|колыбель",
+  "Для тренировки" to "workout|energy|метал|рок|rock|metal|hardstyle|спорт|драйв",
+  "Для танцев" to "dance|remix|ремикс|танц|дискотек|house|disco|клубн|электроника",
+  "Для концентрации" to "instrumental|инструментал|классик|piano|пианино|сонат|ambient|эмбиент"
+ ).map { (title,pattern) ->
+  val test=Regex(pattern,RegexOption.IGNORE_CASE)
+  title to ranked.filter{t->
+   val id=t.optString("id")
+   test.containsMatchIn(t.optString("title")+" "+(tags[id]?:accountGenres[id].orEmpty()))
+  }.take(30)
+ }
+ val choices=(moods+listOf(
   stringResource(R.string.library_for_you) to ranked.take(30),
   stringResource(R.string.library_discoveries) to suggestions.discoveries.take(30),
   stringResource(R.string.library_daily) to ranked.take(80).sortedBy{discoveryScore(it.optString("id"),seed)}.take(30)
- ).filter{it.second.isNotEmpty()}
+ )).filter{it.second.isNotEmpty()}
  val recentTitle=stringResource(R.string.library_recent)
  Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
   MusicMixHeader(mode,!busy&&error.isBlank()&&mix.isNotEmpty(),!busy,user.isNotBlank(),onMode={
@@ -82,6 +94,7 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
  }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(horizontal=16.dp,vertical=12.dp)){
  MusicInsights(api,user,session,onFull)
+ if (user.isNotEmpty()) MusicConcerts(api,user)
  if(choices.isNotEmpty()){
   Text(stringResource(R.string.library_picks),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
   Text(stringResource(R.string.music_insights_about_picks),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -115,5 +128,30 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
     }
    }
   }
+ }
+}
+
+@Composable private fun MusicConcerts(api: SocialnetApi, owner: String) {
+ var open by remember(owner) { mutableStateOf(false) }
+ var items by remember(owner) { mutableStateOf<List<JSONObject>?>(null) }
+ var error by remember(owner) { mutableStateOf("") }
+ OutlinedButton(onClick = { open = !open }) { Text(if(open) "Скрыть афишу" else "Моя афиша концертов") }
+ if(!open)return
+ LaunchedEffect(owner) {
+  error = ""
+  items = null
+  try {
+   items = api.request("/music/concerts", allowOffline=false).objectItems().filter {
+    it.optString("date") >= java.time.LocalDate.now().toString()
+   }
+  } catch(e: CancellationException) { throw e }
+  catch(e: Exception) { error = mobileOperationError(e) }
+ }
+ Text("Анонсы по вашей библиотеке и подпискам от авторов загрузок", style=MaterialTheme.typography.bodySmall)
+ if(error.isNotBlank()) Text(error, color=MaterialTheme.colorScheme.error)
+ else if(items==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+ else if(items.isNullOrEmpty()) Text("Ближайших концертов пока нет.")
+ else items.orEmpty().forEach {
+  Text(it.optString("artist")+" · "+it.optString("date")+"\n"+it.optString("place")+" · "+it.optString("venue"))
  }
 }

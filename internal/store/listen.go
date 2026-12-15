@@ -16,14 +16,16 @@ type ListenSave struct {
 	Playing    bool     `json:"playing"`
 	Sharing    bool     `json:"sharing"`
 	Revision   string   `json:"revision,omitempty"`
+	Poll       []string `json:"poll,omitempty"`
 }
 type ListenState struct {
-	Tracks     []Track `json:"tracks"`
-	Index      int     `json:"index"`
-	PositionMS int     `json:"position_ms"`
-	Playing    bool    `json:"playing"`
-	Sharing    bool    `json:"sharing"`
-	Revision   string  `json:"revision"`
+	Tracks      []Track `json:"tracks"`
+	Index       int     `json:"index"`
+	PositionMS  int     `json:"position_ms"`
+	Playing     bool    `json:"playing"`
+	Sharing     bool    `json:"sharing"`
+	Revision    string  `json:"revision"`
+	ResumeAudio bool    `json:"resume_audio,omitempty"`
 }
 type ListenFriend struct {
 	ID   int64  `json:"id"`
@@ -55,20 +57,35 @@ func (s *Store) SaveListen(ctx context.Context, me int64, v ListenSave) (string,
 	if v.Sharing && !allowed {
 		return "", ErrListenPrivate
 	}
+	if len(v.Poll) == 0 {
+		v.Poll = nil
+	} else {
+		var eligible int
+		err = s.pool.QueryRow(ctx, "SELECT count(*) FROM tracks WHERE id=ANY($1::text[]::uuid[]) AND removed_at IS NULL", v.Poll).Scan(&eligible)
+		if err != nil {
+			return "", err
+		}
+		if eligible != len(v.Poll) {
+			return "", ErrNotFound
+		}
+	}
 	if v.Revision == "" {
 		err = s.pool.QueryRow(ctx, `
-            INSERT INTO music_listen (user_id, ids, selected, position_ms, playing, sharing)
-            VALUES ($1,$2::text[]::uuid[],$3,$4,$5,$6)
+            INSERT INTO music_listen (user_id, ids, selected, position_ms, playing, sharing, poll)
+            VALUES ($1,$2::text[]::uuid[],$3,$4,$5,$6,$7::text[]::uuid[])
             ON CONFLICT (user_id) DO UPDATE SET ids=excluded.ids, selected=excluded.selected,
                 position_ms=excluded.position_ms, playing=excluded.playing, sharing=excluded.sharing,
-                revision=excluded.revision, saved_at=now()
-            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing).Scan(&revision)
+                poll=excluded.poll,poll_round=excluded.poll_round, revision=excluded.revision, saved_at=now()
+            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Poll).Scan(&revision)
 	} else {
 		err = s.pool.QueryRow(ctx, `
             UPDATE music_listen SET ids=$2::text[]::uuid[], selected=$3, position_ms=$4,
-                playing=$5, sharing=$6, revision=gen_random_uuid(), saved_at=now()
+                playing=$5, sharing=$6, revision=gen_random_uuid(), saved_at=now(),poll=$8::text[]::uuid[],
+                poll_round=CASE WHEN poll IS NOT DISTINCT FROM $8::text[]::uuid[]
+                  AND ids[selected+1]=$9::uuid AND saved_at>now()-interval '18 seconds'
+                  THEN poll_round ELSE gen_random_uuid() END
             WHERE user_id=$1 AND revision=$7::uuid
-            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Revision).Scan(&revision)
+            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Revision, v.Poll, v.IDs[v.Index]).Scan(&revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", ErrConflict
 		}
@@ -102,8 +119,9 @@ func (s *Store) ListenState(ctx context.Context, me int64) (*ListenState, error)
 	err := s.pool.QueryRow(ctx, `
         SELECT ids::text[], selected, position_ms, playing AND `+listenFresh+`,
                sharing AND `+listenFresh+`, revision::text,
+               playing AND NOT sharing AND NOT (`+listenFresh+`) AND saved_at>now()-interval '10 minutes',
                LEAST(18000,extract(epoch FROM now()-saved_at)*1000)::int
-        FROM music_listen l WHERE user_id=$1`, me).Scan(&ids, &selected, &state.PositionMS, &state.Playing, &state.Sharing, &state.Revision, &age)
+        FROM music_listen l WHERE user_id=$1`, me).Scan(&ids, &selected, &state.PositionMS, &state.Playing, &state.Sharing, &state.Revision, &state.ResumeAudio, &age)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -136,7 +154,7 @@ func (s *Store) ListenState(ctx context.Context, me int64) (*ListenState, error)
 		state.PositionMS = listenPosition(state.PositionMS, age, t.DurationSec, state.Playing)
 	} else {
 		state.Index = min(state.Index, len(state.Tracks)-1)
-		state.PositionMS, state.Playing, state.Sharing = 0, false, false
+		state.PositionMS, state.Playing, state.Sharing, state.ResumeAudio = 0, false, false, false
 	}
 	return &state, nil
 }

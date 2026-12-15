@@ -35,6 +35,20 @@ fun moveMusic(ids:List<String>,id:String,delta:Int):List<String>{val from=ids.in
 object MusicLinks {
  private val uuid=Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
  fun share(base:String,id:String):String {require(uuid.matches(id));return base.trimEnd('/')+"/music?track="+id.lowercase(Locale.ROOT)}
+ fun request(url:String?,base:String):String? {
+  val id=track(url,base)?:return null
+  val query=URI(url).rawQuery.orEmpty().split('&').filter{it.startsWith("start=")||it.startsWith("end=")}
+  val clip=fragment(id+"?"+query.joinToString("&"),86400)?:return id
+  return "$id?start=${clip.first}&end=${clip.second}"
+ }
+ fun fragment(request:String,length:Int):Pair<Int,Int>? {
+  val parts=request.substringAfter('?', "").split('&')
+  fun read(name:String)=parts.singleOrNull{it.startsWith("$name=")}
+   ?.substringAfter('=')?.takeIf{it.matches(Regex("[0-9]{1,5}"))}?.toIntOrNull()
+  val start=read("start")?:return null
+  val end=read("end")?:return null
+  return if(end<=length && end-start in 1..90)start to end else null
+ }
  fun track(url:String?,base:String):String?=runCatching{
   val u=URI(url?:return null);val b=URI(base)
   if(u.scheme!="https"||!u.host.equals(b.host,true)||u.port!=b.port||u.userInfo!=null||u.path!="/music"||u.fragment!=null)return null

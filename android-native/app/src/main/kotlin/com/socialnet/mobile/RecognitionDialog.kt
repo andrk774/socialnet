@@ -27,6 +27,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import kotlinx.coroutines.*
+import org.json.JSONArray
 import org.json.JSONObject
 
 @SuppressLint("MissingPermission") // Permission is checked immediately before opening the recorder.
@@ -83,6 +84,14 @@ internal fun MusicRecognitionDialog(
     onFull: () -> Unit
 ) {
     val context = LocalContext.current
+    val owner = session.offline?.owner
+    val prefs = remember { context.getSharedPreferences("music-recognition", Context.MODE_PRIVATE) }
+    val historyKey = "tracks-$owner"
+    var saveHistory by remember(owner) { mutableStateOf(owner != null && prefs.getBoolean("enabled-$owner", false)) }
+    var history by remember(owner) { mutableStateOf(runCatching {
+        val items = JSONArray(prefs.getString(historyKey, "[]") ?: "[]")
+        (0 until minOf(items.length(), 30)).map { items.getJSONObject(it) }
+    }.getOrDefault(emptyList())) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
@@ -125,7 +134,15 @@ internal fun MusicRecognitionDialog(
                 val query = JSONObject().put("fingerprint", Base64.encodeToString(fingerprint, Base64.NO_WRAP))
                 val response = api.request("/music/recognize", query, allowOffline = false)
                 ensureActive()
+                if (owner != session.offline?.owner) return@launch
                 result = response.optJSONObject("track")
+                val track = result
+                if (saveHistory && owner != null && track != null) {
+                    val entry = JSONObject().put("id", track.getString("id"))
+                        .put("artist", track.optString("artist")).put("title", track.optString("title"))
+                    history = (listOf(entry) + history).distinctBy { it.optString("id") }.take(30)
+                    prefs.edit().putString(historyKey, JSONArray(history).toString()).apply()
+                }
                 status = when {
                     result != null -> context.getString(R.string.recognition_match)
                     response.optInt("indexed") == 0 -> context.getString(R.string.recognition_preparing)
@@ -170,6 +187,36 @@ internal fun MusicRecognitionDialog(
                     if (samples < RecognitionFingerprint.SAMPLES) {
                         LinearProgressIndicator(progress = { samples.toFloat() / RecognitionFingerprint.SAMPLES }, modifier = Modifier.fillMaxWidth())
                     } else LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (job == null && owner != null && result == null) {
+                    Row {
+                        Checkbox(checked = saveHistory, onCheckedChange = {
+                            saveHistory = it
+                            prefs.edit().putBoolean("enabled-$owner", it).apply()
+                        })
+                        Text(stringResource(R.string.recognition_save_history), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (history.isNotEmpty()) {
+                        TextButton(onClick = {
+                            prefs.edit().remove(historyKey).apply()
+                            history = emptyList()
+                        }) { Text(stringResource(R.string.recognition_clear_history)) }
+                        history.forEach { item ->
+                            TextButton(onClick = {
+                                job = scope.launch {
+                                    try {
+                                        val track = api.request("/tracks/" + item.getString("id"), allowOffline = false)
+                                        if (session.offline?.owner == owner) {
+                                            result = track
+                                            status = context.getString(R.string.recognition_source)
+                                        }
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) { status = mobileOperationError(e) }
+                                    finally { job = null }
+                                }
+                            }) { Text(item.optString("artist") + " — " + item.optString("title")) }
+                        }
+                    }
                 }
                 if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.labelLarge)
                 result?.let { track ->

@@ -2,7 +2,9 @@ import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fileSize, get, patch, saveFile, upload } from "./api.js";
 import { Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
+import { useMe } from "./session.js";
 export function DocumentsPage() {
+    const limit = useMe()?.plus ? 100 : 50;
     const [q, setQ] = useState(""), [search, setSearch] = useState(""), [kind, setKind] = useState("all"), [busy, setBusy] = useState(false), [error, setError] = useState(null), [loading, setLoading] = useState(false);
     useEffect(() => { const timer = setTimeout(() => setSearch(q.trim()), 250); return () => clearTimeout(timer); }, [q]);
     const key = `${kind}:${search}`;
@@ -14,8 +16,8 @@ export function DocumentsPage() {
     async function add(files) { if (!files || busy)
         return; setBusy(true); setError(null); try {
         for (const f of Array.from(files)) {
-            if (f.size > 50 * 1024 * 1024)
-                throw new Error(`Файл «${f.name}» превышает 50 МБ.`);
+            if (f.size > limit * 1024 * 1024)
+                throw new Error(`Файл «${f.name}» превышает ${limit} МБ.`);
             await upload("/documents", f);
         }
     }
@@ -83,6 +85,9 @@ export function DocumentsPage() {
                         h("button", { onClick: () => rename(d) }, "\u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u0442\u044C"),
                         h("button", { class: "danger", onClick: () => remove(d) }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C")))))),
             data?.next_cursor && h("button", { class: "ghost", disabled: loading, onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451"),
-            h("p", { class: "muted files-note" }, "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u044B, GIF \u0438 \u0430\u0440\u0445\u0438\u0432\u044B \u2014 \u0434\u043E 50 \u041C\u0411. \u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0444\u0430\u0439\u043B \u043C\u043E\u0433\u0443\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C \u0438\u043B\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u0441 \u043D\u0438\u043C.")),
+            h("p", { class: "muted files-note" },
+                "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442\u044B, GIF \u0438 \u0430\u0440\u0445\u0438\u0432\u044B \u2014 \u0434\u043E ",
+                limit,
+                " \u041C\u0411. \u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0444\u0430\u0439\u043B \u043C\u043E\u0433\u0443\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C \u0438\u043B\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u0441 \u043D\u0438\u043C.")),
         h("nav", { class: "settings-navigation", "aria-label": "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0438 \u0444\u0430\u0439\u043B\u043E\u0432" }, [["all", "Все файлы"], ["text", "Текстовые"], ["gif", "GIF-изображения"], ["archive", "Архивы"]].map(([id, label]) => h("button", { class: kind === id ? "active" : "", "aria-pressed": kind === id, onClick: () => setKind(id) }, label))));
 }

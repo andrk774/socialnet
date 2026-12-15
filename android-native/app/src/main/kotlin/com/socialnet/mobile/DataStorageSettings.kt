@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
  var confirm by remember{mutableStateOf(false)}
  LaunchedEffect(Unit){try{music.activate();ready=true}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось загрузить сведения о кэше"}}
  ConnectionSettingsPage("Данные и память",onBack){
+  DeviceStorage()
   ConnectionSettingsCard("Музыкальный кэш"){
    Text(if(ready)"%.1f МБ".format(music.cacheBytes/1048576.0) else "Загрузка…",style=MaterialTheme.typography.headlineMedium)
    Text("${music.cachedTracks.size} треков в кэше",color=MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,3 +1,4 @@
+import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
 import { AdminSearchHistory } from "./searchhistory.js";
 import {translate as t} from "./i18n.js";
@@ -17,7 +18,7 @@ import { MonetizationTab } from "./monetization.js";
 // со ссылкой на сброс — её получает владелец почты, не администратор.
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Page, UserCard, fullName, get, post, put } from "./api.js";
+import { Page, Post, UserCard, fullName, get, post, put } from "./api.js";
 import { navigate, query } from "./router.js";
 import { me, can } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
@@ -31,11 +32,6 @@ import { ErrorTrackerPage } from "./errortracker.js";
 
 import { ViewCountsAdmin } from "./viewcounts.js";
 
-interface Stats {
-  users: number; users_new_24h: number; users_new_7d: number; active_24h: number; banned: number;
-  posts_24h: number; comments_24h: number; messages_24h: number; open_reports: number; open_alerts: number;
-  new_vulnerability_reports: number; scheduled_posts_pending: number; documents: number; paid_kopecks_30d: number;
-}
 interface AdminUser extends UserCard {
   email: string; role: "user" | "moderator" | "admin"; email_verified: boolean; is_bot: boolean;
   banned_at?: string; ban_reason?: string; created_at: string; last_seen_at?: string;
@@ -54,7 +50,7 @@ interface Alert { id: number; rule: string; subject: string; severity: "low" | "
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
 const tabs = [
- ["stats","Сводка","analytics.read"], ["audience","Аудитория","analytics.read"], ["view-counts","Просмотры","system.manage"], ["users","Пользователи","users.read"],
+ ["stats","Сводка","analytics.read"], ["audience","Аудитория","analytics.read"], ["view-counts","Просмотры","system.manage"], ["recommendations","Рекомендации","system.read"], ["users","Пользователи","users.read"],
  ["reports","Жалобы","reports.read"], ["notices","Предупреждения","notices.manage"],
  ["tickets","Поддержка и ошибки","support.read"], ["localization","Переводы","localization.edit|localization.publish"], ["verification","Верификация","verification.manage"],
  ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
@@ -90,7 +86,8 @@ export function AdminPage() {
       {tab === "live" && <LiveAdmin/>}
       {tab === "maps" && <MapsAdmin/>}
       {tab === "monetization" && <MonetizationTab/>}
-      {tab === "stats" && <StatsTab />}
+      {tab === "stats" && <StatsTab key={me()?.id} user={me()!.id} />}
+      {tab === "recommendations" && <RecommendationPanel/>}
       {tab === "audience" && <AudiencePanel/>}
       {tab === "view-counts" && <ViewCountsAdmin/>}
       {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
@@ -108,38 +105,6 @@ export function AdminPage() {
       {tab === "audit" && <AuditTab />}
       </div>
     </section>
-  );
-}
-
-function StatsTab() {
-  const s = useLoad(() => get<Stats>("/admin/stats"), []);
-  if (s.error) return <ErrorLine error={s.error} />;
-  if (!s.data) return <Loading />;
-  const d = s.data;
-  const tiles: [string, number | string, string?][] = [
-    ["Пользователей", d.users], ["Новых за сутки", d.users_new_24h], ["Новых за неделю", d.users_new_7d],
-    ["Заходили за сутки", d.active_24h], ["Заблокировано", d.banned],
-    ["Записей за сутки", d.posts_24h], ["Комментариев за сутки", d.comments_24h], ["Сообщений за сутки", d.messages_24h],
-    ["Открытых жалоб", d.open_reports, "/admin?tab=reports"], ["Тревог детектора", d.open_alerts, "/admin?tab=alerts"],
-    ["Новых сообщений об уязвимостях", d.new_vulnerability_reports], ["Отложенных записей", d.scheduled_posts_pending],
-    ["Документов", d.documents], ["Оплачено за 30 дней", (d.paid_kopecks_30d / 100).toLocaleString("ru", { style: "currency", currency: "RUB" })],
-  ];
-  return (
-    <>
-    <section class="social-activity" aria-label="Активность за сутки">
-      <h2>Активность за сутки</h2>
-      {([["Регистрации",d.users_new_24h],["Публикации",d.posts_24h],["Комментарии",d.comments_24h],["Сообщения",d.messages_24h]] as const).map(([label,value])=>
-        <div key={label}><span>{label}</span><progress aria-label={label} max={Math.max(1,d.users_new_24h,d.posts_24h,d.comments_24h,d.messages_24h)} value={value}/><strong>{value.toLocaleString("ru")}</strong></div>)}
-    </section>
-    <ul class="tiles">
-      {tiles.map(([label, value, href]) => (
-        <li key={label} class={href && Number(value) > 0 ? "tile attn" : "tile"}>
-          <span class="tile-value">{typeof value === "number" ? value.toLocaleString("ru") : value}</span>
-          {href ? <a href={href}>{label}</a> : <span>{label}</span>}
-        </li>
-      ))}
-    </ul>
-    </>
   );
 }
 
@@ -191,7 +156,7 @@ export function UsersTab() {
         <button class="ghost" disabled={total===null||total===0} onClick={()=>{setSelectAll(true);setSelected([]);}}>Выбрать всех пользователей{total!==null?` (${total})`:""}</button>
         <span role="status">{selectAll?`Выбраны все доступные пользователи (${total})`:`Выбрано: ${selected.length}`}</span>
         <button class="ghost" disabled={!selectAll&&!selected.length} onClick={()=>{setSelectAll(false);setSelected([]);}}>Снять выбор</button>
-        <button class="primary" disabled={!selectAll&&!selected.length} onClick={()=>setBulk(true)}>Уведомить выбранных</button>
+        <button class="primary" disabled={!can("users.manage")||(!selectAll&&!selected.length)} onClick={()=>setBulk(true)}>Уведомить выбранных</button>
       </div>
       {selectAll&&<p class="muted">Все пользователи сайта, включая другие страницы. Заблокированные, удалённые и служебные аккаунты исключены. Список фиксируется при отправке.</p>}
       {batch&&<AdminNotificationProgress key={batch} requestId={batch} onDismiss={()=>{setBatch("");try{sessionStorage.removeItem(batchStorage);}catch{}}}/>}
@@ -208,7 +173,7 @@ export function UsersTab() {
                 <td><span class="admin-email">{u.email}</span>{!u.email_verified && <small class="muted">Не подтверждена</small>}</td>
                 <td><span class={`admin-role-badge role-${u.role}`}>{roleLabel[u.role]}</span></td>
                 <td><Time iso={u.created_at} /></td>
-                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
+                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={!can("users.manage")||u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
               </tr>
             ))}
           </tbody>
@@ -277,6 +242,37 @@ const eventLabel: Record<string, string> = {
   app_revoked: "Доступ приложения отозван", app_created: "Создано приложение", app_secret_rotated: "Новый секрет приложения",
 };
 
+function UserTimeline({ user }: { user: Card }) {
+  const [includePosts, setIncludePosts] = useState(false);
+  const wall = useLoad(() => includePosts
+    ? get<Page<Post>>(`/users/${user.id}/posts?limit=10`)
+    : Promise.resolve({ items: [] as Post[], next_cursor: null }), [includePosts, user.id]);
+  const entries: { at: string; label: string; href?: string }[] = [
+    { at: user.created_at, label: "Регистрация аккаунта" },
+    ...user.recent_security_events.filter(e => e.type !== "register")
+      .map(e => ({ at: e.created_at, label: eventLabel[e.type] ?? e.type })),
+  ];
+  if (user.banned_at) entries.push({ at: user.banned_at, label: "Блокировка аккаунта" });
+  if (includePosts) for (const post of wall.data?.items ?? []) {
+    const kind = post.author.id === user.id ? "Публикация" : "Соавторство";
+    entries.push({ at: post.created_at, label: kind + " № " + post.id, href: "/p/" + post.id });
+  }
+  entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return <details class="admin-timeline">
+    <summary>Хронология действий</summary>
+    <p class="muted">Регистрация, блокировка и последние события безопасности.</p>
+    <label class="row">
+      <input type="checkbox" checked={includePosts} onChange={e => setIncludePosts(e.currentTarget.checked)}/>
+      Добавить последние 10 записей, доступных мне в профиле
+    </label>
+    {includePosts && wall.error != null && <p class="muted">Записи профиля недоступны.</p>}
+    <ol>{entries.map((item, i) => <li key={i}>
+      <time dateTime={item.at}>{new Date(item.at).toLocaleString("ru")}</time>
+      {item.href ? <a href={item.href}>{item.label}</a> : <span>{item.label}</span>}
+    </li>)}</ol>
+  </details>;
+}
+
 function UserCardView({ id }: { id: number }) {
   const card = useLoad(() => get<Card>(`/admin/users/${id}`), [id]);
   const [error, setError] = useState<unknown>(null);
@@ -325,6 +321,7 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Подал жалоб</dt><dd>{u.reports_filed}</dd></div>
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
+      <UserTimeline key={u.id} user={u}/>
       {can("analytics.read") && !u.is_bot && <UserAudience key={id} id={id}/> }
       <AdminSearchHistory key={id} id={id}/>
       <AdminSubscription subscription={u.subscription}/>
@@ -345,7 +342,7 @@ function UserCardView({ id }: { id: number }) {
       <p class="muted">Пароль администратору недоступен: в базе хранится только его необратимый хэш.</p>
       {note && <p class="note" role="status">{note}</p>}
       <ErrorLine error={error} />
-      <div class="row"><h3>Журнал безопасности</h3><button class="ghost" disabled={!u.recent_security_events.length} onClick={() => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.")}>Очистить журнал</button></div>
+      <div class="row"><h3>Журнал безопасности</h3><button class="ghost" disabled={!can("security.manage") || !u.recent_security_events.length} onClick={() => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.")}>Очистить журнал</button></div>
       {u.recent_security_events.length === 0 ? <Empty>Событий нет.</Empty> : (
         <ul class="plain-list">
           {u.recent_security_events.map((e) => (
@@ -404,6 +401,17 @@ function ReportCard({ r }: { r: Report }) {
   );
 }
 
+// Local hints only. Never send report text to an external provider.
+function reportHint(reason:string):string {
+ const groups:[RegExp,string][]=[
+  [/угро[жз]|шантаж|травл|оскорб|harass|threat/iu,"Возможна травля. Проверьте контекст и срочность обращения."],
+  [/мошенн|обман|фишинг|fraud|scam/iu,"Возможно мошенничество. Проверьте содержание публикации и связанные жалобы."],
+  [/спам|рассыл|реклам|spam/iu,"Возможен спам. Сверьте с другими публикациями автора."],
+  [/личн.{0,6}данн|персональн|приватн|privacy/iu,"Вопрос приватности. Проверьте, какие сведения видны другим людям."]
+ ];
+ return groups.find(([match])=>match.test(reason))?.[1]??"Тема не определена. Проверьте материал вручную.";
+}
+
 function ReportsTab() {
   const [status, setStatus] = useState("open");
   const list = useLoad(() => get<Page<Report>>(`/mod/reports?status=${status}&limit=50`), [status]);
@@ -431,7 +439,7 @@ function ReportsTab() {
               <span>
                 <ReportCard r={r} />
                 {r.submitted_excerpt&&<div class="card"><strong>{t("report.unverified")}</strong><blockquote class="staff-message-text">{r.submitted_excerpt}</blockquote></div>}
-                «{r.reason}»<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
+                «{r.reason}»<br /><small class="muted">Подсказка по тексту жалобы · {reportHint(r.reason)}</small><br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
               </span>
               <span class="row tight">
                 {r.status === "open" && r.target_type === "message" && <ReportChat reportId={r.id} />}

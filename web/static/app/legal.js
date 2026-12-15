@@ -73,13 +73,14 @@ export function ConsentGate() {
 export function DeleteAccount() {
     const [open, setOpen] = useState(false);
     const [password, setPassword] = useState("");
+    const [reason, setReason] = useState("");
     const [sure, setSure] = useState("");
     const [error, setError] = useState(null);
     async function submit(e) {
         e.preventDefault();
         setError(null);
         try {
-            await api("DELETE", "/users/me", { password });
+            await api("DELETE", "/users/me", { password, reason });
             await logout().catch(() => { });
             location.assign("/");
         }
@@ -94,6 +95,17 @@ export function DeleteAccount() {
             h("label", null,
                 "\u041F\u0430\u0440\u043E\u043B\u044C",
                 h("input", { type: "password", autoComplete: "current-password", required: true, value: password, onInput: (e) => setPassword(e.target.value) })),
+            h("label", null,
+                "\u041F\u043E\u0447\u0435\u043C\u0443 \u0432\u044B \u0443\u0445\u043E\u0434\u0438\u0442\u0435? \u041E\u0442\u0432\u0435\u0442 \u043F\u043E \u0436\u0435\u043B\u0430\u043D\u0438\u044E",
+                h("select", { value: reason, onChange: e => setReason(e.currentTarget.value) },
+                    h("option", { value: "" }, "\u041D\u0435 \u0445\u043E\u0447\u0443 \u043E\u0442\u0432\u0435\u0447\u0430\u0442\u044C"),
+                    h("option", { value: "unused" }, "\u0411\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0441\u044C"),
+                    h("option", { value: "privacy" }, "\u0411\u0435\u0441\u043F\u043E\u043A\u043E\u0438\u0442 \u043F\u0440\u0438\u0432\u0430\u0442\u043D\u043E\u0441\u0442\u044C"),
+                    h("option", { value: "quality" }, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043D\u0435\u0441\u0442\u0430\u0431\u0438\u043B\u044C\u043D\u043E"),
+                    h("option", { value: "time" }, "\u041E\u0442\u043D\u0438\u043C\u0430\u0435\u0442 \u043C\u043D\u043E\u0433\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438"),
+                    h("option", { value: "content" }, "\u041D\u0435 \u043F\u043E\u0434\u0445\u043E\u0434\u0438\u0442 \u043A\u043E\u043D\u0442\u0435\u043D\u0442"),
+                    h("option", { value: "other" }, "\u0414\u0440\u0443\u0433\u0430\u044F \u043F\u0440\u0438\u0447\u0438\u043D\u0430"))),
+            h("small", null, "\u041F\u043E\u0441\u043B\u0435 \u0443\u0434\u0430\u043B\u0435\u043D\u0438\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u043C \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0431\u0449\u0438\u0439 \u0441\u0447\u0451\u0442\u0447\u0438\u043A \u043E\u0442\u0432\u0435\u0442\u043E\u0432 \u0437\u0430 \u0434\u0435\u043D\u044C."),
             h("label", null,
                 "\u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u00AB\u0443\u0434\u0430\u043B\u0438\u0442\u044C\u00BB",
                 h("input", { value: sure, required: true, onInput: (e) => setSure(e.target.value) })),

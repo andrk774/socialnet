@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del } from "./api.js";
 import { Avatar, Empty, ErrorLine, Loading, duration } from "./ui.js";
 import { Video } from "./posts.js";
+import { ClipEditor } from "./clipeditor.js";
 import { VideoDetails } from "./videodetails.js";
 import { VideosPage } from "./uploads.js";
 import { VideoHistory } from "./videohistory.js";
@@ -74,7 +75,9 @@ export function VideoHub({ userId }) {
                 "\u041C\u043E\u0438 \u0432\u0438\u0434\u0435\u043E")),
         h("nav", { class: "hub-tabs", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0432\u0438\u0434\u0435\u043E" }, [["all", "Главная"], ["subscriptions", "Подписки"], ["saved", "Смотреть позже"], ["history", "История"], ["mine", "Мои видео"]].map(([id, label]) => h("button", { class: tab === id ? "active" : "", "aria-pressed": tab === id, onClick: () => navigate(`/videos?tab=${id}`) }, label))),
         h(ErrorLine, { error: error }),
-        tab === "mine" ? h(VideosPage, { userId: userId }) : tab === "history" ? h(VideoHistory, null) : h(Fragment, null,
+        tab === "mine" ? h(Fragment, null,
+            h(ClipEditor, { userId: userId }),
+            h(VideosPage, { userId: userId })) : tab === "history" ? h(VideoHistory, null) : h(Fragment, null,
             h("form", { class: "hub-search", onSubmit: e => { e.preventDefault(); setSearch(q.trim()); } },
                 h(Icon, { name: "search" }),
                 h("input", { "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0432\u0438\u0434\u0435\u043E", maxLength: 64, placeholder: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0432\u0438\u0434\u0435\u043E \u0438\u043B\u0438 \u0442\u0435\u043A\u0441\u0442 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438", value: q, onInput: e => setQ(e.currentTarget.value) }),

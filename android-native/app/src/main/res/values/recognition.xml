@@ -48,4 +48,6 @@
     <string name="concert_confirm">Снять анонс концерта?</string>
     <string name="concert_remove">Снять</string>
     <string name="concert_headline">Концерт %1$s %2$s</string>
+    <string name="recognition_save_history">Сохранять 30 последних распознанных треков на этом устройстве</string>
+    <string name="recognition_clear_history">Очистить историю распознавания</string>
 </resources>

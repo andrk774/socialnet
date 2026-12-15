@@ -82,6 +82,9 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
         NotificationPreferences(api) { settings = false }
         return
     }
+    LaunchedEffect(rows, busy, error) {
+        if (!busy && error.isBlank()) UpdatesWidget().update(context, rows.count { !it.optBoolean("read") })
+    }
     val shown = rows.filter {
         when (category) {
             1 -> it.optString("type") in listOf("like", "comment", "reply", "mention")

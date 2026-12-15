@@ -18,7 +18,7 @@ func (s *Server) handleEditMessage(w http.ResponseWriter, r *http.Request) {
 	body := "Сообщение удалено"
 	deleting := r.Method == http.MethodDelete
 	restoring := r.Method == http.MethodPost
-	if restoring && !s.canDeliverToChat(w, r, conv, userIDFrom(r.Context())) {
+	if !deleting && (restoring || conv.Channel) && !s.canDeliverToChat(w, r, conv, userIDFrom(r.Context())) {
 		return
 	}
 	if !deleting && !restoring {

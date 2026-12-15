@@ -7,6 +7,17 @@ type Slot={id:number;owner_id:number;title:string;starts_at:string;ends_at:strin
 type Booking=Slot&{slot_id:number;guest_id:number;guest_name:string;owner_name:string;note:string;status:string};
 type Data={slots:Slot[];schedule:Slot[];bookings:Booking[]};
 const when=(s:Slot)=>`${new Date(s.starts_at).toLocaleString()} — ${new Date(s.ends_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;
+import { calendarEvent } from "./calendar-event.js";
+
+function downloadEvent(booking:Booking){
+ const file=new Blob([calendarEvent(booking,location.hostname)],{type:"text/calendar;charset=utf-8"});
+ const link=document.createElement("a");
+ link.download="socialnet-"+booking.id+".ics";
+ link.href=URL.createObjectURL(file);
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+
 export function BookingPage({myId}:{myId:number}){
  const [data,setData]=useState<Data|null>(null),[tab,setTab]=useState('slots'),[error,setError]=useState<unknown>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  useLocale();
@@ -45,7 +56,7 @@ export function BookingPage({myId}:{myId:number}){
    <button type="submit" class="primary">{t(frequency?"booking.publishSeries":"booking.publish")}</button>
   </fieldset>
  </form>}
- <div class="discover-grid">{tab==='bookings'?data.bookings.map(b=><article class="discover-card" key={b.id}><div class="discover-card-body"><h2>{b.title}</h2><p>{when(b)}</p><p>{b.owner_id===myId?'Гость: '+b.guest_name:'Организатор: '+b.owner_name}</p>{b.note&&<p>{b.note}</p>}<p>{b.status==='booked'?'Подтверждена':'Отменена'}</p>{b.status==='booked'&&<button disabled={busy} onClick={()=>void act('/booking/'+b.id+'/cancel')}>Отменить запись</button>}</div></article>):(tab==='schedule'?data.schedule:data.slots).map(s=><article class="discover-card" key={s.id}><div class="discover-card-body"><h2>{s.title}</h2><p>{when(s)}</p>{s.username&&<p>{s.username}</p>}{tab==='schedule'?<><p>{s.closed?'Закрыто':s.booking_id?'Занято':'Свободно'}</p>{!s.closed&&<button disabled={busy} onClick={()=>void act('/booking/slots/'+s.id+'/close')}>Закрыть интервал и отменить запись</button>}</>:s.owner_id===myId?<p>Ваш интервал</p>:<button class="primary" disabled={busy} onClick={()=>void act('/booking/slots/'+s.id+'/reserve',{note:''})}>Записаться</button>}</div></article>)}</div>
+ <div class="discover-grid">{tab==='bookings'?data.bookings.map(b=><article class="discover-card" key={b.id}><div class="discover-card-body"><h2>{b.title}</h2><p>{when(b)}</p><p>{b.owner_id===myId?'Гость: '+b.guest_name:'Организатор: '+b.owner_name}</p>{b.note&&<p>{b.note}</p>}<p>{b.status==='booked'?'Подтверждена':'Отменена'}</p>{b.status==='booked'&&(b.owner_id===myId||b.guest_id===myId)&&<button class="ghost" onClick={()=>downloadEvent(b)}>В календарь (.ics)</button>}{b.status==='booked'&&<button disabled={busy} onClick={()=>void act('/booking/'+b.id+'/cancel')}>Отменить запись</button>}</div></article>):(tab==='schedule'?data.schedule:data.slots).map(s=><article class="discover-card" key={s.id}><div class="discover-card-body"><h2>{s.title}</h2><p>{when(s)}</p>{s.username&&<p>{s.username}</p>}{tab==='schedule'?<><p>{s.closed?'Закрыто':s.booking_id?'Занято':'Свободно'}</p>{!s.closed&&<button disabled={busy} onClick={()=>void act('/booking/slots/'+s.id+'/close')}>Закрыть интервал и отменить запись</button>}</>:s.owner_id===myId?<p>Ваш интервал</p>:<button class="primary" disabled={busy} onClick={()=>void act('/booking/slots/'+s.id+'/reserve',{note:''})}>Записаться</button>}</div></article>)}</div>
  {(tab==='slots'?data.slots:tab==='schedule'?data.schedule:data.bookings).length===0&&<p>Пока нет записей.</p>}</>}
  </section>
 }

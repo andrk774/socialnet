@@ -3,7 +3,13 @@ import { useEffect, useRef } from "../vendor/preact/hooks.js";
 import { Icon } from "./shellparts.js";
 
 export function useChatDesign() {
- useEffect(()=>{if(!document.getElementById("chat-design")){const link=document.createElement("link");link.id="chat-design";link.rel="stylesheet";link.href="/static/chat-design.css";document.head.append(link)}},[]);
+ useEffect(()=>{
+   for(const id of ["chat-design","chat-workspace"]){
+     if(document.getElementById(id))continue;
+     const link=document.createElement("link");
+     link.id=id;link.rel="stylesheet";link.href=`/static/${id}.css`;document.head.append(link);
+   }
+ },[]);
 }
 
 export function ChatDialog({title,close,back,children}:{title:string;close:()=>void;back?:()=>void;children:ComponentChildren}) {

@@ -32,6 +32,7 @@ function useAction(done) {
 }
 const pct = (n, total) => total ? Math.round(n * 100 / total) : 0;
 function Retention({ video: v }) {
+    const [second, pick] = useState(1);
     const series = [["Начали", v.plays], ["25%", v.quarter], ["50%", v.half], ["75%", v.three], ["Досмотрели", v.finish]];
     return h("section", { class: "sn-retention" },
         h("strong", null, v.title),
@@ -43,6 +44,21 @@ function Retention({ video: v }) {
                 " \u00B7 ",
                 pct(n, v.plays),
                 "%"))),
+        !!v.measured && !!v.seconds?.length && h("details", { class: "second-retention" },
+            h("summary", null, "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u043F\u043E \u0441\u0435\u043A\u0443\u043D\u0434\u0430\u043C"),
+            h("p", null,
+                "\u0417\u0440\u0438\u0442\u0435\u043B\u0435\u0439 \u0441 \u043F\u043E\u0441\u0435\u043A\u0443\u043D\u0434\u043D\u044B\u043C\u0438 \u0434\u0430\u043D\u043D\u044B\u043C\u0438 \u00B7 ",
+                v.measured,
+                ". \u041F\u043E\u0432\u0442\u043E\u0440\u043D\u044B\u0435 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u044B \u0437\u0430 \u043E\u0434\u043D\u0443 \u0441\u0435\u043A\u0443\u043D\u0434\u0443 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437."),
+            h("div", { class: "second-chart", "aria-hidden": "true" }, v.seconds.map((n, i) => h("span", { key: i, title: `${i + 1} с · ${n}`, class: i === second - 1 ? "picked" : "", style: { height: `${Math.max(2, pct(n, v.measured))}%` }, onPointerMove: () => pick(i + 1), onClick: () => pick(i + 1) }))),
+            h("input", { "aria-label": "\u0421\u0435\u043A\u0443\u043D\u0434\u0430 \u043A\u043B\u0438\u043F\u0430", type: "range", min: "1", max: v.seconds.length, value: second, onInput: e => pick(+e.currentTarget.value) }),
+            h("output", null,
+                second,
+                " \u0441 \u00B7 ",
+                v.seconds[second - 1],
+                " \u0437\u0440. \u00B7 ",
+                pct(v.seconds[second - 1], v.measured),
+                "%")),
         h("small", null,
             "\u041F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0438\u0441\u044C \u0437\u0430 \u0441\u0443\u0442\u043A\u0438 \u043F\u043E\u0441\u043B\u0435 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430 \u00B7 ",
             v.converted));

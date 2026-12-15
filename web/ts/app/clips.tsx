@@ -110,14 +110,21 @@ function ClipAuthor({item,video}:{item:Post;video:PostVideo}) {
 
 function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;active:boolean;muted:boolean;clipKey:string}) {
   const ref=useRef<HTMLVideoElement>(null),viewed=useRef(false),reported=useRef(0);
-  function measure(v:HTMLVideoElement){
-    if(!active||document.hidden||v.paused||!Number.isFinite(v.duration)||v.duration<=0)return;
+  const previousCount=useRef(0);
+  function measure(v:HTMLVideoElement,flush=false){
+    if((!flush&&(!active||document.hidden||v.paused))||!Number.isFinite(v.duration)||v.duration<=0)return;
     let elapsed=0;
-    for(let i=0;i<v.played.length;i++)elapsed+=v.played.end(i)-v.played.start(i);
+    const seconds=new Set<number>();
+    for(let i=0;i<v.played.length;i++){
+      const start=v.played.start(i),end=v.played.end(i);
+      elapsed+=end-start;
+      // A second is reached if its midpoint was actually played. Seeks don't count.
+      for(let sec=Math.max(1,Math.ceil(start+.5));sec<=Math.min(180,end+.5);sec++)seconds.add(sec);
+    }
     const percent=[95,75,50,25,1].find(n=>elapsed*100>=n*v.duration)??0;
-    if(percent<=reported.current)return;
-    reported.current=percent;
-    void post("/studio",{action:"progress",post_id:item.id,video_id:video.id,percent}).catch(()=>{});
+    if(!percent||(percent<=reported.current&&seconds.size-previousCount.current<(flush?1:5)))return;
+    reported.current=percent;previousCount.current=seconds.size;
+    void post("/studio",{action:"progress",post_id:item.id,video_id:video.id,percent,played_seconds:[...seconds]}).catch(()=>{});
   }
   const [paused,setPaused]=useState(true),[note,setNote]=useState(""),[progress,setProgress]=useState(0),[total,setTotal]=useState(video.duration_sec);
   useEffect(()=>{
@@ -125,12 +132,12 @@ function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;activ
     const play=()=>{void v.play().then(()=>{if(!valid||document.hidden)v.pause();},()=>{});};
     if(active&&!document.hidden)play();else v.pause();
     let resume=false;const visibility=()=>{if(document.hidden){resume=!v.paused;v.pause();}else if(active&&resume)play();};
-    document.addEventListener("visibilitychange",visibility);return()=>{valid=false;v.pause();document.removeEventListener("visibilitychange",visibility);};
+    document.addEventListener("visibilitychange",visibility);return()=>{valid=false;if(active)measure(v,true);v.pause();document.removeEventListener("visibilitychange",visibility);};
   },[active]);
   const nativeHLS=!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
   const src=nativeHLS&&video.hls_url?video.hls_url:video.mp4_url;
   function toggle(){const v=ref.current;if(!v||!active)return;if(v.paused)void v.play().catch(()=>setNote("Не удалось воспроизвести видео"));else v.pause();}
-  return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>setPaused(true)} onLoadedMetadata={()=>{if(ref.current&&Number.isFinite(ref.current.duration))setTotal(ref.current.duration);}} onTimeUpdate={()=>{if(ref.current){setProgress(ref.current.currentTime);measure(ref.current);}}} onError={()=>setNote("Видео недоступно. Попробуйте открыть публикацию.")}/>
+  return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>{setPaused(true);if(ref.current)measure(ref.current,true);}} onLoadedMetadata={()=>{if(ref.current&&Number.isFinite(ref.current.duration))setTotal(ref.current.duration);}} onTimeUpdate={()=>{if(ref.current){setProgress(ref.current.currentTime);measure(ref.current);}}} onError={()=>setNote("Видео недоступно. Попробуйте открыть публикацию.")}/>
     <button class={`clip-play ${paused?"is-paused":""}`} aria-label={paused?"Воспроизвести клип":"Приостановить клип"} onClick={toggle}><span><Icon name={paused?"play":"pause"}/></span></button>
     <div class="clip-caption"><Credit item={item} compact/><a class="clip-mobile-author" href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={32}/><strong>{item.community?.name??fullName(item.author)}</strong></a><p>{item.text||video.title}</p><span class="clip-sound-label"><Icon name="music"/>Звук клипа</span>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
     <div class="clip-timeline"><input type="range" min="0" max={total||1} step="0.1" value={Math.min(progress,total||1)} aria-label="Позиция в клипе" onInput={e=>{const v=ref.current;if(v&&Number.isFinite(v.duration)){v.currentTime=Number(e.currentTarget.value);setProgress(v.currentTime);}}}/><span>{duration(Math.floor(progress))} / {duration(Math.floor(total))}</span></div>

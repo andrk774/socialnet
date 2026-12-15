@@ -1,3 +1,4 @@
+import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
 import { AdminSearchHistory } from "./searchhistory.js";
 import { translate as t } from "./i18n.js";
@@ -30,7 +31,7 @@ import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
 import { ViewCountsAdmin } from "./viewcounts.js";
 const tabs = [
-    ["stats", "Сводка", "analytics.read"], ["audience", "Аудитория", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["users", "Пользователи", "users.read"],
+    ["stats", "Сводка", "analytics.read"], ["audience", "Аудитория", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["recommendations", "Рекомендации", "system.read"], ["users", "Пользователи", "users.read"],
     ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
     ["tickets", "Поддержка и ошибки", "support.read"], ["localization", "Переводы", "localization.edit|localization.publish"], ["verification", "Верификация", "verification.manage"],
     ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
@@ -66,7 +67,8 @@ export function AdminPage() {
             tab === "live" && h(LiveAdmin, null),
             tab === "maps" && h(MapsAdmin, null),
             tab === "monetization" && h(MonetizationTab, null),
-            tab === "stats" && h(StatsTab, null),
+            tab === "stats" && h(StatsTab, { key: me()?.id, user: me().id }),
+            tab === "recommendations" && h(RecommendationPanel, null),
             tab === "audience" && h(AudiencePanel, null),
             tab === "view-counts" && h(ViewCountsAdmin, null),
             tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
@@ -82,32 +84,6 @@ export function AdminPage() {
             tab === "alerts" && h(AlertsTab, null),
             tab === "security" && h(StaffSecurityTab, { isAdmin: isAdmin }),
             tab === "audit" && h(AuditTab, null))));
-}
-function StatsTab() {
-    const s = useLoad(() => get("/admin/stats"), []);
-    if (s.error)
-        return h(ErrorLine, { error: s.error });
-    if (!s.data)
-        return h(Loading, null);
-    const d = s.data;
-    const tiles = [
-        ["Пользователей", d.users], ["Новых за сутки", d.users_new_24h], ["Новых за неделю", d.users_new_7d],
-        ["Заходили за сутки", d.active_24h], ["Заблокировано", d.banned],
-        ["Записей за сутки", d.posts_24h], ["Комментариев за сутки", d.comments_24h], ["Сообщений за сутки", d.messages_24h],
-        ["Открытых жалоб", d.open_reports, "/admin?tab=reports"], ["Тревог детектора", d.open_alerts, "/admin?tab=alerts"],
-        ["Новых сообщений об уязвимостях", d.new_vulnerability_reports], ["Отложенных записей", d.scheduled_posts_pending],
-        ["Документов", d.documents], ["Оплачено за 30 дней", (d.paid_kopecks_30d / 100).toLocaleString("ru", { style: "currency", currency: "RUB" })],
-    ];
-    return (h(Fragment, null,
-        h("section", { class: "social-activity", "aria-label": "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0437\u0430 \u0441\u0443\u0442\u043A\u0438" },
-            h("h2", null, "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C \u0437\u0430 \u0441\u0443\u0442\u043A\u0438"),
-            [["Регистрации", d.users_new_24h], ["Публикации", d.posts_24h], ["Комментарии", d.comments_24h], ["Сообщения", d.messages_24h]].map(([label, value]) => h("div", { key: label },
-                h("span", null, label),
-                h("progress", { "aria-label": label, max: Math.max(1, d.users_new_24h, d.posts_24h, d.comments_24h, d.messages_24h), value: value }),
-                h("strong", null, value.toLocaleString("ru"))))),
-        h("ul", { class: "tiles" }, tiles.map(([label, value, href]) => (h("li", { key: label, class: href && Number(value) > 0 ? "tile attn" : "tile" },
-            h("span", { class: "tile-value" }, typeof value === "number" ? value.toLocaleString("ru") : value),
-            href ? h("a", { href: href }, label) : h("span", null, label)))))));
 }
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
 export function UsersTab() {
@@ -171,7 +147,7 @@ export function UsersTab() {
                 total !== null ? ` (${total})` : ""),
             h("span", { role: "status" }, selectAll ? `Выбраны все доступные пользователи (${total})` : `Выбрано: ${selected.length}`),
             h("button", { class: "ghost", disabled: !selectAll && !selected.length, onClick: () => { setSelectAll(false); setSelected([]); } }, "\u0421\u043D\u044F\u0442\u044C \u0432\u044B\u0431\u043E\u0440"),
-            h("button", { class: "primary", disabled: !selectAll && !selected.length, onClick: () => setBulk(true) }, "\u0423\u0432\u0435\u0434\u043E\u043C\u0438\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0445")),
+            h("button", { class: "primary", disabled: !can("users.manage") || (!selectAll && !selected.length), onClick: () => setBulk(true) }, "\u0423\u0432\u0435\u0434\u043E\u043C\u0438\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0445")),
         selectAll && h("p", { class: "muted" }, "\u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0441\u0430\u0439\u0442\u0430, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0434\u0440\u0443\u0433\u0438\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0438 \u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u0421\u043F\u0438\u0441\u043E\u043A \u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435."),
         batch && h(AdminNotificationProgress, { key: batch, requestId: batch, onDismiss: () => { setBatch(""); try {
                 sessionStorage.removeItem(batchStorage);
@@ -213,7 +189,7 @@ export function UsersTab() {
                         h(Time, { iso: u.created_at })),
                     h("td", null,
                         h("div", { class: "admin-user-actions" },
-                            h("button", { class: "icon-btn admin-notify-trigger", disabled: u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
+                            h("button", { class: "icon-btn admin-notify-trigger", disabled: !can("users.manage") || u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
                                 h(Icon, { name: "bell" })),
                             h("button", { class: "ghost", onClick: () => setEditing(u.id) }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C")))))))))),
         next ? h("button", { class: "ghost more", onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451") : null,
@@ -422,6 +398,35 @@ const eventLabel = {
     refresh_token_reuse: "Повтор refresh-токена (возможна кража)", app_authorized: "Доступ приложению",
     app_revoked: "Доступ приложения отозван", app_created: "Создано приложение", app_secret_rotated: "Новый секрет приложения",
 };
+function UserTimeline({ user }) {
+    const [includePosts, setIncludePosts] = useState(false);
+    const wall = useLoad(() => includePosts
+        ? get(`/users/${user.id}/posts?limit=10`)
+        : Promise.resolve({ items: [], next_cursor: null }), [includePosts, user.id]);
+    const entries = [
+        { at: user.created_at, label: "Регистрация аккаунта" },
+        ...user.recent_security_events.filter(e => e.type !== "register")
+            .map(e => ({ at: e.created_at, label: eventLabel[e.type] ?? e.type })),
+    ];
+    if (user.banned_at)
+        entries.push({ at: user.banned_at, label: "Блокировка аккаунта" });
+    if (includePosts)
+        for (const post of wall.data?.items ?? []) {
+            const kind = post.author.id === user.id ? "Публикация" : "Соавторство";
+            entries.push({ at: post.created_at, label: kind + " № " + post.id, href: "/p/" + post.id });
+        }
+    entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return h("details", { class: "admin-timeline" },
+        h("summary", null, "\u0425\u0440\u043E\u043D\u043E\u043B\u043E\u0433\u0438\u044F \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439"),
+        h("p", { class: "muted" }, "\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u044F, \u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u043A\u0430 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438."),
+        h("label", { class: "row" },
+            h("input", { type: "checkbox", checked: includePosts, onChange: e => setIncludePosts(e.currentTarget.checked) }),
+            "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 10 \u0437\u0430\u043F\u0438\u0441\u0435\u0439, \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0445 \u043C\u043D\u0435 \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435"),
+        includePosts && wall.error != null && h("p", { class: "muted" }, "\u0417\u0430\u043F\u0438\u0441\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B."),
+        h("ol", null, entries.map((item, i) => h("li", { key: i },
+            h("time", { dateTime: item.at }, new Date(item.at).toLocaleString("ru")),
+            item.href ? h("a", { href: item.href }, item.label) : h("span", null, item.label)))));
+}
 function UserCardView({ id }) {
     const card = useLoad(() => get(`/admin/users/${id}`), [id]);
     const [error, setError] = useState(null);
@@ -517,6 +522,7 @@ function UserCardView({ id }) {
                     u.balance,
                     " \u043C\u043E\u043D\u0435\u0442",
                     u.debt > 0 && `, долг ${u.debt}`))),
+        h(UserTimeline, { key: u.id, user: u }),
         can("analytics.read") && !u.is_bot && h(UserAudience, { key: id, id: id }),
         h(AdminSearchHistory, { key: id, id: id }),
         h(AdminSubscription, { subscription: u.subscription }),
@@ -536,7 +542,7 @@ function UserCardView({ id }) {
         h(ErrorLine, { error: error }),
         h("div", { class: "row" },
             h("h3", null, "\u0416\u0443\u0440\u043D\u0430\u043B \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438"),
-            h("button", { class: "ghost", disabled: !u.recent_security_events.length, onClick: () => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.") }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B")),
+            h("button", { class: "ghost", disabled: !can("security.manage") || !u.recent_security_events.length, onClick: () => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.") }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B")),
         u.recent_security_events.length === 0 ? h(Empty, null, "\u0421\u043E\u0431\u044B\u0442\u0438\u0439 \u043D\u0435\u0442.") : (h("ul", { class: "plain-list" }, u.recent_security_events.map((e) => (h("li", { key: e.id },
             h("span", null,
                 eventLabel[e.type] ?? e.type,
@@ -592,6 +598,16 @@ function ReportCard({ r }) {
                 "@",
                 t.author))));
 }
+// Local hints only. Never send report text to an external provider.
+function reportHint(reason) {
+    const groups = [
+        [/угро[жз]|шантаж|травл|оскорб|harass|threat/iu, "Возможна травля. Проверьте контекст и срочность обращения."],
+        [/мошенн|обман|фишинг|fraud|scam/iu, "Возможно мошенничество. Проверьте содержание публикации и связанные жалобы."],
+        [/спам|рассыл|реклам|spam/iu, "Возможен спам. Сверьте с другими публикациями автора."],
+        [/личн.{0,6}данн|персональн|приватн|privacy/iu, "Вопрос приватности. Проверьте, какие сведения видны другим людям."]
+    ];
+    return groups.find(([match]) => match.test(reason))?.[1] ?? "Тема не определена. Проверьте материал вручную.";
+}
 function ReportsTab() {
     const [status, setStatus] = useState("open");
     const list = useLoad(() => get(`/mod/reports?status=${status}&limit=50`), [status]);
@@ -620,6 +636,10 @@ function ReportsTab() {
                 "\u00AB",
                 r.reason,
                 "\u00BB",
+                h("br", null),
+                h("small", { class: "muted" },
+                    "\u041F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0430 \u043F\u043E \u0442\u0435\u043A\u0441\u0442\u0443 \u0436\u0430\u043B\u043E\u0431\u044B \u00B7 ",
+                    reportHint(r.reason)),
                 h("br", null),
                 h("span", { class: "muted" },
                     "\u043E\u0442 ",

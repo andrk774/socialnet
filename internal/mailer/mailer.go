@@ -17,9 +17,11 @@ import (
 )
 
 type Message struct {
-	To      string
-	Subject string
-	Body    string
+	To             string
+	Subject        string
+	Body           string
+	HTML           string
+	UnsubscribeURL string
 }
 
 type Mailer interface {
@@ -50,14 +52,16 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 	if s.User != "" {
 		auth = smtp.PlainAuth("", s.User, s.Password, host)
 	}
+	content, err := messageContent(m)
+	if err != nil {
+		return err
+	}
 	msg := "From: " + header + "\r\n" +
 		"To: " + m.To + "\r\n" +
 		"Subject: " + mime.QEncoding.Encode("utf-8", m.Subject) + "\r\n" +
 		"Date: " + time.Now().Format(time.RFC1123Z) + "\r\n" +
 		"MIME-Version: 1.0\r\n" +
-		"Content-Type: text/plain; charset=utf-8\r\n" +
-		"Content-Transfer-Encoding: 8bit\r\n\r\n" +
-		strings.ReplaceAll(m.Body, "\n", "\r\n")
+		content
 
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -134,6 +138,10 @@ func splitFrom(from string) (envelope, header string, err error) {
 type Log struct{ Log *slog.Logger }
 
 func (l *Log) Send(_ context.Context, m Message) error {
+	if m.UnsubscribeURL != "" {
+		l.Log.Info("digest skipped: SMTP_HOST is empty")
+		return nil
+	}
 	l.Log.Info("email (not sent: SMTP_HOST is empty)", "to", m.To, "subject", m.Subject, "body", m.Body)
 	return nil
 }

@@ -30,6 +30,13 @@ func TestAdvertisingSandbox(t *testing.T) {
 	admin.req("POST", p("/mod/ads/campaigns/%d/action", id), map[string]any{"action": "approve"}, 204)
 	owner.req("PUT", p("/ads/campaigns/%d", id), body, 409)
 	owner.req("POST", p("/ads/serve"), nil, 204)
+	if _, err := s.store.Pool().Exec(t.Context(), "INSERT INTO subscriptions(user_id,expires_at,auto_renew) VALUES ($1,now()+interval '1 hour',false)", viewer.ID); err != nil {
+		t.Fatal(err)
+	}
+	viewer.req("POST", p("/ads/serve"), nil, 204)
+	if _, err := s.store.Pool().Exec(t.Context(), "UPDATE subscriptions SET expires_at=now()-interval '1 minute' WHERE user_id=$1", viewer.ID); err != nil {
+		t.Fatal(err)
+	}
 	delivery := viewer.req("POST", p("/ads/serve"), nil, 200)
 	token := delivery["token"].(string)
 	event := map[string]any{"token": token, "kind": "impression"}

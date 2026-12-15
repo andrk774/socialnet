@@ -1,9 +1,10 @@
+import {MusicPrompt} from "./musicprompt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get,put } from "./api.js";
 import { useLoad, Loading, ErrorLine, Empty } from "./ui.js";
 import type { Track } from "./music.js";
-import { recommend } from "./musicrecommendations.js";
+import { recommend, moods, Wave } from "./musicrecommendations.js";
 
 type Selection = {title:string;items:Track[]};
 
@@ -66,36 +67,93 @@ function YearInMusic(){
    {data&&(data.days>0?<div>
     <p>Дней с музыкой — <strong>{data.days}</strong>. Разных треков — <strong>{data.tracks}</strong>.</p>
     <p class="muted">Каждый трек учитывается один раз за день по UTC. Рейтинг строится по числу дней прослушивания.</p>
+    <h3>Ваши достижения</h3>
+    {[
+      {title:"Первая запись",value:data.tracks,target:1},
+      {title:"Неделя с музыкой",value:data.days,target:7},
+      {title:"Месяц с музыкой",value:data.days,target:30},
+      {title:"Сотня разных треков",value:data.tracks,target:100},
+    ].map(b=><p key={b.title}>{b.value>=b.target?"✓ ":""}{b.title} · {Math.min(b.value,b.target)}/{b.target}</p>)}
     <h3>Чаще всего слушали</h3>
     <ol>{data.top_tracks.map(t=><li key={t.id}><a href={"/music?track="+encodeURIComponent(t.id)}>{t.title} · {t.artist}</a> <small>({t.days} дн.)</small></li>)}</ol>
     {data.top_artists.length>0&&<div><h3>Исполнители</h3><ol>{data.top_artists.map(a=><li key={a.artist}>{a.artist} · {a.days} дн.</li>)}</ol></div>}
    </div>:<p class="muted">За этот год пока нет прослушиваний.</p>)}
  </section>
 }
+interface Concert {date:string;place:string;venue:string;artist:string;ticket_url?:string}
+function Concerts(){
+ const concerts=useLoad(()=>get<{items:Concert[]}>("/music/concerts"),[]);
+ const now=new Date();
+ const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ const items=concerts.data?.items.filter(c=>new Date(c.date+"T00:00:00")>=today);
+ return <section class="music-panel">
+  <h2>Моя афиша</h2>
+  <p class="muted">Концерты исполнителей из ваших подписок и музыки. Даты и ссылки добавляют загрузившие треки пользователи.</p>
+  <ErrorLine error={concerts.error}/>
+  {!items&&!concerts.error&&<Loading/>}
+  {items&&!items.length&&<Empty>Ближайших концертов пока нет.</Empty>}
+  {items?.map(c=><article key={JSON.stringify(c)}>
+   <strong>{c.artist}</strong> · <time dateTime={c.date}>{new Date(c.date+"T00:00:00").toLocaleDateString()}</time>
+   <p>{c.place} · {c.venue} {c.ticket_url?.startsWith("https://")&&<a href={c.ticket_url} rel="noopener noreferrer" target="_blank">Билеты ↗ {new URL(c.ticket_url).hostname}</a>}</p>
+  </article>)}
+ </section>;
+}
 const genres=["Поп","Рок","Инди","Хип-хоп","Электроника","Джаз","Метал","Фолк","Другое"];
-export function MusicDiscovery({userId,mine,recent,tab,play,rows}:{userId:number;mine:Track[];recent:Track[];tab:string;play:(tracks:Track[])=>void;rows:(tracks:Track[])=>h.JSX.Element}) {
+export function MusicDiscovery({userId,mine,recent,tab,play,rows,startWave,waving,current,onHidden}:{current?:Track;onHidden:(id:string,hidden:boolean)=>void;startWave:(w:Wave|null)=>void;waving:boolean;userId:number;mine:Track[];recent:Track[];tab:string;play:(tracks:Track[])=>void;rows:(tracks:Track[])=>h.JSX.Element}) {
  useEffect(()=>{if(!document.getElementById("music-discovery-styles")){const link=document.createElement("link");link.id="music-discovery-styles";link.rel="stylesheet";link.href="/static/music-discovery.css";document.head.append(link)}},[]);
  const catalog=useLoad(()=>get<{items:Track[]}>("/music/catalog"),[userId]);
  const [selection,setSelection]=useState<Selection|null>(null);
  const prefs=useLoad(()=>get<{genres:Record<string,string>;hidden:string[];recent:Track[];subscriptions:string[]}>("/music/preferences"),[userId]);
  const [prefError,setPrefError]=useState<unknown>(null),[prefBusy,setPrefBusy]=useState(false);
  const tags=prefs.data?.genres??{};
- async function preference(id:string,change:{genre?:string;hidden?:boolean}){if(prefBusy)return;setPrefBusy(true);setPrefError(null);try{await put(`/music/preferences/${id}`,change);prefs.reload()}catch(e){setPrefError(e)}finally{setPrefBusy(false)}}
+ const latestHidden=useRef(onHidden);latestHidden.current=onHidden;
+ const mounted=useRef(true);
+ useEffect(()=>()=>{mounted.current=false},[]);
+ async function preference(id:string,change:{genre?:string;hidden?:boolean}){if(prefBusy)return;setPrefBusy(true);setPrefError(null);try{await put(`/music/preferences/${id}`,change);if(mounted.current&&change.hidden!==undefined)latestHidden.current(id,change.hidden);prefs.reload()}catch(e){setPrefError(e)}finally{setPrefBusy(false)}}
  const items=catalog.data?.items??[];
+ const [mode,setMode]=useState<Wave["mode"]>("balanced");
  const day=new Date().toLocaleDateString("en-CA");
  const history=[...new Map([...recent,...(prefs.data?.recent??[])].map(t=>[t.id,t])).values()];
- const rec=recommend(items.filter(t=>!prefs.data?.hidden.includes(t.id)),mine,history,`${userId}:${day}`);
+ const visible=items.filter(t=>!prefs.data?.hidden.includes(t.id));
+ const rec=recommend(visible,mine,history,`${userId}:${day}`);
  const updates=items.filter(t=>prefs.data?.subscriptions.includes(t.artist.trim().toLowerCase()));
  const artists=[...new Set([...recent,...mine,...items].map(t=>t.artist).filter(Boolean))].slice(0,12);
  const open=(title:string,list:Track[])=>setSelection({title,items:list});
  const card=(title:string,list:Track[],subtitle:string)=><button class="discovery-card" type="button" aria-haspopup="dialog" disabled={!list.length} onClick={()=>open(title,list)}><strong>{title}</strong><span>{subtitle}</span><small>{list.length} треков · Открыть</small></button>;
  return <div class="music-discovery"><ErrorLine error={catalog.error||prefs.error||prefError}/>{!catalog.data&&!catalog.error&&<Loading/>}
+ {(tab==="home"||tab==="radio")&&<section class="music-panel">
+   <h2>Моя волна</h2>
+   <p>Бесконечная очередь из каталога. Новые треки подбираются по вашей музыке, истории, жанрам и подпискам.</p>
+   <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <select aria-label="Настроение волны" style="width:auto" value={mode} onChange={e=>setMode(e.currentTarget.value as Wave["mode"])}>
+     <option value="balanced">Всё вместе</option><option value="discover">Больше открытий</option><option value="familiar">Больше знакомого</option>
+    </select>
+    <button class="primary" disabled={visible.length<2||!prefs.data} onClick={()=>startWave({catalog:items,history:history,genres:tags,subscriptions:prefs.data!.subscriptions,hidden:prefs.data!.hidden,mode,seed:userId+":"+Date.now()})}>{waving?"Перезапустить волну":"Слушать волну"}</button>
+    {waving&&<button class="ghost" onClick={()=>startWave(null)}>Остановить пополнение очереди</button>}
+   </div>
+   {waving&&current&&<aside>
+    <p>Сейчас в волне · <strong>{current.artist} — {current.title}</strong></p>
+    <p class="muted">{prefs.data?.subscriptions.includes(current.artist.trim().toLowerCase())?
+     "Вы подписаны на этого исполнителя.":current.in_my_music?"Трек есть в вашей музыке.":
+     mine.some(t=>t.artist.trim().toLowerCase()===current.artist.trim().toLowerCase())?"Вы добавляли записи этого исполнителя.":"Подборка из каталога с учётом вашего режима."}</p>
+    <button type="button" class="link" disabled={prefBusy||!prefs.data}
+     onClick={()=>void preference(current.id,{hidden:!prefs.data?.hidden.includes(current.id)})}>
+     {prefs.data?.hidden.includes(current.id)?"Вернуть в рекомендации":"Больше не рекомендовать этот трек"}
+    </button>
+   </aside>}
+   {prefs.data&&catalog.data&&visible.length<2&&<small>Нужно хотя бы два доступных трека.</small>}
+   <h3>По настроению</h3>
+   {prefs.data&&catalog.data&&<MusicPrompt key={userId} tracks={visible} tags={tags} open={open}/>}
+   <p class="muted">По названиям треков и вашим жанрам.</p>
+   <div class="discovery-cards">{moods.map(m=>card(m.title,visible.filter(t=>m.pattern.test(t.title+" "+(tags[t.id]??""))).slice(0,30),"Подборка по настроению"))}</div>
+ </section>}
+ {(tab==="updates"||tab==="overview")&&<Concerts/>}
  {(tab==="home"||tab==="overview")&&<section class="music-panel"><h2>Собрано для вас</h2><p>По вашей музыке и истории прослушивания аккаунта. Каталог: последние 500 загрузок.</p><div class="discovery-cards">{card("Для вас",rec.forYou,"С учётом ваших прослушиваний")}{card("Открытия",rec.discover,"Ещё не слушали и не добавляли")}{card("Плейлист дня",rec.daily,day)}</div></section>}
  {(tab==="home"||tab==="updates"||tab==="overview")&&<section class="music-panel"><h2>{tab==="updates"?"Новые записи подписок":"Новое в каталоге"}</h2><p>Недавно добавленные в socialnet записи; дата загрузки может отличаться от даты выпуска.</p>{tab==="updates"?(prefs.data?.subscriptions.length?(updates.length?rows(updates):<Empty>В последних загрузках пока нет записей ваших исполнителей.</Empty>):<Empty>Подпишитесь на исполнителя на его странице, чтобы видеть новые записи здесь.</Empty>):items.length?rows(items.slice(0,8)):<Empty>В каталоге пока нет записей.</Empty>}</section>}
  {(tab==="home"||tab==="radio"||tab==="overview")&&<section class="music-panel"><h2>{tab==="radio"?"Радио по вашей музыке":"Микс по артистам"}</h2>{tab==="radio"&&<p>Музыкальные очереди из каталога socialnet.</p>}<div class="discovery-cards">{artists.map(artist=>{const list=items.filter(t=>t.artist===artist);return <div key={artist}>{card(artist,list,"Микс по артисту")}{list[0]?.cover_url&&<img class="discovery-cover" src={list[0].cover_url} alt="" loading="lazy"/>}</div>;})}</div></section>}
  {(tab==="home"||tab==="radio"||tab==="overview")&&<section class="music-panel"><h2>Жанры</h2><p>Назначьте жанры своим трекам — они появятся в подборках. Жанры сохраняются в аккаунте и доступны на других устройствах.</p><div class="discovery-cards">{genres.map(g=>card(g,items.filter(t=>tags[t.id]===g),"Подборка по жанру"))}</div><details><summary>Настроить жанры</summary>{mine.map(t=><label class="genre-editor" key={t.id}>{t.artist} — {t.title}<select value={tags[t.id]||""} disabled={prefBusy||!prefs.data} onChange={e=>void preference(t.id,{genre:e.currentTarget.value})}><option value="">Не указан</option>{genres.map(g=><option value={g}>{g}</option>)}</select></label>)}</details></section>}
  {tab==="overview"&&<YearInMusic/>}
- <section class="music-panel"><details><summary>Настроить рекомендации</summary><p class="muted">Скрытые треки не попадут в «Для вас», «Открытия» и «Плейлист дня». Музыка останется в вашей библиотеке.</p>{items.map(t=><label class="genre-editor" key={t.id}><span>{t.artist} — {t.title}</span><input type="checkbox" aria-label={`Не рекомендовать: ${t.title}`} disabled={prefBusy||!prefs.data} checked={prefs.data?.hidden.includes(t.id)??false} onChange={e=>void preference(t.id,{hidden:e.currentTarget.checked})}/></label>)}</details></section>
+ <section class="music-panel"><details><summary>Настроить рекомендации</summary><p class="muted">Скрытые треки не попадут в волну, «Для вас», «Открытия» и «Плейлист дня». Музыка останется в вашей библиотеке.</p>{items.map(t=><label class="genre-editor" key={t.id}><span>{t.artist} — {t.title}</span><input type="checkbox" aria-label={`Не рекомендовать: ${t.title}`} disabled={prefBusy||!prefs.data} checked={prefs.data?.hidden.includes(t.id)??false} onChange={e=>void preference(t.id,{hidden:e.currentTarget.checked})}/></label>)}</details></section>
  {selection&&<SelectionDialog selection={selection} play={play} rows={rows} onClose={()=>setSelection(null)}/>}
  </div>;
 }

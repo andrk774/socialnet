@@ -47,6 +47,15 @@ func TestTrackConcert(t *testing.T) {
 	listing["ticket_url"] = ticket
 	request("PUT", reader.Token, listing, 403)
 	request("PUT", uploader.Token, listing, 200)
+	for token, n := range map[string]int{reader.Token: 0, uploader.Token: 1} {
+		code, out := c.do("GET", "/api/v1/music/concerts", token, nil)
+		if code != 200 || len(out["items"].([]any)) != n {
+			t.Fatal(code, out)
+		}
+		if n > 0 && out["items"].([]any)[0].(map[string]any)["ticket_url"] != ticket {
+			t.Fatal(out)
+		}
+	}
 	delete(listing, "ticket_url") // older app
 	request("PUT", uploader.Token, listing, 200)
 	if request("GET", reader.Token, nil, 200).(map[string]any)["ticket_url"] != ticket {

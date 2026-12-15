@@ -4,6 +4,15 @@ import { get, post } from './api.js';
 import { translate as t, useLocale } from './i18n.js';
 import { ErrorLine } from './ui.js';
 const when = (s) => `${new Date(s.starts_at).toLocaleString()} — ${new Date(s.ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+import { calendarEvent } from "./calendar-event.js";
+function downloadEvent(booking) {
+    const file = new Blob([calendarEvent(booking, location.hostname)], { type: "text/calendar;charset=utf-8" });
+    const link = document.createElement("a");
+    link.download = "socialnet-" + booking.id + ".ics";
+    link.href = URL.createObjectURL(file);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
 export function BookingPage({ myId }) {
     const [data, setData] = useState(null), [tab, setTab] = useState('slots'), [error, setError] = useState(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
     useLocale();
@@ -76,6 +85,7 @@ export function BookingPage({ myId }) {
                     h("p", null, b.owner_id === myId ? 'Гость: ' + b.guest_name : 'Организатор: ' + b.owner_name),
                     b.note && h("p", null, b.note),
                     h("p", null, b.status === 'booked' ? 'Подтверждена' : 'Отменена'),
+                    b.status === 'booked' && (b.owner_id === myId || b.guest_id === myId) && h("button", { class: "ghost", onClick: () => downloadEvent(b) }, "\u0412 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C (.ics)"),
                     b.status === 'booked' && h("button", { disabled: busy, onClick: () => void act('/booking/' + b.id + '/cancel') }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C")))) : (tab === 'schedule' ? data.schedule : data.slots).map(s => h("article", { class: "discover-card", key: s.id },
                 h("div", { class: "discover-card-body" },
                     h("h2", null, s.title),

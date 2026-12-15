@@ -1,3 +1,4 @@
+import {entrySource} from "./entry-source.js";
 import type { AreaNotice } from "./notices.js";
 // Клиент API. Access-токен живёт только в памяти вкладки (не в localStorage —
 // его не украдёт XSS из хранилища), refresh-токен — в HttpOnly-cookie.
@@ -184,7 +185,7 @@ export async function verify2FA(mfa_token: string, code: string) {
 }
 
 export async function register(fields: { email: string; username: string; password: string; first_name: string; last_name: string; age_confirmed: boolean; accept_terms: boolean; pd_consent: boolean }) {
-  const r = await api<{ access_token: string }>("POST", "/auth/register", fields);
+  const r = await api<{ access_token: string }>("POST", "/auth/register", {...fields, source:entrySource()});
   acceptLogin(r.access_token);
 }
 
@@ -204,7 +205,7 @@ export async function logout() {
   try { try { const result = await api<{url:string}>("POST", "/auth/oidc/logout"); redirect=result.url; } catch { await api("POST", "/auth/logout"); } } finally {
     setToken(null);
     // маршруты, сохранённые для офлайна, не остаются на чужом устройстве
-    if (typeof caches !== "undefined") { for(const name of await caches.keys()) if((name.startsWith("sn-offline-music-")||name.startsWith("sn-offline-video-"))) await caches.delete(name); await caches.delete("sn-offline-routes").catch(() => false); await caches.delete("sn-offline-tiles").catch(() => false); }
+    if (typeof caches !== "undefined") { for(const name of await caches.keys()) if((name.startsWith("sn-offline-music-")||name.startsWith("sn-offline-video-")||name.startsWith("sn-motion-"))) await caches.delete(name); await caches.delete("sn-offline-routes").catch(() => false); await caches.delete("sn-offline-tiles").catch(() => false); }
     if(redirect) window.location.assign(redirect);
   }
 }

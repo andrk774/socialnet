@@ -1,10 +1,11 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { Hours, Comparison, Demographics, AudienceChoice, Insights } from "./audience-insights.js";
 import { get, post } from "./api.js";
 import { Loading, ErrorLine, useLoad } from "./ui.js";
 
 interface Group {kind:string;label:string;count:number}
-interface Audience {
+interface Audience extends Insights {
  total:number;age_count:number;mean_age:number|null;week:number;month:number;
  reporters:number;mean_minutes:number|null;groups:Group[];
  retention:{n:number;cohort:number;returned:number}[];
@@ -16,9 +17,10 @@ interface Details{
  devices:{platform:string;os:string;model:string;version:string;last:string}[];
  actions:{id:number;created_at:string;actor_id:number;action:string;status:number}[]|null;
 }
-const names:Record<string,string>={age:"Возраст",gender:"Пол",country:"Страны",region:"Регионы",city:"Города",sections:"Время в разделах, мин",platform:"Платформы",model:"Модели телефонов",os:"Операционные системы",version:"Версии приложения"};
+const names:Record<string,string>={registration:"Источники регистраций",traffic:"Источники сеансов",departure:"Причины ухода",age:"Возраст",gender:"Пол",country:"Страны",region:"Регионы",city:"Города",sections:"Время в разделах, мин",platform:"Платформы",model:"Модели телефонов",os:"Операционные системы",version:"Версии приложения"};
 const section:Record<string,string>={feed:"Лента",music:"Музыка",clips:"Клипы",messages:"Сообщения",video:"Видео",search:"Поиск",profile:"Профиль",groups:"Сообщества",other:"Другие разделы"};
-const label=(g:Group)=>g.kind==="sections"?section[g.label]||"Другие разделы":g.label;
+const channels:Record<string,string>={direct:"Прямой переход",mail:"Почта",search:"Поиск",other:"Другое",social:"Соцсети",invite:"Приглашение",unknown:"Без данных",privacy:"Приватность",quality:"Стабильность",time:"Занимает много времени",unused:"Больше не пользуюсь",content:"Контент"};
+const label=(g:Group)=>g.kind==="sections"?section[g.label]||"Другие разделы":["traffic","registration","departure"].includes(g.kind)?channels[g.label]||"Без данных":g.label;
 const num=(n:number|null)=>n===null?"—":n.toLocaleString("ru-RU");
 const percent=(n:number,d:number)=>d?num(Math.round(n/d*1000)/10)+"%":"—";
 const short=(d:string)=>d.slice(8,10)+"."+d.slice(5,7);
@@ -45,10 +47,13 @@ function exportExcel(a:Audience,days:number) {
   return '<Worksheet ss:Name="'+name+'"><Table>'+columns+rows.map(row=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="'+(typeof v==="number"?"Number":"String")+'">'+esc(String(v??"—"))+'</Data></Cell>').join("")+'</Row>').join("")+'</Table></Worksheet>';
  }
  const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+
-  sheet("Сводка",[["Показатель","Значение"],["Период, дней UTC",days],["Пользователи",a.total],["Возраст известен",a.age_count],["Средний возраст",a.mean_age],["Активные за 7 дней",a.week],["Активные за 30 дней",a.month],["Участники измерения",a.reporters],["Минут за активный день",a.mean_minutes]])+
+  sheet("Сводка",[["Показатель","Значение"],["Период, дней UTC",days],["Пользователи",a.total],["Возраст известен",a.age_count],["Средний возраст",a.mean_age],["Заполненность, %",a.completeness],["Согласие на статистику",a.participating],["Активные за 7 дней",a.week],["Активные за 30 дней",a.month],["Участники измерения",a.reporters],["Минут за активный день",a.mean_minutes]])+
   sheet("Распределение",[["Группа","Категория","Значение"],...a.groups.map(g=>[names[g.kind],label(g),g.count])])+
   sheet("Активность",[["Дата UTC","Посетители","Новые аккаунты"],...a.series.map(r=>[r.d,r.active,r.joined])])+
-  sheet("Возвращаемость",[["День","Группа","Вернулись","Доля"],...a.retention.map(r=>[r.n,r.cohort,r.returned,percent(r.returned,r.cohort)])])+'</Workbook>';
+  sheet("Возвращаемость",[["День","Группа","Вернулись","Доля"],...a.retention.map(r=>[r.n,r.cohort,r.returned,percent(r.returned,r.cohort)])]) +
+  sheet("По часам",[["День недели, пн = 1","Час UTC","Сеансы"],...(a.hours||[]).map(r=>[r.weekday,r.hour,r.sessions])])+
+  sheet("Возраст и пол",[["Возраст","Пол","Человек"],...(a.mix||[]).map(g=>[g.band,g.gender,g.size])])+
+  sheet("Периоды",[["Период","Посетители","Регистрации","Удаления"],...(a.comparison||[]).map((w,i)=>[i?"Предыдущий":"Текущий",w.active,w.joined,w.departed]),...(a.weeks||[]).map(w=>[w.monday,w.active,w.joined,w.departed])])+'</Workbook>';
  const url=URL.createObjectURL(new Blob([xml],{type:"application/vnd.ms-excel;charset=utf-8"}));
  const link=document.createElement("a");link.href=url;link.download="SocialNet-audience-"+days+"d.xml";link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
@@ -71,7 +76,7 @@ function Report({days}:{days:number}){
  if(!a)return <Loading/>;
  function group(kind:string){
   const rows=a!.groups.filter(g=>g.kind===kind);
-  const population=kind==="sections"?rows.reduce((n,g)=>n+g.count,0):["model","os","version","platform"].includes(kind)?a!.reporters:a!.total;
+  const population=["sections","traffic","registration","departure"].includes(kind)?rows.reduce((n,g)=>n+g.count,0):["model","os","version","platform"].includes(kind)?a!.reporters:a!.total;
   return <article key={kind}><h3>{names[kind]}</h3>
    {!rows.length&&<p>Нет данных за выбранный период.</p>}
    {rows.map(g=><div class="au-row" key={g.label}><span>{label(g)}</span><strong>{num(g.count)} · {percent(g.count,population)}</strong>
@@ -96,8 +101,13 @@ function Report({days}:{days:number}){
    </article>
   </div>
   <p>За 7 и 30 дней учитывается последняя активность. На графике посещений и в расчёте возвратов используются зарегистрированные сеансы сайта и приложения.</p>
+  <div class="au-grid"><Comparison a={a} days={days}/><Hours a={a}/></div>
+  <h3>Переходы и уход</h3>
+  <p>Категории регистраций и добровольные ответы при удалении собираются с запуска отчёта. У старых клиентов источник может быть неизвестен.</p>
+  <div class="au-grid">{["traffic","registration","departure"].map(group)}</div>
   <h3>Профили</h3>
-  <p>Возраст известен у {num(a.age_count)} из {num(a.total)}. Пол и география берутся из открытых профилей. Показано до 15 категорий в каждой группе.</p>
+  <p>Возраст известен у {num(a.age_count)} из {num(a.total)}. Возраст и пол учитываются с согласия. Для них показаны группы от 5 человек. География берётся из открытых профилей. В списках до 15 значений.</p>
+  {a.completeness!==undefined&&<Demographics a={a}/>}
   <div class="au-grid">{["age","gender","country","region","city"].map(group)}</div>
   <h3>Устройства и использование</h3>
   <p>Участников, включивших статистику, за период — {num(a.reporters)}. Среднее время за активный день — {num(a.mean_minutes)} мин. У одного человека может быть несколько устройств.</p>
@@ -130,7 +140,7 @@ function enabled(id:number){try{return localStorage.getItem(key(id))==="1";}catc
 export function UsagePreference({id}:{id:number}){
  const [on,set]=useState(enabled(id));
  const [error,fail]=useState(false);
- return <div><label><input type="checkbox" checked={on} onChange={e=>{
+ return <div><AudienceChoice/><label><input type="checkbox" checked={on} onChange={e=>{
   const v=e.currentTarget.checked;
   try {localStorage.setItem(key(id),v?"1":"0");set(v);fail(false);window.dispatchEvent(new Event("social-usage"));} catch {fail(true);}
  }}/> Статистика использования на этом устройстве</label>

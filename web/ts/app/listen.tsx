@@ -7,14 +7,16 @@ import type { Track } from "./music.js";
 
 interface Friend { id:number; name:string }
 interface Snapshot { tracks:Track[]; index:number; position_ms:number; playing:boolean }
-interface Saved extends Snapshot { revision:string; sharing:boolean }
+interface Saved extends Snapshot { revision:string; sharing:boolean; resume_audio?:boolean }
 interface Overview { state:Saved|null; friends:Friend[] }
 interface Live { track:Track; position_ms:number; playing:boolean }
+interface Poll {round:string;track_id:string;options:{id:string;artist:string;title:string;votes:number;mine:boolean}[]}
 interface Props {
+  owner:number; autoAllowed:boolean; promote:(id:string)=>void;
   audio:RefObject<HTMLAudioElement>; queue:Track[]; position:number; active:boolean;
   restore:(state:Snapshot)=>void;
 }
-type Session = {kind:"source"; revision:string; sharing:boolean} | {kind:"guest"; friend:Friend; expected:Live};
+type Session = {kind:"source"; revision:string; sharing:boolean; ballot?:{track:string;ids:string[]}} | {kind:"guest"; friend:Friend; expected:Live};
 const path="/music/listen";
 
 function snapshot(p:Props):Snapshot|null {
@@ -24,9 +26,9 @@ function snapshot(p:Props):Snapshot|null {
   return {tracks:p.queue.slice(start,start+200),index:p.position-start,
     position_ms:Math.max(0,Math.round(audio.currentTime*1000)),playing:!audio.paused&&!audio.ended};
 }
-function save(v:Snapshot,sharing:boolean,revision?:string){
+function save(v:Snapshot,sharing:boolean,revision?:string,poll?:string[]){
   return put<{revision:string}>(path,{ids:v.tracks.map(t=>t.id), index:v.index,
-    position_ms:v.position_ms,playing:v.playing,sharing,revision});
+    position_ms:v.position_ms,playing:v.playing,sharing,revision,poll});
 }
 function errorText(e:unknown) {
   if(e instanceof ApiError){
@@ -42,9 +44,14 @@ export function ListenControls(props:Props){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
   const [data,setData]=useState<Overview|null>(null),[message,setMessage]=useState("");
   const [session,setSession]=useState<Session|null>(null);
+  const [poll,setPoll]=useState<Poll|null>(null),[voting,setVoting]=useState(false);
+  const key="sn-auto-listen-"+props.owner;
+  const [auto,setAuto]=useState(()=>{try{return localStorage.getItem(key)==="1"}catch{return false}});
+  const [sound,setSound]=useState(()=>{try{return localStorage.getItem(key+"-audio")==="1"}catch{return false}});
+  const tried=useRef(false);
   const generation=useRef(0),working=useRef(false);
   function end(text=""){
-    generation.current++;setSession(null);setMessage(text);setBusy(false);
+    generation.current++;setPoll(null);setSession(null);setMessage(text);setBusy(false);
   }
   // Never restart sharing automatically after the page goes into the background.
   useEffect(()=>{
@@ -53,6 +60,55 @@ export function ListenControls(props:Props){
     return ()=>{generation.current++;document.removeEventListener("visibilitychange",hide)};
   },[]);
   useEffect(()=>{if(!props.active)setOpen(false)},[props.active]);
+
+  // Restore only on first opening Music. Never take over a live session,
+  // start sharing, or override a track link or a local playback action.
+  useEffect(()=>{
+    if(!props.active||tried.current||document.hidden)return;
+    tried.current=true;
+    if(!auto||!props.autoAllowed)return;
+    const seq=generation.current;
+    void get<Overview>(path).then(({state})=>{
+      const p=latest.current;
+      if(seq!==generation.current||!state||state.playing||state.sharing||document.hidden||
+        !p.active||!p.autoAllowed||(p.audio.current&&!p.audio.current.paused))return;
+      const play=sound&&state.resume_audio===true;
+      p.restore({...state,playing:play});
+      setMessage(play?"Восстановлено недавнее прослушивание.":"Очередь и позиция восстановлены из аккаунта.");
+    }).catch(()=>{});
+  },[props.active]);
+  const current=props.queue[props.position]?.id;
+  const host=session?.kind==="guest"?session.friend.id:props.owner;
+  const ballot=session?.kind==="source"&&session.ballot?.track===current?session.ballot:null;
+  const pollPath=path+"/"+host+"/votes";
+  const [refreshPoll,setRefreshPoll]=useState(0);
+  useEffect(()=>{
+    setPoll(null);
+    if(!session||(!ballot&&!(open&&session.kind==="guest")))return;
+    let done=false,inflight=false;
+    const load=async()=>{
+      if(inflight||document.hidden)return;
+      inflight=true;
+      try {
+        const result=await get<Poll>(pollPath);
+        if(done||latest.current.queue[latest.current.position]?.id!==result.track_id)return;
+        setPoll(result);
+        const winner=result.options[0];
+        if(ballot&&winner?.votes&&ballot.ids.includes(winner.id))latest.current.promote(winner.id);
+      }catch{if(!done)setPoll(null)}
+      finally{inflight=false}
+    };
+    void load();
+    const timer=setInterval(()=>void load(),3500);
+    return()=>{done=true;clearInterval(timer)};
+  },[session,current,open,refreshPoll]);
+  async function vote(id:string){
+    if(!poll||voting)return;
+    setVoting(true);setMessage("");
+    try{await put(pollPath,{round:poll.round,track_id:id});setRefreshPoll(n=>n+1)}
+    catch{setMessage("Не удалось принять голос. Проверьте, открыт ли ещё опрос.")}
+    finally{setVoting(false)}
+  }
 
   function follow(v:Live,first=false){
     const p=latest.current, audio=p.audio.current;
@@ -87,7 +143,8 @@ export function ListenControls(props:Props){
       try{
         if(live.kind==="source"&&value){
           last=value;lastTime=performance.now();
-          live.revision=(await save(value,live.sharing,live.revision)).revision;
+          if(live.ballot?.track!==value.tracks[value.index].id)live.ballot=undefined;
+          live.revision=(await save(value,live.sharing,live.revision,live.ballot?.ids)).revision;
         }else if(live.kind==="guest"){
           const v=await get<Live>(path+"/"+live.friend.id);
           if(seq!==generation.current)return;
@@ -107,7 +164,8 @@ export function ListenControls(props:Props){
     return ()=>window.clearInterval(timer);
   },[session]);
 
-  async function run(action:"refresh"|"sync"|"share"|"resume"|"stop"|"clear"|Friend){
+  const candidates=[...new Map(props.queue.slice(props.position+1).filter(t=>t.id!==current).map(t=>[t.id,t])).values()].slice(0,3);
+  async function run(action:"room"|"refresh"|"sync"|"share"|"resume"|"stop"|"clear"|Friend){
     if(busy||document.hidden)return;
     const seq=++generation.current;
     setBusy(true);setMessage("");
@@ -141,11 +199,13 @@ export function ListenControls(props:Props){
         const saved=action==="resume"?(await get<Overview>(path)).state:null;
         const v=action==="resume"?saved:snapshot(latest.current);
         if(!v||seq!==generation.current){if(!v)setMessage("Нет доступной очереди.");return}
-        const sharing=action==="share";
-        const {revision}=await save(v,sharing,saved?.revision);
+        const sharing=action==="share"||action==="room";
+        const ballot=action==="room"?{track:current,ids:candidates.map(t=>t.id)}:undefined;
+        if(ballot&&ballot.track!==v.tracks[v.index].id)return;
+        const {revision}=await save(v,sharing,saved?.revision,ballot?.ids);
         if(seq!==generation.current)return;
         if(saved)latest.current.restore(saved);
-        setSession({kind:"source",revision,sharing});
+        setSession({kind:"source",revision,sharing,ballot});
       }
       setOpen(false);setData(null);
     }catch(e){if(seq===generation.current)end(errorText(e))}
@@ -165,6 +225,12 @@ export function ListenControls(props:Props){
         {session?<><strong>{label}</strong>
           <p class="muted">{session.kind==="guest"?"Ведущий выбирает треки. Пауза отключит вас от сеанса.":
             session.sharing?"Друзья видят текущий трек и могут слушать одновременно с вами.":"Очередь и позиция сохраняются только для вас."}</p>
+          {poll&&poll.track_id===current&&<div style="display:grid;gap:6px">
+            <strong>Следующий трек · голосование</strong>
+            {poll.options.map(o=><button type="button" key={o.id} class="ghost" disabled={session.kind==="source"||voting}
+              aria-pressed={o.mine} onClick={()=>void vote(o.id)}>{o.mine?"✓ ":""}{o.artist} — {o.title} · {o.votes}</button>)}
+            <small>Первым идёт лидер. При равенстве голосов учитывается исходный порядок.</small>
+          </div>}
           <button class="ghost" disabled={busy} onClick={()=>void run("stop")}>{session.kind==="guest"?"Выйти из сеанса":"Отключить синхронизацию"}</button>
         </>:<>
           <strong>Мои устройства</strong>
@@ -173,9 +239,25 @@ export function ListenControls(props:Props){
             <button class="primary" disabled={busy} onClick={()=>void run("resume")}>Продолжить здесь</button>
             <button class="link" disabled={busy} onClick={()=>{if(confirm("Удалить сохранённую очередь со всех устройств и остановить синхронизацию?"))void run("clear")}}>Удалить сохранение</button></>}
           <button class="ghost" disabled={busy||!props.queue.length} onClick={()=>void run("sync")}>Сохранять с этого устройства</button>
+          <label><input type="checkbox" checked={auto} onChange={e=>{
+            const enabled=e.currentTarget.checked;
+            try{localStorage.setItem(key,enabled?"1":"0");setAuto(enabled);if(!enabled){localStorage.removeItem(key+"-audio");setSound(false)}}catch{setMessage("Браузер запретил сохранение настройки.")}
+          }}/> Автоматически восстанавливать очередь и позицию из аккаунта при открытии музыки здесь</label>
+          {auto&&<label><input type="checkbox" checked={sound} onChange={e=>{
+            const enabled=e.currentTarget.checked;
+            try{localStorage.setItem(key+"-audio",enabled?"1":"0");setSound(enabled)}
+            catch{setMessage("Браузер запретил сохранение настройки.")}
+          }}/> Продолжать со звуком, если музыка играла в последние 10 минут</label>}
+          <small>Активные сеансы не перехватываются. Браузер может попросить нажать воспроизведение.</small>
           <strong>Слушать вместе</strong>
           <small>Включите синхронизацию с друзьями, чтобы они видели текущий трек и могли подключиться. Очередь останется личной. Сеанс завершится при скрытии вкладки.</small>
           <button class="ghost" disabled={busy||!props.queue.length} onClick={()=>void run("share")}>Включить для друзей</button>
+          {candidates.length>=2&&<details><summary>Комната с голосованием</summary>
+            <p>До смены трека друзья также увидят эти варианты. Лидер голосования станет следующим в очереди.</p>
+            <ol>{candidates.map(t=><li key={t.id}>{t.artist} — {t.title}</li>)}</ol>
+            <button class="ghost" disabled={busy} onClick={()=>void run("room")}>Открыть комнату и голосование</button>
+          </details>}
+          {props.queue.length>0&&candidates.length<2&&<small>Для голосования добавьте в очередь ещё два разных трека.</small>}
           {!props.queue.length&&<small class="muted">Сначала выберите трек в плеере.</small>}
           {data?.friends.map(f=><button key={f.id} class="ghost" disabled={busy} onClick={()=>void run(f)}>Слушать с другом · {f.name}</button>)}
           {data&&!data.friends.length&&<small class="muted">Сейчас никто из друзей не ведёт сеанс.</small>}

@@ -54,6 +54,10 @@ func (s *Server) handleStudioAction(w http.ResponseWriter, r *http.Request) {
 			invalid()
 			return
 		}
+		if !validPlayedSeconds(x.PlayedSeconds) {
+			invalid()
+			return
+		}
 		switch x.Percent {
 		case 1, 25, 50, 75, 95:
 		default:
@@ -95,4 +99,20 @@ func (s *Server) handleStudioAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// Samples use one-based seconds. Each client reports an ordered subset of the
+// played ranges. The database merges these across disjoint seeks and devices.
+func validPlayedSeconds(items []int16) bool {
+	if len(items) > 180 {
+		return false
+	}
+	var previous int16
+	for _, item := range items {
+		if item <= previous || item > 180 {
+			return false
+		}
+		previous = item
+	}
+	return true
 }

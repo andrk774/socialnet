@@ -53,25 +53,31 @@ func (s *Store) PresenceRows(ctx context.Context, viewer int64, ids []int64) ([]
 
 // ---------- настройки уведомлений ----------
 
+type DigestPrefs struct {
+	Frequency  string   `json:"frequency"`
+	Categories []string `json:"categories"`
+}
+
 type NotificationSettings struct {
-	MutedTypes  []string `json:"muted_types"`
-	EmailDigest bool     `json:"email_digest"`
-	PushEnabled bool     `json:"push_enabled"`
-	QuietStart  *int     `json:"quiet_start"` // минуты от полуночи, напр. 1380 = 23:00
-	QuietEnd    *int     `json:"quiet_end"`
-	Timezone    string   `json:"timezone"`
+	Digest      *DigestPrefs `json:"digest,omitempty"`
+	MutedTypes  []string     `json:"muted_types"`
+	EmailDigest bool         `json:"email_digest"`
+	PushEnabled bool         `json:"push_enabled"`
+	QuietStart  *int         `json:"quiet_start"` // минуты от полуночи, напр. 1380 = 23:00
+	QuietEnd    *int         `json:"quiet_end"`
+	Timezone    string       `json:"timezone"`
 }
 
 func DefaultNotificationSettings() NotificationSettings {
-	return NotificationSettings{MutedTypes: []string{}, EmailDigest: true, PushEnabled: true, Timezone: "UTC"}
+	return NotificationSettings{Digest: &DigestPrefs{Frequency: "daily", Categories: []string{}}, MutedTypes: []string{}, EmailDigest: true, PushEnabled: true, Timezone: "UTC"}
 }
 
 func (s *Store) NotificationSettings(ctx context.Context, userID int64) (NotificationSettings, error) {
 	n := DefaultNotificationSettings()
 	err := s.pool.QueryRow(ctx, `
-		SELECT muted_types, email_digest, push_enabled, quiet_start, quiet_end, timezone
+		SELECT muted_types, email_digest, push_enabled, quiet_start, quiet_end, timezone, digest_frequency, digest_categories
 		FROM notification_settings WHERE user_id = $1`, userID).
-		Scan(&n.MutedTypes, &n.EmailDigest, &n.PushEnabled, &n.QuietStart, &n.QuietEnd, &n.Timezone)
+		Scan(&n.MutedTypes, &n.EmailDigest, &n.PushEnabled, &n.QuietStart, &n.QuietEnd, &n.Timezone, &n.Digest.Frequency, &n.Digest.Categories)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DefaultNotificationSettings(), nil
 	}
@@ -79,14 +85,31 @@ func (s *Store) NotificationSettings(ctx context.Context, userID int64) (Notific
 }
 
 func (s *Store) SaveNotificationSettings(ctx context.Context, userID int64, n NotificationSettings) error {
+	// Older clients omit digest. Preserve existing opt-ins on unrelated edits,
+	// but never resurrect them after the master switch has been turned off.
+	var frequency *string
+	var categories []string
+	if n.Digest != nil {
+		frequency = &n.Digest.Frequency
+		categories = n.Digest.Categories
+	}
+	if !n.EmailDigest {
+		categories = []string{}
+	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO notification_settings (user_id, muted_types, email_digest, push_enabled, quiet_start, quiet_end, timezone)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (user_id) DO UPDATE SET
-			muted_types = EXCLUDED.muted_types, email_digest = EXCLUDED.email_digest,
-			push_enabled = EXCLUDED.push_enabled, quiet_start = EXCLUDED.quiet_start,
-			quiet_end = EXCLUDED.quiet_end, timezone = EXCLUDED.timezone`,
-		userID, n.MutedTypes, n.EmailDigest, n.PushEnabled, n.QuietStart, n.QuietEnd, n.Timezone)
+        INSERT INTO notification_settings AS ns
+            (user_id, muted_types, email_digest, push_enabled, quiet_start, quiet_end, timezone, digest_frequency, digest_categories)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8::text,'daily'),coalesce($9::text[],'{}'))
+        ON CONFLICT (user_id) DO UPDATE SET
+            muted_types=excluded.muted_types, email_digest=excluded.email_digest,
+            push_enabled=excluded.push_enabled, quiet_start=excluded.quiet_start,
+            quiet_end=excluded.quiet_end, timezone=excluded.timezone,
+            digest_frequency=coalesce($8,ns.digest_frequency),
+            digest_categories=coalesce($9,ns.digest_categories),
+            digest_checked_at=CASE WHEN ns.digest_categories=coalesce($9,ns.digest_categories)
+                THEN ns.digest_checked_at END,
+            digest_key=CASE WHEN ns.email_digest=excluded.email_digest THEN ns.digest_key ELSE gen_random_uuid() END`,
+		userID, n.MutedTypes, n.EmailDigest, n.PushEnabled, n.QuietStart, n.QuietEnd, n.Timezone, frequency, categories)
 	return err
 }
 
@@ -149,52 +172,4 @@ func (s *Store) PushSubs(ctx context.Context, userID int64) ([]PushSub, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
-}
-
-// ---------- письма о непрочитанном ----------
-
-type DigestCandidate struct {
-	UserID    int64
-	Email     string
-	FirstName string
-	Unread    int
-}
-
-// DigestCandidates: подтверждённый email, письмо не отключено, давно не заходил,
-// есть непрочитанные уведомления старше часа, прошлое письмо — больше суток назад.
-func (s *Store) DigestCandidates(ctx context.Context, limit int) ([]DigestCandidate, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.email, u.first_name,
-		       (SELECT count(*) FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL)
-		FROM users u
-		LEFT JOIN notification_settings ns ON ns.user_id = u.id
-		WHERE u.email_verified_at IS NOT NULL AND u.banned_at IS NULL
-		  AND COALESCE(ns.email_digest, true)
-		  AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '1 hour')
-		  AND (u.last_digest_at IS NULL OR u.last_digest_at < now() - interval '24 hours')
-		  AND EXISTS (SELECT 1 FROM notifications n
-		              WHERE n.user_id = u.id AND n.read_at IS NULL AND n.created_at < now() - interval '1 hour')
-		ORDER BY u.id LIMIT $1`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []DigestCandidate
-	for rows.Next() {
-		var c DigestCandidate
-		if err := rows.Scan(&c.UserID, &c.Email, &c.FirstName, &c.Unread); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
-}
-
-// ClaimDigest помечает письмо отправленным. Условие в UPDATE гарантирует,
-// что при нескольких экземплярах API письмо уйдёт один раз.
-func (s *Store) ClaimDigest(ctx context.Context, userID int64) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `
-		UPDATE users SET last_digest_at = now()
-		WHERE id = $1 AND (last_digest_at IS NULL OR last_digest_at < now() - interval '24 hours')`, userID)
-	return tag.RowsAffected() == 1, err
 }

@@ -38,6 +38,10 @@ export function PlusPage() {
         <thead><tr><th></th><th>Обычно</th><th>С «Плюсом»</th></tr></thead>
         <tbody>
           {Object.entries(p.limits).map(([k, [a, b]]) => <tr key={k}><td>{limitNames[k] ?? k}</td><td>{a}</td><td><strong>{b}</strong></td></tr>)}
+          <tr><td>Общение, звонки и музыка</td><td>✓</td><td>✓</td></tr>
+          <tr><td>Размер одного документа</td><td>50 МБ</td><td>100 МБ</td></tr>
+          <tr><td>Видеоаватар</td><td>—</td><td>✓</td></tr>
+          <tr><td>Без рекламных объявлений платформы</td><td>—</td><td>✓</td></tr>
           <tr><td>Значок в профиле</td><td>—</td><td><span class="plus-badge">Плюс</span></td></tr>
           <tr><td>Список группы CSV для регистрации в МЧС</td><td>—</td><td>✓</td></tr>
         </tbody>

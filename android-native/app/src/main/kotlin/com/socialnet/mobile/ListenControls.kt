@@ -250,6 +250,7 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
                         mode is ListenMode.Source && mode.sharing -> "Друзья видят текущий трек и могут слушать одновременно с вами."
                         else -> "Очередь и позиция сохраняются только для вас."
                     })
+                    if (mode is ListenMode.Guest) ListenVote(api, mode.friend, s.current?.optString("id"))
                     OutlinedButton(enabled = !busy, onClick = { stop() }) {
                         Text(if (mode is ListenMode.Guest) "Выйти из сеанса" else "Отключить синхронизацию")
                     }
@@ -282,4 +283,42 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
             }
         }
     )
+}
+
+@Composable
+private fun ListenVote(api: SocialnetApi, host: Long, current: String?) {
+    val scope = rememberCoroutineScope()
+    val path = "$listenPath/$host/votes"
+    var poll by remember(host, current) { mutableStateOf<JSONObject?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    suspend fun reload() {
+        poll = try {
+            api.request(path, allowOffline = false).takeIf { it.optString("track_id") == current }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+    }
+    LaunchedEffect(host, current) { reload() }
+    poll?.let { data ->
+        Text("Голосование за следующий трек", style = MaterialTheme.typography.titleMedium)
+        data.objectItems("options").forEach { item ->
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                error = ""
+                scope.launch {
+                    try {
+                        api.update(path, JSONObject().put("round", data.getString("round"))
+                            .put("track_id", item.getString("id")))
+                        reload()
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { error = mobileOperationError(e) }
+                    finally { busy = false }
+                }
+            }) {
+                Text((if (item.optBoolean("mine")) "✓ " else "") + item.optString("artist") +
+                    " — " + item.optString("title") + " · " + item.optInt("votes"))
+            }
+        }
+        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+    }
 }

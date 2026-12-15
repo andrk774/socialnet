@@ -23,6 +23,7 @@ var usernameRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
 var botNameRe = regexp.MustCompile(`(?i)^bot[0-9]+$`)
 
 type registerRequest struct {
+	Source    string `json:"source"`
 	Email     string `json:"email"`
 	Username  string `json:"username"`
 	Password  string `json:"password"`
@@ -118,6 +119,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("user registered", "user_id", user.ID)
 	s.event(r, user.ID, "register")
+	if _, err := s.store.Pool().Exec(r.Context(), `INSERT INTO audience_counts(kind,category) VALUES('registration',$1)
+ ON CONFLICT(day,kind,category) DO UPDATE SET amount=audience_counts.amount+1`, sourceChannel(req.Source)); err != nil {
+		s.log.Warn("registration source unavailable", "err", err)
+	}
 	s.sendVerification(r, user)
 	s.startSession(w, r, user, http.StatusCreated)
 }

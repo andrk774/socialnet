@@ -6,44 +6,72 @@ import (
 	"time"
 )
 
-// Account birthdays and optional public profile birthdays can differ. Account
-// data takes precedence. Public values are validated before conversion.
+// Private dates and gender only contribute to opted-in aggregate groups.
+// Account cards never include a private date or private profile information.
 const audiencePeople = `
-WITH clock AS (SELECT (now() AT TIME ZONE 'UTC')::date AS today),
+, clock AS (SELECT (now() AT TIME ZONE 'UTC')::date AS today),
 people AS (
  SELECT u.id,(u.created_at AT TIME ZONE 'UTC')::date AS joined, u.last_seen_at,
+  (opt.user_id IS NOT NULL) AS participates,
+  20*((trim(u.first_name)<>'')::int+(trim(u.last_name)<>'')::int+(u.avatar_media_id IS NOT NULL)::int+
+      (trim(u.about)<>'')::int+(trim(u.city)<>'')::int) AS completeness,
   CASE WHEN p.fields->>'gender' IN ('Мужской','Женский') THEN p.fields->>'gender' END AS gender,
   nullif(left(trim(c.fields->>'country'),60),'') AS country,
   nullif(left(trim(c.fields->>'region'),60),'') AS region,
   nullif(left(trim(coalesce(nullif(c.fields->>'city',''),CASE WHEN u.profile_visibility='everyone' THEN u.city END)),60),'') AS city,
-  coalesce(u.birthday, CASE WHEN p.fields->>'birth_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+  coalesce(CASE WHEN pref.use_private AND opt.user_id IS NOT NULL THEN u.birthday END,
+   CASE WHEN p.fields->>'birth_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
     AND pg_input_is_valid(p.fields->>'birth_date','date') THEN (p.fields->>'birth_date')::date END) AS born
- FROM users u
- LEFT JOIN user_profile_sections p ON p.user_id=u.id AND p.section='profile' AND u.profile_visibility='everyone' AND p.visibility='everyone'
+ FROM users u CROSS JOIN preference pref
+ LEFT JOIN audience_choices opt ON opt.user_id=u.id
+ LEFT JOIN user_profile_sections p ON p.user_id=u.id AND p.section='profile' AND
+   ((pref.use_private AND opt.user_id IS NOT NULL) OR (NOT pref.use_private AND u.profile_visibility='everyone' AND p.visibility='everyone'))
  LEFT JOIN user_profile_sections c ON c.user_id=u.id AND c.section='contacts' AND u.profile_visibility='everyone' AND c.visibility='everyone'
  WHERE u.bot_community_id IS NULL AND u.system_identity IS NULL AND u.deleted_at IS NULL
-), humans AS (
+), aged AS (
  SELECT people.*,today,CASE WHEN born<=today AND born>today-interval '121 years' THEN extract(year FROM age(today,born))::int END AS years
  FROM people CROSS JOIN clock
+), humans AS (
+ SELECT aged.*,CASE WHEN years IS NULL THEN NULL WHEN years<18 THEN 'До 18' WHEN years<25 THEN '18–24' WHEN years<35 THEN '25–34'
+ WHEN years<45 THEN '35–44' WHEN years<55 THEN '45–54' WHEN years<65 THEN '55–64' ELSE '65+' END AS band FROM aged
 )`
 
 // One series per UTC date. A cohort is eligible only after the entire return day
 // has elapsed and the signup day had a recorded session.
 func (s *Store) Audience(ctx context.Context, days int) (json.RawMessage, error) {
 	var raw json.RawMessage
-	err := s.pool.QueryRow(ctx, audiencePeople+`,
+	err := s.pool.QueryRow(ctx, `WITH preference AS (SELECT true AS use_private)`+audiencePeople+`,
  calendar AS (SELECT today-i AS d FROM clock, generate_series(0,$1::int-1) i),
  visits AS (
  SELECT DISTINCT e.user_id AS id,(bucket AT TIME ZONE 'UTC')::date AS d
  FROM product_events e JOIN humans p ON p.id=e.user_id
- WHERE event='session' AND bucket>=((today-($1::int+30))::timestamp AT TIME ZONE 'UTC')
+ WHERE event='session' AND bucket>=((today-greatest($1::int+30,2*$1::int-1))::timestamp AT TIME ZONE 'UTC')
  ), samples AS (
  SELECT a.* FROM audience_minutes a JOIN humans p ON p.id=a.user_id
  WHERE bucket>=((today-($1::int-1))::timestamp AT TIME ZONE 'UTC')
+ ), accounts AS (
+ SELECT (created_at AT TIME ZONE 'UTC')::date AS joined,(deleted_at AT TIME ZONE 'UTC')::date AS departed
+ FROM users WHERE bot_community_id IS NULL AND system_identity IS NULL
+ ), comparison AS (
+ SELECT n,
+ (SELECT count(DISTINCT id) FROM visits WHERE d BETWEEN today-(n+1)*$1::int+1 AND today-n*$1::int) AS active,
+ (SELECT count(*) FROM accounts WHERE joined BETWEEN today-(n+1)*$1::int+1 AND today-n*$1::int) AS joined,
+ (SELECT count(*) FROM accounts WHERE departed BETWEEN today-(n+1)*$1::int+1 AND today-n*$1::int) AS departed
+ FROM clock CROSS JOIN (VALUES (0),(1)) periods(n)
+ ), hourly AS (
+ SELECT extract(isodow FROM bucket AT TIME ZONE 'UTC')::int AS weekday,extract(hour FROM bucket AT TIME ZONE 'UTC')::int AS hour,count(*) AS sessions
+ FROM product_events e JOIN humans h ON h.id=e.user_id WHERE event='session' AND bucket>=((today-$1::int+1)::timestamp AT TIME ZONE 'UTC')
+ GROUP BY 1,2
+ ), mixes AS (
+ SELECT band,gender,count(*) AS size FROM humans
+ WHERE band IS NOT NULL AND gender IS NOT NULL GROUP BY band,gender HAVING count(*)>=5
+ ), traffic AS (
+ SELECT source, count(*) AS n FROM product_events e JOIN humans h ON h.id=e.user_id
+ WHERE event='session' AND bucket>=((today-$1::int+1)::timestamp AT TIME ZONE 'UTC') GROUP BY source
  ), daily AS (
  SELECT d,coalesce(v.n,0) AS active,coalesce(j.n,0) AS joined FROM calendar
  LEFT JOIN (SELECT d,count(*) n FROM visits GROUP BY d) v USING(d)
- LEFT JOIN (SELECT joined d,count(*) n FROM humans GROUP BY joined) j USING(d)
+ LEFT JOIN (SELECT joined d,count(*) n FROM accounts GROUP BY joined) j USING(d)
  ), retention AS (
  SELECT n, count(b.id) AS cohort, count(r.id) AS returned
  FROM (VALUES (1),(7),(30)) t(n) CROSS JOIN clock
@@ -53,10 +81,13 @@ func (s *Store) Audience(ctx context.Context, days int) (json.RawMessage, error)
  ), traits AS (
  SELECT k,coalesce(v,'Не указано') v,count(*) n
  FROM humans p CROSS JOIN LATERAL (VALUES
- ('age',CASE WHEN years IS NULL THEN NULL WHEN years<18 THEN 'До 18' WHEN years<25 THEN '18–24' WHEN years<35 THEN '25–34'
- WHEN years<45 THEN '35–44' WHEN years<55 THEN '45–54' WHEN years<65 THEN '55–64' ELSE '65+' END),
- ('gender',gender),('country',country),('region',region),('city',city)) a(k,v)
- GROUP BY 1,2
+ ('age',band),('gender',gender),('country',country),('region',region),('city',city)) a(k,v)
+ GROUP BY 1,2 HAVING k NOT IN ('age','gender') OR count(*)>=5
+ UNION ALL
+ SELECT 'traffic',source,n FROM traffic
+ UNION ALL
+ SELECT kind,category,sum(amount)::bigint FROM audience_counts CROSS JOIN clock
+ WHERE day BETWEEN today-$1::int+1 AND today GROUP BY kind,category
  UNION ALL
  SELECT k,v,count(DISTINCT user_id) n FROM samples
  CROSS JOIN LATERAL (VALUES ('model',model),('os',os),('version',version),('platform',platform)) a(k,v)
@@ -65,7 +96,14 @@ func (s *Store) Audience(ctx context.Context, days int) (json.RawMessage, error)
  SELECT 'sections',section,count(*) FROM samples GROUP BY section
  ), ranked AS (SELECT *,row_number() OVER(PARTITION BY k ORDER BY n DESC,v) AS rank FROM traits)
  SELECT jsonb_build_object(
- 'total',count(*),'age_count',count(years),'mean_age',round(avg(years),1),
+ 'total',count(*),'age_count',count(years),'mean_age',CASE WHEN count(years)>=5 THEN round(avg(years),1) END,
+ 'places',(SELECT coalesce(jsonb_agg(q ORDER BY amount DESC,city,country),'[]') FROM
+ (SELECT country,city,count(*) AS amount FROM humans WHERE city IS NOT NULL GROUP BY country,city ORDER BY amount DESC,city,country LIMIT 100) q),
+ 'participating',count(*) FILTER(WHERE participates),'completeness',coalesce(round(avg(completeness),1),0),
+ 'comparison',(SELECT jsonb_agg(comparison ORDER BY n) FROM comparison),
+ 'hours',(SELECT coalesce(jsonb_agg(hourly ORDER BY weekday,hour),'[]') FROM hourly),
+ 'mix',(SELECT coalesce(jsonb_agg(mixes ORDER BY band,gender),'[]') FROM mixes),
+ 'weeks',(SELECT coalesce(jsonb_agg(w ORDER BY monday DESC),'[]') FROM (SELECT monday,active,joined,departed FROM audience_weeks ORDER BY monday DESC LIMIT 12) w),
  'week',count(*) FILTER(WHERE last_seen_at>=now()-interval '7 days'),
  'month',count(*) FILTER(WHERE last_seen_at>=now()-interval '30 days'),
  'series',(SELECT jsonb_agg(daily ORDER BY d) FROM daily),
@@ -79,7 +117,7 @@ func (s *Store) Audience(ctx context.Context, days int) (json.RawMessage, error)
 
 func (s *Store) AudienceCard(ctx context.Context, id, viewer int64, audit bool) (json.RawMessage, error) {
 	var raw json.RawMessage
-	err := s.pool.QueryRow(ctx, audiencePeople+`,
+	err := s.pool.QueryRow(ctx, `WITH preference AS (SELECT false AS use_private)`+audiencePeople+`,
  days AS (
  SELECT today-i AS d FROM clock,generate_series(0,29) i
  ), activity AS (
@@ -123,7 +161,7 @@ func (s *Store) CreatorAudience(ctx context.Context, owner int64, kind string, s
   CASE WHEN f.fields->>'birth_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND pg_input_is_valid(f.fields->>'birth_date','date')
     THEN extract(year FROM age((now() AT TIME ZONE 'UTC')::date,(f.fields->>'birth_date')::date))::int END AS years
   FROM engaged e JOIN users u ON u.id=e.user_id
-  JOIN user_profile_sections f ON f.user_id=u.id AND f.section='profile' AND f.visibility='everyone'
+  JOIN audience_choices ac ON ac.user_id=u.id JOIN user_profile_sections f ON f.user_id=u.id AND f.section='profile' AND f.visibility='everyone'
   WHERE u.profile_visibility='everyone' AND u.id<>$1 AND u.bot_community_id IS NULL AND u.system_identity IS NULL AND u.deleted_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id=$1 AND blocked_id=u.id) OR (blocked_id=$1 AND blocker_id=u.id))
  ), groups AS (

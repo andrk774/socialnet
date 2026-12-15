@@ -43,6 +43,10 @@ func TestMusicArtist(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("artist: %d %v", code, first)
 	}
+	stats := first["stats"].(map[string]any)
+	if stats["tracks"] != float64(52) || stats["minutes"] != float64(9) || stats["added_month"] != float64(52) || stats["listeners_month"] != nil {
+		t.Fatal(stats)
+	}
 	items := first["items"].([]any)
 	if len(items) != 50 || first["next_offset"] != float64(50) {
 		t.Fatalf("first page: %d, next=%v", len(items), first["next_offset"])

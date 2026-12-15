@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/social_widget" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:gravity="center_vertical"
+    android:orientation="horizontal" android:paddingHorizontal="10dp"
+    android:background="@drawable/social_widget_background">
+    <ImageView android:id="@+id/quick_icon" android:layout_width="32dp" android:layout_height="32dp"
+        android:importantForAccessibility="no" android:src="@drawable/quick_messages"/>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:orientation="vertical">
+        <TextView android:id="@+id/quick_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFF"
+            android:maxLines="1" android:ellipsize="end" android:text="SocialNet"/>
+        <TextView android:id="@+id/quick_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="12sp" android:textColor="#BAD6FF" android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+</LinearLayout>

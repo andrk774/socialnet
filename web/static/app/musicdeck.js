@@ -1,3 +1,4 @@
+import { FragmentLink, MotionCover, presets } from "./musicextras.js";
 import { patch } from "./api.js";
 import { TvOutput } from "./tvoutput.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -105,7 +106,6 @@ export function MusicDeck(p) {
             p.repeat === "track" && h("span", { class: "deck-repeat-one", "aria-hidden": "true" }, "1")));
     const timeline = h(MusicTimeline, { showStyleControl: false, elapsed: state.elapsed, length: state.length, paused: state.paused || state.status === "loading", seek: t => engine.current?.seek(t) });
     const cover = h(Artwork, { url: artwork.cover_thumb_url || artwork.cover_url, title: p.track.title });
-    const shareURL = new URL("/music?track=" + encodeURIComponent(p.track.id), location.origin).href;
     return h(Fragment, null,
         h("section", { class: "music-player-dock music-deck", "aria-label": "\u041C\u0443\u0437\u044B\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043B\u0435\u0435\u0440" },
             h("div", { class: "deck-heading" },
@@ -146,15 +146,7 @@ export function MusicDeck(p) {
                 "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u00B7 ",
                 sleep,
                 " \u043C\u0438\u043D")),
-        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist }) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h("div", { class: "deck-share" },
-            h("p", null,
-                p.track.artist,
-                " \u2014 ",
-                p.track.title),
-            h("label", null,
-                "\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u0442\u0440\u0435\u043A",
-                h("input", { readOnly: true, value: shareURL, onFocus: e => e.currentTarget.select() })),
-            h("p", { class: "muted" }, "\u0421\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u0441\u0441\u044B\u043B\u043A\u0443. \u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044E \u043D\u0443\u0436\u0435\u043D \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u0442\u0440\u0435\u043A\u0443 \u0432 SocialNet.")) : panel === "more" ? h("div", { class: "deck-more-menu" },
+        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist }) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h(FragmentLink, { key: p.track.id, track: p.track, elapsed: state.elapsed }) : panel === "more" ? h("div", { class: "deck-more-menu" },
             h("div", { class: "deck-menu-track" },
                 h("span", { class: "deck-cover" }, cover),
                 h("div", null,
@@ -218,16 +210,28 @@ export function MusicDeck(p) {
                 h("button", { type: "button", class: "ghost", "aria-pressed": leveling, onClick: () => setLeveling(engine.current?.setLeveling(!leveling) ?? false) },
                     "\u0412\u044B\u0440\u0430\u0432\u043D\u0438\u0432\u0430\u043D\u0438\u0435 \u0433\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u0438 \u00B7 ",
                     leveling ? "вкл." : "выкл."),
-                h("small", { class: "muted" }, "\u0421\u0433\u043B\u0430\u0436\u0438\u0432\u0430\u0435\u0442 \u043F\u0435\u0440\u0435\u043F\u0430\u0434\u044B \u0433\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u0438 \u0443 \u0442\u0440\u0435\u043A\u043E\u0432 SocialNet."),
+                h("small", { class: "muted" }, "\u0410\u0434\u0430\u043F\u0442\u0438\u0432\u043D\u043E \u0432\u044B\u0440\u0430\u0432\u043D\u0438\u0432\u0430\u0435\u0442 \u0433\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u044C \u0442\u0440\u0435\u043A\u043E\u0432 SocialNet \u043F\u043E \u0441\u0440\u0435\u0434\u043D\u0435\u043C\u0443 \u0443\u0440\u043E\u0432\u043D\u044E \u0441\u0438\u0433\u043D\u0430\u043B\u0430."),
                 h("label", null,
                     "\u041F\u043B\u0430\u0432\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434",
-                    h("select", { "aria-label": "\u041F\u043B\u0430\u0432\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434", value: crossfade, onChange: e => setCrossfade(+e.currentTarget.value) }, [0, 2, 4, 6].map(n => h("option", { value: n }, n ? n + " секунды" : "Выключен")))),
+                    h("select", { "aria-label": "\u041F\u043B\u0430\u0432\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0445\u043E\u0434", value: crossfade, onChange: e => setCrossfade(+e.currentTarget.value) }, [0, 2, 4, 6, 8, 12].map(n => h("option", { value: n }, n ? n + " с" : "Выключен")))),
                 h("small", { class: "muted" }, "\u0414\u0432\u0430 \u0441\u043E\u0441\u0435\u0434\u043D\u0438\u0445 \u0442\u0440\u0435\u043A\u0430 \u043F\u043B\u0430\u0432\u043D\u043E \u043F\u0435\u0440\u0435\u043A\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u043A\u043E\u043D\u0446\u0435. \u041F\u0440\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0435 \u043E\u0434\u043D\u043E\u0433\u043E \u0442\u0440\u0435\u043A\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434 \u043E\u0442\u043A\u043B\u044E\u0447\u0451\u043D."),
                 h("div", { class: "deck-eq" },
                     h("button", { class: "ghost", "aria-pressed": eq, onClick: () => { const next = !eq; setEQ(next); engine.current?.setEQ(next, gains); } },
                         "\u042D\u043A\u0432\u0430\u043B\u0430\u0439\u0437\u0435\u0440: ",
                         eq ? "включён" : "выключен"),
                     h("p", { class: "muted" }, "\u0420\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0441 \u0444\u0430\u0439\u043B\u0430\u043C\u0438 SocialNet. \u0412\u043D\u0435\u0448\u043D\u0438\u0435 \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438 \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u044F\u0442\u0441\u044F \u0431\u0435\u0437 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0438."),
+                    h("label", null,
+                        "\u041F\u0440\u0435\u0441\u0435\u0442 \u044D\u043A\u0432\u0430\u043B\u0430\u0439\u0437\u0435\u0440\u0430",
+                        h("select", { value: Object.keys(presets).find(k => eq && presets[k].every((n, i) => n === gains[i])) ?? "", onChange: e => {
+                                const values = presets[e.currentTarget.value];
+                                if (!values)
+                                    return;
+                                setEQ(true);
+                                setGains(values);
+                                engine.current?.setEQ(true, values);
+                            } },
+                            h("option", { value: "", disabled: true }, eq ? "Свой" : "Выбрать"),
+                            Object.keys(presets).map(k => h("option", { key: k, value: k }, k)))),
                     ["Низкие", "Средние", "Высокие"].map((name, i) => h("label", null,
                         name,
                         " \u00B7 ",
@@ -237,8 +241,9 @@ export function MusicDeck(p) {
                         h("input", { type: "range", min: "-12", max: "12", step: "1", value: gains[i], disabled: !eq, "aria-label": name, onInput: e => { const values = gains.map((v, k) => k === i ? +e.currentTarget.value : v); setGains(values); engine.current?.setEQ(eq, values); } }))),
                     h("button", { class: "ghost", onClick: () => { setGains([0, 0, 0]); engine.current?.setEQ(eq, [0, 0, 0]); } }, "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u044D\u043A\u0432\u0430\u043B\u0430\u0439\u0437\u0435\u0440"))) : h("div", { class: "deck-full" },
                 artwork.cover_url && h("img", { key: artwork.cover_url, class: "deck-art-backdrop", src: artwork.cover_url, alt: "", "aria-hidden": "true", onError: e => { e.currentTarget.hidden = true; } }),
-                h("div", { class: "deck-large-cover" },
-                    h(Artwork, { url: artwork.cover_large_url || artwork.cover_original_url || artwork.cover_url, title: p.track.title })),
+                h(MotionCover, { key: p.track.id, user: p.userId, track: p.track.id, playing: !state.paused, poster: artwork.cover_large_url || artwork.cover_url },
+                    h("div", { class: "deck-large-cover" },
+                        h(Artwork, { url: artwork.cover_large_url || artwork.cover_original_url || artwork.cover_url, title: p.track.title }))),
                 h("h2", null, p.track.title),
                 h("p", null,
                     h(ArtistLink, { name: p.track.artist, onOpen: () => setPanel(null) })),

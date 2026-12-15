@@ -137,6 +137,14 @@ private fun ListeningSummary(api: SocialnetApi, data: JSONObject, heading: Strin
         }
         Text(stringResource(R.string.music_insights_note), style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
+        if (data.optInt("days") > 0) {
+            Text("Достижения за период", style = MaterialTheme.typography.titleMedium)
+            listOf(Triple("Неделя с музыкой", "days", 7), Triple("Месяц с музыкой", "days", 30),
+                Triple("Сотня разных треков", "tracks", 100)).forEach { (label, field, target) ->
+                val progress = data.optInt(field).coerceAtMost(target)
+                Text((if (progress == target) "✓ " else "") + "$label · $progress/$target")
+            }
+        }
         val months = data.objectItems("months")
         if (months.isNotEmpty()) MusicMonthChart(months)
         val tracks = data.objectItems("top_tracks")

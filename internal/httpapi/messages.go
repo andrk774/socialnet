@@ -206,6 +206,9 @@ func (s *Server) deliver(w http.ResponseWriter, r *http.Request, conv *store.Con
 	s.m.business.Inc("message_sent")
 	s.broadcast(r.Context(), conv, me, msg)
 	s.emitBotMessages(r.Context(), conv, me, msg)
+	if conv.Kind == "direct" && !conv.HasEncrypted && !msg.Encrypted && viewerFrom(r.Context()).Bot == 0 {
+		s.businessReply(r.Context(), conv, me)
+	}
 	writeJSON(w, http.StatusCreated, msg)
 }
 
@@ -271,7 +274,23 @@ func (s *Server) serviceMessage(ctx context.Context, conv *store.ConvInfo, actor
 
 func (s *Server) handleConversations(w http.ResponseWriter, r *http.Request) {
 	p := pageParams(r)
-	items, err := s.store.Conversations(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit)
+	folder := r.URL.Query().Get("folder")
+	switch folder {
+	case "", "personal", "groups", "work", "channels", "drafts":
+	default:
+		writeError(w, 422, "invalid_folder", "Неизвестная папка.")
+		return
+	}
+	var conversationID int64
+	if value := r.URL.Query().Get("conversation_id"); value != "" {
+		id, e := strconv.ParseInt(value, 10, 64)
+		if e != nil || id < 1 {
+			writeError(w, 422, "invalid_conversation", "Некорректный номер беседы.")
+			return
+		}
+		conversationID = id
+	}
+	items, err := s.store.ConversationFolder(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit, folder, conversationID)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -758,6 +777,10 @@ func (s *Server) handleGetKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) canDeliverToChat(w http.ResponseWriter, r *http.Request, conv *store.ConvInfo, me int64) bool {
+	if conv.Channel && conv.MyRole == "member" {
+		writeError(w, 403, "read_only", "Публиковать в канале могут только администраторы.")
+		return false
+	}
 	if conv.Kind == "direct" {
 		// в личном диалоге правила собеседника (блокировка, приватность) действуют всегда
 		peer, err := s.store.UserByID(r.Context(), conv.Peer(me))

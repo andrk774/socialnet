@@ -207,9 +207,10 @@ class MusicSession private constructor(private val context:Context){
  fun cancelDownloads()=downloadAction{store->downloadRows.filter{it.active}.forEach{store.cancel(it.track)}}
  fun removeDownloads(tracks:List<JSONObject>)=downloadAction{store->tracks.forEach{store.remove(it)}}
  fun changeWifiDownloads(value:Boolean)=downloadAction{it.setWifiOnly(value)}
- fun openShared(track:JSONObject){
-  selectionEpoch++;releasePlayer();job?.cancel();queueTitle=context.getString(R.string.player_shared_track);queue=listOf(track);index=0;elapsed=0;pendingSeek=0;duration=track.optInt("duration_sec")*1000
-  startPaused=true;playRequested=false;loading=false;error="";playbackFailure=null;shuffle=false
+ private var fragmentEnd=0
+ fun openShared(track:JSONObject,clip:Pair<Int,Int>?=null){
+  selectionEpoch++;releasePlayer();job?.cancel();queueTitle=context.getString(R.string.player_shared_track);queue=listOf(track);index=0;elapsed=(clip?.first?:0)*1000;pendingSeek=elapsed;fragmentEnd=(clip?.second?:0)*1000;duration=track.optInt("duration_sec")*1000
+  startPaused=true;playRequested=false;loading=false;error="";playbackFailure=null;shuffle=false;repeat=false;repeatAll=false
   persistQueue(true);changed?.invoke()
  }
  fun changeCrossfade(seconds:Int){crossfade=seconds.coerceIn(0,12);prefs.edit().putInt("crossfade",crossfade).apply();cancelIncoming()}
@@ -240,7 +241,7 @@ class MusicSession private constructor(private val context:Context){
  }
  fun start(list:List<JSONObject>,position:Int,preserveHistory:Boolean=false,source:String=if(list===queue)queueTitle else "",resumeMs:Int=0,autoplay:Boolean=true){
   if(position !in list.indices)return
-  selectionEpoch++;pendingSeek=resumeMs.coerceAtLeast(0);startPaused=!autoplay;authorizationRetried=false
+  fragmentEnd=0;selectionEpoch++;pendingSeek=resumeMs.coerceAtLeast(0);startPaused=!autoplay;authorizationRetried=false
   if(!preserveHistory)shuffledPlayed.clear()
   shuffledPlayed.add(list[position].optString("id"));job?.cancel();releasePlayer()
   queueTitle=source.trim().take(180);queue=list.toList();index=position;loading=true;playRequested=autoplay;playbackFailure=null
@@ -430,6 +431,7 @@ class MusicSession private constructor(private val context:Context){
  private var listenProgress=ListenProgress()
  fun tick(){
   if(playing){elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+   if(fragmentEnd>0&&elapsed>=fragmentEnd){fragmentEnd=0;pausePlayback();return}
    val trackId=current?.optString("id").orEmpty()
    if(listenProgress.record(trackId,elapsed,duration,android.os.SystemClock.elapsedRealtime())){
     scope.launch {try{api.request("/tracks/$trackId/listen",JSONObject())}
@@ -463,6 +465,7 @@ class MusicSession private constructor(private val context:Context){
   val previous=player;player=null;previous?.release();playing=false;audio.abandonAudioFocusRequest(focus)
  }
  fun close(preserveResume:Boolean=false){
+  fragmentEnd=0
   selectionEpoch++;elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
   if(preserveResume&&queue.isNotEmpty())persistQueue(true)
   job?.cancel();releasePlayer();loading=false;playRequested=false;playbackFailure=null

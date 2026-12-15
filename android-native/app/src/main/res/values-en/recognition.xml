@@ -48,4 +48,6 @@
     <string name="concert_confirm">Remove this concert listing?</string>
     <string name="concert_remove">Remove</string>
     <string name="concert_headline">Concert on %1$s %2$s</string>
+    <string name="recognition_save_history">Save the last 30 recognized tracks on this device</string>
+    <string name="recognition_clear_history">Clear recognition history</string>
 </resources>

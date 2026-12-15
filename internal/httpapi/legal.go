@@ -162,6 +162,7 @@ func consentGate(next http.Handler) http.Handler {
 // и отозвать согласие на обработку персональных данных.
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Reason   string `json:"reason"`
 		Password string `json:"password"`
 	}
 	if !decodeJSON(w, r, &req) {
@@ -175,7 +176,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	if !s.checkPassword(w, r, v.ID, req.Password) {
 		return
 	}
-	files, err := s.store.DeleteAccount(r.Context(), v.ID)
+	files, err := s.store.DeleteAccountReason(r.Context(), v.ID, req.Reason)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

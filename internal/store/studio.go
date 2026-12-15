@@ -26,20 +26,21 @@ const studioExtras = `jsonb_strip_nulls(jsonb_build_object(
 const partnerFeed = ` EXISTS(SELECT 1 FROM post_partners pp JOIN users u ON u.id=pp.user_id WHERE pp.post_id=p.id AND ` + partnerVisible + ` AND (pp.user_id=$1 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=$1 AND f.followee_id=pp.user_id))) `
 
 type StudioAction struct {
-	Action    string `json:"action"`
-	Post      int64  `json:"post_id"`
-	Community int64  `json:"community_id"`
-	Product   int64  `json:"product_id"`
-	Username  string `json:"username"`
-	Video     string `json:"video_id"`
-	Percent   int    `json:"percent"`
-	Words     string `json:"words"`
-	Links     bool   `json:"links"`
-	Days      int    `json:"auto_days"`
-	Price     int    `json:"price"`
-	City      string `json:"city"`
-	Body      string `json:"body"`
-	Key       string `json:"key"`
+	Action        string  `json:"action"`
+	Post          int64   `json:"post_id"`
+	Community     int64   `json:"community_id"`
+	Product       int64   `json:"product_id"`
+	Username      string  `json:"username"`
+	Video         string  `json:"video_id"`
+	Percent       int     `json:"percent"`
+	PlayedSeconds []int16 `json:"played_seconds"`
+	Words         string  `json:"words"`
+	Links         bool    `json:"links"`
+	Days          int     `json:"auto_days"`
+	Price         int     `json:"price"`
+	City          string  `json:"city"`
+	Body          string  `json:"body"`
+	Key           string  `json:"key"`
 }
 
 func (s *Store) Studio(ctx context.Context, me, cid int64, area string) (json.RawMessage, error) {
@@ -57,7 +58,15 @@ func (s *Store) Studio(ctx context.Context, me, cid int64, area string) (json.Ra
  (SELECT jsonb_agg(jsonb_build_object('name',u.username,'accepted',pp.accepted)) FROM post_partners pp JOIN users u ON pp.user_id=u.id WHERE pp.post_id=p.id) AS partners,
  (SELECT product_id FROM post_product WHERE post_id=p.id) AS product_id,
  (SELECT jsonb_agg(to_jsonb(metrics)) FROM (
- SELECT v.title, count(cp.user_id) AS plays,count(*) FILTER(WHERE cp.pct>=25) AS quarter,
+ SELECT v.title,
+ count(*) FILTER(WHERE cardinality(cp.played_seconds)>0) AS measured,
+ ARRAY(SELECT coalesce(hit.viewers,0) FROM generate_series(1,v.duration_sec) AS slots(sec)
+       LEFT JOIN (SELECT sample.sec,count(*) AS viewers
+                  FROM clip_progress samples CROSS JOIN LATERAL unnest(samples.played_seconds) AS sample(sec)
+                  WHERE samples.post_id=p.id AND samples.video_id=v.id AND samples.first_seen>now()-interval '30 days'
+                  GROUP BY sample.sec) hit USING(sec)
+       ORDER BY slots.sec) AS seconds,
+ count(cp.user_id) AS plays,count(*) FILTER(WHERE cp.pct>=25) AS quarter,
  count(*) FILTER(WHERE cp.pct>=50) AS half,count(*) FILTER(WHERE cp.pct>=75) AS three,
  count(*) FILTER(WHERE cp.pct>=95) AS finish,
  count(*) FILTER(WHERE coalesce(f.created_at,m.joined_at) BETWEEN cp.first_seen AND cp.first_seen+interval '24 hours') AS converted
@@ -115,12 +124,14 @@ func (s *Store) StudioCommunity(ctx context.Context, me, cid int64) (json.RawMes
 }
 
 func (s *Store) ClipProgress(ctx context.Context, me int64, x StudioAction) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO clip_progress(post_id,user_id,video_id,pct)
- SELECT p.id,$1,pv.video_id,$4 FROM posts p JOIN users a ON a.id=p.author_id LEFT JOIN communities c ON c.id=p.community_id
+	_, err := s.pool.Exec(ctx, `INSERT INTO clip_progress(post_id,user_id,video_id,pct,played_seconds)
+ SELECT p.id,$1,pv.video_id,$4,ARRAY(SELECT n FROM unnest($5::smallint[]) n WHERE n<=v.duration_sec)
+ FROM posts p JOIN users a ON a.id=p.author_id LEFT JOIN communities c ON c.id=p.community_id
  JOIN post_videos pv ON pv.post_id=p.id JOIN videos v ON v.id=pv.video_id
  WHERE p.id=$2 AND pv.video_id=$3::uuid AND p.author_id<>$1 AND v.status='ready'
  AND v.duration_sec BETWEEN 1 AND 180 AND video_visible_to($1,v.id) AND `+postVisible+`
- ON CONFLICT(post_id,video_id,user_id) DO UPDATE SET pct=greatest(clip_progress.pct,excluded.pct)`, me, x.Post, x.Video, x.Percent)
+ ON CONFLICT(post_id,video_id,user_id) DO UPDATE SET pct=greatest(clip_progress.pct,excluded.pct),
+ played_seconds=ARRAY(SELECT DISTINCT n FROM unnest(clip_progress.played_seconds || excluded.played_seconds) n ORDER BY n)`, me, x.Post, x.Video, x.Percent, x.PlayedSeconds)
 	return err
 }
 

@@ -53,7 +53,8 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var feedbackBusy by remember{mutableStateOf(false)}
  val listState=rememberLazyListState()
  val visiblePost by remember{derivedStateOf{val layout=listState.layoutInfo;layout.visibleItemsInfo.filter{it.key is Long}.maxByOrNull{(minOf(it.offset+it.size,layout.viewportEndOffset)-maxOf(it.offset,layout.viewportStartOffset)).coerceAtLeast(0)}?.key as? Long}}
- var selectedVideo by remember{mutableStateOf<String?>(null)}
+ val limited=limitAutoplay()
+ var selectedVideo by remember(limited){mutableStateOf<String?>(null)}
  LaunchedEffect(visiblePost){selectedVideo=null}
  val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current
  LaunchedEffect(visiblePost,mode,lifecycle){
@@ -140,7 +141,15 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(mode=="recommendations"&&p.optString("recommendation_reason").isNotBlank())Text(p.getString("recommendation_reason"),Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
  p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}}
- p.rows("videos").forEachIndexed{index,video->val key="${p.optLong("id")}:$index";FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})}
+ p.rows("videos").forEachIndexed { index,video ->
+  val key="${p.optLong("id")}:$index"
+  if(limited && selectedVideo!=key) {
+   Box(Modifier.padding(horizontal=8.dp).fillMaxWidth().aspectRatio(16f/9f),contentAlignment=Alignment.Center) {
+    RemoteArtwork(api,video.optString("poster_url"),Modifier.fillMaxSize(),fit=true)
+    Button(onClick={selectedVideo=key}) { Text("Загрузить видео") }
+   }
+  } else FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})
+ }
  PostActions(
   date=p.optString("created_at"),liked=p.optBoolean("liked_by_me"),likes=p.optInt("likes_count"),
   comments=p.optInt("comments_count"),shares=p.optInt("shares_count"),pending=pending,

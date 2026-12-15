@@ -53,6 +53,15 @@ class MusicLibraryPolicyTest {
  }
  private val base="https://social.example"
  private val id="12345678-abcd-4000-8000-123456789abc"
+ @Test fun fragmentsAreUnambiguousAndBounded(){
+  val full=MusicLinks.share(base,id)
+  assertEquals("$id?start=5&end=35",MusicLinks.request("$full&end=35&start=5",base))
+  assertEquals(5 to 35,MusicLinks.fragment("$id?start=5&end=35",35))
+  assertNull(MusicLinks.fragment("$id?start=5&end=35",34))
+  for(suffix in listOf("start=5&end=5","start=3&end=94","start=5&start=1&end=35","start=-1&end=30","end=30")) {
+   assertEquals(id,MusicLinks.request("$full&$suffix",base))
+  }
+ }
  @Test fun sharedLinksRoundTrip(){
   val url=MusicLinks.share("$base/",id.uppercase())
   assertEquals("$base/music?track=$id",url);assertEquals(id,MusicLinks.track(url,base))

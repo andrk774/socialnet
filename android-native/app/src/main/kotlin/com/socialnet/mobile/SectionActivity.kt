@@ -23,7 +23,7 @@ fun openSection(context:Context,path:String){
  require(url.scheme==base.scheme&&url.host==base.host&&url.port==base.port&&url.userInfo==null)
  context.startActivity(Intent(context,SectionActivity::class.java).putExtra("url",url.toString()))
 }
-class SectionActivity:ComponentActivity(){
+class SectionActivity:ProtectedActivity(){
  private var web:WebView?=null
  private var mediaRequest by mutableStateOf<PermissionRequest?>(null)
  private var permissionInFlight:PermissionRequest?=null
@@ -45,8 +45,8 @@ class SectionActivity:ComponentActivity(){
   }
  }
  override fun onCreate(state:Bundle?){super.onCreate(state);enableEdgeToEdge();val url=intent.getStringExtra("url")?:run{finish();return}
- setContent{com.socialnet.mobile.theme.MangoTheme{val uri=Uri.parse(url);val base=Uri.parse(BuildConfig.SERVER_URL);val username=profileUsername(BuildConfig.SERVER_URL,url)
- if(username!=null){NativeProfile(MobileSync.get(this@SectionActivity).api,username){finish()}}else if(uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null&&uri.path=="/photos"&&uri.query==null){NativePhotos(MobileSync.get(this@SectionActivity).api){finish()}}else SectionContent(url)}}}
+ setContent{com.socialnet.mobile.theme.MangoTheme{ProtectedContent{val uri=Uri.parse(url);val base=Uri.parse(BuildConfig.SERVER_URL);val username=profileUsername(BuildConfig.SERVER_URL,url)
+ if(username!=null){NativeProfile(MobileSync.get(this@SectionActivity).api,username){finish()}}else if(uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null&&uri.path=="/photos"&&uri.query==null){NativePhotos(MobileSync.get(this@SectionActivity).api){finish()}}else SectionContent(url)}}}}
  @Composable private fun SectionContent(url:String){
  var allowed by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var loading by remember{mutableStateOf(true)}
  var retry by remember{mutableIntStateOf(0)}
@@ -74,9 +74,13 @@ class SectionActivity:ComponentActivity(){
  LaunchedEffect(url,retry){loading=true;error="";try{require(internal(Uri.parse(url)));if(Uri.parse(url).path?.startsWith("/admin")==true){val role=MobileSync.get(this@SectionActivity).api.request("/users/me").optString("role");require(role in listOf("admin","moderator")){"Нет доступа"}};val offlineGame=Uri.parse(url).path in setOf("/static/games/index.html","/static/games/tetris/index.html","/static/games/snake/index.html","/static/games/merge/index.html","/static/games/mines/index.html","/static/games/sudoku/index.html");if(offlineGame){allowed=true;try{MobileSync.get(this@SectionActivity).api.prepareWebSession()}catch(e:CancellationException){throw e}catch(_:Exception){}}else if(MobileSync.get(this@SectionActivity).api.hasSession()){MobileSync.get(this@SectionActivity).api.prepareWebSession()};allowed=true}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Раздел недоступен";loading=false}}
  BackHandler{if(web?.canGoBack()==true)web?.goBack()else finish()}
  val keyboardVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
- Scaffold(modifier=Modifier.imePadding(),bottomBar={if(hasShell&&!keyboardVisible)Column{
+ val config=androidx.compose.ui.platform.LocalConfiguration.current
+ val rail=railFits(config.screenWidthDp,config.screenHeightDp)
+ Row(Modifier.fillMaxSize()) {
+ if(hasShell&&rail)SocialRail("Меню",unread){openMainDestination(this@SectionActivity,it)}
+ Scaffold(modifier=Modifier.weight(1f).imePadding(),bottomBar={if(hasShell&&!keyboardVisible)Column{
   MusicMini(api,music,onOpen={fullMusic=true})
-  SocialBottomBar("Меню",unread){openMainDestination(this@SectionActivity,it)}
+  if(!rail)SocialBottomBar("Меню",unread){openMainDestination(this@SectionActivity,it)}
  }}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()){
  if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(error.isNotBlank())Column{Text(error);TextButton(onClick={if(web==null)retry++ else web?.reload()}){Text("Повторить")}}
@@ -155,7 +159,7 @@ class SectionActivity:ComponentActivity(){
  override fun onPermissionRequestCanceled(request:PermissionRequest){if(mediaRequest===request)mediaRequest=null;if(permissionInFlight===request)permissionInFlight=null}
  override fun onShowFileChooser(view:WebView,callback:ValueCallback<Array<Uri>>,params:FileChooserParams):Boolean{chooser?.onReceiveValue(null);chooser=callback;picker.launch(params.acceptTypes.filter{it.isNotBlank()}.toTypedArray().ifEmpty{arrayOf("*/*")});return true}}
  v.loadUrl(url)}})
- }}
+ }}}
  DisposableEffect(Unit){onDispose{cancelMediaRequest();chooser?.onReceiveValue(null);web?.stopLoading();web?.destroy();web=null}}
  }
  override fun onPause(){web?.onPause();super.onPause()}

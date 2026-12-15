@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {get,post,put,del,Page,Post,PostVideo} from "./api.js";
 import {Avatar,Empty,ErrorLine,Loading,duration} from "./ui.js";
 import {Video} from "./posts.js";
+import {ClipEditor} from "./clipeditor.js";
 import {VideoDetails} from "./videodetails.js";
 import {VideosPage} from "./uploads.js";
 import {VideoHistory} from "./videohistory.js";
@@ -24,7 +25,7 @@ export function VideoHub({userId}:{userId:number}) {
  async function save(v:PostVideo){if(saving)return;setSaving(true);setError(null);try{const remove=saved[v.id];if(remove===undefined)return;if(remove)await del(`/videos/${v.id}/saved`);else await put(`/videos/${v.id}/saved`,{});setSaved(old=>({...old,[v.id]:!remove}));setRevision(old=>old+1)}catch(e){setError(e)}finally{setSaving(false)}}
  return <section class="video-hub"><header class="hub-heading"><div><span class="eyebrow">СМОТРИТЕ И ОТКРЫВАЙТЕ</span><h1>Видео</h1><p class="muted">Публикации авторов, ваши подписки и любимые видео</p></div><a class="primary" href="/videos?tab=mine"><Icon name="upload"/>Мои видео</a></header>
  <nav class="hub-tabs" aria-label="Разделы видео">{[["all","Главная"],["subscriptions","Подписки"],["saved","Смотреть позже"],["history","История"],["mine","Мои видео"]].map(([id,label])=><button class={tab===id?"active":""} aria-pressed={tab===id} onClick={()=>navigate(`/videos?tab=${id}`)}>{label}</button>)}</nav>
- <ErrorLine error={error}/>{tab==="mine"?<VideosPage userId={userId}/>:tab==="history"?<VideoHistory/>:<>
+ <ErrorLine error={error}/>{tab==="mine"?<><ClipEditor userId={userId}/><VideosPage userId={userId}/></>:tab==="history"?<VideoHistory/>:<>
  <form class="hub-search" onSubmit={e=>{e.preventDefault();setSearch(q.trim())}}><Icon name="search"/><input aria-label="Поиск видео" maxLength={64} placeholder="Название видео или текст публикации" value={q} onInput={e=>setQ(e.currentTarget.value)}/><button class="ghost">Найти</button></form>
  <nav class="hub-topics" aria-label="Темы видео">{["","музыка","путешествия","технологии","спорт","игры"].map(t=><button aria-pressed={topic===t} onClick={()=>setTopic(t)}>{t||"Все темы"}</button>)}</nav>
  <VideoFeed key={`${revision}:${tab}:${search}:${topic}:${params.get("author")??""}`} mode={tab} search={search} topic={topic} author={params.get("author")??""} open={open}/>

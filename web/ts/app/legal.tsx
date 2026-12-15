@@ -53,13 +53,14 @@ export function ConsentGate() {
 export function DeleteAccount() {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
+  const [reason,setReason] = useState("");
   const [sure, setSure] = useState("");
   const [error, setError] = useState<unknown>(null);
   async function submit(e: Event) {
     e.preventDefault();
     setError(null);
     try {
-      await api("DELETE", "/users/me", { password });
+      await api("DELETE", "/users/me", { password,reason });
       await logout().catch(() => {});
       location.assign("/");
     } catch (err) { setError(err); }
@@ -71,6 +72,15 @@ export function DeleteAccount() {
       {!open ? <button class="ghost danger" onClick={() => setOpen(true)}>Удалить аккаунт…</button> : (
         <form class="stack" onSubmit={submit}>
           <label>Пароль<input type="password" autoComplete="current-password" required value={password} onInput={(e) => setPassword((e.target as HTMLInputElement).value)} /></label>
+          <label>Почему вы уходите? Ответ по желанию
+            <select value={reason} onChange={e=>setReason(e.currentTarget.value)}>
+              <option value="">Не хочу отвечать</option>
+              <option value="unused">Больше не пользуюсь</option><option value="privacy">Беспокоит приватность</option>
+              <option value="quality">Приложение работает нестабильно</option><option value="time">Отнимает много времени</option>
+              <option value="content">Не подходит контент</option><option value="other">Другая причина</option>
+            </select>
+          </label>
+          <small>После удаления сохраним только общий счётчик ответов за день.</small>
           <label>Напишите «удалить»<input value={sure} required onInput={(e) => setSure((e.target as HTMLInputElement).value)} /></label>
           <ErrorLine error={error} />
           <div class="row">

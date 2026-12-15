@@ -59,6 +59,15 @@ func TestListenAccessAndTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 	request("GET", friend, b.Token, nil, 404)
+	sql("UPDATE music_listen SET playing=true,saved_at=now()-interval '25 seconds' WHERE user_id=$1", a.ID)
+	stale := request("GET", base, a.Token, nil, 200)["state"].(map[string]any)
+	if stale["resume_audio"] != true || stale["playing"] != false {
+		t.Fatal(stale)
+	}
+	sql("UPDATE music_listen SET saved_at=now()-interval '11 minutes' WHERE user_id=$1", a.ID)
+	if request("GET", base, a.Token, nil, 200)["state"].(map[string]any)["resume_audio"] != nil {
+		t.Fatal("resumed an old session")
+	}
 	body["sharing"] = true
 	body["revision"] = rev
 	rev = request("PUT", base, a.Token, body, 200)["revision"]
@@ -110,4 +119,61 @@ func TestListenAccessAndTransfer(t *testing.T) {
 	if request("GET", base, a.Token, nil, 200)["state"] != nil {
 		t.Fatal("deleted queue restored")
 	}
+}
+
+func TestMusicPoll(t *testing.T) {
+	ts, s, _ := setupFull(t, 1000)
+	host, friend := register(t, ts, "poll_host"), register(t, ts, "poll_friend")
+	c := newClient(t, ts.URL)
+	ctx := t.Context()
+	const path = "/api/v1/music/listen"
+	votes := fmt.Sprintf("%s/%d/votes", path, host.ID)
+	call := func(method, url, token string, v any, want int) map[string]any {
+		t.Helper()
+		code, out := c.do(method, url, token, v)
+		if code != want {
+			t.Fatalf("%s %s: got %d want %d, %v", method, url, code, want, out)
+		}
+		return out
+	}
+	ids := []string{listenID, "fccc4361-3064-486e-9069-a3f700000002", "fccc4361-3064-486e-9069-a3f700000003", "fccc4361-3064-486e-9069-a3f700000004"}
+	for _, id := range ids {
+		if err := s.store.CreateTrack(ctx, store.NewTrack{ID: id, UploaderID: host.ID, Title: "Song", Artist: "Artist", DurationSec: 120, Size: 50, SourceSHA: []byte(id)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := map[string]any{"ids": ids, "poll": ids[1:3]}
+	call("PUT", path, host.Token, body, 422)
+	body["sharing"] = true
+	body["revision"] = call("PUT", path, host.Token, body, 200)["revision"]
+	call("GET", votes, friend.Token, nil, 404)
+	if _, err := s.store.Follow(ctx, host.ID, friend.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.Follow(ctx, friend.ID, host.ID); err != nil {
+		t.Fatal(err)
+	}
+	poll := call("GET", votes, friend.Token, nil, 200)
+	if len(poll["options"].([]any)) != 2 || poll["track_id"] != listenID || len(poll) != 3 {
+		t.Fatal(poll)
+	}
+	vote := map[string]any{"round": poll["round"], "track_id": ids[3]}
+	call("PUT", votes, friend.Token, vote, 404)
+	for _, id := range ids[1:3] {
+		vote["track_id"] = id
+		call("PUT", votes, friend.Token, vote, 204)
+	}
+	body["revision"] = call("PUT", path, host.Token, body, 200)["revision"]
+	options := call("GET", votes, host.Token, nil, 200)["options"].([]any)
+	leader := options[0].(map[string]any)
+	if leader["id"] != ids[2] || leader["votes"] != float64(1) || leader["mine"] != false || options[1].(map[string]any)["votes"] != float64(0) {
+		t.Fatal(options)
+	}
+	body["index"] = 3
+	call("PUT", path, host.Token, body, 200)
+	call("PUT", votes, friend.Token, vote, 404)
+	if err := s.store.Block(ctx, host.ID, friend.ID); err != nil {
+		t.Fatal(err)
+	}
+	call("GET", votes, friend.Token, nil, 404)
 }

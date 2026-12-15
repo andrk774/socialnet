@@ -4,6 +4,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const root=path.resolve(__dirname,"../static");
 const styles=fs.readFileSync(path.join(root,"index.html"),"utf8").match(/<link[^>]*rel="stylesheet"[^>]*>/g).join("");
 const sample=days=>({
+ completeness:58.4,participating:165,hours:[{weekday:1,hour:0,sessions:6},{weekday:3,hour:12,sessions:28}],weeks:[{monday:"2026-06-01",active:60,joined:9,departed:1}],comparison:[{active:110,joined:40,departed:4},{active:87,joined:30,departed:2}],
+ mix:[{band:"18–24",gender:"Мужской",size:53}],places:[{country:"Россия",city:"Омск",amount:8}],
  total:275,age_count:216,mean_age:32.2,week:130,month:244,reporters:112,mean_minutes:17.3,
  series:Array.from({length:days},(_,i)=>({d:new Date(Date.UTC(2026,5,1+i)).toISOString().slice(0,10),active:i%7*4+18,joined:i%6})),
  retention:[{n:1,returned:21,cohort:30},{n:7,returned:13,cohort:27},{n:30,returned:0,cohort:0}],
@@ -49,10 +51,17 @@ const sample=days=>({
    if(process.env.QA_OUTPUT&&[390,1440].includes(width))await page.screenshot({path:path.join(process.env.QA_OUTPUT,"report-"+width+"-"+mode+".png"),fullPage:true});
   }
  }
+ await page.getByRole("button",{name:"Города",exact:true}).click();
+ await page.getByLabel("Место на карте").waitFor();
+ assert.match(await page.getByLabel("Место на карте").innerText(),/Омск/);
+ await page.getByRole("button",{name:"Ближе"}).click();
+ await page.getByRole("button",{name:"Весь мир"}).click();
+ await page.locator(".ai-weeks summary").click();
+ assert.match(await page.locator(".ai-weeks").innerText(),/2026-06-01/);
  const download=page.waitForEvent("download");await page.getByText("Excel XML").click();
  const xml=fs.readFileSync(await (await download).path(),"utf8");
  assert.ok(xml.includes("=1+2&lt;&amp;")&&!xml.includes("ss:Formula"));
- assert.equal(await page.evaluate(xml=>new DOMParser().parseFromString(xml,"application/xml").getElementsByTagName("Worksheet").length,xml),4);
+ assert.equal(await page.evaluate(xml=>new DOMParser().parseFromString(xml,"application/xml").getElementsByTagName("Worksheet").length,xml),7);
  await page.emulateMedia({media:"print"});
  const pdf=await page.pdf({format:"A4",printBackground:true});
  assert.ok(pdf.length>5000);

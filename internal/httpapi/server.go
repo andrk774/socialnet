@@ -276,6 +276,8 @@ func (s *Server) Router() http.Handler {
 			r.With(limitMiddleware(s.limiter("error-ingest", 2, 30))).Post("/error-ingest", s.errorCollect)
 			r.With(limitMiddleware(s.limiter("linkcheck", 0.5, 10))).Post("/links/check", s.handleLinkCheck)
 			r.Get("/app-directory/hosting-limits", s.handleHostingLimits)
+			r.With(limitMiddleware(s.publicLimiter)).Get("/mail/unsubscribe/{key}", s.handleDigestUnsubscribe)
+			r.With(limitMiddleware(s.publicLimiter)).Post("/mail/unsubscribe/{key}", s.handleDigestUnsubscribe)
 			r.With(limitMiddleware(s.publicLimiter)).Get("/localization/{locale}", s.localization(false))
 			r.Route("/auth", func(r chi.Router) {
 				r.Use(authLimiter)
@@ -315,6 +317,7 @@ func (s *Server) Router() http.Handler {
 				s.workflowRoutes(r)
 				s.errorTrackerRoutes(r)
 				s.arcadeRoutes(r)
+				s.chatWorkspaceRoutes(r)
 
 				// профиль и приватность
 				r.Get("/users/me", s.handleMe)
@@ -333,6 +336,13 @@ func (s *Server) Router() http.Handler {
 				r.Get("/users/{id}/profile-sections", s.handleProfileSections)
 				r.Post("/product-events", s.handleProductEvent)
 				r.Post("/users/me/screen-minute", s.screenMinute)
+				r.Get("/users/me/audience-consent", s.audienceChoice)
+				r.Put("/users/me/audience-consent", s.audienceChoice)
+				r.Get("/users/{id}/showcase", s.handleProfileShowcase)
+				r.Put("/users/me/showcase", s.handleSaveShowcase)
+				r.Get("/users/me/profile-qr.svg", s.handleProfileQR)
+				r.Get("/users/me/memories", s.handleMemories)
+				r.Get("/users/me/login-history", s.handleLoginHistory)
 				// вход по QR-коду на другом устройстве (только из сеанса, не токеном приложения)
 				r.Get("/qr-login/{id}", s.handleQRLoginInfo)
 				r.Post("/qr-login/{id}/approve", s.handleQRLoginDecide(true))
@@ -635,6 +645,9 @@ func (s *Server) Router() http.Handler {
 				r.Put("/music/listen", s.handleSaveListen)
 				r.Delete("/music/listen", s.handleClearListen)
 				r.Get("/music/listen/{id}", s.handleFriendListen)
+				r.Get("/music/listen/{id}/votes", s.handleListenVotes)
+				r.Put("/music/listen/{id}/votes", s.handleListenVotes)
+				r.Get("/music/concerts", s.handleMusicConcerts)
 				r.Get("/music/catalog", s.handleMusicCatalog)
 				r.Get("/music/artist", s.handleMusicArtist)
 				r.With(limitMiddleware(s.limiter("music-list-preview", 1, 10))).Post("/music/imports/preview", s.handlePreviewList)
@@ -885,6 +898,8 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("system.manage")).Put("/view-counts/{kind}/{target}", s.handleViewAdjustment)
 					r.With(requirePermission("analytics.read")).Get("/stats", s.handleAdminStats)
 					r.With(requirePermission("analytics.read")).Get("/audience", s.audience)
+					r.With(requirePermission("system.read")).Get("/recommendations", s.handleRecommendationPolicy)
+					r.With(requirePermission("system.manage")).Put("/recommendations", s.handleRecommendationPolicy)
 					r.With(requirePermission("users.read"), requirePermission("analytics.read")).Get("/users/{id}/audience", s.audienceCard)
 					r.With(requirePermission("analytics.read")).Get("/media-analytics", s.handleMediaAnalytics)
 					r.With(requirePermission("system.read")).Get("/live/health", s.handleLiveHealth)
@@ -996,6 +1011,7 @@ func (s *Server) Router() http.Handler {
 	// Голосовые сообщения: до 5 МБ.
 	r.With(deadlines(5*time.Minute), middleware.Timeout(4*time.Minute), s.requireAuth).
 		Post("/api/v1/voice", s.handleUploadVoice)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(2*time.Minute), s.requireAuth).Post("/api/v1/conversations/{id}/messages/{mid}/transcribe", s.handleVoiceTranscript)
 	r.With(deadlines(5*time.Minute), middleware.Timeout(4*time.Minute), s.requireAuth).Post("/api/v1/video-messages", s.handleUploadVideoMessage)
 
 	// Отдача аудио — публичная, для <audio>, с перемоткой (Range).

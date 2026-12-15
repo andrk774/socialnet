@@ -2663,6 +2663,28 @@
      },
      "timezone": {
       "type": "string"
+     },
+     "digest": {
+      "type": "object",
+      "properties": {
+       "frequency": {
+        "type": "string",
+        "enum": [
+         "daily",
+         "weekly"
+        ]
+       },
+       "categories": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "frequency",
+       "categories"
+      ]
      }
     },
     "required": [
@@ -6960,6 +6982,153 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AdminNotificationBatch"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/admin/recommendations": {
+   "get": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Настройки рекомендаций",
+    "operationId": "get_api_v1_admin_recommendations",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "mode": {
+           "type": "string",
+           "enum": [
+            "balanced",
+            "recent",
+            "diverse"
+           ]
+          },
+          "rollout": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "mode",
+          "rollout",
+          "revision"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "moderation"
+    ],
+    "summary": "Изменить правила рекомендаций",
+    "operationId": "put_api_v1_admin_recommendations",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "mode": {
+          "type": "string",
+          "enum": [
+           "balanced",
+           "recent",
+           "diverse"
+          ]
+         },
+         "rollout": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "mode",
+         "rollout",
+         "revision"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "mode": {
+           "type": "string",
+           "enum": [
+            "balanced",
+            "recent",
+            "diverse"
+           ]
+          },
+          "rollout": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "mode",
+          "rollout",
+          "revision"
+         ]
         }
        }
       }
@@ -14404,6 +14573,9 @@
           "type": "string"
          },
          "captcha_token": {
+          "type": "string"
+         },
+         "source": {
           "type": "string"
          }
         },
@@ -23700,6 +23872,32 @@
     ],
     "summary": "Диалоги",
     "operationId": "get_api_v1_conversations",
+    "parameters": [
+     {
+      "name": "folder",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "personal",
+        "work",
+        "groups",
+        "channels",
+        "drafts"
+       ]
+      },
+      "description": "Папка"
+     },
+     {
+      "name": "conversation_id",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "Диалог"
+     }
+    ],
     "responses": {
      "200": {
       "description": "Успешно",
@@ -23884,6 +24082,290 @@
      }
     ],
     "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
+  "/api/v1/conversations/{id}/channel": {
+   "get": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Показатели канала",
+    "operationId": "get_api_v1_conversations_id_channel",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Включить или отключить канал",
+    "operationId": "put_api_v1_conversations_id_channel",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "enabled"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/conversations/{id}/draft": {
+   "get": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Личный черновик",
+    "operationId": "get_api_v1_conversations_id_draft",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Изменить хранение или текст черновика",
+    "operationId": "put_api_v1_conversations_id_draft",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user_id": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "body": {
+          "type": "string"
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "user_id",
+         "enabled",
+         "body",
+         "revision"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/conversations/{id}/folder": {
+   "put": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Назначить рабочую папку",
+    "operationId": "put_api_v1_conversations_id_folder",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "folder": {
+          "type": "string",
+          "enum": [
+           "work",
+           ""
+          ]
+         }
+        },
+        "required": [
+         "folder"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
   "/api/v1/conversations/{id}/important": {
@@ -25199,6 +25681,91 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/conversations/{id}/messages/{mid}/transcribe": {
+   "post": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Расшифровать голосовое с разрешения",
+    "operationId": "post_api_v1_conversations_id_messages_mid_transcribe",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "mid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "voice_id": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "consent": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "voice_id",
+         "consent"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "text"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/conversations/{id}/pin": {
    "get": {
     "tags": [
@@ -25706,6 +26273,70 @@
       }
      }
     ],
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "patch": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Перенести отправку сообщения",
+    "operationId": "patch_api_v1_conversations_id_scheduled_messages_scheduled",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "scheduled",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "send_at": {
+          "type": "string",
+          "format": "date-time"
+         }
+        },
+        "required": [
+         "send_at"
+        ]
+       }
+      }
+     }
+    },
     "responses": {
      "204": {
       "description": "Успешно"
@@ -32566,6 +33197,131 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/mail/unsubscribe/{key}": {
+   "get": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Подтверждение отписки",
+    "operationId": "get_api_v1_mail_unsubscribe_key",
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Документ",
+      "content": {
+       "text/html": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    }
+   },
+   "post": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Отказ от сводок",
+    "operationId": "post_api_v1_mail_unsubscribe_key",
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "List-Unsubscribe": {
+          "type": "string",
+          "enum": [
+           "One-Click"
+          ]
+         }
+        },
+        "required": [
+         "List-Unsubscribe"
+        ]
+       }
+      },
+      "multipart/form-data": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "List-Unsubscribe": {
+          "type": "string",
+          "enum": [
+           "One-Click"
+          ]
+         }
+        },
+        "required": [
+         "List-Unsubscribe"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Документ",
+      "content": {
+       "text/html": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    }
+   }
+  },
   "/api/v1/market": {
    "get": {
     "tags": [
@@ -33085,6 +33841,129 @@
      }
     ],
     "description": "API-токен: нужен scope photos. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
+  "/api/v1/messages/business": {
+   "get": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Шаблоны и автоответ",
+    "operationId": "get_api_v1_messages_business",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "auto_reply": {
+           "type": "string"
+          },
+          "templates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "auto_reply",
+          "templates"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Обновить шаблоны и автоответ",
+    "operationId": "put_api_v1_messages_business",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "auto_reply": {
+          "type": "string"
+         },
+         "templates": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "auto_reply",
+         "templates"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "auto_reply": {
+           "type": "string"
+          },
+          "templates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "auto_reply",
+          "templates"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
   "/api/v1/messages/important": {
@@ -34528,6 +35407,41 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/music/concerts": {
+   "get": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Персональная афиша",
+    "operationId": "get_api_v1_music_concerts",
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/music/imports/apply": {
    "post": {
     "tags": [
@@ -35746,6 +36660,13 @@
          },
          "revision": {
           "type": "string"
+         },
+         "poll": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "format": "uuid"
+          }
          }
         },
         "required": [
@@ -35840,6 +36761,113 @@
         }
        }
       }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/music/listen/{id}/votes": {
+   "get": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Голосование друзей",
+    "operationId": "get_api_v1_music_listen_id_votes",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "music"
+    ],
+    "summary": "Выбрать трек",
+    "operationId": "put_api_v1_music_listen_id_votes",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "round": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "track_id": {
+          "type": "string",
+          "format": "uuid"
+         }
+        },
+        "required": [
+         "round",
+         "track_id"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
      },
      "default": {
       "description": "Ошибка",
@@ -50205,6 +51233,9 @@
         "properties": {
          "password": {
           "type": "string"
+         },
+         "reason": {
+          "type": "string"
          }
         },
         "required": [
@@ -50599,6 +51630,108 @@
          "required": [
           "secret",
           "otpauth_uri"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/users/me/audience-consent": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Участие в демографической статистике",
+    "operationId": "get_api_v1_users_me_audience_consent",
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "enabled"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
+   "put": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Согласиться или отозвать согласие",
+    "operationId": "put_api_v1_users_me_audience_consent",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "enabled"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "enabled"
          ]
         }
        }
@@ -51118,6 +52251,107 @@
     "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
+  "/api/v1/users/me/login-history": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Мои входы",
+    "operationId": "get_api_v1_users_me_login_history",
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/users/me/memories": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Мои воспоминания",
+    "operationId": "get_api_v1_users_me_memories",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "stories",
+        "posts"
+       ]
+      },
+      "description": "Тип"
+     },
+     {
+      "name": "day",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Месяц и день MM-DD"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "До записи"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/users/me/notification-settings": {
    "get": {
     "tags": [
@@ -51293,6 +52527,41 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/Self"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/users/me/profile-qr.svg": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Код со ссылкой на свой профиль",
+    "operationId": "get_api_v1_users_me_profile_qr_svg",
+    "responses": {
+     "200": {
+      "description": "Документ",
+      "content": {
+       "image/svg+xml": {
+        "schema": {
+         "type": "string"
         }
        }
       }
@@ -51539,6 +52808,129 @@
           "local_password",
           "mango_linked",
           "mango_security_url"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
+  "/api/v1/users/me/showcase": {
+   "put": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Настроить страницу",
+    "operationId": "put_api_v1_users_me_showcase",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "theme": {
+          "type": "string",
+          "enum": [
+           "default",
+           "sea",
+           "forest",
+           "sunset",
+           "plum"
+          ]
+         },
+         "blocks": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "cover_video": {
+          "type": "string"
+         },
+         "avatar_video": {
+          "type": "string"
+         },
+         "track": {
+          "type": "string"
+         },
+         "revision": {
+          "type": "integer",
+          "format": "int64"
+         }
+        },
+        "required": [
+         "theme",
+         "blocks",
+         "cover_video",
+         "avatar_video",
+         "track",
+         "revision"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "theme": {
+           "type": "string",
+           "enum": [
+            "default",
+            "sea",
+            "forest",
+            "sunset",
+            "plum"
+           ]
+          },
+          "blocks": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "cover_video": {
+           "type": "string"
+          },
+          "avatar_video": {
+           "type": "string"
+          },
+          "track": {
+           "type": "string"
+          },
+          "revision": {
+           "type": "integer",
+           "format": "int64"
+          }
+         },
+         "required": [
+          "theme",
+          "blocks",
+          "cover_video",
+          "avatar_video",
+          "track",
+          "revision"
          ]
         }
        }
@@ -53509,6 +54901,64 @@
     "description": "API-токен: нужен scope wall. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
    }
   },
+  "/api/v1/users/{id}/showcase": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Оформление страницы и видимые разделы",
+    "operationId": "get_api_v1_users_id_showcase",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int64"
+      }
+     },
+     {
+      "name": "preview",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "guest",
+        "friend"
+       ]
+      },
+      "description": "Предпросмотр владельца"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "JSON",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/users/{id}/stories": {
    "get": {
     "tags": [
@@ -55121,6 +56571,62 @@
      }
     ],
     "description": "API-токен: нужен scope messages. Проверки владельца, приватности и роли сохраняются. Боту маршрут доступен с дополнительными ограничениями бота."
+   }
+  },
+  "/api/v1/voice/{vid}/transcription-consent": {
+   "put": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Разрешение автора на расшифровку",
+    "operationId": "put_api_v1_voice_vid_transcription_consent",
+    "parameters": [
+     {
+      "name": "vid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "allowed": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "allowed"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
    }
   },
   "/api/v1/wallet": {

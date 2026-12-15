@@ -30,18 +30,42 @@ export function PrivateVideo({ url }) {
         h(ErrorLine, { error: error }),
         src ? h("video", { controls: true, playsInline: true, preload: "metadata", src: src }) : h("button", { disabled: busy, onClick: load }, busy ? "Загрузка…" : "▶ Видеосообщение"));
 }
+// Mask the actual video before encoding. A circular preview alone would
+// otherwise upload the edges of the room outside the visible frame.
+function circularStream(camera, source) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 480;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context || !canvas.captureStream)
+        throw new ApiError(400, "camera_unavailable", "В этом браузере запись кружков недоступна.");
+    context.beginPath();
+    context.arc(240, 240, 240, 0, Math.PI * 2);
+    context.clip();
+    const draw = () => {
+        const w = camera.videoWidth, h = camera.videoHeight, size = Math.min(w, h);
+        if (size > 0 && camera.readyState >= 2)
+            context.drawImage(camera, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 480, 480);
+    };
+    draw();
+    const stream = canvas.captureStream(24);
+    source.getAudioTracks().forEach(track => stream.addTrack(track));
+    const render = window.setInterval(draw, 1000 / 24);
+    return { stream, stop: () => { clearInterval(render); stream.getTracks().forEach(track => track.stop()); } };
+}
 export function VideoRecorder({ done, close }) {
     const [state, setState] = useState("idle");
     const [seconds, setSeconds] = useState(0);
     const [blob, setBlob] = useState(null);
     const [src, setSrc] = useState("");
     const [error, setError] = useState(null);
+    const release = useRef();
+    const [round, setRound] = useState(false);
     const camera = useRef(null);
     const rec = useRef(null);
     const alive = useRef(true);
     const timer = useRef();
     const stream = useRef(null);
-    useEffect(() => () => { alive.current = false; clearInterval(timer.current); if (rec.current) {
+    useEffect(() => () => { alive.current = false; clearInterval(timer.current); release.current?.(); if (rec.current) {
         rec.current.onstop = null;
         if (rec.current.state !== "inactive")
             rec.current.stop();
@@ -50,7 +74,8 @@ export function VideoRecorder({ done, close }) {
         setSrc("");
         return;
     } const u = URL.createObjectURL(blob); setSrc(u); return () => URL.revokeObjectURL(u); }, [blob]);
-    async function start() {
+    async function start(circle = false) {
+        setRound(circle);
         setError(null);
         setBlob(null);
         setState("permission");
@@ -62,31 +87,42 @@ export function VideoRecorder({ done, close }) {
             }
             stream.current = s;
             const mime = ["video/webm;codecs=vp8,opus", "video/mp4", "video/webm"].find(x => MediaRecorder.isTypeSupported(x));
-            const r = new MediaRecorder(s, mime ? { mimeType: mime, videoBitsPerSecond: 800000 } : undefined);
+            const video = camera.current;
+            if (!video)
+                throw new ApiError(400, "camera_unavailable", "Камера недоступна.");
+            video.srcObject = s;
+            video.muted = true;
+            await video.play();
+            if (!alive.current) {
+                s.getTracks().forEach(t => t.stop());
+                return;
+            }
+            const masked = circle ? circularStream(video, s) : undefined;
+            release.current = masked?.stop;
+            const r = new MediaRecorder(masked?.stream ?? s, mime ? { mimeType: mime, videoBitsPerSecond: 800000 } : undefined);
             rec.current = r;
             let size = 0;
             const chunks = [];
             r.ondataavailable = e => { chunks.push(e.data); size += e.data.size; if (size > 45 * 1024 * 1024 && r.state !== "inactive")
                 r.stop(); };
-            r.onstop = () => { clearInterval(timer.current); s.getTracks().forEach(t => t.stop()); if (alive.current) {
+            r.onstop = () => { clearInterval(timer.current); release.current?.(); s.getTracks().forEach(t => t.stop()); if (alive.current) {
                 setBlob(new Blob(chunks, { type: r.mimeType }));
                 setState("preview");
             } };
             r.start(500);
             setSeconds(0);
             setState("recording");
-            if (camera.current) {
-                camera.current.srcObject = s;
-                void camera.current.play().catch(() => { });
-            }
             const start = Date.now();
             timer.current = setInterval(() => { const n = Math.floor((Date.now() - start) / 1000); setSeconds(n); if (n >= 59 && r.state !== "inactive")
                 r.stop(); }, 250);
         }
         catch (e) {
+            release.current?.();
             stream.current?.getTracks().forEach(t => t.stop());
-            setError(e);
-            setState("idle");
+            if (alive.current) {
+                setError(e);
+                setState("idle");
+            }
         }
     }
     async function save() { if (!blob || state === "uploading")
@@ -110,12 +146,14 @@ export function VideoRecorder({ done, close }) {
                 h("p", { class: "muted" }, "\u0414\u043E 60 \u0441\u0435\u043A\u0443\u043D\u0434 \u00B7 \u0434\u043E 50 \u041C\u0411"))),
         h("p", { class: "muted" }, "\u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043A\u043E\u0440\u043E\u0442\u043A\u043E\u0435 \u0432\u0438\u0434\u0435\u043E \u0438\u043B\u0438 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u043E\u0435. \u041F\u0435\u0440\u0435\u0434 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u043E\u0439 \u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442."),
         h(ErrorLine, { error: error }),
-        h("video", { ref: camera, hidden: state !== "recording", muted: true, playsInline: true }),
+        h("video", { class: round ? "round-camera" : "", ref: camera, hidden: state !== "recording" && state !== "permission", muted: true, playsInline: true }),
         src && h("video", { src: src, controls: true, playsInline: true }),
-        h("div", { class: "video-actions" }, state === "recording" ? h("button", { class: "primary recording-button", onClick: () => rec.current?.stop() },
-            "\u25A0 \u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u00B7 ",
-            seconds,
-            " \u0441") : h("button", { class: "primary", disabled: state === "permission" || state === "uploading", onClick: start }, state === "permission" ? "Ожидаем доступ к камере…" : blob ? "Записать заново" : "Записать с камеры")),
+        h("div", { class: "video-actions" },
+            state === "recording" ? h("button", { class: "primary recording-button", onClick: () => rec.current?.stop() },
+                "\u25A0 \u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u00B7 ",
+                seconds,
+                " \u0441") : h("button", { class: "primary", disabled: state === "permission" || state === "uploading", onClick: () => void start() }, state === "permission" ? "Ожидаем доступ к камере…" : blob ? "Записать заново" : "Записать с камеры"),
+            state !== "recording" && h("button", { type: "button", disabled: state === "permission" || state === "uploading", onClick: () => void start(true) }, "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043A\u0440\u0443\u0436\u043E\u043A")),
         h("label", { class: "video-file" },
             h(Icon, { name: "upload" }),
             h("strong", null, "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E \u0441 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"),
@@ -179,6 +217,15 @@ export function ChatGifts({ recipient, close }) {
 }
 export const chatServices = [{ name: "Музыка", path: "/music" }, { name: "Видео", path: "/videos" }, { name: "Фотографии", path: "/photos" }, { name: "Люди рядом", path: "/nearby" }];
 export function ServiceCard({ body }) {
+    const mini = /(?:^|\n)Мини-приложение: ([^\r\n]{1,120})\n\/mini-apps\/([1-9]\d{0,15})$/.exec(body);
+    if (mini && Number.isSafeInteger(Number(mini[2])))
+        return h("div", null,
+            mini.index > 0 && h("p", null,
+                h(RichText, { text: body.slice(0, mini.index) })),
+            h("a", { class: "chat-service-card", href: `/mini-apps/${mini[2]}` },
+                "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043C\u0438\u043D\u0438-\u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u00B7 ",
+                mini[1],
+                " \u2192"));
     const service = chatServices.find(s => body.endsWith(`Сервис socialnet: ${s.name}\n${s.path}`));
     const prefix = service ? body.slice(0, -`Сервис socialnet: ${service.name}\n${service.path}`.length).trim() : "";
     return service ? h("div", null,

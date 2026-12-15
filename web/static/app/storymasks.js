@@ -99,6 +99,7 @@ export function StoryMaskEditor({ file, onReady }) {
     const [revision, setRevision] = useState(0), [loadingPreset, setLoadingPreset] = useState(false);
     const presetRequest = useRef(0);
     useEffect(() => () => { presetRequest.current++; }, []);
+    const [template, setTemplate] = useState('original'), [title, setTitle] = useState('');
     const [mask, setMask] = useState('none'), [x, setX] = useState(50), [y, setY] = useState(35), [size, setSize] = useState(45), [angle, setAngle] = useState(0);
     useEffect(() => { let live = true; const url = URL.createObjectURL(file), img = new Image(); img.onload = () => { if (live)
         setPhoto(img); }; img.onerror = () => { if (live)
@@ -119,7 +120,27 @@ export function StoryMaskEditor({ file, onReady }) {
         c.fillStyle = '#fff';
         c.fillRect(0, 0, el.width, el.height);
         c.drawImage(photo, 0, 0, el.width, el.height);
-        if (mask === 'none') {
+        if (template !== 'original') {
+            const w = el.width, h = el.height, unit = Math.min(w, h);
+            const sunset = template === 'sunset', instant = template === 'print';
+            const tint = c.createLinearGradient(0, 0, 0, h);
+            tint.addColorStop(0, sunset ? '#f75f333f' : '#003b6540');
+            tint.addColorStop(.48, '#00000000');
+            tint.addColorStop(1, sunset ? '#521128e0' : '#091932e0');
+            c.fillStyle = instant ? '#fff9ef' : tint;
+            if (instant) {
+                c.fillRect(0, 0, w, h);
+                c.drawImage(photo, unit * .035, unit * .035, w - unit * .07, h - unit * .21);
+            }
+            else
+                c.fillRect(0, 0, w, h);
+            c.fillStyle = instant ? '#172e4c' : '#fff';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.font = 'bold ' + Math.max(1, Math.round(unit * .058)) + 'px system-ui';
+            c.fillText(title.trim() || (instant ? 'Мой день' : sunset ? 'Золотой час' : 'На связи'), w / 2, h - unit * .09, w * .88);
+        }
+        if (mask === 'none' && template === 'original') {
             onReady(file);
             return;
         }
@@ -136,7 +157,7 @@ export function StoryMaskEditor({ file, onReady }) {
         else
             setError('Не удалось подготовить фото. Попробуйте выбрать его заново.'); }, 'image/jpeg', .92);
         return () => { live = false; };
-    }, [photo, mask, x, y, size, angle, file, revision, loadingPreset]);
+    }, [photo, mask, x, y, size, angle, file, revision, loadingPreset, template, title]);
     function invalidate() { onReady(null); setRevision(v => v + 1); }
     function move(e) { const r = canvas.current.getBoundingClientRect(); invalidate(); setX(Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100))); setY(Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100))); }
     function adjust(set, value) { invalidate(); set(Number(value)); }
@@ -177,6 +198,12 @@ export function StoryMaskEditor({ file, onReady }) {
                     return; dragging.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e); }, onPointerMove: e => { if (dragging.current === e.pointerId)
                     move(e); }, onPointerUp: () => { dragging.current = null; }, onPointerCancel: () => { dragging.current = null; } }),
             !photo && !error && h("p", { role: "status" }, "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u043C \u0444\u043E\u0442\u043E\u2026")),
+        h("h3", null, "\u0428\u0430\u0431\u043B\u043E\u043D\u044B"),
+        h("div", { class: "story-template-options", style: { display: "flex", flexWrap: "wrap", gap: "6px" } }, [["original", "Оригинал"], ["print", "Фотокарточка"], ["sunset", "Закат"], ["night", "Ночь"]].map(([id, label]) => h("button", { type: "button", "aria-pressed": template === id, onClick: () => { invalidate(); setTemplate(id); } }, label))),
+        template !== "original" && h("label", null,
+            "\u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0444\u043E\u0442\u043E",
+            h("input", { type: "text", maxLength: 64, value: title, onInput: e => { invalidate(); setTitle(e.currentTarget.value); } }),
+            file.type === "image/gif" && h("small", null, "\u0428\u0430\u0431\u043B\u043E\u043D \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442 \u043E\u0434\u0438\u043D \u043A\u0430\u0434\u0440 GIF.")),
         h("h3", null, "\u041C\u0430\u0441\u043A\u0438"),
         h("div", { class: "story-mask-options" }, storyMasks.map(([id, label]) => h("button", { key: id, type: "button", "aria-pressed": mask === id, onClick: () => { invalidate(); setMask(id); } }, label))),
         mask !== 'none' && h(Fragment, null,

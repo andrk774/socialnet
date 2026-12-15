@@ -1,5 +1,8 @@
+import { CoverPrompt, PlaylistArt } from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
 import { MusicDeck } from "./musicdeck.js";
+import { musicFragment } from "./musicfragment.js";
+import { waveBatch } from "./musicrecommendations.js";
 import { MusicDiscovery } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import { connectPlayback, publishPlayback } from "./playback.js";
@@ -72,6 +75,14 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     const artistPage = path.split("?")[0] === "/music/artist";
     const artistName = new URLSearchParams(path.split("?")[1] ?? "").get("name")?.trim() ?? "";
     const sharedParams = new URLSearchParams(path.split("?")[1] ?? "");
+    const [fragment, setFragment] = useState(null);
+    useEffect(() => {
+        if (fragment && !paused && elapsed >= fragment.end) {
+            audio.current?.pause();
+            setFragment(null);
+            setRestoreNotice("Фрагмент завершён. Нажмите воспроизведение, чтобы слушать дальше.");
+        }
+    }, [elapsed, fragment, paused]);
     const sharedValue = sharedParams.get("track") ?? "";
     const sharedTrackId = path.split("?")[0] === "/music" && sharedParams.getAll("track").length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sharedValue) ? sharedValue.toLowerCase() : "";
     useEffect(() => {
@@ -140,22 +151,27 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         void get("/tracks/" + encodeURIComponent(sharedTrackId)).then(track => {
             if (!alive || version !== selectionVersion.current)
                 return;
+            const clip = musicFragment(sharedParams, track.duration_sec);
+            const start = clip?.start ?? 0;
+            setWave(null);
+            setRepeat("off");
+            setFragment(clip);
             audio.current?.pause();
-            if (audio.current)
-                audio.current.currentTime = 0;
+            if (audio.current && playing?.id === track.id)
+                audio.current.currentTime = start;
             setAutoplay(false);
-            setResumeAt(0);
-            setElapsed(0);
+            setResumeAt(start);
+            setElapsed(start);
             setPaused(true);
             setShuffle(false);
             setPosition(0);
             setQueue([track]);
             setRestored(true);
-            setRestoreNotice("Трек по ссылке. Нажмите воспроизведение.");
+            setRestoreNotice(clip ? `Фрагмент ${duration(start)} — ${duration(clip.end)}. Нажмите воспроизведение.` : "Трек по ссылке. Нажмите воспроизведение.");
         }).catch(() => { if (alive && version === selectionVersion.current)
             setSharedLinkError("Трек по ссылке недоступен. Проверьте подключение или откройте ссылку повторно."); });
         return () => { alive = false; };
-    }, [userId, sharedTrackId]);
+    }, [userId, sharedTrackId, sharedParams.getAll("start").join(","), sharedParams.getAll("end").join(",")]);
     useEffect(() => { if (!restored)
         return; try {
         if (queue.length)
@@ -178,6 +194,51 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     catch {
         return [];
     } });
+    const [wave, setWave] = useState(null);
+    const waveRound = useRef(0);
+    useEffect(() => {
+        if (!wave || repeat !== "off")
+            return;
+        if (!queue.length) {
+            setWave(null);
+            return;
+        }
+        if (queue.length - position > 3)
+            return;
+        const batch = waveBatch(wave, tracks, recent, queue, ++waveRound.current);
+        if (!batch.length) {
+            setWave(null);
+            return;
+        }
+        const trim = Math.max(0, position - 50);
+        setQueue([...queue.slice(trim), ...batch]);
+        setPosition(position - trim);
+    }, [wave, queue, position, repeat]);
+    function updateHidden(id, hidden) {
+        if (!wave)
+            return;
+        const ids = wave.hidden.filter(value => value !== id);
+        if (hidden)
+            ids.push(id);
+        setWave({ ...wave, hidden: ids });
+        if (hidden)
+            setQueue(q => q.filter((track, i) => i <= position || track.id !== id));
+    }
+    function startWave(w) {
+        if (!w) {
+            setWave(null);
+            return;
+        }
+        waveRound.current = 0;
+        const batch = waveBatch(w, tracks, recent, [], 0);
+        if (batch.length) {
+            if (playing?.id === batch[0].id && audio.current?.paused)
+                void audio.current.play().catch(() => setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));
+            play(batch);
+            setWave(w);
+            setRepeat("off");
+        }
+    }
     function heard(t) { setRecent(old => { const next = [t, ...old.filter(x => x.id !== t.id)].slice(0, 24); try {
         localStorage.setItem(`sn-listening-${userId}`, JSON.stringify(next));
     }
@@ -233,7 +294,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     catch (e) {
         setError(e);
     } };
-    const play = (items, index = 0) => { selectionVersion.current++; userStarted.current = true; setSharedLinkError(""); setRestored(true); setAutoplay(true); setResumeAt(0); setRestoreNotice(""); setShuffle(false); setQueue(items); setPosition(index); };
+    const play = (items, index = 0) => { setFragment(null); setWave(null); selectionVersion.current++; userStarted.current = true; setSharedLinkError(""); setRestored(true); setAutoplay(true); setResumeAt(0); setRestoreNotice(""); setShuffle(false); setQueue(items); setPosition(index); };
     const toggleTrack = (items, index) => {
         const el = audio.current;
         if (playing?.id !== items[index].id || !el) {
@@ -379,7 +440,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                     tracks.some(x => x.id === t.id) && h("button", { class: "danger", onClick: () => act(async () => { await del(`/tracks/${t.id}/my-music`); await load(); results.reload(); }) }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0438\u0437 \u043C\u043E\u0435\u0439 \u043C\u0443\u0437\u044B\u043A\u0438"),
                     h(MusicDownloads, { track: t, userId: userId })))))));
     const cards = h("div", { class: "music-playlists" }, playlists.data?.items.map((pl, i) => h("button", { key: pl.id, class: `playlist-card tone-${i % 4}`, onClick: () => openPlaylist(pl.id) },
-        h("span", { class: "playlist-art" }, "\u266B"),
+        h(PlaylistArt, { user: userId, list: pl.id }),
         h("strong", null, pl.title),
         h("small", null,
             "\u0422\u0440\u0435\u043A\u043E\u0432: ",
@@ -397,12 +458,23 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             catch {
                 setError(new Error("Не удалось обновить ссылку на трек."));
             } } }),
-        h(ListenControls, { active: active, queue: queue, position: position, audio: audio, restore: v => {
+        h(ListenControls, { key: userId, owner: userId, autoAllowed: !sharedTrackId && !userStarted.current, promote: id => {
+                setQueue(q => {
+                    const index = q.findIndex((t, i) => i > position && t.id === id);
+                    if (index <= position + 1)
+                        return q;
+                    const next = q.slice();
+                    next.splice(position + 1, 0, ...next.splice(index, 1));
+                    return next;
+                });
+            }, active: active, queue: queue, position: position, audio: audio, restore: v => {
                 selectionVersion.current++;
                 userStarted.current = true;
                 setRestored(true);
                 setSharedLinkError("");
                 setRestoreNotice("");
+                setFragment(null);
+                setWave(null);
                 const at = v.position_ms / 1000, el = audio.current;
                 if (el && playing?.id === v.tracks[v.index].id) {
                     el.currentTime = at;
@@ -445,8 +517,8 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                     h("button", { class: "mix-settings", onClick: () => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); } }, "\u2637 \u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C"))),
             tab !== "offline" && h(ErrorLine, { error: error ?? results.error ?? playlists.error }),
             sharedLinkError && h("p", { class: "error", role: "alert" }, sharedLinkError),
-            active && !query && ["home", "radio", "overview", "updates"].includes(tab) && h(MusicDiscovery, { key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
-            (tab === "home" || tab === "mine") && !query && h(MusicFriends, { userId: userId, rows: rows }),
+            active && !query && ["home", "radio", "overview", "updates"].includes(tab) && h(MusicDiscovery, { current: playing, onHidden: updateHidden, startWave: startWave, waving: !!wave, key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
+            (tab === "home" || tab === "mine") && !query && h(MusicFriends, { mine: tracks, userId: userId, rows: rows }),
             tab === "mine" && !query && recent.length > 0 && h("div", { class: "music-panel music-history" },
                 h("div", { class: "music-section-head" },
                     h("h2", null, "\u041D\u0435\u0434\u0430\u0432\u043D\u043E \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0430\u043D\u043D\u044B\u0435"),
@@ -468,6 +540,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                     h("div", { class: "music-section-head" },
                         h("h2", null, selected && tab === "playlists" ? selected.title : "Мои плейлисты"),
                         selected && h("button", { class: "link", onClick: () => setSelected(null) }, "\u0412\u0441\u0435 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442\u044B")),
+                    selected && tab === "playlists" && h(CoverPrompt, { key: userId + "-" + selected.id, list: selected.id, user: userId }),
                     selected && tab === "playlists" ? (available.length ? rows(available) : h(Empty, null, "\u041F\u043B\u0435\u0439\u043B\u0438\u0441\u0442 \u043F\u0443\u0441\u0442. \u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u00AB+\u00BB \u0440\u044F\u0434\u043E\u043C \u0441 \u0442\u0440\u0435\u043A\u043E\u043C, \u0447\u0442\u043E\u0431\u044B \u0434\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0435\u0433\u043E.")) : playlists.data?.items.length ? cards : h(Empty, null, "\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u00AB+\u00BB \u0432\u0432\u0435\u0440\u0445\u0443 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B.")))),
         h("dialog", { id: "music-transfer-dialog", ref: transferDialog, class: "music-dialog music-transfer-dialog", "aria-labelledby": "music-transfer-title", "aria-describedby": "music-transfer-description" },
             dialogClose(transferDialog),

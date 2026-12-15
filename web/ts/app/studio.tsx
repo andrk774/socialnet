@@ -4,7 +4,7 @@ import {get,post,Post} from "./api.js";
 import {useMe} from "./session.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
 
-type Video={title:string;plays:number;quarter:number;half:number;three:number;finish:number;converted:number};
+type Video={title:string;plays:number;quarter:number;half:number;three:number;finish:number;converted:number;seconds:number[];measured:number};
 type Entry={id:number;title:string;likes:number;comments:number;shares:number;reach:number;trial:boolean;clips?:Video[];product_id?:number;partners?:{name:string;accepted:boolean}[]};
 type Group={id:number;name:string;slug:string};
 type Data={posts:Entry[];invites?:{id:number;title:string;username:string}[];shops?:{id:number;title:string}[];groups?:Group[];nearby?:{id:number;title:string;place:string;starts_at:string}[];local_groups?:Group[]};
@@ -24,9 +24,17 @@ function useAction(done:()=>void){
 }
 const pct=(n:number,total:number)=>total?Math.round(n*100/total):0;
 function Retention({video:v}:{video:Video}){
+ const [second,pick]=useState(1);
  const series:[string,number][]=[["Начали",v.plays],["25%",v.quarter],["50%",v.half],["75%",v.three],["Досмотрели",v.finish]];
  return <section class="sn-retention"><strong>{v.title}</strong>
  {series.map(([label,n])=><div><span>{label}</span><progress aria-label={label} value={n} max={v.plays||1}/><b>{n} · {pct(n,v.plays)}%</b></div>)}
+ {!!v.measured&&!!v.seconds?.length&&<details class="second-retention">
+ <summary>Удержание по секундам</summary>
+ <p>Зрителей с посекундными данными · {v.measured}. Повторные просмотры за одну секунду учитываются один раз.</p>
+ <div class="second-chart" aria-hidden="true">{v.seconds.map((n,i)=><span key={i} title={`${i+1} с · ${n}`} class={i===second-1?"picked":""} style={{height:`${Math.max(2,pct(n,v.measured))}%`}} onPointerMove={()=>pick(i+1)} onClick={()=>pick(i+1)}/>)}</div>
+ <input aria-label="Секунда клипа" type="range" min="1" max={v.seconds.length} value={second} onInput={e=>pick(+e.currentTarget.value)}/>
+ <output>{second} с · {v.seconds[second-1]} зр. · {pct(v.seconds[second-1],v.measured)}%</output>
+ </details>}
  <small>Подписались за сутки после просмотра · {v.converted}</small></section>;
 }
 export function Studio(){

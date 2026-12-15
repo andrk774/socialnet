@@ -20,6 +20,7 @@ import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NativeDirectory(api:SocialnetApi,section:String,onOpen:(String)->Unit){
+ val widgetContext=androidx.compose.ui.platform.LocalContext.current.applicationContext
  var query by remember(section){mutableStateOf("")}
  var kind by remember(section){mutableStateOf("users")}
  var managed by remember{mutableStateOf(false)}
@@ -49,6 +50,7 @@ import org.json.JSONObject
     val all=mutableListOf<JSONObject>();var cursor:Long?=null
     do{val page=api.request(path+(if(filteredFriends)"&" else "?")+"limit=50"+(cursor?.let{"&after=$it"}?:""));val a=page.optJSONArray("items");if(a!=null)for(i in 0 until a.length())all.add(a.getJSONObject(i));val next=if(page.isNull("next_cursor"))null else page.optLong("next_cursor");if(next==cursor)break;cursor=next}while(cursor!=null)
     rows=all.distinctBy{it.optLong("id")}
+    if(section=="friends"&&!filteredFriends)FriendsWidget().update(widgetContext,rows.size)
    }
   }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Ошибка загрузки"}finally{busy=false}
  }

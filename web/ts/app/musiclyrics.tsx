@@ -1,6 +1,6 @@
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
-import {get,put} from "./api.js";
+import {get,put,post} from "./api.js";
 import {useLocale} from "./i18n.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
 
@@ -55,6 +55,7 @@ export function MusicLyrics({id,title,artist,elapsed,seek}:{id:string;title:stri
     <button class="primary" disabled={busy}>{busy?t("Сохраняем…","Saving…"):t("Сохранить текст","Save lyrics")}</button>
     <button type="button" class="ghost" disabled={busy} onClick={()=>setEditing(false)}>{t("Отмена","Cancel")}</button>
    </form>:<>
+    {song.text&&<LyricsTranslation key={song.text} text={song.cues?.length?song.cues.map(c=>c.line).join("\n"):song.text}/>}
     {song.cues?.length?<TimedLines cues={song.cues} elapsed={elapsed} seek={seek}/>:
      song.text?<div class="music-lyrics-text">{song.text}</div>:<p>{status[song.lookup_status||""]||t("Текст этой песни пока не добавлен.","No lyrics added yet.")}</p>}
     {song.source==="LRCLIB"&&<p class="muted">{t("Источник","Source")} · <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">LRCLIB</a></p>}
@@ -65,4 +66,37 @@ export function MusicLyrics({id,title,artist,elapsed,seek}:{id:string;title:stri
     {saved&&<p role="status">{t("Текст сохранён.","Lyrics saved.")}</p>}
    </>}
  </section>;
+}
+
+function LyricsTranslation({text}:{text:string}) {
+ const [busy,setBusy]=useState(false),[translation,setTranslation]=useState(""),[error,setError]=useState<unknown>(null);
+ const en=useLocale()==="en",alive=useRef(true);
+ useEffect(()=>()=>{alive.current=false},[]);
+ async function translate(language:string){
+  if(busy)return;
+  setBusy(true);setTranslation("");setError(null);
+  try{
+   const chars=Array.from(text);
+   while(chars.length&&alive.current){
+    const chunk=chars.slice(0,3600);
+    const split=chunk.lastIndexOf("\n");
+    const part=chars.splice(0,chars.length>3600&&split>1800?split+1:chunk.length).join("");
+    const prompt="Переведи песню, сохрани переносы строк. Язык — "+language+". Верни только перевод.\n\n"+part;
+    const reply=await post<{text:string}>("/ai/generate",{kind:"chat",prompt});
+    if(alive.current)setTranslation(value=>value+reply.text.trim()+"\n");
+   }
+  }catch(e){if(alive.current)setError(e)}
+  finally{if(alive.current)setBusy(false)}
+ }
+ return <details>
+  <summary>{en?"Translate lyrics":"Перевести текст песни"}</summary>
+  <p class="muted">{en?"Choosing a language sends the lyrics to the Mango AI provider. Long texts use multiple requests.":"При выборе языка провайдер Mango AI получит текст песни. Для длинных текстов потребуется несколько запросов."}</p>
+  <div class="network-line">
+   <button disabled={busy} class="ghost" onClick={()=>void translate("русский")}>Русский</button>
+   <button disabled={busy} class="ghost" onClick={()=>void translate("английский")}>English</button>
+  </div>
+  {busy&&<Loading/>}
+  <ErrorLine error={error}/>
+  {translation&&<div class="music-lyrics-text">{translation}</div>}
+ </details>
 }

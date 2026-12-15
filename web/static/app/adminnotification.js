@@ -11,6 +11,10 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
     const [sendEmail, setSendEmail] = useState(false);
     const [kind, setKind] = useState("service");
     const [body, setBody] = useState("");
+    const [title, setTitle] = useState("");
+    const [period, setPeriod] = useState("");
+    const message = [title.trim(), period.trim(), body.trim()].filter(Boolean).join("\n\n");
+    const size = Array.from(message).length;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const sender = kind === "team" ? "Команда SocialNet" : "Сервис SocialNet";
@@ -42,16 +46,16 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
     }
     async function send(e) {
         e.preventDefault();
-        if (sending.current || !body.trim())
+        if (sending.current || !body.trim() || size > 4000)
             return;
         sending.current = true;
         setBusy(true);
         setError(null);
         try {
-            const payload = JSON.stringify({ kind, send_email: sendEmail, body: body.trim(), ...selection });
+            const payload = JSON.stringify({ kind, send_email: sendEmail, body: message, ...selection });
             if (request.current?.payload !== payload)
                 request.current = { payload, id: crypto.randomUUID() };
-            const batch = await post("/admin/notifications", { kind, send_email: sendEmail, body: body.trim(), user_ids: selection.user_ids, all: selection.all, request_id: request.current.id });
+            const batch = await post("/admin/notifications", { kind, send_email: sendEmail, body: message, user_ids: selection.user_ids, all: selection.all, request_id: request.current.id });
             onSent(batch.request_id);
         }
         catch (e) {
@@ -84,11 +88,21 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
                     h("select", { "aria-label": "\u0422\u0438\u043F \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F", value: kind, disabled: busy, onChange: e => setKind(e.currentTarget.value) },
                         h("option", { value: "service" }, "\u0421\u043B\u0443\u0436\u0435\u0431\u043D\u043E\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435"),
                         h("option", { value: "team" }, "\u041B\u0438\u0447\u043D\u043E\u0435 \u043E\u0442 \u043A\u043E\u043C\u0430\u043D\u0434\u044B SocialNet"))),
+                h("details", { class: "announcement-builder" },
+                    h("summary", null, "\u041A\u043E\u043D\u0441\u0442\u0440\u0443\u043A\u0442\u043E\u0440 \u043E\u0431\u044A\u044F\u0432\u043B\u0435\u043D\u0438\u044F"),
+                    h("div", { class: "row" }, ["Плановые работы", "Обновление SocialNet", "Работа сервиса восстановлена"].map(text => h("button", { type: "button", key: text, class: "ghost", disabled: busy, onClick: () => setTitle(text) }, text))),
+                    h("label", null,
+                        "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+                        h("input", { disabled: busy, maxLength: 120, value: title, onInput: e => setTitle(e.currentTarget.value) })),
+                    h("label", null,
+                        "\u0421\u0440\u043E\u043A\u0438 \u0438 \u0447\u0430\u0441\u043E\u0432\u043E\u0439 \u043F\u043E\u044F\u0441",
+                        h("input", { disabled: busy, maxLength: 120, placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, 15 \u044F\u043D\u0432\u0430\u0440\u044F, 02:00\u201303:00 \u041C\u0421\u041A", value: period, onInput: e => setPeriod(e.currentTarget.value) })),
+                    h("small", { class: "muted" }, "\u042D\u0442\u0438 \u0441\u0442\u0440\u043E\u043A\u0438 \u0434\u043E\u0431\u0430\u0432\u044F\u0442\u0441\u044F \u043A \u0442\u0435\u043A\u0441\u0442\u0443. \u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443 \u043F\u043E\u0441\u043B\u0435 \u043D\u0430\u0436\u0430\u0442\u0438\u044F \u043A\u043D\u043E\u043F\u043A\u0438.")),
                 h("label", null,
                     "\u0422\u0435\u043A\u0441\u0442 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F",
                     h("textarea", { rows: 6, maxLength: 4000, required: true, disabled: busy, value: body, placeholder: "\u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044E\u2026", onInput: e => setBody(e.currentTarget.value), "aria-describedby": "admin-notify-help" })),
                 h("div", { class: "admin-notify-counter" },
-                    Array.from(body).length,
+                    size,
                     " / 4000"),
                 h("label", { class: "row" },
                     h("input", { type: "checkbox", checked: sendEmail, disabled: busy, onChange: e => setSendEmail(e.currentTarget.checked), "aria-describedby": "admin-email-help" }),
@@ -98,13 +112,13 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
                     h(Icon, { name: "bell" }),
                     h("div", null,
                         h("strong", null, sender),
-                        h("p", { class: "admin-notification-body" }, body.trim() || "Здесь появится текст уведомления"))),
+                        h("p", { class: "admin-notification-body" }, message || "Здесь появится текст уведомления"))),
                 h("p", { class: "muted", id: "admin-notify-help" }, "\u0422\u0435\u043A\u0441\u0442 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F\u0445 \u0438 \u0432 \u0434\u0438\u0430\u043B\u043E\u0433\u0435 \u0441 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435\u043B\u0435\u043C \u043D\u0430 \u0441\u0430\u0439\u0442\u0435 \u0438 Android. Push \u043F\u0440\u0438\u0434\u0451\u0442, \u0435\u0441\u043B\u0438 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u043B \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F."),
                 h(ErrorLine, { error: error }),
                 error != null && h("p", { class: "muted" }, "\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0441 \u0442\u0435\u043C \u0436\u0435 \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u2014 \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u044B\u0439 \u0437\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0441\u0442 \u043A\u043E\u043F\u0438\u044E.")),
             h("footer", null,
                 h("button", { type: "button", class: "ghost", disabled: busy, onClick: onClose }, "\u041E\u0442\u043C\u0435\u043D\u0430"),
-                h("button", { class: "primary", disabled: busy || !body.trim() }, busy ? "Отправляю…" : `Отправить (${selection.total})`))));
+                h("button", { class: "primary", disabled: busy || !body.trim() || size > 4000 }, busy ? "Отправляю…" : `Отправить (${selection.total})`))));
 }
 export function AdminNotificationProgress({ requestId, onDismiss }) {
     const [batch, setBatch] = useState(null);

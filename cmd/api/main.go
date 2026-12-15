@@ -240,6 +240,20 @@ func run(log *slog.Logger) error {
 	}
 	go api.RunVideoCaptionWorker(ctx)
 	go api.RunMusicRecognitionWorker(ctx)
+	go func() {
+		tick := time.NewTicker(time.Hour)
+		defer tick.Stop()
+		for {
+			if err := api.RecordAudienceWeek(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("weekly audience report", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 	go api.RunFormsWorker(ctx)
 	go api.RunWorkflowScheduler(ctx)
 	go api.RunAdminNotificationsWorker(ctx)

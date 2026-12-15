@@ -1,5 +1,8 @@
+import {CoverPrompt,PlaylistArt} from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
 import { MusicDeck, RepeatMode } from "./musicdeck.js";
+import {musicFragment} from "./musicfragment.js";
+import {Wave,waveBatch} from "./musicrecommendations.js";
 import { MusicDiscovery } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import {connectPlayback,publishPlayback} from "./playback.js";
@@ -74,6 +77,13 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
   const artistPage=path.split("?")[0]==="/music/artist";
   const artistName=new URLSearchParams(path.split("?")[1]??"").get("name")?.trim()??"";
   const sharedParams=new URLSearchParams(path.split("?")[1]??"");
+  const [fragment,setFragment]=useState<{start:number;end:number}|null>(null);
+  useEffect(()=>{
+    if(fragment&&!paused&&elapsed>=fragment.end){
+      audio.current?.pause();setFragment(null);
+      setRestoreNotice("Фрагмент завершён. Нажмите воспроизведение, чтобы слушать дальше.");
+    }
+  },[elapsed,fragment,paused]);
   const sharedValue=sharedParams.get("track")??"";
   const sharedTrackId=path.split("?")[0]==="/music"&&sharedParams.getAll("track").length===1&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sharedValue)?sharedValue.toLowerCase():"";
   useEffect(()=>{let alive=true;userStarted.current=false;setRestored(false);setQueue([]);setPosition(0);setRestoreNotice("");
@@ -97,16 +107,45 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     let alive=true;const version=++selectionVersion.current;userStarted.current=true;setError(null);
     void get<Track>("/tracks/"+encodeURIComponent(sharedTrackId)).then(track=>{
       if(!alive||version!==selectionVersion.current)return;
-      audio.current?.pause();if(audio.current)audio.current.currentTime=0;
-      setAutoplay(false);setResumeAt(0);setElapsed(0);setPaused(true);setShuffle(false);setPosition(0);setQueue([track]);setRestored(true);
-      setRestoreNotice("Трек по ссылке. Нажмите воспроизведение.");
+      const clip=musicFragment(sharedParams,track.duration_sec);
+      const start=clip?.start??0;
+      setWave(null);setRepeat("off");setFragment(clip);audio.current?.pause();if(audio.current&&playing?.id===track.id)audio.current.currentTime=start;
+      setAutoplay(false);setResumeAt(start);setElapsed(start);setPaused(true);setShuffle(false);setPosition(0);setQueue([track]);setRestored(true);
+      setRestoreNotice(clip?`Фрагмент ${duration(start)} — ${duration(clip.end)}. Нажмите воспроизведение.`:"Трек по ссылке. Нажмите воспроизведение.");
     }).catch(()=>{if(alive&&version===selectionVersion.current)setSharedLinkError("Трек по ссылке недоступен. Проверьте подключение или откройте ссылку повторно.")});
     return()=>{alive=false};
-  },[userId,sharedTrackId]);
+  },[userId,sharedTrackId,sharedParams.getAll("start").join(","),sharedParams.getAll("end").join(",")]);
   useEffect(()=>{if(!restored)return;try{if(queue.length)localStorage.setItem("sn-player-state-"+userId,JSON.stringify({ids:queue.slice(Math.max(0,position-50),Math.max(0,position-50)+200).map(t=>t.id),position:position-Math.max(0,position-50),elapsed,repeat,shuffle}));else localStorage.removeItem("sn-player-state-"+userId)}catch{}},[restored,userId,queue,position,Math.floor(elapsed/5),paused,repeat,shuffle]);
   const resumeSnapshot=useRef({userId,queue,position,elapsed,repeat,shuffle,restored});resumeSnapshot.current={userId,queue,position,elapsed,repeat,shuffle,restored};
   useEffect(()=>{const save=()=>{const v=resumeSnapshot.current;if(!v.restored||!v.queue.length)return;const start=Math.max(0,v.position-50);try{localStorage.setItem("sn-player-state-"+v.userId,JSON.stringify({ids:v.queue.slice(start,start+200).map(t=>t.id),position:v.position-start,elapsed:audio.current?.currentTime??v.elapsed,repeat:v.repeat,shuffle:v.shuffle}))}catch{}};window.addEventListener("pagehide",save);return()=>{save();window.removeEventListener("pagehide",save)}},[]);
   const [recent,setRecent] = useState<Track[]>(()=>{try{const data=JSON.parse(localStorage.getItem(`sn-listening-${userId}`)??"[]");return Array.isArray(data)?data.filter(t=>typeof t?.id==="string"&&typeof t?.title==="string"&&typeof t?.url==="string").slice(0,24):[];}catch{return [];}});
+  const [wave,setWave]=useState<Wave|null>(null);
+  const waveRound=useRef(0);
+  useEffect(()=>{
+    if(!wave||repeat!=="off")return;
+    if(!queue.length){setWave(null);return}
+    if(queue.length-position>3)return;
+    const batch=waveBatch(wave,tracks,recent,queue,++waveRound.current);
+    if(!batch.length){setWave(null);return}
+    const trim=Math.max(0,position-50);
+    setQueue([...queue.slice(trim),...batch]);setPosition(position-trim);
+  },[wave,queue,position,repeat]);
+  function updateHidden(id:string,hidden:boolean){
+    if(!wave)return;
+    const ids=wave.hidden.filter(value=>value!==id);
+    if(hidden)ids.push(id);
+    setWave({...wave,hidden:ids});
+    if(hidden)setQueue(q=>q.filter((track,i)=>i<=position||track.id!==id));
+  }
+  function startWave(w:Wave|null){
+    if(!w){setWave(null);return}
+    waveRound.current=0;
+    const batch=waveBatch(w,tracks,recent,[],0);
+    if(batch.length){
+      if(playing?.id===batch[0].id&&audio.current?.paused)void audio.current.play().catch(()=>setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));
+      play(batch);setWave(w);setRepeat("off");
+    }
+  }
   function heard(t:Track) {setRecent(old=>{const next=[t,...old.filter(x=>x.id!==t.id)].slice(0,24);try{localStorage.setItem(`sn-listening-${userId}`,JSON.stringify(next));}catch{}return next;});}
   function nextTrack(){setAutoplay(true);setResumeAt(0);if(position+1<queue.length)setPosition(position+1);else if(repeat==="queue")setPosition(0);}
   function choosePosition(index:number){selectionVersion.current++;userStarted.current=true;setSharedLinkError("");setRestored(true);setAutoplay(true);setResumeAt(0);setRestoreNotice("");if(index===position)void audio.current?.play().catch(()=>{});else setPosition(index);}
@@ -123,7 +162,7 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
   useEffect(() => { void load(); }, [userId]);
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
   const act = async (fn: () => Promise<void>) => { setError(null); try { await fn(); } catch (e) { setError(e); } };
-  const play = (items: Track[], index = 0) => { selectionVersion.current++;userStarted.current=true;setSharedLinkError("");setRestored(true);setAutoplay(true);setResumeAt(0);setRestoreNotice("");setShuffle(false);setQueue(items); setPosition(index); };
+  const play = (items: Track[], index = 0) => { setFragment(null);setWave(null);selectionVersion.current++;userStarted.current=true;setSharedLinkError("");setRestored(true);setAutoplay(true);setResumeAt(0);setRestoreNotice("");setShuffle(false);setQueue(items); setPosition(index); };
   const toggleTrack = (items: Track[], index: number) => {
     const el = audio.current;
     if (playing?.id !== items[index].id || !el) { setPaused(true); play(items, index); return; }
@@ -193,7 +232,7 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       {tracks.some(x=>x.id===t.id)&&<button class="danger" onClick={()=>act(async()=>{await del(`/tracks/${t.id}/my-music`);await load();results.reload();})}>Удалить из моей музыки</button>}
       <MusicDownloads track={t} userId={userId}/>
     </div></details></div></li>)}</ol>;
-  const cards = <div class="music-playlists">{playlists.data?.items.map((pl, i) => <button key={pl.id} class={`playlist-card tone-${i % 4}`} onClick={() => openPlaylist(pl.id)}><span class="playlist-art">♫</span><strong>{pl.title}</strong><small>Треков: {pl.track_count}</small></button>)}</div>;
+  const cards = <div class="music-playlists">{playlists.data?.items.map((pl, i) => <button key={pl.id} class={`playlist-card tone-${i % 4}`} onClick={() => openPlaylist(pl.id)}><PlaylistArt user={userId} list={pl.id}/><strong>{pl.title}</strong><small>Треков: {pl.track_count}</small></button>)}</div>;
   const dialogClose = (ref: typeof mixDialog) => <button type="button" class="music-dialog-close" aria-label="Закрыть окно" onClick={() => ref.current?.close()}>×</button>;
   return <section class="music-page">
     <h1 class="sr-only">Музыка</h1>
@@ -202,9 +241,15 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       onState={s=>{setPaused(s.paused);setElapsed(s.elapsed);setLength(s.length)}} onHeard={heard} onListen={t=>{void post("/tracks/"+t.id+"/listen",{}).catch(()=>{})}}
       next={nextTrack} previous={()=>choosePosition(Math.max(0,position-1))} choose={choosePosition} move={moveQueue} remove={removeQueue} setRepeat={setRepeat} toggleShuffle={toggleShuffle}
       retry={async()=>{try{const fresh=await get<Track>("/tracks/"+playing.id);setQueue(q=>q.map(t=>t.id===fresh.id?fresh:t))}catch{setError(new Error("Не удалось обновить ссылку на трек."))}}}/>}
-    <ListenControls active={active} queue={queue} position={position} audio={audio} restore={v=>{
+    <ListenControls key={userId} owner={userId} autoAllowed={!sharedTrackId&&!userStarted.current} promote={id=>{
+      setQueue(q=>{
+        const index=q.findIndex((t,i)=>i>position&&t.id===id);
+        if(index<=position+1)return q;
+        const next=q.slice();next.splice(position+1,0,...next.splice(index,1));return next;
+      });
+    }} active={active} queue={queue} position={position} audio={audio} restore={v=>{
       selectionVersion.current++;userStarted.current=true;setRestored(true);setSharedLinkError("");setRestoreNotice("");
-      const at=v.position_ms/1000,el=audio.current;
+      setFragment(null);setWave(null);const at=v.position_ms/1000,el=audio.current;
       if(el&&playing?.id===v.tracks[v.index].id){
         el.currentTime=at;
         if(v.playing)void el.play().catch(()=>setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));else el.pause();
@@ -223,12 +268,12 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     </div>
     {tab !== "offline" && <ErrorLine error={error ?? results.error ?? playlists.error} />}
     {sharedLinkError&&<p class="error" role="alert">{sharedLinkError}</p>}
-    {active && !query && ["home","radio","overview","updates"].includes(tab) && <MusicDiscovery key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
-    {(tab === "home" || tab === "mine") && !query && <MusicFriends userId={userId} rows={rows}/>}
+    {active && !query && ["home","radio","overview","updates"].includes(tab) && <MusicDiscovery current={playing} onHidden={updateHidden} startWave={startWave} waving={!!wave} key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
+    {(tab === "home" || tab === "mine") && !query && <MusicFriends mine={tracks} userId={userId} rows={rows}/>}
     {tab === "mine" && !query && recent.length>0 && <div class="music-panel music-history"><div class="music-section-head"><h2>Недавно прослушанные</h2><button class="link" onClick={()=>{setRecent([]);try{localStorage.removeItem(`sn-listening-${userId}`);}catch{}}}>Очистить историю</button></div>{rows(recent)}</div>}
     {tab === "offline" ? <OfflineMusic userId={userId}/> : search.length >= 2 ? <div class="music-panel"><h2>Результаты поиска</h2>{!results.data ? <Loading /> : visible.length ? rows(visible) : <Empty>Ничего не найдено.</Empty>}</div> : <>
       {(tab === "home" || tab === "mine") && <div class="music-panel"><div class="music-section-head"><h2>Моя музыка</h2>{tab === "home" && <button class="link" onClick={() => setTab("mine")}>Показать все</button>}</div>{busy && !tracks.length ? <Loading /> : tracks.length ? rows(tab === "home" ? tracks.slice(0, 6) : tracks) : <Empty>Добавьте первые треки через кнопку загрузки или поиск.</Empty>}{tab === "mine" && cursor !== null && <button class="ghost" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}</div>}
-      {(tab === "home" || tab === "playlists") && <div class="music-panel"><div class="music-section-head"><h2>{selected && tab === "playlists" ? selected.title : "Мои плейлисты"}</h2>{selected && <button class="link" onClick={() => setSelected(null)}>Все плейлисты</button>}</div>{selected && tab === "playlists" ? (available.length ? rows(available) : <Empty>Плейлист пуст. Нажмите «+» рядом с треком, чтобы добавить его.</Empty>) : playlists.data?.items.length ? cards : <Empty>Создайте плейлист кнопкой «+» вверху страницы.</Empty>}</div>}
+      {(tab === "home" || tab === "playlists") && <div class="music-panel"><div class="music-section-head"><h2>{selected && tab === "playlists" ? selected.title : "Мои плейлисты"}</h2>{selected && <button class="link" onClick={() => setSelected(null)}>Все плейлисты</button>}</div>{selected&&tab==="playlists"&&<CoverPrompt key={userId+"-"+selected.id} list={selected.id} user={userId}/>}{selected && tab === "playlists" ? (available.length ? rows(available) : <Empty>Плейлист пуст. Нажмите «+» рядом с треком, чтобы добавить его.</Empty>) : playlists.data?.items.length ? cards : <Empty>Создайте плейлист кнопкой «+» вверху страницы.</Empty>}</div>}
     </>}
     </>}
     <dialog id="music-transfer-dialog" ref={transferDialog} class="music-dialog music-transfer-dialog" aria-labelledby="music-transfer-title" aria-describedby="music-transfer-description">

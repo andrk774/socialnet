@@ -213,6 +213,7 @@ func (s *Server) adServe(w http.ResponseWriter, r *http.Request) {
  SELECT c.id,c.title,c.body,c.target_url,c.advertiser FROM ad_campaigns c JOIN users u ON u.id=c.owner_id
  WHERE (SELECT enabled FROM ad_settings WHERE id=true) AND (c.target_city='' OR lower(c.target_city)=lower((SELECT city FROM users WHERE id=$1))) AND c.status='active' AND c.owner_id<>$1 AND u.banned_at IS NULL
  AND c.starts_at<=now() AND c.ends_at>now() AND c.cpm_kopecks>0 AND c.spent_milli_kopecks+c.cpm_kopecks<=c.budget_kopecks*1000
+ AND NOT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND expires_at>now())
  AND NOT EXISTS(SELECT 1 FROM ad_deliveries d WHERE d.viewer_id=$1 AND (d.created_at>now()-interval '5 minutes' OR (d.campaign_id=c.id AND d.day=(now() AT TIME ZONE 'UTC')::date)))
  ORDER BY c.impressions,c.id LIMIT 1), delivery AS (
  INSERT INTO ad_deliveries(token,campaign_id,viewer_id) SELECT $2,id,$1 FROM choice ON CONFLICT DO NOTHING RETURNING campaign_id)

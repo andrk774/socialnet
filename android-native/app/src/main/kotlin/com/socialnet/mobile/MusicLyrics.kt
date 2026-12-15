@@ -1,6 +1,8 @@
 package com.socialnet.mobile
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,6 +80,11 @@ import org.json.JSONObject
     }
 
     Column(Modifier.fillMaxSize()) {
+        if (!editing && text.isNotBlank()) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                TranslateLyrics(api, text)
+            }
+        }
         if (!editing && session != null && timeline.lines.isNotEmpty() && duration > 0) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 val timing = when {
@@ -195,4 +202,38 @@ import org.json.JSONObject
             }
         }
     }
+}
+
+@Composable private fun TranslateLyrics(api: SocialnetApi, lyrics: String) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember(lyrics) { mutableStateOf("") }
+    TextButton(onClick = { open = !open }) { Text(if (open) "Скрыть перевод" else "Перевести текст песни") }
+    if (!open) return
+    Text("При выборе языка провайдер Mango AI получит текст песни. Длинные тексты отправляются частями.",
+        style = MaterialTheme.typography.bodySmall)
+    Row {
+        listOf("Русский", "Английский").forEach { language ->
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                message = ""
+                scope.launch {
+                    try {
+                        val chunks = lyrics.chunked(3600)
+                        for (part in chunks) {
+                            val prompt = "Переведи текст песни, сохрани переносы строк. Язык — $language. Верни только перевод.\n\n$part"
+                            val body = JSONObject().put("kind", "chat").put("prompt", prompt)
+                            val reply = api.request("/ai/generate", body, allowOffline = false)
+                            message += reply.getString("text") + "\n"
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { message += mobileOperationError(e) }
+                    finally { busy = false }
+                }
+            }) { Text(language) }
+        }
+    }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (message.isNotBlank()) SelectionContainer { Text(message) }
 }

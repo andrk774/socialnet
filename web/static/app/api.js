@@ -1,3 +1,4 @@
+import { entrySource } from "./entry-source.js";
 export class ApiError extends Error {
     status;
     code;
@@ -162,7 +163,7 @@ export async function verify2FA(mfa_token, code) {
     acceptLogin(r.access_token);
 }
 export async function register(fields) {
-    const r = await api("POST", "/auth/register", fields);
+    const r = await api("POST", "/auth/register", { ...fields, source: entrySource() });
     acceptLogin(r.access_token);
 }
 export const qrLoginStart = () => api("POST", "/auth/qr/start");
@@ -190,7 +191,7 @@ export async function logout() {
         // маршруты, сохранённые для офлайна, не остаются на чужом устройстве
         if (typeof caches !== "undefined") {
             for (const name of await caches.keys())
-                if ((name.startsWith("sn-offline-music-") || name.startsWith("sn-offline-video-")))
+                if ((name.startsWith("sn-offline-music-") || name.startsWith("sn-offline-video-") || name.startsWith("sn-motion-")))
                     await caches.delete(name);
             await caches.delete("sn-offline-routes").catch(() => false);
             await caches.delete("sn-offline-tiles").catch(() => false);

@@ -1,6 +1,7 @@
+import { ChatDialog } from "./chatdialog.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
-import { ApiError, get, post, del } from "./api.js";
+import { ApiError, get, post, del, patch } from "./api.js";
 import { ErrorLine, RichText, useLoad } from "./ui.js";
 export function ChatExtensions({ id, group }) {
     const path = `/conversations/${id}`;
@@ -21,6 +22,7 @@ export function ChatExtensions({ id, group }) {
     finally {
         setBusy(false);
     } }
+    const [moving, setMoving] = useState(), [newTime, setNewTime] = useState("");
     const statuses = { pending: "Ожидает отправки", sent: "Отправлено", failed: "Не отправлено", cancelled: "Отменено" };
     return h("section", { class: "chat-extensions" },
         h(ErrorLine, { error: error ?? topics.error ?? scheduled.error ?? messages.error }),
@@ -48,8 +50,7 @@ export function ChatExtensions({ id, group }) {
                     h(RichText, { text: m.body ?? "" }))))),
         h("form", { class: "chat-settings-card schedule-compose", onSubmit: e => { e.preventDefault(); void run(async () => { const payload = { body: body.trim(), topic_id: topic || null }; if (when) {
                 const date = new Date(when);
-                if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now())
-                    throw new ApiError(400, "local_validation", "Выберите время в будущем.");
+                validateWhen(date);
                 await post(`${path}/scheduled-messages`, { ...payload, send_at: date.toISOString() });
                 setNotice("Сообщение запланировано");
             }
@@ -64,7 +65,7 @@ export function ChatExtensions({ id, group }) {
             h("label", null,
                 "\u041A\u043E\u0433\u0434\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C",
                 h("input", { type: "datetime-local", disabled: busy, value: when, onInput: e => setWhen(e.currentTarget.value) })),
-            h("small", { class: "muted" }, "\u0412\u0440\u0435\u043C\u044F \u043D\u0430 \u044D\u0442\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435. \u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u043E\u043B\u0435 \u043F\u0443\u0441\u0442\u044B\u043C, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0441\u0435\u0439\u0447\u0430\u0441."),
+            h("small", { class: "muted" }, "\u041C\u0435\u0441\u0442\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F, \u043E\u0442 30 \u0441\u0435\u043A\u0443\u043D\u0434 \u0434\u043E 365 \u0434\u043D\u0435\u0439 \u0432\u043F\u0435\u0440\u0451\u0434. \u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u043E\u043B\u0435 \u043F\u0443\u0441\u0442\u044B\u043C, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0441\u0435\u0439\u0447\u0430\u0441."),
             h("button", { class: "primary", disabled: busy || !body.trim() }, busy ? "Сохраняем…" : when ? "Запланировать отправку" : "Отправить сейчас")),
         h("section", { class: "chat-settings-card" },
             h("div", { class: "chat-section-heading" },
@@ -80,5 +81,68 @@ export function ChatExtensions({ id, group }) {
                     h("span", { class: "schedule-status" }, statuses[m.status] ?? m.status),
                     h("time", { dateTime: m.send_at }, new Date(m.send_at).toLocaleString("ru-RU"))),
                 m.error && h("p", null, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0434\u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u0431\u0435\u0441\u0435\u0434\u0435 \u0438 \u0442\u0435\u043C\u0435."),
+                m.status === "pending" && (moving === m.id ?
+                    h("form", { onSubmit: e => {
+                            e.preventDefault();
+                            void run(async () => {
+                                const date = new Date(newTime);
+                                validateWhen(date);
+                                await patch(`${path}/scheduled-messages/${m.id}`, { send_at: date.toISOString() });
+                                setNotice("Время отправки изменено");
+                                setMoving(undefined);
+                            });
+                        } },
+                        h("label", null,
+                            "\u041F\u0435\u0440\u0435\u043D\u0435\u0441\u0442\u0438 \u043D\u0430",
+                            h("input", { type: "datetime-local", required: true, disabled: busy, value: newTime, onInput: e => setNewTime(e.currentTarget.value) })),
+                        h("button", { class: "primary", disabled: busy }, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u0440\u0435\u043C\u044F"),
+                        h("button", { type: "button", disabled: busy, onClick: () => setMoving(undefined) }, "\u041D\u0430\u0437\u0430\u0434")) : h("button", { type: "button", disabled: busy, onClick: () => {
+                        const date = new Date(m.send_at);
+                        setNewTime(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+                        setMoving(m.id);
+                    } }, "\u041F\u0435\u0440\u0435\u043D\u0435\u0441\u0442\u0438")),
                 m.status === "pending" && h("button", { class: "ghost", disabled: busy, onClick: () => run(() => del(`${path}/scheduled-messages/${m.id}`)) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443")))));
+}
+export function validateWhen(date) {
+    const delay = date.getTime() - Date.now();
+    if (!Number.isFinite(delay) || delay < 30000 || delay > 365 * 86400000)
+        throw new ApiError(400, "local_validation", "Выберите время от 30 секунд до 365 дней вперёд.");
+}
+export function ScheduleDraft({ id, body, done }) {
+    const [draft, setDraft] = useState(""), [when, setWhen] = useState("");
+    const [busy, setBusy] = useState(false), [error, setError] = useState(null);
+    function close() { if (!busy)
+        setDraft(""); }
+    async function schedule(e) {
+        e.preventDefault();
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const date = new Date(when);
+            validateWhen(date);
+            await post(`/conversations/${id}/scheduled-messages`, { body: draft, send_at: date.toISOString() });
+            setDraft("");
+            setWhen("");
+            done(draft, date);
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    return h("div", null,
+        h("button", { type: "button", class: "chip", onClick: () => { setError(null); setDraft(body); } }, "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C"),
+        draft && h(ChatDialog, { title: "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: close },
+            h("form", { class: "schedule-compose", onSubmit: schedule },
+                h("p", { class: "chat-scheduled-preview" }, draft),
+                h("label", null,
+                    "\u0414\u0430\u0442\u0430 \u0438 \u0432\u0440\u0435\u043C\u044F \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438",
+                    h("input", { type: "datetime-local", disabled: busy, value: when, required: true, onInput: e => setWhen(e.currentTarget.value) })),
+                h("p", { class: "muted" }, "\u041C\u0435\u0441\u0442\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F, \u043E\u0442 30 \u0441\u0435\u043A\u0443\u043D\u0434 \u0434\u043E 365 \u0434\u043D\u0435\u0439 \u0432\u043F\u0435\u0440\u0451\u0434. \u041F\u0435\u0440\u0435\u043D\u0435\u0441\u0442\u0438 \u0438\u043B\u0438 \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443 \u043C\u043E\u0436\u043D\u043E \u0432 \u043C\u0435\u043D\u044E \u0431\u0435\u0441\u0435\u0434\u044B."),
+                h(ErrorLine, { error: error }),
+                h("button", { class: "primary", disabled: busy || !when }, "\u0417\u0430\u043F\u043B\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443"))));
 }

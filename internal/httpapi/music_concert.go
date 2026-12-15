@@ -112,3 +112,54 @@ func (s *Server) handleTrackConcert(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"concert": concert})
 }
+
+// Show concerts for artists in subscriptions or saved music. Only return
+// upcoming listings tied to available tracks. No location data is needed.
+func (s *Server) handleMusicConcerts(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	ctx := r.Context()
+	rows, err := s.store.Pool().Query(ctx, `
+        WITH artists AS (
+          SELECT artist FROM music_artist_subscriptions WHERE user_id=$1
+          UNION
+          SELECT lower(btrim(t.artist)) FROM user_tracks m
+          JOIN tracks t ON t.id=m.track_id AND t.removed_at IS NULL
+          WHERE m.user_id=$1 AND btrim(t.artist)<>''
+            AND NOT EXISTS(SELECT 1 FROM music_track_preferences p WHERE p.user_id=$1 AND p.track_id=t.id AND p.hidden)
+        )
+        SELECT min(btrim(t.artist)),to_char(c.concert_date,'YYYY-MM-DD'),c.place,c.venue,max(c.ticket_url)
+        FROM track_concerts c JOIN tracks t ON t.id=c.track_id AND t.removed_at IS NULL
+        JOIN artists a ON a.artist=lower(btrim(t.artist))
+        WHERE c.concert_date >= $2::date
+         AND NOT EXISTS(SELECT 1 FROM music_track_preferences p WHERE p.user_id=$1 AND p.track_id=t.id AND p.hidden)
+        GROUP BY c.concert_date,a.artist,c.place,c.venue
+        ORDER BY c.concert_date,a.artist,c.place,c.venue LIMIT 100`,
+		userIDFrom(ctx), time.Now().UTC().Add(-12*time.Hour).Format(time.DateOnly))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	defer rows.Close()
+	type listing struct {
+		Artist string `json:"artist"`
+		trackConcert
+	}
+	concerts := []listing{}
+	for rows.Next() {
+		var c listing
+		var ticket string
+		if err := rows.Scan(&c.Artist, &c.Date, &c.Place, &c.Venue, &ticket); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if ticket != "" && validTicketURL(ticket) {
+			c.TicketURL = &ticket
+		}
+		concerts = append(concerts, c)
+	}
+	if err := rows.Err(); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"items": concerts})
+}

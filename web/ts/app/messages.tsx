@@ -1,7 +1,11 @@
+import { useChatDraft } from "./chatdraft.js";
+import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
+import { Translation, useChatTranslator } from "./chattranslate.js";
 import { ImportantMessages } from "./important-messages.js";
 import { ReactionBar, useReactions } from "./message-reactions.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
+import { ScheduleDraft } from "./chatextensions.js";
 import { ChatTools } from "./chattools.js";
 import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
@@ -37,40 +41,82 @@ function MessageField({ value, onInput }: { value: string; onInput: (e: Event) =
   }} />;
 }
 
+type ChatRow=Conversation&{work?:boolean;channel?:boolean;has_draft?:boolean};
+const folders=[["","Все"],["personal","Личные"],["work","Работа"],["groups","Группы"],["channels","Каналы"],["drafts","Черновики"]];
+
 export function ConversationsPage() {
-  const list = useLoad(() => get<{ items: Conversation[] }>("/conversations"), []);
-  useEffect(() => on("message", () => list.reload()), []);
-  useEffect(() => on("message_updated", () => list.reload()), []);
-  if (list.error) return <ErrorLine error={list.error} />;
-  if (!list.data) return <Loading />;
-  return (
-    <section>
-      <h1>Сообщения</h1>
+  useChatDesign();
+  const [folder,setFolder]=useState("");
+  return <section>
+    <h1>Сообщения</h1>
+    <div class="chat-library">
       <ImportantMessages/>
-      <AIChatEntry/>
-      {list.data.items.length === 0 ? <Empty>Диалогов пока нет. Напишите кому-нибудь из друзей.</Empty> : (
-        <ul class="conv-list">
-          {list.data.items.map((c) => (
-            <li key={c.id}>
-              <a href={`/im/${c.id}`} class={c.unread ? "conv unread" : "conv"}>
-                {c.peer ? <Avatar user={c.peer} /> : <span class="avatar avatar-letter group" aria-hidden="true">{c.members_count}</span>}
-                <span class="conv-main">
-                  <span class="conv-title">{title(c)}</span>
-                  <span class="muted conv-last">{preview(c.last_message)}</span>
-                </span>
-                <span class="conv-side">
-                  {c.last_message && <Time iso={c.last_message.created_at} />}
-                  {c.unread > 0 && <span class="badge" aria-label={`непрочитанных: ${c.unread}`}>{c.unread}</span>}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
+      <a class="chip" href="/collections">Избранные материалы</a>
+      <BusinessPanel/>
+    </div>
+    <AIChatEntry/>
+    <div role="group" aria-label="Папки чатов" class="chat-folders">
+      {folders.map(([value,name])=><button type="button" key={value} aria-pressed={folder===value} onClick={()=>setFolder(value)}>{name}</button>)}
+    </div>
+    <Folder key={`${me()?.id}:${folder}`} folder={folder}/>
+  </section>;
 }
 
+function Folder({folder}:{folder:string}) {
+  const [rows,setRows]=useState<ChatRow[]>(),[cursor,setCursor]=useState<number|null>(null);
+  const [busy,setBusy]=useState(false),[changing,setChanging]=useState<number>(),[error,setError]=useState<unknown>(null);
+  const sequence=useRef(0);
+  async function load(before?:number){
+    const seq=++sequence.current;
+    setBusy(true);setError(null);
+    try{
+      const params=new URLSearchParams({limit:"50"});
+      if(folder)params.set("folder",folder);
+      if(before)params.set("before",String(before));
+      const page=await get<Page<ChatRow>>("/conversations?"+params);
+      if(seq!==sequence.current)return;
+      setRows(old=>before?[...(old??[]),...page.items]:page.items);
+      setCursor(page.next_cursor);
+    }catch(e){if(seq===sequence.current)setError(e)}
+    finally{if(seq===sequence.current)setBusy(false)}
+  }
+  useEffect(()=>{
+    const update=()=>void load();
+    update();
+    const off=["message","message_updated","chat_channel","chat_draft","chat_folder","realtime_connected"].map(e=>on(e,update));
+    window.addEventListener("focus",update);
+    return ()=>{sequence.current++;off.forEach(fn=>fn());window.removeEventListener("focus",update)};
+  },[folder]);
+  async function work(c:ChatRow){
+    setChanging(c.id);
+    try{await put(`/conversations/${c.id}/folder`,{folder:c.work?"":"work"});await load()}
+    catch(e){setError(e)}
+    finally{setChanging(undefined)}
+  }
+  const empty=folder==="work"?"Нажмите «В работу» рядом с беседой, чтобы добавить её сюда.":folder==="channels"?"Владелец группы может включить режим канала в меню беседы.":folder==="drafts"?"Включите «Облачный черновик» в нужном чате. Здесь появятся беседы с сохранённым текстом.":folder?"В этой папке пока нет бесед.":"Диалогов пока нет. Напишите кому-нибудь из друзей.";
+  return <div>
+    {error&&<div><ErrorLine error={error}/><button onClick={()=>void load()}>Повторить</button></div>}
+    {!rows&&!error&&<Loading/>}
+    {rows?.length===0&&<Empty>{empty}</Empty>}
+    {!!rows?.length&&<ul class="conv-list">
+      {rows.map(c=><li key={c.id} class="chat-folder-row">
+        <a href={`/im/${c.id}`} class={c.unread?"conv unread":"conv"}>
+          {c.peer?<Avatar user={c.peer}/>:<span class="avatar avatar-letter group" aria-hidden="true">{c.members_count}</span>}
+          <span class="conv-main">
+            <span class="conv-title">{c.channel&&"Канал · "}{title(c)}</span>
+            <span class="muted conv-last">{c.has_draft?<strong>Черновик</strong>:preview(c.last_message)}</span>
+          </span>
+          <span class="conv-side">
+            {c.last_message&&<Time iso={c.last_message.created_at}/>}
+            {c.unread>0&&<span class="badge" aria-label={`непрочитанных: ${c.unread}`}>{c.unread}</span>}
+          </span>
+        </a>
+        <button type="button" class="chip" disabled={changing!==undefined} aria-pressed={!!c.work} aria-label={`${c.work?"Убрать из папки «Работа»":"Добавить в папку «Работа»"} · ${title(c)}`} onClick={()=>void work(c)}>{c.work?"В работе ✓":"В работу"}</button>
+      </li>)}
+    </ul>}
+    {cursor&&<button disabled={busy} onClick={()=>void load(cursor)}>Ещё беседы</button>}
+  </div>
+}
 function preview(m?: Message) {
   if (!m) return "";
   if (m.encrypted) return "Зашифрованное сообщение";
@@ -122,7 +168,10 @@ export function ChatPage({ id }: { id: number }) {
   currentConversation.current=id;
   const [search,setSearch]=useState("");
   const [showSearch,setShowSearch]=useState(false);
-  const draft=useRef("");
+  const cloud=useChatDraft(id);
+  const translator=useChatTranslator();
+  const [editText,setEditText]=useState("");
+  const [miniApps,setMiniApps]=useState(false);
   const [attachMenu,setAttachMenu]=useState(false);
   const files=useChatFiles(id);
   const delivery=useRef<{payload:string;id:string}|null>(null);
@@ -202,8 +251,8 @@ export function ChatPage({ id }: { id: number }) {
     }
   }
   useEffect(()=>on("message_updated",(m:Message)=>{if(m.conversation_id===id)updateMessage(m);}),[id]);
-  function edit(m:Message){if(sending.current)return;draft.current=text;setText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
-  function cancelEdit(){setEditing(null);setText(draft.current);}
+  function edit(m:Message){if(sending.current)return;setEditText(m.body||"");setEditing(m);setReply(null);setMenu(null);}
+  function cancelEdit(){setEditing(null);setEditText("");}
   async function remove(m:Message){setMenu(null);if(!confirm(t("trash.remove")))return;try{updateMessage(await del<Message>(`/conversations/${id}/messages/${m.id}`));if(editing?.id===m.id)cancelEdit();}catch(e){setError(e);}}
   async function star(mid:number){
     const important=!stars.ids.includes(mid);setMenu(null);
@@ -219,7 +268,8 @@ export function ChatPage({ id }: { id: number }) {
   const reactions=useReactions(id,(msgs??[]).filter(m=>!m.deleted_at&&m.kind==="text").map(m=>m.id));
   const [conv, setConv] = useState<Conversation | null>(null);
   const [nativeCall,setNativeCall]=useState(()=>{const value=new URLSearchParams(location.search).get("call");return value==="audio"||value==="video"?value:null;});
-  const [text, setText] = useState("");
+  const text=editing?editText:cloud.text;
+  const setText=editing?setEditText:cloud.setText;
   const [error, setError] = useState<unknown>(null);
   const [typing, setTyping] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -236,7 +286,7 @@ export function ChatPage({ id }: { id: number }) {
   useEffect(() => {
     setMsgs(null);
     get<Page<Message>>(`/conversations/${id}/messages?limit=50`).then((r) => setMsgs(r.items.slice().reverse()), setError);
-    get<{ items: Conversation[] }>("/conversations").then((r) => setConv(r.items.find((c) => c.id === id) ?? null), () => {});
+    get<{ items: Conversation[] }>(`/conversations?conversation_id=${id}`).then((r) => setConv(r.items.find((c) => c.id === id) ?? null), () => {});
     let t: number | undefined;
     const offMsg = on("message", (m: Message) => {
       if (m.conversation_id !== id) return;
@@ -265,7 +315,7 @@ export function ChatPage({ id }: { id: number }) {
 
   async function send(e: Event) {
     e.preventDefault();
-    if (sending.current || submitting || recording || voiceBusy.current || videoPicker || files.pending || (!text.trim() && !files.items.length && !sticker && !track && !voice && !video)) return;
+    if (readonly || sending.current || submitting || recording || voiceBusy.current || videoPicker || files.pending || (!text.trim() && !files.items.length && !sticker && !track && !voice && !video)) return;
     sending.current = true;
     setSubmitting(true);
     setError(null);
@@ -280,7 +330,7 @@ export function ChatPage({ id }: { id: number }) {
       const m = await post<Message>(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id:delivery.current.id });
       files.clear();delivery.current=null;setTrack(null);setVoice(null);setVideo(null);
       setReply(null);
-      setText(""); setSticker(null);
+      cloud.clearSent(body); setSticker(null);
       setMsgs((xs) => (xs && !xs.some((x) => x.id === m.id) ? [...xs, m] : xs));
     } catch (err) { setError(err); } finally { sending.current = false; setSubmitting(false); }
   }
@@ -296,11 +346,13 @@ export function ChatPage({ id }: { id: number }) {
     if(msgs!==null&&Number.isSafeInteger(target)&&target>0)void jump(target);
   },[id,msgs===null]);
   const self = me()?.id;
+  const encrypted=cloud.saved?.encrypted||msgs?.some(m=>m.encrypted);
+  const readonly=cloud.saved?.channel&&cloud.saved.role==="member";
   const visibleMessages=(msgs??[]).filter(m=>!showSearch||!search||m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
 
   return (
     <section class="chat">
-      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
+      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
       {reactions.failed&&<button class="link" onClick={()=>void reactions.refresh()}>{t("chat.retryReactions")}</button>}
@@ -330,23 +382,26 @@ export function ChatPage({ id }: { id: number }) {
                   <strong>{m.reply.author||"#"+m.reply.author_id}</strong> {m.reply.snippet||t("chat.attachment")}
                 </button>)}
               {m.encrypted ? <em>Зашифрованное сообщение</em> : m.body && <ServiceCard body={m.body}/>}
+              {translator.pair&&m.body&&!encrypted&&!m.deleted_at&&!m.encrypted&&m.sender_id!==self&&<Translation pair={translator.pair} body={m.body}/>}
               {m.attachments.map((a) => (
                 a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} message={m} sender={m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null} onReply={()=>{if(sending.current)return;setReply(m);if(editing)cancelEdit();}} /> :
                 a.kind === "video" ? <PrivateVideo key={a.id} url={a.url}/> :
                 a.kind === "track" ? <span key={a.id} class="track">{a.artist} — {a.title} <audio controls preload="none" src={a.url} /></span> :
                 a.kind === "document" ? <DocList key={a.id} docs={[{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }]} /> :
-                <VoiceNote key={a.id} url={a.url} seconds={a.duration_sec ?? 0} />
+                <div key={a.id}><VoiceNote url={a.url} seconds={a.duration_sec ?? 0} />
+                  {a.kind==="voice"&&!m.encrypted&&!m.deleted_at&&!encrypted&&cloud.saved&&<VoiceTranscript voice={a.id} id={id} mid={m.id} own={m.sender_id===self}/>}
+                </div>
               ))}
               {!m.deleted_at&&<ReactionBar state={reactions} self={self} mid={m.id}/>}
               <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport key={m.id} id={m.id} encrypted={m.encrypted}/>}</div>
               {!m.deleted_at&&m.encrypted&&m.sender_id===self&&<button class="ghost" onClick={()=>void remove(m)}>{t("trash.delete")}</button>}
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
-                <button disabled={submitting} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ {t("chat.reply")}</button>
+                <button disabled={submitting||readonly} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ {t("chat.reply")}</button>
                 {(m.body||m.attachments.length>0)&&<button onClick={()=>{setMenu(null);setForward(m)}}>↗ Переслать сообщение</button>}
                 <button disabled={!stars.ready||stars.pending.includes(m.id)||stars.migrating} onClick={()=>void star(m.id)}>☆ {stars.ids.includes(m.id)?t("stars.remove"):t("stars.add")}</button>
                 {m.body&&<button onClick={()=>copy(m.body!)}>Копировать текст</button>}
                 {m.body&&messageLinks(m.body).length>0&&<button onClick={()=>chooseLink(m.body!)}>Копировать ссылку{messageLinks(m.body).length>1?"…":""}</button>}
-                {m.sender_id===self&&<button onClick={()=>edit(m)}><Icon name="edit"/>Редактировать</button>}
+                {m.sender_id===self&&!readonly&&<button onClick={()=>edit(m)}><Icon name="edit"/>Редактировать</button>}
                 {m.sender_id===self&&<button class="danger" onClick={()=>remove(m)}><Icon name="trash"/>Удалить</button>}
                 <button onClick={()=>{setSelected(xs=>xs.includes(m.id)?xs.filter(x=>x!==m.id):[...xs,m.id]);setMenu(null);}}>Выбрать</button>
                 <button onClick={()=>{void pin(m.id);setMenu(null);}}>Закрепить</button>
@@ -357,10 +412,23 @@ export function ChatPage({ id }: { id: number }) {
         {typing && <p class="muted typing">печатает…</p>}
         <div ref={end} />
       </div>
-      <fieldset class="chat-composer" disabled={submitting}>
+      {readonly&&<p class="chat-feedback">Это канал. Публиковать могут только администраторы.</p>}
+      <fieldset class="chat-composer" hidden={readonly} disabled={submitting||readonly}>
+      {!editing&&<div class="chat-compose-tools">
+        {cloud.controls}
+        {!encrypted&&cloud.saved&&text.trim()&&!reply&&!files.items.length&&!files.pending&&!sticker&&!track&&!video&&!voice&&!recording&&!preparingVoice&&
+          <ScheduleDraft id={id} body={text} done={(body,date)=>{
+            cloud.clearSent(body);
+            setNotice("Отправка запланирована на "+date.toLocaleString("ru-RU"));
+          }}/>}
+        {!encrypted&&<BusinessPanel insert={value=>{
+          if((text+value).length+(text?1:0)>4000){setNotice("Не хватает места для шаблона. Сократите сообщение.");return}
+          setText(old=>old?old+"\n"+value:value)
+        }}/>}
+      </div>}
       {videoPicker&&<ChatDialog title="Видеосообщение" close={()=>setVideoPicker(false)}><VideoRecorder key={id} close={()=>setVideoPicker(false)} done={v=>{setVideo(v);setVideoPicker(false);}}/></ChatDialog>}
       {giftPicker&&conv?.peer&&<ChatDialog title="Подарок собеседнику" close={()=>setGiftPicker(false)}><ChatGifts key={id} recipient={conv.peer.id} close={()=>setGiftPicker(false)}/></ChatDialog>}
-      <div class="chat-ai-helper"><AIText text={text} apply={value=>{if(alive.current&&!sending.current)setText(value)}}/></div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
+      <div class="chat-ai-helper">{!encrypted&&cloud.saved&&<AIText text={text} apply={value=>{if(alive.current&&!sending.current)setText(value)}}/>}</div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
       {!editing&&text.trim().length>1&&suggestions.some(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()))&&<div class="chat-sticker-suggestions">{suggestions.filter(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0,5).map(x=><button title={x.title} onClick={()=>{setSticker(x);setText("");}}><img src={x.url} alt={x.title}/></button>)}</div>}
       <ChatFileDraft files={files} disabled={submitting}/>
       {track&&<DraftAttachment title={track.title} icon="music" remove={()=>setTrack(null)}/>}
@@ -369,10 +437,14 @@ export function ChatPage({ id }: { id: number }) {
         <AttachmentOption icon="photo" title="Фото" description="Из галереи устройства" action={()=>{photoInput.current?.click();setAttachMenu(false);}}/>
         <AttachmentOption icon="music" title="Музыка" description="Из вашей медиатеки" action={chooseMusic}/>
         <AttachmentOption icon="file" title="Файл" description="Документ с устройства" action={()=>{docInput.current?.click();setAttachMenu(false);}}/>
+        <AttachmentOption icon="grid" title="Мини-приложение" description="Из каталога SocialNet" action={()=>{setMiniApps(true);setAttachMenu(false);}}/>
         <AttachmentOption icon="grid" title="Сервис" description="Раздел SocialNet" action={()=>{setServicePicker(true);setAttachMenu(false);}}/>
         {conv?.peer&&<AttachmentOption icon="heart" title="Подарок" description="Для собеседника" action={()=>{setGiftPicker(true);setAttachMenu(false);}}/>}
         <AttachmentOption icon="nearby" title="Геопозиция" description="Добавить точку на карте" action={attachLocation}/>
       </div><p class="chat-picker-hint">Выбранное появится в черновике. Отправьте сообщение, когда будете готовы.</p></ChatDialog>}
+      {miniApps&&<ChatDialog title="Поделиться мини-приложением" close={()=>setMiniApps(false)} back={()=>{setMiniApps(false);setAttachMenu(true)}}>
+        <ChatMiniApps select={value=>{setText(old=>old?old+"\n"+value:value);setMiniApps(false)}}/>
+      </ChatDialog>}
       {servicePicker&&<ChatDialog title="Поделиться сервисом" close={()=>setServicePicker(false)} back={()=>{setServicePicker(false);setAttachMenu(true);}}><p class="chat-picker-intro">Что хотите показать собеседнику?</p><div class="chat-service-icons">{chatServices.map(s=><button type="button" class="chat-service-icon" aria-label={s.name} title={s.name} data-label={s.name} onClick={()=>{setText(t=>`${t?t+"\n":""}Сервис socialnet: ${s.name}\n${s.path}`);setServicePicker(false);}}><Icon name={navIcon(s.path)}/></button>)}</div><p class="chat-picker-hint">Ссылка отправится вместе с вашим сообщением.</p></ChatDialog>}
       {voice&&<div class="chat-draft-attachment" role="group" aria-label="Прикреплённое голосовое сообщение"><span class="chat-tool-symbol"><Icon name="message"/></span><div><strong>Голосовое сообщение</strong><small>{duration(voice.duration_sec)} · Готово к отправке</small></div><button type="button" class="icon-btn" aria-label="Удалить голосовое из черновика" onClick={()=>setVoice(null)}><Icon name="trash"/></button><div class="voice-preview"><VoiceNote key={voice.id} url={voice.url} seconds={voice.duration_sec}/></div></div>}
       {musicChoices.length>0&&<ChatDialog title="Прикрепить музыку" close={()=>setMusicChoices([])}><div class="chat-choice-list">{musicChoices.map(t=><button onClick={()=>{setTrack(t);setMusicChoices([]);}}><Icon name="music"/>{t.title}</button>)}</div></ChatDialog>}

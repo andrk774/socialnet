@@ -31,7 +31,8 @@ type monetizationPlan struct {
 
 func (s *Server) handleProductEvent(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Event string `json:"event"`
+		Event  string `json:"event"`
+		Source string `json:"source"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -42,7 +43,7 @@ func (s *Server) handleProductEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	// Hourly deduplication bounds storage and retries; these are unique-user
 	// product signals, never authoritative payment records.
-	_, err := s.store.Pool().Exec(r.Context(), `INSERT INTO product_events(user_id,event) VALUES($1,$2) ON CONFLICT DO NOTHING`, userIDFrom(r.Context()), req.Event)
+	_, err := s.store.Pool().Exec(r.Context(), `INSERT INTO product_events(user_id,event,source) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, userIDFrom(r.Context()), req.Event, sourceChannel(req.Source))
 	if err != nil {
 		s.internalError(w, r, err)
 		return

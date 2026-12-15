@@ -1,3 +1,5 @@
+import { AccountCheck } from "./accountcheck.js";
+import { DigestFields } from "./digest-settings.js";
 import { UsagePreference } from "./audience.js";
 import { LanguagePicker } from "./localization.js";
 import { VerificationSettings } from "./verification.js";
@@ -15,6 +17,7 @@ import { Icon, navIcon } from "./shellparts.js";
 const tabs = [["verification", "Верификация"], ["general", "Аккаунт и внешний вид"], ["security", "Безопасность"], ["privacy", "Приватность"], ["notifications", "Уведомления"], ["blocks", "Чёрный список"], ["wallet", "Кошелёк"], ["plus", "Подписка Плюс"]];
 export function SettingsHub() { const tab = query("tab") ?? "general"; return h("div", { class: "settings-hub" },
     h("div", { class: "settings-body" }, tab === "verification" ? h(VerificationSettings, null) : tab === "security" ? h("div", null,
+        h(AccountCheck, null),
         h(SecuritySettings, null),
         h(IdentityLinkSettings, null)) : tab === "privacy" ? h(PrivacySettings, null) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
     h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },
@@ -132,7 +135,8 @@ function NotificationSettings() { const load = useLoad(() => get("/users/me/noti
         load.error ? h(ErrorLine, { error: load.error }) : h(Loading, null)); return h("section", null,
     h("h1", null, "\u0423\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F"),
     h("form", { onSubmit: async (e) => { e.preventDefault(); setBusy(true); setError(null); setSaved(false); try {
-            await put("/users/me/notification-settings", draft);
+            const savedPrefs = await put("/users/me/notification-settings", draft);
+            setDraft(savedPrefs.settings);
             setSaved(true);
         }
         catch (e) {
@@ -148,6 +152,7 @@ function NotificationSettings() { const load = useLoad(() => get("/users/me/noti
         h("label", { class: "settings-row" },
             h("span", null, "\u0421\u0432\u043E\u0434\u043A\u0430 \u043D\u0430 \u044D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u0443\u044E \u043F\u043E\u0447\u0442\u0443"),
             h("input", { type: "checkbox", checked: draft.email_digest, onChange: e => setDraft({ ...draft, email_digest: e.currentTarget.checked }) })),
+        h(DigestFields, { value: draft.digest, enabled: draft.email_digest, onChange: digest => { setDraft({ ...draft, digest }); setSaved(false); } }),
         h("h2", null, "\u0421\u043E\u0431\u044B\u0442\u0438\u044F"),
         load.data?.available_types.map(type => h("label", { class: "settings-row" },
             h("span", null, notificationSettingLabels[type] ?? notifText[type] ?? "Другие события"),
