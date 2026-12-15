@@ -67,14 +67,14 @@ import org.json.JSONObject
     LaunchedEffect(active, following, editing) {
         if (editing) scroll.scrollToItem(0)
         else if (following && active >= 0) {
-            scroll.animateScrollToItem(active, -scroll.layoutInfo.viewportSize.height / 4)
+            scroll.animateScrollToItem(active)
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = scroll, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 62.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 72.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (loading) item {
@@ -139,7 +139,7 @@ import org.json.JSONObject
                     session?.seek(cue.ms)
                     following = true
                 }.padding(vertical = 4.dp), fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (index == active) Color.White else Color.White.copy(alpha = .55f))
+                    color = if (index == active) Color.White else Color.White.copy(alpha = .48f))
             }
             if (lyrics.optString("source") == "LRCLIB") item {
                 TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) {

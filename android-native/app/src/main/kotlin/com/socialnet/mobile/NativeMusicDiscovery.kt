@@ -32,7 +32,7 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
  var mode by remember { mutableStateOf(MixMode.BLEND) }
  var recent by remember { mutableStateOf(emptyList<JSONObject>()) }
  var hidden by remember { mutableStateOf(emptySet<String>()) }
- LaunchedEffect(revision) {
+ LaunchedEffect(revision,musicPreferenceRevision.intValue) {
   busy=true
   error=""
   try {

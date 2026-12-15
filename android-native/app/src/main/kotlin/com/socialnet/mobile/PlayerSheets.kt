@@ -1,6 +1,10 @@
 package com.socialnet.mobile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,64 +79,67 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun PlayerLyrics(
-    api: SocialnetApi, session: MusicSession, track: JSONObject, tint: Color, dismiss: () -> Unit
-) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet,
-        containerColor = Color(0xFF111113), contentColor = Color.White, dragHandle = null) {
-        Column(Modifier.fillMaxSize().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.player_back), onClick = dismiss),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Cover(api, track, Modifier.size(38.dp), emitColor = false)
-                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                        Text(track.optString("title"), fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(track.optString("artist").trim('\uFEFF'), color = Color.LightGray,
-                            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+@Composable internal fun PlaybackTabs(lyrics: Boolean, count: Int, select: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup()) {
+        for (isText in listOf(false,true)) {
+            val selected = isText == lyrics
+            Column(Modifier.weight(1f).selectable(selected = selected,role = Role.Tab,onClick = { select(isText) }),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.heightIn(min = 49.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Text(if(isText) stringResource(R.string.player_lyrics) else "Очередь",color=Color.White,
+                        fontWeight = FontWeight.SemiBold,fontSize = 17.sp)
+                    if(!isText) Text(count.toString(),fontSize=13.sp,lineHeight=16.sp,color=Color.White,
+                        modifier=Modifier.padding(start=7.dp).background(Color.White.copy(alpha=.1f),CircleShape)
+                            .padding(horizontal=6.dp,vertical=2.dp))
                 }
-                IconButton(onClick = { session.toggleSaved() }, enabled = !session.saving) {
-                    Icon(if (session.saved) Icons.Default.Check else Icons.Default.Add,
-                        stringResource(if (session.saved) R.string.player_unsave else R.string.player_save_track))
-                }
-                IconButton(onClick = { session.toggle() }, enabled = !session.loading) {
-                    Icon(if (session.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        stringResource(if (session.playing) R.string.player_pause else R.string.player_play))
-                }
-                IconButton(onClick = { session.next() }, enabled = !session.loading) {
-                    Icon(Icons.Default.SkipNext, stringResource(R.string.player_next))
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(sheetBackground).background(tint.copy(alpha = .11f))) {
-                Box(Modifier.fillMaxWidth().clickable(onClick = dismiss)
-                    .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(36.dp, 4.dp).background(Color.White.copy(alpha = .35f), CircleShape))
-                        Spacer(Modifier.height(10.dp))
-                        Text(stringResource(R.string.player_lyrics), fontWeight = FontWeight.SemiBold)
-                    }
-                    Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.player_back),
-                        Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-                }
-                key(track.optString("id")) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        MusicLyrics(api, track, session)
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(30.dp)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, sheetBackground.copy(alpha=.9f)))))
-                    }
-                    LyricsPosition(session)
-                }
+                Box(Modifier.fillMaxWidth(.82f).height(2.dp).background(if (selected) Color.White else Color.Transparent,CircleShape))
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun PlaybackSheet(
+    api: SocialnetApi, session: MusicSession, track: JSONObject, tint: Color,
+    lyrics: Boolean, select: (Boolean) -> Unit, savePlaylist: () -> Unit, dismiss: () -> Unit
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val background = androidx.compose.ui.graphics.lerp(Color(0xFF1C1B1A),tint,.10f)
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, shape=RoundedCornerShape(0.dp),
+        containerColor = Color(0xFF111113), contentColor = Color.White, dragHandle = null) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101012),tint.copy(alpha=.42f)),endY=370f))
+            .imePadding()) {
+            CompactPlayback(api,track,session,dismiss)
+            Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .background(background)) {
+                Box(Modifier.fillMaxWidth().height(16.dp).clickable(onClickLabel=stringResource(R.string.player_back),onClick=dismiss),
+                    contentAlignment=Alignment.Center) {
+                    Box(Modifier.size(36.dp,4.dp).background(Color.White.copy(alpha=.34f),CircleShape))
+                }
+                PlaybackTabs(lyrics,session.queue.size,select)
+                val queueState=rememberLazyListState(initialFirstVisibleItemIndex=session.index.coerceAtLeast(0))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (lyrics) {
+                        MusicLyrics(api,track,session)
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(30.dp)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent,background))))
+                    } else {
+                        Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {
+                            TextButton(onClick=savePlaylist,enabled=session.queue.isNotEmpty(),modifier=Modifier.fillMaxWidth()){
+                                Icon(Icons.Default.PlaylistAdd,null,tint=Color.White)
+                                Text("Сохранить как плейлист",color=Color.White)
+                            }
+                            MusicQueue(session,api,queueState)
+                        }
+                    }
+                }
+                key(track.optString("id")) { LyricsPosition(session) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun LyricsPosition(session: MusicSession) {
     val duration = session.duration.coerceAtLeast(0)
     var preview by remember { mutableStateOf<Int?>(null) }
@@ -147,6 +154,12 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
                 preview = null
             },
             modifier = Modifier.semantics { contentDescription = label },
+            thumb = { Box(Modifier.size(13.dp).background(Color.White,CircleShape)) },
+            track = {
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha=.30f),CircleShape)) {
+                    Box(Modifier.fillMaxWidth(current.toFloat()/duration.coerceAtLeast(1)).fillMaxHeight().background(Color.White,CircleShape))
+                }
+            },
             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White,
                 inactiveTrackColor = Color.White.copy(alpha = .3f)))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

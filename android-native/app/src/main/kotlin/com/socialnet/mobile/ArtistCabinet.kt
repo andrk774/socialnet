@@ -24,6 +24,10 @@ import org.json.JSONObject
  val readError = stringResource(R.string.library_read_error)
  val fileTooLarge = stringResource(R.string.library_file_large)
  val uploadError = stringResource(R.string.library_upload_error)
+ var release by remember{mutableStateOf<JSONObject?>(null)}
+ release?.let { ReleaseEditor(api,it) { release=null } }
+ var concert by remember{mutableStateOf<JSONObject?>(null)}
+ concert?.let { ConcertEditor(api,it) { concert=null } }
  var deleting by remember{mutableStateOf<JSONObject?>(null)}
 suspend fun load(){val data=api.request("/artist/me");name=data.optString("name");bio=data.optString("bio");registered=data.optBoolean("registered");tracks=data.objectItems("tracks")}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
@@ -71,6 +75,6 @@ suspend fun load(){val data=api.request("/artist/me");name=data.optString("name"
  SocialTextField(name,{name=it.take(100)},label={Text("Имя артиста")},enabled=!busy)
  SocialTextField(bio,{bio=it.take(2000)},label={Text("Об исполнителе")},enabled=!busy)
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
- if(registered){TextButton(enabled=!busy,onClick={picker.launch("audio/*")}){Text(stringResource(R.string.library_upload))};Text("Ваши загруженные треки · ${tracks.size}",Modifier.padding(top=16.dp));tracks.forEach{t->Text(t.optString("title"));Text(t.optString("artist"),style=MaterialTheme.typography.bodySmall);TextButton(enabled=!busy,onClick={deleting=t}){Text("Удалить трек")}}}
+ if(registered){TextButton(enabled=!busy,onClick={picker.launch("audio/*")}){Text(stringResource(R.string.library_upload))};Text("Ваши загруженные треки · ${tracks.size}",Modifier.padding(top=16.dp));tracks.forEach{t->Text(t.optString("title"));Text(t.optString("artist"),style=MaterialTheme.typography.bodySmall);TextButton(enabled=!busy,onClick={release=t}){Text("Альбом и маркировка")};TextButton(enabled=!busy,onClick={concert=t}){Text("Концерт")};TextButton(enabled=!busy,onClick={deleting=t}){Text("Удалить трек")}}}
  }},confirmButton={TextButton(enabled=!busy&&name.isNotBlank(),onClick={scope.launch{busy=true;error="";try{api.update("/artist/me",JSONObject().put("name",name).put("bio",bio));load()}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}){Text(if(registered)"Сохранить"else "Зарегистрироваться")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Закрыть")}})
 }
