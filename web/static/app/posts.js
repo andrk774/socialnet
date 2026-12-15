@@ -4,9 +4,10 @@ import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
-import { VideoControls } from "./videocontrols.js";
+import { VideoSheet, transcript } from "./videopanel.js";
+import { VideoControls, Glyph } from "./videocontrols.js";
 import { VideoSummary } from "./videosummary.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
 import { RouteCard, km } from "./routes.js";
@@ -322,7 +323,7 @@ export function Composer({ communityId, onPosted, compact = false }) {
         placePicker && h(LocationPicker, { initial: place, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { setPlace(value); setPlacePicker(false); } }),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
-                h("button", { type: "button", class: "ghost composer-attachment", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
+                h("button", { type: "button", class: "ghost composer-attachment composer-live", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
                     h(Icon, { name: "video" }),
                     h("span", null, "\u042D\u0444\u0438\u0440")),
                 h("button", { type: "button", class: "ghost composer-attachment", title: "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E", "aria-label": "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E", onClick: () => setPlacePicker(true) },
@@ -740,8 +741,11 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     const ref = useRef(null);
     const switching = useRef(null);
     const id = (src || mp4 || poster)?.match(/\/video\/([0-9a-f-]{36})\//)?.[1];
+    const [panel, setPanel] = useState(null);
+    const [draft, setDraft] = useState(null);
+    const [resumed, setResumed] = useState(false);
     const [experience, setExperience] = useState(null);
-    const [captions, setCaptions] = useState("");
+    const captions = draft ?? experience?.captions ?? "";
     const [captionURL, setCaptionURL] = useState("");
     const [quality, setQuality] = useState("");
     const [speed, setSpeed] = useState(1);
@@ -766,6 +770,11 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     useEffect(() => {
         let active = true;
         setExperience(null);
+        setPanel(null);
+        setDraft(null);
+        setEditNote("");
+        setResumed(false);
+        setError(null);
         setQuality("");
         switching.current = null;
         lastSave.current = 0;
@@ -774,7 +783,6 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         if (id)
             void get(`/videos/${id}/experience`).then(d => { if (active) {
                 setExperience(d);
-                setCaptions(d.captions);
             } }, e => { if (active)
                 setError(e); });
         return () => { active = false; };
@@ -784,8 +792,6 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         const data = await get(`/videos/${id}/experience`);
         if (alive) {
             setExperience(data);
-            if (data.caption_status === "ready")
-                setCaptions(data.captions);
         }
     }
     catch { } if (alive)
@@ -804,7 +810,35 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     useEffect(() => { if (!experience?.captions) {
         setCaptionURL("");
         return;
-    } const url = URL.createObjectURL(new Blob([experience.captions], { type: "text/vtt" })); setCaptionURL(url); return () => URL.revokeObjectURL(url); }, [experience?.captions]);
+    } const url = URL.createObjectURL(new Blob([experience.captions.replace(/&#34;/g, '"').replace(/&#39;/g, "'")], { type: "text/vtt" })); setCaptionURL(url); return () => URL.revokeObjectURL(url); }, [experience?.captions]);
+    const placed = useRef(new WeakSet());
+    function placeCaptions() {
+        const el = ref.current;
+        if (!el || typeof VTTCue === "undefined")
+            return;
+        const height = el.clientHeight || 200;
+        const line = Math.min(83, Math.max(42, 100 - 9000 / height));
+        for (const track of Array.from(el.textTracks))
+            if (track.kind === "subtitles") {
+                for (const cue of Array.from(track.cues ?? [])) {
+                    if (!(cue instanceof VTTCue) || (cue.line !== "auto" && !placed.current.has(cue)))
+                        continue;
+                    placed.current.add(cue);
+                    cue.snapToLines = false;
+                    cue.line = line;
+                    if ("lineAlign" in cue)
+                        cue.lineAlign = "end";
+                }
+            }
+    }
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || !captionURL || typeof ResizeObserver === "undefined")
+            return;
+        const observer = new ResizeObserver(placeCaptions);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [captionURL]);
     useEffect(() => { if (switching.current && ref.current) {
         ref.current.preload = "metadata";
         ref.current.load();
@@ -851,65 +885,136 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     const mp4Default = mp4 || experience?.video.mp4_url;
     const mp4Source = quality ? (experience?.video.mp4_sources?.[quality] || mp4Default) : mp4Default;
     const availableQualities = hls ? (experience?.video.qualities ?? []) : Object.keys(experience?.video.mp4_sources ?? {}).sort((a, b) => parseInt(a) - parseInt(b));
+    const cues = useMemo(() => transcript(experience?.captions || ""), [experience?.captions]);
+    const status = experience?.caption_status || "";
+    const message = (status === "author" && !experience?.captions) ? "" : { queued: "Субтитры в очереди", processing: "Распознаём речь…", no_speech: "В этом видео не удалось распознать речь.", failed: "Не удалось распознать речь автоматически.", ready: "Субтитры созданы автоматически. Возможны ошибки.", author: "Субтитры добавлены автором." }[status] || "";
+    function openPanel(next) {
+        setPanel(next);
+        setEditNote("");
+        setError(null);
+        if (next && next !== "summary")
+            ref.current?.pause();
+    }
+    function seekTo(time) {
+        const el = ref.current;
+        if (!el)
+            return;
+        openPanel(null);
+        el.currentTime = time;
+        void el.play().catch(setError);
+    }
+    async function updateAudience(audience) {
+        if (editBusy || !experience || audience === experience.video.audience)
+            return;
+        setError(null);
+        setEditBusy(true);
+        try {
+            await put(`/videos/${id}/audience`, { audience });
+            setExperience(old => old && ({ ...old, video: { ...old.video, audience } }));
+            setEditNote("Доступ изменён");
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setEditBusy(false);
+        }
+    }
+    async function saveCaptions() {
+        if (!experience || editBusy || draft === null)
+            return;
+        if (captions && (!captions.startsWith("WEBVTT") || new Blob([captions]).size > 200000)) {
+            setError(new Error("Добавьте заголовок WEBVTT и проверьте размер текста. Допустимо до 200 КБ."));
+            return;
+        }
+        if (!captions && experience.captions && !confirm("Удалить все субтитры этого видео?"))
+            return;
+        setError(null);
+        setEditBusy(true);
+        try {
+            await put(`/videos/${id}/captions`, { content: captions });
+            setExperience(old => old && ({ ...old, captions, caption_status: captions ? "author" : "", caption_retry: false }));
+            setDraft(null);
+            setEditNote(captions ? "Субтитры сохранены" : "Субтитры удалены");
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setEditBusy(false);
+        }
+    }
+    const manage = panel === "access" || panel === "captions" || panel === "edit";
+    const empty = message || "У этого видео пока нет субтитров.";
+    const canPlay = hls || !!mp4Source;
     return (h("figure", { class: "video" },
         h("div", { class: "video-stage" },
-            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
+            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { setResumed(true); tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
                     progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже.")); }, preload: "none", poster: poster, playsInline: true },
                 hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
                 mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
-                captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: e => { const track = e.currentTarget.track; for (const cue of Array.from(track.cues ?? []))
-                        if (cue instanceof VTTCue && cue.line === "auto")
-                            cue.line = -4; }, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
+                captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: placeCaptions, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
                 h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
             (hls || mp4Source) && h(VideoControls, { video: ref, qualities: availableQualities, quality: quality, onQuality: changeQuality, speed: speed, onSpeed: rate => { setSpeed(rate); if (ref.current)
                     ref.current.playbackRate = rate; }, hasCaptions: !!captionURL })),
         title && h("figcaption", null, title),
-        id && h(VideoSummary, { key: id, id: id }),
-        experience?.caption_status && h("p", { class: "muted video-caption-status" }, { queued: "Субтитры в очереди", processing: "Распознаём речь…", no_speech: "В видео не обнаружена речь", failed: "Не удалось создать субтитры автоматически. Автор может добавить их вручную.", ready: "Субтитры созданы автоматически — возможны ошибки.", author: "Субтитры добавлены автором" }[experience.caption_status]),
-        experience?.caption_retry && h("button", { type: "button", class: "ghost", disabled: editBusy, onClick: () => void retryCaptions() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435 (\u0440\u0430\u0441\u0445\u043E\u0434\u0443\u0435\u0442 \u043A\u0432\u043E\u0442\u0443 \u0418\u0418)"),
-        !!experience?.position && h("button", { class: "video-resume", type: "button", onClick: () => { if (ref.current) {
-                ref.current.currentTime = experience.position;
-                void ref.current.play().catch(setError);
-            } } },
-            "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
-            Math.floor(experience.position),
-            " \u0441"),
-        h(ErrorLine, { error: error }),
-        experience?.can_edit && h("label", null,
-            "\u041A\u043E\u043C\u0443 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u0432\u0438\u0434\u0435\u043E",
-            h("select", { value: experience.video.audience, onChange: async (e) => { const audience = e.currentTarget.value; try {
-                    await put(`/videos/${id}/audience`, { audience });
-                    setExperience({ ...experience, video: { ...experience.video, audience } });
-                }
-                catch (e) {
-                    setError(e);
-                } } },
-                h("option", { value: "everyone" }, "\u0412\u0441\u0435"),
-                h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),
-                h("option", { value: "only_me" }, "\u0422\u043E\u043B\u044C\u043A\u043E \u044F"))),
-        experience?.can_edit && h("details", { class: "video-editor" },
-            h("summary", null, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
-            h("textarea", { "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B WebVTT", rows: 6, value: captions, onInput: e => setCaptions(e.currentTarget.value) }),
-            h("button", { class: "primary", type: "button", onClick: async () => { try {
-                    await put(`/videos/${id}/captions`, { content: captions });
-                    setExperience({ ...experience, captions, caption_status: "author", caption_retry: false });
-                    setError(null);
-                }
-                catch (e) {
-                    setError(e);
-                } } }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B")),
-        experience?.can_edit && h("details", { class: "video-editor" },
-            h("summary", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0438 \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
-            h("p", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0441\u043E\u0437\u0434\u0430\u0451\u0442 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F."),
-            h("label", null,
-                "\u041D\u0430\u0447\u0430\u043B\u043E, \u0441\u0435\u043A\u0443\u043D\u0434\u044B",
-                h("input", { type: "number", min: "0", step: "0.1", value: clipStart, onInput: e => setClipStart(e.currentTarget.value) })),
-            h("label", null,
-                "\u041A\u043E\u043D\u0435\u0446, \u0441\u0435\u043A\u0443\u043D\u0434\u044B",
-                h("input", { type: "number", min: "0", step: "0.1", value: clipEnd, onInput: e => setClipEnd(e.currentTarget.value) })),
-            h("button", { class: "primary", type: "button", disabled: editBusy, onClick: () => editMedia("trim") }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442"),
-            h("button", { class: "primary", type: "button", disabled: editBusy, onClick: () => editMedia("cover") }, "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
-            h("p", { role: "status" }, editNote))));
+        experience && id && h(Fragment, null,
+            h("div", { class: "sn-video-actions" },
+                canPlay && !resumed && experience.position > 0 && h("button", { type: "button", class: "sn-resume", onClick: () => seekTo(experience.position) },
+                    h(Glyph, { name: "play" }),
+                    "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
+                    duration(Math.floor(experience.position))),
+                h("button", { type: "button", class: "sn-action", onClick: () => openPanel("text"), "aria-haspopup": "dialog" },
+                    h(Glyph, { name: "text" }),
+                    "\u0422\u0435\u043A\u0441\u0442"),
+                h("button", { type: "button", class: "sn-action", onClick: () => openPanel("summary"), "aria-haspopup": "dialog" },
+                    h(Glyph, { name: "spark" }),
+                    "\u041F\u0435\u0440\u0435\u0441\u043A\u0430\u0437"),
+                experience.can_edit && h("button", { type: "button", class: "sn-action", onClick: () => openPanel("access"), "aria-haspopup": "dialog" },
+                    h(Glyph, { name: "edit" }),
+                    "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435")),
+            message && h("p", { role: "status", class: "video-caption-status" + (cues.length ? " sr-only" : "") }, message),
+            panel === "text" && h(VideoSheet, { title: "\u0422\u0435\u043A\u0441\u0442 \u0432\u0438\u0434\u0435\u043E", close: () => openPanel(null) },
+                h("p", { class: "sn-caption-hint" }, cues.length ? (status === "ready" ? "Автоматическая расшифровка. Возможны ошибки." : "Субтитры автора.") : empty),
+                cues.length > 0 && h("div", { class: "sn-transcript" }, cues.map(c => h("button", { type: "button", class: "sn-line", disabled: !canPlay, onClick: () => seekTo(c.from) },
+                    h("time", null, duration(Math.floor(c.from))),
+                    h("span", null, c.text)))),
+                experience.can_edit && h("button", { type: "button", class: "sn-soft", onClick: () => openPanel("captions") },
+                    h(Glyph, { name: "edit" }),
+                    cues.length ? "Редактировать" : "Добавить субтитры")),
+            h(VideoSummary, { key: id, id: id, captions: experience.captions, open: panel === "summary", close: () => openPanel(null), unavailable: cues.length ? "" : empty }),
+            manage && experience.can_edit && h(VideoSheet, { title: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0432\u0438\u0434\u0435\u043E", close: () => openPanel(null) },
+                h("div", { class: "sn-video-tabs", role: "group", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F" }, ["access", "captions", "edit"].map((tab, i) => h("button", { type: "button", class: "sn-tab", disabled: editBusy, "aria-pressed": panel === tab, onClick: () => openPanel(tab) }, ["Доступ", "Субтитры", "Монтаж"][i]))),
+                panel === "access" && h("div", { class: "sn-permissions" },
+                    h("h4", null, "\u041A\u043E\u043C\u0443 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u0432\u0438\u0434\u0435\u043E"),
+                    Object.entries({ everyone: "Все", friends: "Друзья", only_me: "Только я" }).map(([value, label]) => h("label", null,
+                        h("input", { type: "radio", checked: experience.video.audience === value, disabled: editBusy, onChange: () => void updateAudience(value) }),
+                        label))),
+                panel === "captions" && h(Fragment, null,
+                    message && h("p", { class: "sn-caption-hint" }, message),
+                    experience.caption_retry && h("button", { type: "button", class: "sn-soft", disabled: editBusy, onClick: () => void retryCaptions() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435 \u0437\u0430 \u0441\u0447\u0451\u0442 \u043A\u0432\u043E\u0442\u044B \u0418\u0418"),
+                    h("label", { class: "sn-editor" },
+                        "\u0422\u0435\u043A\u0441\u0442 \u0438 \u0432\u0440\u0435\u043C\u044F \u043F\u043E\u043A\u0430\u0437\u0430 \u00B7 WebVTT",
+                        h("textarea", { "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B WebVTT", rows: 7, disabled: editBusy, value: captions, placeholder: "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nПервая фраза", onInput: e => { setDraft(e.currentTarget.value); setEditNote(""); } })),
+                    h("button", { class: "sn-primary", type: "button", disabled: editBusy || draft === null || captions === experience.captions, onClick: () => void saveCaptions() }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
+                    draft !== null && h("button", { type: "button", class: "sn-soft", disabled: editBusy, onClick: () => { setDraft(null); setError(null); } }, "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438")),
+                panel === "edit" && h(Fragment, null,
+                    h("h4", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0438 \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
+                    h("p", { class: "sn-caption-hint" }, "\u0424\u0440\u0430\u0433\u043C\u0435\u043D\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0432 \u0432\u0438\u0434\u0435\u043E\u0442\u0435\u043A\u0435 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u043C \u0432\u0438\u0434\u0435\u043E. \u041E\u0440\u0438\u0433\u0438\u043D\u0430\u043B \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439."),
+                    h("div", { class: "sn-trim" },
+                        h("label", null,
+                            "\u041D\u0430\u0447\u0430\u043B\u043E, \u0441",
+                            h("input", { type: "number", min: "0", step: "0.1", value: clipStart, onInput: e => setClipStart(e.currentTarget.value) })),
+                        h("label", null,
+                            "\u041A\u043E\u043D\u0435\u0446, \u0441",
+                            h("input", { type: "number", min: "0", step: "0.1", value: clipEnd, onInput: e => setClipEnd(e.currentTarget.value) }))),
+                    h("button", { class: "sn-primary", type: "button", disabled: editBusy || !clipStart || !clipEnd || +clipStart < 0 || +clipEnd <= +clipStart, onClick: () => editMedia("trim") }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442"),
+                    h("button", { class: "sn-soft", type: "button", disabled: editBusy || !canPlay, onClick: () => editMedia("cover") },
+                        "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A \u043E\u0431\u043B\u043E\u0436\u043A\u0430 \u00B7 ",
+                        duration(Math.floor(ref.current?.currentTime ?? 0)))),
+                editNote && h("p", { role: "status" }, editNote),
+                h(ErrorLine, { error: error }))),
+        !manage && h(ErrorLine, { error: error })));
 }
 export function Comments({ post: p, onCount, onReport }) {
     const roots = useLoad(() => get(`/posts/${p.id}/comments?limit=50`), [p.id]);

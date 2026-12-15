@@ -1,3 +1,4 @@
+import { ccPreference, saveCC, transcript } from "./videopanel.js";
 import { TvOutput } from "./tvoutput.js";
 import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -273,6 +274,33 @@ function ClipAuthor({ item, video }) {
 }
 function Clip({ item, video, active, muted, clipKey }) {
     const ref = useRef(null), viewed = useRef(false), reported = useRef(0);
+    const [cc, setCC] = useState(ccPreference);
+    const [lines, setLines] = useState([]);
+    useEffect(() => {
+        if (!active)
+            return;
+        let alive = true, timer;
+        setCC(ccPreference());
+        setLines([]);
+        async function load() {
+            if (document.hidden) {
+                timer = window.setTimeout(load, 5000);
+                return;
+            }
+            try {
+                const data = await get(`/videos/${video.id}/experience`);
+                if (!alive)
+                    return;
+                if (data.captions)
+                    setLines(transcript(data.captions));
+                else if (["queued", "processing"].includes(data.caption_status))
+                    timer = window.setTimeout(load, 5000);
+            }
+            catch { /* A missing transcript must never interrupt playback. */ }
+        }
+        void load();
+        return () => { alive = false; clearTimeout(timer); };
+    }, [active, video.id]);
     const previousCount = useRef(0);
     function measure(v, flush = false) {
         if ((!flush && (!active || document.hidden || v.paused)) || !Number.isFinite(v.duration) || v.duration <= 0)
@@ -336,6 +364,9 @@ function Clip({ item, video, active, muted, clipKey }) {
         h("button", { class: `clip-play ${paused ? "is-paused" : ""}`, "aria-label": paused ? "Воспроизвести клип" : "Приостановить клип", onClick: toggle },
             h("span", null,
                 h(Icon, { name: paused ? "play" : "pause" }))),
+        active && lines.length > 0 && h(Fragment, null,
+            h("button", { type: "button", class: "sn-clip-cc", "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u043A\u043B\u0438\u043F\u0430", "aria-pressed": cc, onClick: () => { saveCC(!cc); setCC(!cc); } }, "CC"),
+            cc && h("div", { class: "sn-clip-lines" }, lines.filter(line => line.from <= progress && progress < line.to).map(line => h("span", null, line.text)))),
         h("div", { class: "clip-caption" },
             h(Credit, { item: item, compact: true }),
             h("a", { class: "clip-mobile-author", href: item.community ? `/c/${item.community.slug}` : `/u/${item.author.username}` },

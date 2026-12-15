@@ -1,0 +1,657 @@
+diff --git a/web/static/app/clips.js b/web/static/app/clips.js
+index 66d895a..3a79632 100644
+--- a/web/static/app/clips.js
++++ b/web/static/app/clips.js
+@@ -1,2 +1,3 @@
++import { ccPreference, saveCC, transcript } from "./videopanel.js";
+ import { TvOutput } from "./tvoutput.js";
+ import { Credit } from "./studio.js";
+@@ -274,4 +275,31 @@ function ClipAuthor({ item, video }) {
+ function Clip({ item, video, active, muted, clipKey }) {
+     const ref = useRef(null), viewed = useRef(false), reported = useRef(0);
++    const [cc, setCC] = useState(ccPreference);
++    const [lines, setLines] = useState([]);
++    useEffect(() => {
++        if (!active)
++            return;
++        let alive = true, timer;
++        setCC(ccPreference());
++        setLines([]);
++        async function load() {
++            if (document.hidden) {
++                timer = window.setTimeout(load, 5000);
++                return;
++            }
++            try {
++                const data = await get(`/videos/${video.id}/experience`);
++                if (!alive)
++                    return;
++                if (data.captions)
++                    setLines(transcript(data.captions));
++                else if (["queued", "processing"].includes(data.caption_status))
++                    timer = window.setTimeout(load, 5000);
++            }
++            catch { /* A missing transcript must never interrupt playback. */ }
++        }
++        void load();
++        return () => { alive = false; clearTimeout(timer); };
++    }, [active, video.id]);
+     const previousCount = useRef(0);
+     function measure(v, flush = false) {
+@@ -337,4 +365,7 @@ function Clip({ item, video, active, muted, clipKey }) {
+             h("span", null,
+                 h(Icon, { name: paused ? "play" : "pause" }))),
++        active && lines.length > 0 && h(Fragment, null,
++            h("button", { type: "button", class: "sn-clip-cc", "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u043A\u043B\u0438\u043F\u0430", "aria-pressed": cc, onClick: () => { saveCC(!cc); setCC(!cc); } }, "CC"),
++            cc && h("div", { class: "sn-clip-lines" }, lines.filter(line => line.from <= progress && progress < line.to).map(line => h("span", null, line.text)))),
+         h("div", { class: "clip-caption" },
+             h(Credit, { item: item, compact: true }),
+diff --git a/web/static/app/libraryviewer.js b/web/static/app/libraryviewer.js
+index 8f36b5c..28ac814 100644
+--- a/web/static/app/libraryviewer.js
++++ b/web/static/app/libraryviewer.js
+@@ -31,5 +31,10 @@ export function LibraryViewer({ photo, index, total, album, onStep, onClose, onC
+         setBusy(false);
+     } }
+-    return h("dialog", { ref: dialog, class: "library-viewer detailed-viewer", "aria-label": "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438", onClose: onClose, onCancel: e => { if (busy)
++    return h("dialog", { ref: dialog, class: "library-viewer detailed-viewer", "aria-label": "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438", onClose: onClose, onCancel: e => { if (menu.current?.open) {
++            e.preventDefault();
++            menu.current.open = false;
++            menu.current.querySelector("summary")?.focus();
++        }
++        else if (busy)
+             e.preventDefault(); }, onClick: e => { if (e.target === e.currentTarget && !busy)
+             dialog.current?.close(); }, onKeyDown: e => { if (e.target.closest("input,textarea,select") || busy)
+@@ -48,19 +53,18 @@ export function LibraryViewer({ photo, index, total, album, onStep, onClose, onC
+                 h("button", { class: "photo-view-next", disabled: busy || total < 2, "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0435 \u0444\u043E\u0442\u043E", onClick: () => onStep(1) }, "\u203A")),
+             h("footer", { class: "photo-view-footer" },
+-                h("span", null,
+-                    album,
+-                    " ",
++                h("span", { class: "photo-view-album" },
++                    h("span", { title: album }, album),
+                     h("small", null,
+                         index + 1,
+                         " \u0438\u0437 ",
+                         total)),
+-                h("button", { disabled: busy, onClick: () => void act(async () => { await navigator.clipboard.writeText(new URL(photo.url, location.origin).href); setNotice("Ссылка на оригинал скопирована."); }) }, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
+-                h("button", { disabled: busy, onClick: () => { if (confirm("Удалить фотографию? Она также исчезнет из записей и сообщений; если это аватар, он будет сброшен."))
++                h("button", { type: "button", class: "photo-view-action", disabled: busy, onClick: () => void act(async () => { await navigator.clipboard.writeText(new URL(photo.url, location.origin).href); setNotice("Ссылка на оригинал скопирована."); }) }, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
++                h("button", { type: "button", class: "photo-view-action photo-view-delete", disabled: busy, onClick: () => { if (confirm("Удалить фотографию? Она также исчезнет из записей и сообщений; если это аватар, он будет сброшен."))
+                         void act(async () => { await del(`/media/${photo.id}`); if (me?.avatar_url?.includes(photo.id))
+                             setMe({ ...me, avatar_url: null }); onChanged(); onClose(); }); } }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C"),
+                 h("details", { ref: menu, class: "photo-view-menu" },
+-                    h("summary", null, "\u0415\u0449\u0451 \u2304"),
++                    h("summary", null, "\u0415\u0449\u0451"),
+                     h("div", null,
+-                        h("button", { disabled: busy, onClick: () => void act(async () => { setMe(await put("/users/me/avatar", { media_id: photo.id })); setNotice("Фотография профиля обновлена."); if (menu.current)
++                        h("button", { type: "button", class: "photo-view-action", disabled: busy, onClick: () => void act(async () => { setMe(await put("/users/me/avatar", { media_id: photo.id })); setNotice("Фотография профиля обновлена."); if (menu.current)
+                                 menu.current.open = false; }) }, "\u0421\u0434\u0435\u043B\u0430\u0442\u044C \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0435\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044F"),
+                         h("a", { href: photo.url, target: "_blank", rel: "noopener noreferrer" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0440\u0438\u0433\u0438\u043D\u0430\u043B"))))),
+diff --git a/web/static/app/posts.js b/web/static/app/posts.js
+index 8160074..ddfcbba 100644
+--- a/web/static/app/posts.js
++++ b/web/static/app/posts.js
+@@ -5,7 +5,8 @@ import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
+ import { h, Fragment } from "../vendor/preact/index.js";
+ import { LocationPicker, LocationLink } from "./geopicker.js";
+-import { VideoControls } from "./videocontrols.js";
++import { VideoSheet, transcript } from "./videopanel.js";
++import { VideoControls, Glyph } from "./videocontrols.js";
+ import { VideoSummary } from "./videosummary.js";
+-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
++import { useEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
+ import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
+ import { me } from "./session.js";
+@@ -323,5 +324,5 @@ export function Composer({ communityId, onPosted, compact = false }) {
+         h("div", { class: "composer-bar" },
+             h("div", { class: "composer-tools" },
+-                h("button", { type: "button", class: "ghost composer-attachment", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
++                h("button", { type: "button", class: "ghost composer-attachment composer-live", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
+                     h(Icon, { name: "video" }),
+                     h("span", null, "\u042D\u0444\u0438\u0440")),
+@@ -741,6 +742,9 @@ export function Video({ src, mp4, poster, title, onPlay }) {
+     const switching = useRef(null);
+     const id = (src || mp4 || poster)?.match(/\/video\/([0-9a-f-]{36})\//)?.[1];
++    const [panel, setPanel] = useState(null);
++    const [draft, setDraft] = useState(null);
++    const [resumed, setResumed] = useState(false);
+     const [experience, setExperience] = useState(null);
+-    const [captions, setCaptions] = useState("");
++    const captions = draft ?? experience?.captions ?? "";
+     const [captionURL, setCaptionURL] = useState("");
+     const [quality, setQuality] = useState("");
+@@ -767,4 +771,9 @@ export function Video({ src, mp4, poster, title, onPlay }) {
+         let active = true;
+         setExperience(null);
++        setPanel(null);
++        setDraft(null);
++        setEditNote("");
++        setResumed(false);
++        setError(null);
+         setQuality("");
+         switching.current = null;
+@@ -775,5 +784,4 @@ export function Video({ src, mp4, poster, title, onPlay }) {
+             void get(`/videos/${id}/experience`).then(d => { if (active) {
+                 setExperience(d);
+-                setCaptions(d.captions);
+             } }, e => { if (active)
+                 setError(e); });
+@@ -785,6 +793,4 @@ export function Video({ src, mp4, poster, title, onPlay }) {
+         if (alive) {
+             setExperience(data);
+-            if (data.caption_status === "ready")
+-                setCaptions(data.captions);
+         }
+     }
+@@ -805,5 +811,33 @@ export function Video({ src, mp4, poster, title, onPlay }) {
+         setCaptionURL("");
+         return;
+-    } const url = URL.createObjectURL(new Blob([experience.captions], { type: "text/vtt" })); setCaptionURL(url); return () => URL.revokeObjectURL(url); }, [experience?.captions]);
++    } const url = URL.createObjectURL(new Blob([experience.captions.replace(/&#34;/g, '"').replace(/&#39;/g, "'")], { type: "text/vtt" })); setCaptionURL(url); return () => URL.revokeObjectURL(url); }, [experience?.captions]);
++    const placed = useRef(new WeakSet());
++    function placeCaptions() {
++        const el = ref.current;
++        if (!el || typeof VTTCue === "undefined")
++            return;
++        const height = el.clientHeight || 200;
++        const line = Math.min(83, Math.max(42, 100 - 9000 / height));
++        for (const track of Array.from(el.textTracks))
++            if (track.kind === "subtitles") {
++                for (const cue of Array.from(track.cues ?? [])) {
++                    if (!(cue instanceof VTTCue) || (cue.line !== "auto" && !placed.current.has(cue)))
++                        continue;
++                    placed.current.add(cue);
++                    cue.snapToLines = false;
++                    cue.line = line;
++                    if ("lineAlign" in cue)
++                        cue.lineAlign = "end";
++                }
++            }
++    }
++    useEffect(() => {
++        const el = ref.current;
++        if (!el || !captionURL || typeof ResizeObserver === "undefined")
++            return;
++        const observer = new ResizeObserver(placeCaptions);
++        observer.observe(el);
++        return () => observer.disconnect();
++    }, [captionURL]);
+     useEffect(() => { if (switching.current && ref.current) {
+         ref.current.preload = "metadata";
+@@ -852,63 +886,134 @@ export function Video({ src, mp4, poster, title, onPlay }) {
+     const mp4Source = quality ? (experience?.video.mp4_sources?.[quality] || mp4Default) : mp4Default;
+     const availableQualities = hls ? (experience?.video.qualities ?? []) : Object.keys(experience?.video.mp4_sources ?? {}).sort((a, b) => parseInt(a) - parseInt(b));
++    const cues = useMemo(() => transcript(experience?.captions || ""), [experience?.captions]);
++    const status = experience?.caption_status || "";
++    const message = (status === "author" && !experience?.captions) ? "" : { queued: "Субтитры в очереди", processing: "Распознаём речь…", no_speech: "В этом видео не удалось распознать речь.", failed: "Не удалось распознать речь автоматически.", ready: "Субтитры созданы автоматически. Возможны ошибки.", author: "Субтитры добавлены автором." }[status] || "";
++    function openPanel(next) {
++        setPanel(next);
++        setEditNote("");
++        setError(null);
++        if (next && next !== "summary")
++            ref.current?.pause();
++    }
++    function seekTo(time) {
++        const el = ref.current;
++        if (!el)
++            return;
++        openPanel(null);
++        el.currentTime = time;
++        void el.play().catch(setError);
++    }
++    async function updateAudience(audience) {
++        if (editBusy || !experience || audience === experience.video.audience)
++            return;
++        setError(null);
++        setEditBusy(true);
++        try {
++            await put(`/videos/${id}/audience`, { audience });
++            setExperience(old => old && ({ ...old, video: { ...old.video, audience } }));
++            setEditNote("Доступ изменён");
++        }
++        catch (e) {
++            setError(e);
++        }
++        finally {
++            setEditBusy(false);
++        }
++    }
++    async function saveCaptions() {
++        if (!experience || editBusy || draft === null)
++            return;
++        if (captions && (!captions.startsWith("WEBVTT") || new Blob([captions]).size > 200000)) {
++            setError(new Error("Добавьте заголовок WEBVTT и проверьте размер текста. Допустимо до 200 КБ."));
++            return;
++        }
++        if (!captions && experience.captions && !confirm("Удалить все субтитры этого видео?"))
++            return;
++        setError(null);
++        setEditBusy(true);
++        try {
++            await put(`/videos/${id}/captions`, { content: captions });
++            setExperience(old => old && ({ ...old, captions, caption_status: captions ? "author" : "", caption_retry: false }));
++            setDraft(null);
++            setEditNote(captions ? "Субтитры сохранены" : "Субтитры удалены");
++        }
++        catch (e) {
++            setError(e);
++        }
++        finally {
++            setEditBusy(false);
++        }
++    }
++    const manage = panel === "access" || panel === "captions" || panel === "edit";
++    const empty = message || "У этого видео пока нет субтитров.";
++    const canPlay = hls || !!mp4Source;
+     return (h("figure", { class: "video" },
+         h("div", { class: "video-stage" },
+-            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
++            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { setResumed(true); tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
+                     progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже.")); }, preload: "none", poster: poster, playsInline: true },
+                 hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
+                 mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
+-                captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: e => { const track = e.currentTarget.track; for (const cue of Array.from(track.cues ?? []))
+-                        if (cue instanceof VTTCue && cue.line === "auto")
+-                            cue.line = -4; }, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
++                captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: placeCaptions, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
+                 h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
+             (hls || mp4Source) && h(VideoControls, { video: ref, qualities: availableQualities, quality: quality, onQuality: changeQuality, speed: speed, onSpeed: rate => { setSpeed(rate); if (ref.current)
+                     ref.current.playbackRate = rate; }, hasCaptions: !!captionURL })),
+         title && h("figcaption", null, title),
+-        id && h(VideoSummary, { key: id, id: id }),
+-        experience?.caption_status && h("p", { class: "muted video-caption-status" }, { queued: "Субтитры в очереди", processing: "Распознаём речь…", no_speech: "В видео не обнаружена речь", failed: "Не удалось создать субтитры автоматически. Автор может добавить их вручную.", ready: "Субтитры созданы автоматически — возможны ошибки.", author: "Субтитры добавлены автором" }[experience.caption_status]),
+-        experience?.caption_retry && h("button", { type: "button", class: "ghost", disabled: editBusy, onClick: () => void retryCaptions() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435 (\u0440\u0430\u0441\u0445\u043E\u0434\u0443\u0435\u0442 \u043A\u0432\u043E\u0442\u0443 \u0418\u0418)"),
+-        !!experience?.position && h("button", { class: "video-resume", type: "button", onClick: () => { if (ref.current) {
+-                ref.current.currentTime = experience.position;
+-                void ref.current.play().catch(setError);
+-            } } },
+-            "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
+-            Math.floor(experience.position),
+-            " \u0441"),
+-        h(ErrorLine, { error: error }),
+-        experience?.can_edit && h("label", null,
+-            "\u041A\u043E\u043C\u0443 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u0432\u0438\u0434\u0435\u043E",
+-            h("select", { value: experience.video.audience, onChange: async (e) => { const audience = e.currentTarget.value; try {
+-                    await put(`/videos/${id}/audience`, { audience });
+-                    setExperience({ ...experience, video: { ...experience.video, audience } });
+-                }
+-                catch (e) {
+-                    setError(e);
+-                } } },
+-                h("option", { value: "everyone" }, "\u0412\u0441\u0435"),
+-                h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),
+-                h("option", { value: "only_me" }, "\u0422\u043E\u043B\u044C\u043A\u043E \u044F"))),
+-        experience?.can_edit && h("details", { class: "video-editor" },
+-            h("summary", null, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
+-            h("textarea", { "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B WebVTT", rows: 6, value: captions, onInput: e => setCaptions(e.currentTarget.value) }),
+-            h("button", { class: "primary", type: "button", onClick: async () => { try {
+-                    await put(`/videos/${id}/captions`, { content: captions });
+-                    setExperience({ ...experience, captions, caption_status: "author", caption_retry: false });
+-                    setError(null);
+-                }
+-                catch (e) {
+-                    setError(e);
+-                } } }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B")),
+-        experience?.can_edit && h("details", { class: "video-editor" },
+-            h("summary", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0438 \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
+-            h("p", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0441\u043E\u0437\u0434\u0430\u0451\u0442 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F."),
+-            h("label", null,
+-                "\u041D\u0430\u0447\u0430\u043B\u043E, \u0441\u0435\u043A\u0443\u043D\u0434\u044B",
+-                h("input", { type: "number", min: "0", step: "0.1", value: clipStart, onInput: e => setClipStart(e.currentTarget.value) })),
+-            h("label", null,
+-                "\u041A\u043E\u043D\u0435\u0446, \u0441\u0435\u043A\u0443\u043D\u0434\u044B",
+-                h("input", { type: "number", min: "0", step: "0.1", value: clipEnd, onInput: e => setClipEnd(e.currentTarget.value) })),
+-            h("button", { class: "primary", type: "button", disabled: editBusy, onClick: () => editMedia("trim") }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442"),
+-            h("button", { class: "primary", type: "button", disabled: editBusy, onClick: () => editMedia("cover") }, "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
+-            h("p", { role: "status" }, editNote))));
++        experience && id && h(Fragment, null,
++            h("div", { class: "sn-video-actions" },
++                canPlay && !resumed && experience.position > 0 && h("button", { type: "button", class: "sn-resume", onClick: () => seekTo(experience.position) },
++                    h(Glyph, { name: "play" }),
++                    "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0441 ",
++                    duration(Math.floor(experience.position))),
++                h("button", { type: "button", class: "sn-action", onClick: () => openPanel("text"), "aria-haspopup": "dialog" },
++                    h(Glyph, { name: "text" }),
++                    "\u0422\u0435\u043A\u0441\u0442"),
++                h("button", { type: "button", class: "sn-action", onClick: () => openPanel("summary"), "aria-haspopup": "dialog" },
++                    h(Glyph, { name: "spark" }),
++                    "\u041F\u0435\u0440\u0435\u0441\u043A\u0430\u0437"),
++                experience.can_edit && h("button", { type: "button", class: "sn-action", onClick: () => openPanel("access"), "aria-haspopup": "dialog" },
++                    h(Glyph, { name: "edit" }),
++                    "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435")),
++            message && h("p", { role: "status", class: "video-caption-status" + (cues.length ? " sr-only" : "") }, message),
++            panel === "text" && h(VideoSheet, { title: "\u0422\u0435\u043A\u0441\u0442 \u0432\u0438\u0434\u0435\u043E", close: () => openPanel(null) },
++                h("p", { class: "sn-caption-hint" }, cues.length ? (status === "ready" ? "Автоматическая расшифровка. Возможны ошибки." : "Субтитры автора.") : empty),
++                cues.length > 0 && h("div", { class: "sn-transcript" }, cues.map(c => h("button", { type: "button", class: "sn-line", disabled: !canPlay, onClick: () => seekTo(c.from) },
++                    h("time", null, duration(Math.floor(c.from))),
++                    h("span", null, c.text)))),
++                experience.can_edit && h("button", { type: "button", class: "sn-soft", onClick: () => openPanel("captions") },
++                    h(Glyph, { name: "edit" }),
++                    cues.length ? "Редактировать" : "Добавить субтитры")),
++            h(VideoSummary, { key: id, id: id, captions: experience.captions, open: panel === "summary", close: () => openPanel(null), unavailable: cues.length ? "" : empty }),
++            manage && experience.can_edit && h(VideoSheet, { title: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0432\u0438\u0434\u0435\u043E", close: () => openPanel(null) },
++                h("div", { class: "sn-video-tabs", role: "group", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F" }, ["access", "captions", "edit"].map((tab, i) => h("button", { type: "button", class: "sn-tab", disabled: editBusy, "aria-pressed": panel === tab, onClick: () => openPanel(tab) }, ["Доступ", "Субтитры", "Монтаж"][i]))),
++                panel === "access" && h("div", { class: "sn-permissions" },
++                    h("h4", null, "\u041A\u043E\u043C\u0443 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u0432\u0438\u0434\u0435\u043E"),
++                    Object.entries({ everyone: "Все", friends: "Друзья", only_me: "Только я" }).map(([value, label]) => h("label", null,
++                        h("input", { type: "radio", checked: experience.video.audience === value, disabled: editBusy, onChange: () => void updateAudience(value) }),
++                        label))),
++                panel === "captions" && h(Fragment, null,
++                    message && h("p", { class: "sn-caption-hint" }, message),
++                    experience.caption_retry && h("button", { type: "button", class: "sn-soft", disabled: editBusy, onClick: () => void retryCaptions() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435 \u0437\u0430 \u0441\u0447\u0451\u0442 \u043A\u0432\u043E\u0442\u044B \u0418\u0418"),
++                    h("label", { class: "sn-editor" },
++                        "\u0422\u0435\u043A\u0441\u0442 \u0438 \u0432\u0440\u0435\u043C\u044F \u043F\u043E\u043A\u0430\u0437\u0430 \u00B7 WebVTT",
++                        h("textarea", { "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B WebVTT", rows: 7, disabled: editBusy, value: captions, placeholder: "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nПервая фраза", onInput: e => { setDraft(e.currentTarget.value); setEditNote(""); } })),
++                    h("button", { class: "sn-primary", type: "button", disabled: editBusy || draft === null || captions === experience.captions, onClick: () => void saveCaptions() }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
++                    draft !== null && h("button", { type: "button", class: "sn-soft", disabled: editBusy, onClick: () => { setDraft(null); setError(null); } }, "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438")),
++                panel === "edit" && h(Fragment, null,
++                    h("h4", null, "\u041E\u0431\u0440\u0435\u0437\u043A\u0430 \u0438 \u043E\u0431\u043B\u043E\u0436\u043A\u0430"),
++                    h("p", { class: "sn-caption-hint" }, "\u0424\u0440\u0430\u0433\u043C\u0435\u043D\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0432 \u0432\u0438\u0434\u0435\u043E\u0442\u0435\u043A\u0435 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u043C \u0432\u0438\u0434\u0435\u043E. \u041E\u0440\u0438\u0433\u0438\u043D\u0430\u043B \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439."),
++                    h("div", { class: "sn-trim" },
++                        h("label", null,
++                            "\u041D\u0430\u0447\u0430\u043B\u043E, \u0441",
++                            h("input", { type: "number", min: "0", step: "0.1", value: clipStart, onInput: e => setClipStart(e.currentTarget.value) })),
++                        h("label", null,
++                            "\u041A\u043E\u043D\u0435\u0446, \u0441",
++                            h("input", { type: "number", min: "0", step: "0.1", value: clipEnd, onInput: e => setClipEnd(e.currentTarget.value) }))),
++                    h("button", { class: "sn-primary", type: "button", disabled: editBusy || !clipStart || !clipEnd || +clipStart < 0 || +clipEnd <= +clipStart, onClick: () => editMedia("trim") }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442"),
++                    h("button", { class: "sn-soft", type: "button", disabled: editBusy || !canPlay, onClick: () => editMedia("cover") },
++                        "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A \u043E\u0431\u043B\u043E\u0436\u043A\u0430 \u00B7 ",
++                        duration(Math.floor(ref.current?.currentTime ?? 0)))),
++                editNote && h("p", { role: "status" }, editNote),
++                h(ErrorLine, { error: error }))),
++        !manage && h(ErrorLine, { error: error })));
+ }
+ export function Comments({ post: p, onCount, onReport }) {
+diff --git a/web/static/app/uploads.js b/web/static/app/uploads.js
+index 7f1a931..b4a2174 100644
+--- a/web/static/app/uploads.js
++++ b/web/static/app/uploads.js
+@@ -129,7 +129,8 @@ export function MediaUpload({ kind, onUploaded }) {
+     const input = useRef(null);
+     const music = kind === "music";
++    const checkingCaptions = !music && !capabilities.data && !capabilities.error;
+     async function send(e) {
+         e.preventDefault();
+-        if (!file || busy)
++        if (!file || busy || checkingCaptions)
+             return;
+         setBusy(true);
+@@ -158,4 +159,7 @@ export function MediaUpload({ kind, onUploaded }) {
+     return h("form", { class: "media-upload", onSubmit: send, "aria-label": music ? "Загрузка музыки" : "Загрузка видео" },
+         h("h2", null, music ? "Выберите аудиозапись на вашем компьютере" : "Загрузить видео"),
++        !music && !!capabilities.error && h("p", { class: "muted" },
++            "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435. \u0412\u0438\u0434\u0435\u043E \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044F \u0431\u0435\u0437 \u0430\u0432\u0442\u043E\u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432. ",
++            h("button", { type: "button", class: "ghost", onClick: capabilities.reload }, "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0441\u043D\u043E\u0432\u0430")),
+         !music && capabilities.data?.auto_captions && h("label", null,
+             h("span", null,
+@@ -194,5 +198,5 @@ export function MediaUpload({ kind, onUploaded }) {
+                 "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C",
+                 h("input", { value: artist, maxLength: 200, disabled: busy, onInput: (e) => setArtist(e.currentTarget.value) })),
+-            h("button", { class: "primary", disabled: busy }, busy ? "Загрузка и обработка…" : "Загрузить")),
++            h("button", { class: "primary", disabled: busy || checkingCaptions }, checkingCaptions ? "Проверяем доступность субтитров…" : busy ? "Загрузка и обработка…" : "Загрузить")),
+         busy && h("p", { role: "status" }, music ? "Загружаем…" : `Загружено ${progress}%. После обрыва выберите тот же файл и нажмите «Загрузить», чтобы продолжить.`),
+         done && h("p", { role: "status" }, music ? "Трек добавлен в вашу музыку." : "Видео загружено. После обработки здесь появится плеер."),
+diff --git a/web/static/app/videocontrols.js b/web/static/app/videocontrols.js
+index 9f13fab..746052a 100644
+--- a/web/static/app/videocontrols.js
++++ b/web/static/app/videocontrols.js
+@@ -1,2 +1,4 @@
++import { VideoSheet, ccPreference, saveCC } from "./videopanel.js";
++import { useVideoPip } from "./videopip.js";
+ import { TvOutput } from "./tvoutput.js";
+ import { h, Fragment } from "../vendor/preact/index.js";
+@@ -4,4 +6,7 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+ import { duration } from "./ui.js";
+ const paths = {
++    text: h("path", { d: "M4 5h16M4 10h12M4 15h16M4 20h8" }),
++    edit: h("path", { d: "M15 6l3 3M4 20l4-1L21 6l-3-3L5 16zM13 20h7" }),
++    spark: h("path", { d: "M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8zM19 2v6M16 5h6" }),
+     play: h("path", { d: "m8 5 12 7-12 7z" }), pause: h(Fragment, null,
+         h("path", { d: "M8 5v14M16 5v14" })), sound: h(Fragment, null,
+@@ -22,14 +27,12 @@ const paths = {
+         h("ellipse", { cx: "17", cy: "16", rx: "3", ry: "2" }))
+ };
+-function Glyph({ name }) { return h("svg", { width: "22", height: "22", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, paths[name]); }
++export function Glyph({ name }) { return h("svg", { width: "22", height: "22", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, paths[name]); }
+ export function VideoControls({ video, qualities, quality, onQuality, speed, onSpeed, hasCaptions }) {
+-    const [playing, setPlaying] = useState(false), [position, setPosition] = useState(0), [length, setLength] = useState(0), [volume, setVolume] = useState(1), [muted, setMuted] = useState(false), [subtitles, setSubtitles] = useState(true), [wide, setWide] = useState(false), [menu, setMenu] = useState(false), [tracks, setTracks] = useState([]), [audio, setAudio] = useState(""), [note, setNote] = useState("");
+-    const [menuHeight, setMenuHeight] = useState(280);
+-    const box = useRef(null), trigger = useRef(null);
++    const [playing, setPlaying] = useState(false), [position, setPosition] = useState(0), [length, setLength] = useState(0), [volume, setVolume] = useState(1), [muted, setMuted] = useState(false), [subtitles, setSubtitles] = useState(ccPreference), [wide, setWide] = useState(false), [menu, setMenu] = useState(false), [tracks, setTracks] = useState([]), [audio, setAudio] = useState(""), [note, setNote] = useState("");
++    const { pip, floating, native, restore } = useVideoPip(video);
++    const trigger = useRef(null);
+     useEffect(() => { const el = video.current; if (!el)
+         return; const sync = () => { setPlaying(!el.paused && !el.ended); setPosition(Number.isFinite(el.currentTime) ? el.currentTime : 0); setLength(Number.isFinite(el.duration) ? el.duration : 0); setVolume(el.volume); setMuted(el.muted); const list = el.audioTracks ? Array.from(el.audioTracks) : []; setTracks(list); setAudio(String(list.findIndex(t => t.enabled))); }; const names = ["play", "pause", "ended", "timeupdate", "loadedmetadata", "volumechange", "emptied"]; names.forEach(n => el.addEventListener(n, sync)); el.audioTracks?.addEventListener("change", sync); el.audioTracks?.addEventListener("addtrack", sync); sync(); return () => { names.forEach(n => el.removeEventListener(n, sync)); el.audioTracks?.removeEventListener("change", sync); el.audioTracks?.removeEventListener("addtrack", sync); }; }, [video.current]);
+-    useEffect(() => { const close = (e) => { if (!box.current?.contains(e.target))
+-        setMenu(false); }; document.addEventListener("pointerdown", close); return () => document.removeEventListener("pointerdown", close); }, []);
+-    function toggleCaptions(on) { setSubtitles(on); const el = video.current; if (el)
++    function toggleCaptions(on) { saveCC(on); setSubtitles(on); const el = video.current; if (el)
+         for (const track of Array.from(el.textTracks))
+             if (track.kind === "subtitles")
+@@ -50,79 +53,70 @@ export function VideoControls({ video, qualities, quality, onQuality, speed, onS
+         setNote("Полноэкранный режим недоступен в этом браузере");
+     } }
+-    async function pip() { try {
+-        if (document.pictureInPictureElement)
+-            await document.exitPictureInPicture();
+-        else
+-            await video.current?.requestPictureInPicture();
+-    }
+-    catch {
+-        setNote("Режим «картинка в картинке» недоступен для этого видео");
+-    } }
+-    return h("div", { class: "video-toolbar", ref: box, onKeyDown: e => { if (e.key === "Escape" && menu) {
+-            e.preventDefault();
+-            e.stopPropagation();
+-            setMenu(false);
+-            trigger.current?.focus();
+-        } } },
+-        h("input", { class: "video-seek", type: "range", min: "0", max: length || 1, step: "0.1", value: position, disabled: !length, "aria-label": "\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0432\u0438\u0434\u0435\u043E", "aria-valuetext": `${duration(Math.floor(position))} из ${duration(Math.floor(length))}`, onInput: e => { if (video.current)
+-                video.current.currentTime = +e.currentTarget.value; } }),
+-        h("div", { class: "video-toolbar-row" },
+-            h("button", { class: "video-control", type: "button", "aria-label": playing ? "Пауза" : "Воспроизвести", onClick: () => { const el = video.current; if (!el)
+-                    return; if (el.paused)
+-                    void el.play().catch(() => setNote("Не удалось начать воспроизведение"));
+-                else
+-                    el.pause(); } },
+-                h(Glyph, { name: playing ? "pause" : "play" })),
+-            h("span", { class: "video-time" },
+-                duration(Math.floor(position)),
+-                h("span", null,
+-                    " / ",
+-                    duration(Math.floor(length)))),
+-            h("div", { class: "video-toolbar-spacer" }),
+-            h("button", { class: "video-control", type: "button", "aria-label": muted ? "Включить звук" : "Выключить звук", "aria-pressed": muted, onClick: () => { if (video.current)
+-                    video.current.muted = !muted; } },
+-                h(Glyph, { name: "sound" }),
+-                muted && h("span", { class: "video-muted-mark" }, "\u00D7")),
+-            h("input", { class: "video-volume", type: "range", min: "0", max: "1", step: "0.05", value: muted ? 0 : volume, "aria-label": "\u0413\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u044C \u0432\u0438\u0434\u0435\u043E", onInput: e => { if (video.current) {
+-                    video.current.volume = +e.currentTarget.value;
+-                    video.current.muted = false;
+-                } } }),
+-            h("button", { class: "video-control", type: "button", "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", title: hasCaptions ? "Субтитры" : "Субтитры пока недоступны", disabled: !hasCaptions, "aria-pressed": hasCaptions && subtitles, onClick: () => toggleCaptions(!subtitles) },
+-                h(Glyph, { name: "captions" })),
+-            h("button", { class: "video-control", ref: trigger, type: "button", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0435\u043E", "aria-expanded": menu, onClick: () => { setMenuHeight(Math.max(80, Math.min(300, (trigger.current?.getBoundingClientRect().top ?? 300) - 20))); setMenu(!menu); } },
+-                h(Glyph, { name: "settings" }),
+-                parseInt(quality || qualities.at(-1) || "0") >= 720 && h("small", { class: "video-hd" }, "HD")),
+-            document.pictureInPictureEnabled && h("button", { class: "video-pip", type: "button", "aria-label": "\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0435", onClick: () => void pip() },
+-                h(Glyph, { name: "pip" })),
+-            h("button", { class: "video-wide", type: "button", "aria-label": "\u0428\u0438\u0440\u043E\u043A\u0438\u0439 \u043F\u043B\u0435\u0435\u0440", "aria-pressed": wide, onClick: toggleWide },
+-                h(Glyph, { name: "wide" })),
+-            h("button", { class: "video-control", type: "button", "aria-label": "\u041D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", onClick: () => void full() },
+-                h(Glyph, { name: "full" }))),
+-        menu && h("div", { class: "video-settings-popover", style: { maxHeight: `${menuHeight}px`, overflowY: "auto" }, role: "group", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F" },
+-            h(TvOutput, { element: () => video.current }),
+-            h("label", null,
+-                h(Glyph, { name: "settings" }),
+-                h("span", null, "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E"),
+-                h("select", { "aria-label": "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u0438\u0434\u0435\u043E", value: quality, onChange: e => onQuality(e.currentTarget.value) },
+-                    h("option", { value: "" }, "\u0410\u0432\u0442\u043E / \u043B\u0443\u0447\u0448\u0435\u0435"),
+-                    qualities.map(q => h("option", { key: q, value: q }, q)))),
+-            h("label", null,
+-                h(Glyph, { name: "audio" }),
+-                h("span", null, "\u0417\u0432\u0443\u043A\u043E\u0432\u0430\u044F \u0434\u043E\u0440\u043E\u0436\u043A\u0430"),
+-                h("select", { "aria-label": "\u0417\u0432\u0443\u043A\u043E\u0432\u0430\u044F \u0434\u043E\u0440\u043E\u0436\u043A\u0430", disabled: tracks.length < 2, value: tracks.length ? audio : "main", onChange: e => { const chosen = +e.currentTarget.value; tracks.forEach((t, i) => { t.enabled = i === chosen; }); setAudio(String(chosen)); } }, tracks.length ? tracks.map((t, i) => h("option", { value: String(i) }, t.label || t.language || `Дорожка ${i + 1}`)) : h("option", { value: "main" }, "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F"))),
+-            h("label", null,
+-                h(Glyph, { name: "speed" }),
+-                h("span", null, "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C"),
+-                h("select", { "aria-label": "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0432\u0438\u0434\u0435\u043E", value: speed, onChange: e => onSpeed(+e.currentTarget.value) }, [0.5, 0.75, 1, 1.25, 1.5, 2].map(n => h("option", { value: n },
+-                    n,
+-                    "\u00D7")))),
+-            h("label", null,
+-                h(Glyph, { name: "captions" }),
+-                h("span", null, "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
+-                h("select", { "aria-label": "\u041F\u043E\u043A\u0430\u0437 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432", disabled: !hasCaptions, value: hasCaptions && subtitles ? "on" : "off", onChange: e => toggleCaptions(e.currentTarget.value === "on") },
+-                    h("option", { value: "off" }, hasCaptions ? "Выкл." : "Пока нет"),
+-                    hasCaptions && h("option", { value: "on" }, "\u0412\u043A\u043B.")))),
+-        note && h("p", { class: "video-control-note", role: "status" },
+-            note,
+-            h("button", { class: "video-control", type: "button", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0443", onClick: () => setNote("") }, "\u00D7")));
++    return h(Fragment, null,
++        floating && h("button", { class: "sn-restore", type: "button", onClick: restore },
++            h(Glyph, { name: "pip" }),
++            "\u0412\u0435\u0440\u043D\u0443\u0442\u044C \u0432 \u043F\u043B\u0435\u0435\u0440"),
++        h("div", { class: "video-toolbar" },
++            h("input", { class: "video-seek", type: "range", min: "0", max: length || 1, step: "0.1", value: position, disabled: !length, "aria-label": "\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0432\u0438\u0434\u0435\u043E", "aria-valuetext": `${duration(Math.floor(position))} из ${duration(Math.floor(length))}`, onInput: e => { if (video.current)
++                    video.current.currentTime = +e.currentTarget.value; } }),
++            h("div", { class: "video-toolbar-row" },
++                h("button", { class: "video-control", type: "button", "aria-label": playing ? "Пауза" : "Воспроизвести", onClick: () => { const el = video.current; if (!el)
++                        return; if (el.paused)
++                        void el.play().catch(() => setNote("Не удалось начать воспроизведение"));
++                    else
++                        el.pause(); } },
++                    h(Glyph, { name: playing ? "pause" : "play" })),
++                h("span", { class: "video-time" },
++                    duration(Math.floor(position)),
++                    h("span", null,
++                        " / ",
++                        duration(Math.floor(length)))),
++                h("div", { class: "video-toolbar-spacer" }),
++                h("button", { class: "video-control", type: "button", "aria-label": muted ? "Включить звук" : "Выключить звук", "aria-pressed": muted, onClick: () => { if (video.current)
++                        video.current.muted = !muted; } },
++                    h(Glyph, { name: "sound" }),
++                    muted && h("span", { class: "video-muted-mark" }, "\u00D7")),
++                h("input", { class: "video-volume", type: "range", min: "0", max: "1", step: "0.05", value: muted ? 0 : volume, "aria-label": "\u0413\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u044C \u0432\u0438\u0434\u0435\u043E", onInput: e => { if (video.current) {
++                        video.current.volume = +e.currentTarget.value;
++                        video.current.muted = false;
++                    } } }),
++                h("button", { class: "video-control", type: "button", "aria-label": "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", title: hasCaptions ? "Субтитры" : "Субтитры пока недоступны", disabled: !hasCaptions, "aria-pressed": hasCaptions && subtitles, onClick: () => toggleCaptions(!subtitles) },
++                    h(Glyph, { name: "captions" })),
++                h("button", { class: "video-control", ref: trigger, type: "button", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0435\u043E", "aria-expanded": menu, "aria-haspopup": "dialog", onClick: () => setMenu(true) },
++                    h(Glyph, { name: "settings" }),
++                    parseInt(quality || qualities.at(-1) || "0") >= 720 && h("small", { class: "video-hd" }, "HD")),
++                h("button", { class: "video-pip", type: "button", title: floating ? "Вернуть в плеер" : "Картинка в картинке", "aria-label": "\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0435", "aria-pressed": floating || native, onClick: () => void pip() },
++                    h(Glyph, { name: "pip" })),
++                h("button", { class: "video-wide", type: "button", "aria-label": "\u0428\u0438\u0440\u043E\u043A\u0438\u0439 \u043F\u043B\u0435\u0435\u0440", "aria-pressed": wide, onClick: toggleWide },
++                    h(Glyph, { name: "wide" })),
++                h("button", { class: "video-control", type: "button", "aria-label": "\u041D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", onClick: () => void full() },
++                    h(Glyph, { name: "full" }))),
++            note && h("p", { class: "video-control-note", role: "status" },
++                note,
++                h("button", { class: "video-control", type: "button", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0443", onClick: () => setNote("") }, "\u00D7"))),
++        menu && h(VideoSheet, { title: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0435\u043E", anchor: trigger.current, close: () => { setMenu(false); trigger.current?.focus(); } },
++            h("div", { class: "sn-settings-list", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F" },
++                h(TvOutput, { element: () => video.current }),
++                h("label", null,
++                    h(Glyph, { name: "settings" }),
++                    h("span", null, "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E"),
++                    h("select", { "aria-label": "\u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u0432\u0438\u0434\u0435\u043E", value: quality, onChange: e => onQuality(e.currentTarget.value) },
++                        h("option", { value: "" }, "\u0410\u0432\u0442\u043E"),
++                        qualities.map(q => h("option", { key: q, value: q }, q)))),
++                h("label", null,
++                    h(Glyph, { name: "audio" }),
++                    h("span", null, "\u0417\u0432\u0443\u043A\u043E\u0432\u0430\u044F \u0434\u043E\u0440\u043E\u0436\u043A\u0430"),
++                    h("select", { "aria-label": "\u0417\u0432\u0443\u043A\u043E\u0432\u0430\u044F \u0434\u043E\u0440\u043E\u0436\u043A\u0430", disabled: tracks.length < 2, value: tracks.length ? audio : "main", onChange: e => { const chosen = +e.currentTarget.value; tracks.forEach((t, i) => { t.enabled = i === chosen; }); setAudio(String(chosen)); } }, tracks.length ? tracks.map((t, i) => h("option", { value: String(i) }, t.label || t.language || `Дорожка ${i + 1}`)) : h("option", { value: "main" }, "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F"))),
++                h("label", null,
++                    h(Glyph, { name: "speed" }),
++                    h("span", null, "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C"),
++                    h("select", { "aria-label": "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0432\u0438\u0434\u0435\u043E", value: speed, onChange: e => onSpeed(+e.currentTarget.value) }, [0.5, 0.75, 1, 1.25, 1.5, 2].map(n => h("option", { value: n },
++                        n,
++                        "\u00D7")))),
++                h("label", null,
++                    h(Glyph, { name: "captions" }),
++                    h("span", null, "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),
++                    h("select", { "aria-label": "\u041F\u043E\u043A\u0430\u0437 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432", disabled: !hasCaptions, value: hasCaptions && subtitles ? "on" : "off", onChange: e => toggleCaptions(e.currentTarget.value === "on") },
++                        h("option", { value: "off" }, hasCaptions ? "Выкл." : "Пока нет"),
++                        hasCaptions && h("option", { value: "on" }, "\u0412\u043A\u043B."))))));
+ }
+diff --git a/web/static/app/videosummary.js b/web/static/app/videosummary.js
+index 40cdd2f..2a16d90 100644
+--- a/web/static/app/videosummary.js
++++ b/web/static/app/videosummary.js
+@@ -1,32 +1,48 @@
+-import { h } from "../vendor/preact/index.js";
++import { h, Fragment } from "../vendor/preact/index.js";
+ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+ import { post } from "./api.js";
+ import { ErrorLine } from "./ui.js";
+-export function VideoSummary({ id }) {
++import { VideoSheet } from "./videopanel.js";
++export function VideoSummary({ id, captions, open, close, unavailable }) {
+     const [busy, setBusy] = useState(false), [text, setText] = useState("");
+     const [error, setError] = useState(null);
+-    const active = useRef(true);
+-    useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+-    async function summarize() { if (busy)
+-        return; setBusy(true); setError(null); try {
+-        const result = await post(`/videos/${id}/summary`, {});
+-        if (active.current)
+-            setText(result.text);
++    const serial = useRef(0);
++    useEffect(() => {
++        setText("");
++        setError(null);
++        setBusy(false);
++        return () => { serial.current++; };
++    }, [id, captions]);
++    async function summarize() {
++        if (busy || unavailable)
++            return;
++        const current = ++serial.current;
++        setBusy(true);
++        setError(null);
++        try {
++            const result = await post(`/videos/${id}/summary`, {});
++            if (current === serial.current)
++                setText(result.text);
++        }
++        catch (e) {
++            if (current === serial.current)
++                setError(e);
++        }
++        finally {
++            if (current === serial.current)
++                setBusy(false);
++        }
+     }
+-    catch (e) {
+-        if (active.current)
+-            setError(e);
+-    }
+-    finally {
+-        if (active.current)
+-            setBusy(false);
+-    } }
+-    return h("section", { class: "video-summary" },
+-        h("button", { type: "button", class: "ghost", disabled: busy, onClick: summarize }, busy ? "Готовим пересказ…" : "AI-пересказ"),
+-        h("p", { class: "muted" }, "\u041F\u043E \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C \u0432\u0438\u0434\u0435\u043E. \u041F\u0440\u0438 \u043D\u0430\u0436\u0430\u0442\u0438\u0438 \u0442\u0435\u043A\u0441\u0442 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C\u0443 AI-\u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0443; \u0434\u0435\u0442\u0430\u043B\u0438 \u0431\u0435\u0437 \u0440\u0435\u0447\u0438 \u043D\u0435 \u0430\u043D\u0430\u043B\u0438\u0437\u0438\u0440\u0443\u044E\u0442\u0441\u044F."),
+-        h(ErrorLine, { error: error }),
+-        text && h("div", { role: "status", style: "white-space:pre-wrap" },
+-            h("h3", null, "\u041A\u0440\u0430\u0442\u043A\u0438\u0439 \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u0437"),
+-            text,
+-            h("p", { class: "muted" }, "AI \u043C\u043E\u0436\u0435\u0442 \u043E\u0448\u0438\u0431\u0430\u0442\u044C\u0441\u044F \u2014 \u0441\u0432\u0435\u0440\u044F\u0439\u0442\u0435 \u0432\u0430\u0436\u043D\u044B\u0435 \u0434\u0435\u0442\u0430\u043B\u0438 \u0441 \u0432\u0438\u0434\u0435\u043E.")));
++    if (!open)
++        return null;
++    return h(VideoSheet, { title: "\u041A\u0440\u0430\u0442\u043A\u0438\u0439 \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u0437", close: close }, unavailable ? h("p", { class: "sn-caption-hint" },
++        unavailable,
++        " \u0414\u043B\u044F \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u0437\u0430 \u043D\u0443\u0436\u0435\u043D \u0442\u0435\u043A\u0441\u0442 \u0440\u0435\u0447\u0438.") : text ?
++        h(Fragment, null,
++            h("div", { class: "sn-summary-result", role: "status" }, text),
++            h("p", { class: "sn-caption-hint" }, "\u0412 \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u0437\u0435 \u043C\u043E\u0433\u0443\u0442 \u0431\u044B\u0442\u044C \u043E\u0448\u0438\u0431\u043A\u0438. \u0421\u0432\u0435\u0440\u044F\u0439\u0442\u0435 \u0432\u0430\u0436\u043D\u044B\u0435 \u0434\u0435\u0442\u0430\u043B\u0438 \u0441 \u0432\u0438\u0434\u0435\u043E.")) :
++        h(Fragment, null,
++            h("p", { class: "sn-caption-hint" }, "\u0418\u0418 \u0432\u044B\u0434\u0435\u043B\u0438\u0442 \u0433\u043B\u0430\u0432\u043D\u043E\u0435 \u0438\u0437 \u0440\u0435\u0447\u0438. \u041F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043F\u0435\u0440\u0435\u0441\u043A\u0430\u0437\u0430 \u0442\u0435\u043A\u0441\u0442 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0418\u0418-\u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0443 SocialNet. \u0411\u0443\u0434\u0435\u0442 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0430 \u043A\u0432\u043E\u0442\u0430 \u0418\u0418."),
++            h("button", { type: "button", class: "sn-primary", disabled: busy, onClick: summarize }, busy ? "Готовим пересказ…" : "Создать пересказ"),
++            h(ErrorLine, { error: error })));
+ }

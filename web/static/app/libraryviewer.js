@@ -30,7 +30,12 @@ export function LibraryViewer({ photo, index, total, album, onStep, onClose, onC
     finally {
         setBusy(false);
     } }
-    return h("dialog", { ref: dialog, class: "library-viewer detailed-viewer", "aria-label": "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438", onClose: onClose, onCancel: e => { if (busy)
+    return h("dialog", { ref: dialog, class: "library-viewer detailed-viewer", "aria-label": "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438", onClose: onClose, onCancel: e => { if (menu.current?.open) {
+            e.preventDefault();
+            menu.current.open = false;
+            menu.current.querySelector("summary")?.focus();
+        }
+        else if (busy)
             e.preventDefault(); }, onClick: e => { if (e.target === e.currentTarget && !busy)
             dialog.current?.close(); }, onKeyDown: e => { if (e.target.closest("input,textarea,select") || busy)
             return; if (e.key === "ArrowRight") {
@@ -47,21 +52,20 @@ export function LibraryViewer({ photo, index, total, album, onStep, onClose, onC
                 h("button", { class: "photo-view-prev", disabled: busy || total < 2, "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0435\u0435 \u0444\u043E\u0442\u043E", onClick: () => onStep(-1) }, "\u2039"),
                 h("button", { class: "photo-view-next", disabled: busy || total < 2, "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0435 \u0444\u043E\u0442\u043E", onClick: () => onStep(1) }, "\u203A")),
             h("footer", { class: "photo-view-footer" },
-                h("span", null,
-                    album,
-                    " ",
+                h("span", { class: "photo-view-album" },
+                    h("span", { title: album }, album),
                     h("small", null,
                         index + 1,
                         " \u0438\u0437 ",
                         total)),
-                h("button", { disabled: busy, onClick: () => void act(async () => { await navigator.clipboard.writeText(new URL(photo.url, location.origin).href); setNotice("Ссылка на оригинал скопирована."); }) }, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
-                h("button", { disabled: busy, onClick: () => { if (confirm("Удалить фотографию? Она также исчезнет из записей и сообщений; если это аватар, он будет сброшен."))
+                h("button", { type: "button", class: "photo-view-action", disabled: busy, onClick: () => void act(async () => { await navigator.clipboard.writeText(new URL(photo.url, location.origin).href); setNotice("Ссылка на оригинал скопирована."); }) }, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
+                h("button", { type: "button", class: "photo-view-action photo-view-delete", disabled: busy, onClick: () => { if (confirm("Удалить фотографию? Она также исчезнет из записей и сообщений; если это аватар, он будет сброшен."))
                         void act(async () => { await del(`/media/${photo.id}`); if (me?.avatar_url?.includes(photo.id))
                             setMe({ ...me, avatar_url: null }); onChanged(); onClose(); }); } }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C"),
                 h("details", { ref: menu, class: "photo-view-menu" },
-                    h("summary", null, "\u0415\u0449\u0451 \u2304"),
+                    h("summary", null, "\u0415\u0449\u0451"),
                     h("div", null,
-                        h("button", { disabled: busy, onClick: () => void act(async () => { setMe(await put("/users/me/avatar", { media_id: photo.id })); setNotice("Фотография профиля обновлена."); if (menu.current)
+                        h("button", { type: "button", class: "photo-view-action", disabled: busy, onClick: () => void act(async () => { setMe(await put("/users/me/avatar", { media_id: photo.id })); setNotice("Фотография профиля обновлена."); if (menu.current)
                                 menu.current.open = false; }) }, "\u0421\u0434\u0435\u043B\u0430\u0442\u044C \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0435\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044F"),
                         h("a", { href: photo.url, target: "_blank", rel: "noopener noreferrer" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0440\u0438\u0433\u0438\u043D\u0430\u043B"))))),
         h("aside", { class: "photo-view-details" },
