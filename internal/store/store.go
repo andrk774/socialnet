@@ -171,7 +171,28 @@ type PrivacyUpdate struct {
 }
 
 func (s *Store) UpdatePrivacy(ctx context.Context, id int64, p PrivacyUpdate) (*User, error) {
-	return scanUser(s.pool.QueryRow(ctx, `
+	var user *User
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		// Serialize with the family policy activation before reading the policy.
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE`, id).Scan(&id); err != nil {
+			return err
+		}
+		var mode string
+		err := tx.QueryRow(ctx, `SELECT mode FROM family_controls WHERE owner_id=$1 AND accepted_at IS NOT NULL`, id).Scan(&mode)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if mode != "" {
+			if p.Searchable != nil && *p.Searchable {
+				return ErrConflict
+			}
+			for _, value := range []*string{p.ProfileVisibility, p.OnlineVisibility, p.FriendsVisibility, p.MessagePrivacy} {
+				if value != nil && (*value == "everyone" || mode == "private" && *value == "friends") {
+					return ErrConflict
+				}
+			}
+		}
+		user, err = scanUser(tx.QueryRow(ctx, `
 		UPDATE users SET
 			profile_visibility = COALESCE($2, profile_visibility),
 			friends_visibility = COALESCE($3, friends_visibility),
@@ -181,7 +202,10 @@ func (s *Store) UpdatePrivacy(ctx context.Context, id int64, p PrivacyUpdate) (*
 			updated_at         = now()
 		WHERE id = $1
 		RETURNING `+userCols,
-		id, p.ProfileVisibility, p.FriendsVisibility, p.MessagePrivacy, p.Searchable, p.OnlineVisibility))
+			id, p.ProfileVisibility, p.FriendsVisibility, p.MessagePrivacy, p.Searchable, p.OnlineVisibility))
+		return err
+	})
+	return user, err
 }
 
 // SetAvatar ставит аватар только из собственных медиа пользователя (защита от IDOR).

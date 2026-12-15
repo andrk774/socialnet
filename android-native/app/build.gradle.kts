@@ -29,7 +29,7 @@ android {
  sourceSets.getByName("test").resources.srcDir(rootProject.file("../testdata"))
  compileSdk { version = release(37) { minorApiLevel = 1 } }
  buildToolsVersion = "36.0.0"
- defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("30").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.15").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
+ defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("31").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.16").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
  buildFeatures { compose = true; buildConfig = true }
  defaultConfig { manifestPlaceholders["musicLinkHost"] = URI(serverUrl ?: "https://social.mangoecosystem.ru/").host }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

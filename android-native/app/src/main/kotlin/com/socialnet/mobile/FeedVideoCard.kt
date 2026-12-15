@@ -48,6 +48,7 @@ fun FeedVideoCard(api: SocialnetApi, video: JSONObject, active: Boolean, onActiv
     var playing by remember(url) { mutableStateOf(false) }
     var buffering by remember(url) { mutableStateOf(false) }
     val shouldPlay = active && !paused && foreground && !expanded
+    val captions = rememberVideoCaptions(api, video.optString("id"), active && foreground && prepared && !expanded)
     val latestPlay by rememberUpdatedState(shouldPlay)
     val latestMuted by rememberUpdatedState(muted)
 
@@ -107,6 +108,8 @@ fun FeedVideoCard(api: SocialnetApi, video: JSONObject, active: Boolean, onActiv
             }, modifier = Modifier.fillMaxSize())
         }
         if (!prepared) RemoteArtwork(api, video.optString("poster_url"), Modifier.fillMaxSize(), fit = true)
+        if (active && prepared && !expanded) CaptionOverlay(captions, position, Modifier.align(Alignment.BottomCenter)
+            .padding(horizontal = 8.dp).padding(bottom = 74.dp))
         if (error.isBlank()) VideoPlayerChrome(
             playing = playing, prepared = prepared, buffering = active && (!prepared || buffering),
             position = position, duration = duration, muted = muted,
@@ -115,6 +118,13 @@ fun FeedVideoCard(api: SocialnetApi, video: JSONObject, active: Boolean, onActiv
             onSeek = { player?.seekTo(it); position = it },
             onExpand = { player?.pause(); expanded = true },
         )
+        if (active && prepared && !expanded && captions.cues.isNotEmpty()) {
+            IconButton(onClick = { captions.toggle(!captions.enabled) }, modifier = Modifier.align(Alignment.TopEnd)
+                .background(Color.Black.copy(alpha = .4f), RoundedCornerShape(16.dp))) {
+                Icon(if (captions.enabled) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
+                    if (captions.enabled) "Скрыть субтитры" else "Показать субтитры", tint = Color.White)
+            }
+        }
         if (error.isNotBlank()) Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .75f)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(error, color = Color.White)
             TextButton(onClick = { headers = null; prepared = false; error = ""; retry++; onActivate() }) { Text("Повторить") }

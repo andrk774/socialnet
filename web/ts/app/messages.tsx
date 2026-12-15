@@ -1,6 +1,6 @@
 import { useChatDraft } from "./chatdraft.js";
 import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
-import { Translation, useChatTranslator } from "./chattranslate.js";
+import { useChatTranslator } from "./chattranslate.js";
 import { ImportantMessages } from "./important-messages.js";
 import { ReactionBar, useReactions } from "./message-reactions.js";
 import { translate as t, useLocale } from "./i18n.js";
@@ -11,6 +11,7 @@ import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
 import { VideoRecorder, PrivateVideo, VideoMessage, ChatGifts, chatServices, ServiceCard } from "./chatmedia.js";
 import { AIChatEntry } from "./ai-chat.js";
+import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
@@ -169,9 +170,10 @@ export function ChatPage({ id }: { id: number }) {
   const [search,setSearch]=useState("");
   const [showSearch,setShowSearch]=useState(false);
   const cloud=useChatDraft(id);
-  const translator=useChatTranslator();
   const [editText,setEditText]=useState("");
   const [miniApps,setMiniApps]=useState(false);
+  const cloudBox=useCloudBox();
+  const [showCloudBox,setShowCloudBox]=useState(false);
   const [attachMenu,setAttachMenu]=useState(false);
   const files=useChatFiles(id);
   const delivery=useRef<{payload:string;id:string}|null>(null);
@@ -347,12 +349,14 @@ export function ChatPage({ id }: { id: number }) {
   },[id,msgs===null]);
   const self = me()?.id;
   const encrypted=cloud.saved?.encrypted||msgs?.some(m=>m.encrypted);
+  const translator=useChatTranslator(id,self,!!encrypted);
   const readonly=cloud.saved?.channel&&cloud.saved.role==="member";
   const visibleMessages=(msgs??[]).filter(m=>!showSearch||!search||m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
 
   return (
     <section class="chat">
       <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
+      {translator.banner}
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
       {reactions.failed&&<button class="link" onClick={()=>void reactions.refresh()}>{t("chat.retryReactions")}</button>}
@@ -382,7 +386,7 @@ export function ChatPage({ id }: { id: number }) {
                   <strong>{m.reply.author||"#"+m.reply.author_id}</strong> {m.reply.snippet||t("chat.attachment")}
                 </button>)}
               {m.encrypted ? <em>Зашифрованное сообщение</em> : m.body && <ServiceCard body={m.body}/>}
-              {translator.pair&&m.body&&!encrypted&&!m.deleted_at&&!m.encrypted&&m.sender_id!==self&&<Translation pair={translator.pair} body={m.body}/>}
+              {translator.translation(m)}
               {m.attachments.map((a) => (
                 a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} message={m} sender={m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null} onReply={()=>{if(sending.current)return;setReply(m);if(editing)cancelEdit();}} /> :
                 a.kind === "video" ? <PrivateVideo key={a.id} url={a.url}/> :
@@ -437,11 +441,15 @@ export function ChatPage({ id }: { id: number }) {
         <AttachmentOption icon="photo" title="Фото" description="Из галереи устройства" action={()=>{photoInput.current?.click();setAttachMenu(false);}}/>
         <AttachmentOption icon="music" title="Музыка" description="Из вашей медиатеки" action={chooseMusic}/>
         <AttachmentOption icon="file" title="Файл" description="Документ с устройства" action={()=>{docInput.current?.click();setAttachMenu(false);}}/>
+        {!encrypted&&cloudBox&&<AttachmentOption icon="file" title="CloudBox" description="Ссылка на файл или папку" action={()=>{setShowCloudBox(true);setAttachMenu(false)}}/>}
         <AttachmentOption icon="grid" title="Мини-приложение" description="Из каталога SocialNet" action={()=>{setMiniApps(true);setAttachMenu(false);}}/>
         <AttachmentOption icon="grid" title="Сервис" description="Раздел SocialNet" action={()=>{setServicePicker(true);setAttachMenu(false);}}/>
         {conv?.peer&&<AttachmentOption icon="heart" title="Подарок" description="Для собеседника" action={()=>{setGiftPicker(true);setAttachMenu(false);}}/>}
         <AttachmentOption icon="nearby" title="Геопозиция" description="Добавить точку на карте" action={attachLocation}/>
       </div><p class="chat-picker-hint">Выбранное появится в черновике. Отправьте сообщение, когда будете готовы.</p></ChatDialog>}
+      {showCloudBox&&cloudBox&&!encrypted&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)} back={()=>{setShowCloudBox(false);setAttachMenu(true)}}>
+        <CloudBoxPicker base={cloudBox} draft={text} limit={4000} disabled={submitting} apply={value=>{setText(value);setShowCloudBox(false)}}/>
+      </ChatDialog>}
       {miniApps&&<ChatDialog title="Поделиться мини-приложением" close={()=>setMiniApps(false)} back={()=>{setMiniApps(false);setAttachMenu(true)}}>
         <ChatMiniApps select={value=>{setText(old=>old?old+"\n"+value:value);setMiniApps(false)}}/>
       </ChatDialog>}

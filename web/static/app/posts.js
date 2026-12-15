@@ -1,5 +1,7 @@
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
 import { usePostDraft } from "./postdraft.js";
+import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
+import { ChatDialog } from "./chatdialog.js";
 import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
@@ -70,6 +72,9 @@ export function Composer(props) {
     return h(PostEditor, { key: `${me()?.id}:${props.communityId ?? "personal"}`, ...props });
 }
 function PostEditor({ communityId, onPosted, compact = false }) {
+    const cloudBox = useCloudBox();
+    const [showCloudBox, setShowCloudBox] = useState(false);
+    const [editorVersion, setEditorVersion] = useState(0);
     const [place, setPlace] = useState(null);
     const [placePicker, setPlacePicker] = useState(false);
     const [advanced, setAdvanced] = useState(!compact);
@@ -184,6 +189,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             if (!await draft.pause())
                 return;
             const r = await post("/posts", body);
+            setEditorVersion(v => v + 1);
             setPlace(null);
             setText("");
             setPhotos([]);
@@ -218,7 +224,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             compact && me() && h(Avatar, { user: me(), size: 40 }),
             h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
             h("textarea", { id: "composer-text", disabled: busy, placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 })),
-        text.trim() && h(AIText, { text: text, apply: setText, publication: true }),
+        h(AIText, { key: editorVersion, text: text, apply: setText, publication: true, disabled: busy }),
         videos.length > 0 && h("ul", { class: "doc-list" }, videos.map(v => h("li", { key: v.id, class: "doc" },
             h(Icon, { name: "video" }),
             h("span", { class: "doc-name" }, v.title),
@@ -291,6 +297,8 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             h(LocationLink, { place: place }),
             h("button", { type: "button", class: "link", onClick: () => setPlace(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E")),
         placePicker && h(LocationPicker, { initial: place, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { setPlace(value); setPlacePicker(false); } }),
+        showCloudBox && cloudBox && h(ChatDialog, { title: "CloudBox", close: () => setShowCloudBox(false) },
+            h(CloudBoxPicker, { base: cloudBox, draft: text, limit: 10000, disabled: busy, apply: value => { setText(value); setShowCloudBox(false); } })),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
                 h("button", { type: "button", class: "ghost composer-attachment composer-live", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
@@ -323,6 +331,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                             h("option", { value: "200" }, "\u0441\u043A\u0440\u044B\u0442\u044C 200 \u043C"),
                             h("option", { value: "500" }, "\u0441\u043A\u0440\u044B\u0442\u044C 500 \u043C"),
                             h("option", { value: "1000" }, "\u0441\u043A\u0440\u044B\u0442\u044C 1 \u043A\u043C")))),
+                advanced && cloudBox && h("button", { type: "button", class: "ghost composer-attachment", style: "width:auto", "aria-haspopup": "dialog", disabled: busy, onClick: () => setShowCloudBox(true) }, "CloudBox"),
                 advanced && h("button", { title: "\u041E\u043F\u0440\u043E\u0441", "aria-label": "\u041E\u043F\u0440\u043E\u0441", type: "button", class: "ghost", "aria-pressed": !!poll, onClick: () => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false }) },
                     h(Icon, { name: "poll" })),
                 advanced && h("button", { title: "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", "aria-label": "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", type: "button", class: "ghost", "aria-pressed": when !== null, onClick: () => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null) },

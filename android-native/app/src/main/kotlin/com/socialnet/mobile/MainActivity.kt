@@ -52,14 +52,16 @@ data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<St
 data class Pending(val id:String,val text:String,val status:String,val error:String="")
 class MobileModel(app:Application):AndroidViewModel(app){
  private val sync=MobileSync.get(app)
- val api=sync.api
- val stickers=NativeStickerState(viewModelScope,api)
+ val api get()=sync.api
+ internal var savedAccounts by mutableStateOf(listOf<SavedAccount>())
+  private set
+ var stickers=NativeStickerState(viewModelScope,api);private set
  private var composerSticker by mutableStateOf<NativeSticker?>(null)
  var sticker:NativeSticker?
   get()=composerSticker
   set(value){composerSticker=value;saveComposer()}
- val realtime=RealtimeClient(api)
- internal val calls=CallController(app,api,viewModelScope)
+ var realtime=RealtimeClient(api);private set
+ internal var calls=CallController(app,api,viewModelScope);private set
  internal var newConversation by mutableStateOf<NewConversation?>(null)
  private fun resetCommunication(){calls.reset();newConversation=null}
  override fun onCleared(){resetCommunication();super.onCleared()}
@@ -206,7 +208,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
   android.widget.Toast.makeText(getApplication<Application>(),getApplication<Application>().getString(R.string.chat_queued,batch.size),android.widget.Toast.LENGTH_SHORT).show()
  }
 
- init { run {val cached=sync.cached();if(api.hasSession()&&cached.has("user")){
+ init { run {savedAccounts=sync.accounts();val cached=sync.cached();if(api.hasSession()&&cached.has("user")){
   val user=cached.getJSONObject("user");draftOwner=user.getLong("id");name=user.optString("first_name");ready=true;applyChats(cached.optJSONObject("chats")?:JSONObject());sync.schedule()
  }else if(api.hasSession()){identify();loadChats()} } }
  private fun run(block:suspend ()->Unit){if(busy)return;busy=true;error="";viewModelScope.launch{
@@ -214,7 +216,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
    if(e is ApiFailure && e.status==401){resetCommunication();ready=false;chats=emptyList();lines=emptyList();selected=null}
   }finally{busy=false}
  }}
- private suspend fun identify(){val u=api.request("/users/me",allowOffline=false);if(draftOwner!=u.getLong("id")){chats=emptyList();chatCursor=null;chatHistoryExtended=false};name=u.optString("first_name")+" "+u.optString("last_name");sync.activate(u);draftOwner=u.getLong("id");ready=true;sync.schedule()}
+ private suspend fun identify(){val u=api.request("/users/me",allowOffline=false);if(draftOwner!=u.getLong("id")){chats=emptyList();chatCursor=null;chatHistoryExtended=false};name=u.optString("first_name")+" "+u.optString("last_name");sync.activate(u);savedAccounts=sync.accounts();draftOwner=u.getLong("id");ready=true;sync.schedule()}
  private fun applyChats(data:JSONObject){val a=data.optJSONArray("items")?:JSONArray();chats=(0 until a.length()).map{i->
  val c=a.getJSONObject(i);val peer=c.optJSONObject("peer");Chat(c.getLong("id"),c.optString("title").ifBlank{peer?.let{it.optString("first_name")+" "+it.optString("last_name")}?:"Беседа"},c.optJSONObject("last_message")?.optString("body").orEmpty(),c.optInt("unread"),peer?.optString("avatar_url").orEmpty(),peer?.optString("username").orEmpty(),c.optString("kind"),c.optJSONObject("last_message")?.optString("created_at").orEmpty(),peer?.optLong("id")?:0,c.optLong("first_unread_id"),c.optJSONObject("last_message")?.optLong("id")?:0)}}
  private suspend fun loadChats(){val data=api.request("/conversations?limit=50",allowOffline=false);sync.cache("chats",data);val old=chats;applyChats(data);if(!chatHistoryExtended)chatCursor=data.pageCursor();if(data.pageCursor()!=null)chats=(chats+old.filter{it.id !in chats.map{c->c.id}}).distinctBy{it.id}}
@@ -289,6 +291,52 @@ class MobileModel(app:Application):AndroidViewModel(app){
   val intent=android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri,android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())?:"application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
   app.startActivity(intent)
  }
+ internal var switchingAccount by mutableStateOf(false)
+  private set
+ internal fun changeAccount(target: Long?) = run {
+  if (syncing || (target == null && !ready)) return@run
+  draftJob?.join()
+  val app = getApplication<Application>()
+  resetCommunication()
+  AutoDiagnostics.enable(app, false)
+  AutoDiagnostics.owner(app, "")
+  MusicSession.get(app).logout(preserveResume = true)
+  val previousReady = ready
+  switchingAccount = true
+  ready = false
+  try { sync.switchAccount(target) }
+  catch (e: Exception) { ready = previousReady; throw e }
+  finally { switchingAccount = false }
+  draftOwner = 0
+  chatCursor = null
+  chatHistoryExtended = false
+  syncProblem = ""
+  stickers.clear()
+  stickers = NativeStickerState(viewModelScope, api)
+  realtime = RealtimeClient(api)
+  calls = CallController(app, api, viewModelScope)
+  restoreComposer()
+  clearSelection()
+  name = ""
+  chats = emptyList()
+  lines = emptyList()
+  pending = emptyList()
+  selected = null
+  challenge = ""
+  authNotice = ""
+  draftError = ""
+  savedAccounts = sync.accounts()
+  if (target != null) {
+   val cached = sync.cached()
+   val user = cached.optJSONObject("user")
+   check(api.hasSession() && user?.optLong("id") == target) { "Сеанс завершён. Войдите в аккаунт снова." }
+   name = user.optString("first_name") + " " + user.optString("last_name")
+   draftOwner = target
+   applyChats(cached.optJSONObject("chats") ?: JSONObject())
+   ready = true
+   sync.schedule()
+  }
+ }
  fun logout()=run{AutoDiagnostics.enable(getApplication(),false);AutoDiagnostics.owner(getApplication(),"");resetCommunication();draftJob?.join();draftOwner=0;chatCursor=null;chatHistoryExtended=false;syncProblem="";stickers.clear();restoreComposer();MusicSession.get(getApplication()).logout();try{sync.logout()}finally{android.webkit.CookieManager.getInstance().removeAllCookies(null);android.webkit.CookieManager.getInstance().flush();android.webkit.WebStorage.getInstance().deleteAllData();ready=false;name="";chats=emptyList();lines=emptyList();pending=emptyList();selected=null;challenge=""}}
 
 }
@@ -322,9 +370,19 @@ class MainActivity:ProtectedActivity(){
  val widgetContext=LocalContext.current.applicationContext
  LaunchedEffect(vm.ready,vm.recordingOwner) {
   SocialWidget.reset(widgetContext)
-  if(vm.ready && vm.recordingOwner>0)AutoDiagnostics.owner(widgetContext,vm.recordingOwner.toString())
+  if(vm.ready && vm.recordingOwner>0) {
+   AutoDiagnostics.owner(widgetContext,vm.recordingOwner.toString())
+   AutoDiagnostics.startup(widgetContext,vm.recordingOwner)
+  }
  }
- if(!vm.ready){AuthScreen(vm,onMesh={mesh=true});return}
+ var accounts by remember { mutableStateOf(false) }
+ if (vm.switchingAccount) {
+  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+  return
+ }
+ if (accounts) AccountPicker(vm) { accounts = false }
+ if(!vm.ready){AuthScreen(vm,onMesh={mesh=true},onAccounts={accounts=true});return}
+ key(vm.api) {
  NotificationOnboarding()
  val lifecycle=LocalLifecycleOwner.current
  LaunchedEffect(lifecycle,vm.recordingOwner){
@@ -434,11 +492,12 @@ class MainActivity:ProtectedActivity(){
   }
  }else if(directory=="studio"){CreatorStudio(vm.api)
  }else if(directory=="assistant"){NativeAssistant(vm.api,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api)else NativeFeed(vm.api)}}else if(settings && vm.selected==null){
- SocialMenu(vm.name,vm.api,onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="calls")directory="calls" else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
+ SocialMenu(vm.name,vm.api,onAccounts={accounts=true},onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="calls")directory="calls" else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
  }else{
  ChatContent(vm,onAttach={pickerOwner=vm.recordingOwner;pickerChat=vm.selected?.id?:0;picker.launch(arrayOf("*/*"))})
  }
  }}
  }
  CallOverlay(vm)
+ }
 }

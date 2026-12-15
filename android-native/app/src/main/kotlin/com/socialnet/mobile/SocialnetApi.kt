@@ -14,11 +14,32 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONObject
 
 class ApiFailure(val status: Int, message: String) : Exception(message)
-class SocialnetApi(context: Context) {
- internal val screenCache=ScreenCache(context)
+class SocialnetApi(context: Context, internal val profile: String = "session") {
+ @Volatile private var retired = false
+ private fun requireActive() = check(!retired) { "Аккаунт изменился" }
+ internal suspend fun retire(persistSelection: () -> Unit) = lock.withLock {
+  // The native encrypted session belongs to this profile. Never import the next WebView's cookies.
+  if (prefs.getBoolean("web_shared", false)) sharedCookie()?.let { if (it != cookie) saveCookie(it) }
+  check(prefs.edit().remove("web_shared").commit())
+  withContext(Dispatchers.Main) {
+   val web = android.webkit.CookieManager.getInstance()
+   kotlinx.coroutines.suspendCancellableCoroutine<Unit> { done ->
+    web.removeAllCookies { done.resumeWith(Result.success(Unit)) }
+   }
+   web.flush()
+   android.webkit.WebStorage.getInstance().deleteAllData()
+  }
+  persistSelection()
+  retired = true
+  token = ""
+  cookie = ""
+  routedClient?.dispatcher?.cancelAll()
+ }
+
+ internal val screenCache=ScreenCache(context,profile)
  private val offlineRead=OfflineRead(screenCache::read,screenCache::write,screenCache::remove)
  private fun cachedRead(key:String,fetch:()->ByteArray)=offlineRead.get(key,fetch)
- private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+ private val prefs = context.getSharedPreferences(profile, Context.MODE_PRIVATE)
  private val cipher = LocalStorageCipher()
  private val binding = BuildConfig.SERVER_URL.toByteArray()
  private val lock = Mutex()
@@ -31,6 +52,7 @@ class SocialnetApi(context: Context) {
  private var routedClient:OkHttpClient?=null
  internal fun connectionKey()=proxySettings.selectedId()
  @Synchronized internal fun networkClient():OkHttpClient {
+  requireActive()
   val key=connectionKey()
   if(routedClient==null||clientKey!=key){
    routedClient?.connectionPool?.evictAll()
@@ -56,6 +78,7 @@ class SocialnetApi(context: Context) {
   return target.rawPath + (target.rawQuery?.let{"?"+it}?:"")
  }
  suspend fun mediaHeaders(url:String,forceRefresh:Boolean=false):Map<String,String> = withContext(Dispatchers.IO){lock.withLock{
+  requireActive()
   mediaPath(url)
   if(token.isEmpty()||forceRefresh)refresh()
   mapOf("Authorization" to "Bearer $token")
@@ -69,6 +92,7 @@ class SocialnetApi(context: Context) {
  }
  suspend fun prepareWebSession()=withContext(Dispatchers.IO){lock.withLock{refresh()}}
  private fun raw(path:String, body:JSONObject?=null, upload:RequestBody?=null, method:String?=null):JSONObject {
+  requireActive()
   val url=BuildConfig.SERVER_URL+"api/v1"+path
   val builder=Request.Builder().url(url)
   if(token.isNotEmpty()) builder.header("Authorization","Bearer "+token)
@@ -140,9 +164,17 @@ class SocialnetApi(context: Context) {
  }}
  private fun refresh(){try{token=raw("/auth/refresh",JSONObject()).getString("access_token")}catch(e:ApiFailure){if(e.status==401){token="";saveCookie("")};throw e}}
  suspend fun request(path:String,body:JSONObject?=null,allowOffline:Boolean=true):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+  requireActive()
   fun fetch():JSONObject{if(token.isEmpty())refresh();return try{raw(path,body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,body)}}
   if(body==null&&allowOffline)JSONObject(String(cachedRead("api:$path"){fetch().toString().toByteArray()},Charsets.UTF_8)) else fetch()
  }}
+ internal suspend fun updateLyrics(path: String, text: String): JSONObject {
+  val reply = update(path, JSONObject().put("text", text))
+  withContext(Dispatchers.IO) { lock.withLock {
+   if (!retired && hasSession()) screenCache.write("api:$path", reply.toString().toByteArray())
+  } }
+  return reply
+ }
  suspend fun update(path:String,body:JSONObject,method:String="PUT"):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   if(token.isEmpty())refresh()
   try{raw(path,body,method=method)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,body,method=method)}
@@ -156,6 +188,16 @@ class SocialnetApi(context: Context) {
   raw("/conversations/$conversation/read",JSONObject().put("up_to",message))
   true
  }}
+ internal suspend fun reportHealth(owner: String, version: Int, crash: Boolean, allowed: () -> Boolean) =
+  withContext(Dispatchers.IO) { lock.withLock {
+   if (!hasSession() || !allowed()) return@withLock false
+   if (token.isEmpty()) refresh()
+   if (raw("/users/me").getString("id") != owner || !allowed()) return@withLock false
+   raw("/users/me/android-health", JSONObject()
+    .put("channel", UpdatePolicy.channel(BuildConfig.DEBUG))
+    .put("versionCode", version).put("status", if (crash) "crash" else "ok").put("consent", true))
+   true
+  } }
  // Keep identity validation, duplicate lookup and submission under the same session lock.
  // Never use offline cache for this delivery acknowledgement.
  suspend fun deliverDiagnostic(owner:String,id:String,subject:String,body:String,enabled:()->Boolean):Boolean=withContext(Dispatchers.IO){lock.withLock{
@@ -220,11 +262,11 @@ class SocialnetApi(context: Context) {
    check(total>0&&(length<0||total==length)){"Загрузка прервана"}
   }}finally{cancellation.cancel()}
  }
- suspend fun uploadFile(path:String,file:java.io.File,mime:String,title:String,progress:(Int)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+ suspend fun uploadFile(path:String,file:java.io.File,mime:String,title:String,autoCaptions:Boolean=false,progress:(Int)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   require(path=="/media"||path=="/videos")
   val job=kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
   val payload=object:RequestBody(){override fun contentType()=mime.toMediaType();override fun contentLength()=file.length();override fun writeTo(sink:okio.BufferedSink){file.inputStream().use{input->val buffer=ByteArray(65536);var sent=0L;while(true){if(!job.isActive)throw java.io.InterruptedIOException("Загрузка отменена");val n=input.read(buffer);if(n<0)break;sink.write(buffer,0,n);sent+=n;progress((sent*100/file.length().coerceAtLeast(1)).toInt())}}}}
-  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("title",title).addFormDataPart("file",file.name,payload).build()
+  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("title",title).apply{if(path=="/videos")addFormDataPart("auto_captions",autoCaptions.toString())}.addFormDataPart("file",file.name,payload).build()
   if(token.isEmpty())refresh()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}

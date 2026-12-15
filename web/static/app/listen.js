@@ -271,7 +271,9 @@ export function ListenControls(props) {
                 const ballot = action === "room" ? { track: current, ids: candidates.map(t => t.id) } : undefined;
                 if (ballot && ballot.track !== v.tracks[v.index].id)
                     return;
-                const { revision } = await save(v, sharing, saved?.revision, ballot?.ids);
+                // Opening or closing a ballot must not take over another device.
+                const revisionBefore = session?.kind === "source" ? session.revision : saved?.revision;
+                const { revision } = await save(v, sharing, revisionBefore, ballot?.ids);
                 if (seq !== generation.current)
                     return;
                 if (saved)
@@ -294,6 +296,14 @@ export function ListenControls(props) {
     const saved = data?.state, track = saved?.tracks[saved.index];
     const label = session?.kind === "guest" ? "Слушаем вместе · " + session.friend.name :
         session?.sharing ? "В эфире для друзей" : session ? "Синхронизация включена" : "Слушать вместе · Мои устройства";
+    const roomOptions = candidates.length >= 2 ? h("details", null,
+        h("summary", null, session ? "Новое голосование" : "Комната с голосованием"),
+        h("p", null, "\u0414\u043E \u0441\u043C\u0435\u043D\u044B \u0442\u0440\u0435\u043A\u0430 \u0434\u0440\u0443\u0437\u044C\u044F \u0443\u0432\u0438\u0434\u044F\u0442 \u044D\u0442\u0438 \u0432\u0430\u0440\u0438\u0430\u043D\u0442\u044B. \u041B\u0438\u0434\u0435\u0440 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0441\u0442\u0430\u043D\u0435\u0442 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u043C \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438."),
+        h("ol", null, candidates.map(t => h("li", { key: t.id },
+            t.artist,
+            " \u2014 ",
+            t.title))),
+        h("button", { class: "ghost", disabled: busy, onClick: () => void run("room") }, session ? "Начать голосование" : "Открыть комнату и голосование")) : props.queue.length > 0 && h("small", null, "\u0414\u043B\u044F \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u0435\u0449\u0451 \u0434\u0432\u0430 \u0440\u0430\u0437\u043D\u044B\u0445 \u0442\u0440\u0435\u043A\u0430.");
     return h(Fragment, null,
         h("button", { type: "button", class: "link", "aria-haspopup": "dialog", disabled: busy, onClick: () => {
                 setOpen(true);
@@ -317,6 +327,9 @@ export function ListenControls(props) {
                             " \u00B7 ",
                             o.votes)),
                         h("small", null, "\u041F\u0435\u0440\u0432\u044B\u043C \u0438\u0434\u0451\u0442 \u043B\u0438\u0434\u0435\u0440. \u041F\u0440\u0438 \u0440\u0430\u0432\u0435\u043D\u0441\u0442\u0432\u0435 \u0433\u043E\u043B\u043E\u0441\u043E\u0432 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u043F\u043E\u0440\u044F\u0434\u043E\u043A.")),
+                    session.kind === "source" && session.sharing && (ballot ?
+                        h("button", { class: "link", disabled: busy, onClick: () => void run("share") }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u0435 \u0438 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u044D\u0444\u0438\u0440") :
+                        roomOptions),
                     h("button", { class: "ghost", disabled: busy, onClick: () => void run("stop") }, session.kind === "guest" ? "Выйти из сеанса" : "Отключить синхронизацию")) : h(Fragment, null,
                     h("strong", null, "\u041C\u043E\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"),
                     h("small", null, "\u0421\u043E\u0445\u0440\u0430\u043D\u044F\u0439\u0442\u0435 \u043F\u043E\u0437\u0438\u0446\u0438\u044E \u0438 \u0434\u043E 200 \u0442\u0440\u0435\u043A\u043E\u0432, \u043F\u043E\u043A\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u0430 \u043D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435. \u041D\u0430 \u0434\u0440\u0443\u0433\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \u00AB\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0437\u0434\u0435\u0441\u044C\u00BB."),
@@ -363,15 +376,7 @@ export function ListenControls(props) {
                     h("strong", null, "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435"),
                     h("small", null, "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044E \u0441 \u0434\u0440\u0443\u0437\u044C\u044F\u043C\u0438, \u0447\u0442\u043E\u0431\u044B \u043E\u043D\u0438 \u0432\u0438\u0434\u0435\u043B\u0438 \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u0442\u0440\u0435\u043A \u0438 \u043C\u043E\u0433\u043B\u0438 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u044C\u0441\u044F. \u041E\u0447\u0435\u0440\u0435\u0434\u044C \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F \u043B\u0438\u0447\u043D\u043E\u0439. \u0421\u0435\u0430\u043D\u0441 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0441\u044F \u043F\u0440\u0438 \u0441\u043A\u0440\u044B\u0442\u0438\u0438 \u0432\u043A\u043B\u0430\u0434\u043A\u0438."),
                     h("button", { class: "ghost", disabled: busy || !props.queue.length, onClick: () => void run("share") }, "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0434\u043B\u044F \u0434\u0440\u0443\u0437\u0435\u0439"),
-                    candidates.length >= 2 && h("details", null,
-                        h("summary", null, "\u041A\u043E\u043C\u043D\u0430\u0442\u0430 \u0441 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u0435\u043C"),
-                        h("p", null, "\u0414\u043E \u0441\u043C\u0435\u043D\u044B \u0442\u0440\u0435\u043A\u0430 \u0434\u0440\u0443\u0437\u044C\u044F \u0442\u0430\u043A\u0436\u0435 \u0443\u0432\u0438\u0434\u044F\u0442 \u044D\u0442\u0438 \u0432\u0430\u0440\u0438\u0430\u043D\u0442\u044B. \u041B\u0438\u0434\u0435\u0440 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0441\u0442\u0430\u043D\u0435\u0442 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u043C \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438."),
-                        h("ol", null, candidates.map(t => h("li", { key: t.id },
-                            t.artist,
-                            " \u2014 ",
-                            t.title))),
-                        h("button", { class: "ghost", disabled: busy, onClick: () => void run("room") }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u043E\u043C\u043D\u0430\u0442\u0443 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u0435")),
-                    props.queue.length > 0 && candidates.length < 2 && h("small", null, "\u0414\u043B\u044F \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u0435\u0449\u0451 \u0434\u0432\u0430 \u0440\u0430\u0437\u043D\u044B\u0445 \u0442\u0440\u0435\u043A\u0430."),
+                    roomOptions,
                     !props.queue.length && h("small", { class: "muted" }, "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0440\u0435\u043A \u0432 \u043F\u043B\u0435\u0435\u0440\u0435."),
                     data?.friends.map(f => h("button", { key: f.id, class: "ghost", disabled: busy, onClick: () => void run(f) },
                         "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0441 \u0434\u0440\u0443\u0433\u043E\u043C \u00B7 ",

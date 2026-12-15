@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -51,7 +52,22 @@ func (s *Server) androidStatus(w http.ResponseWriter, r *http.Request) {
 		releaseError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"current": status.Current, "draft": status.Draft, "ecosystem": store.Portal != ""})
+	var rollout *androidRollout
+	if status.Current != nil {
+		local, err := store.Published(status.Current.Channel)
+		if err != nil {
+			releaseError(w, err)
+			return
+		}
+		if local != nil && local.SHA == status.Current.SHA {
+			rollout, err = s.androidRolloutStatus(r.Context(), local.SHA)
+			if err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"rollout": rollout, "current": status.Current, "draft": status.Draft, "ecosystem": store.Portal != ""})
 }
 func (s *Server) androidStage(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, antivirus.MaxBytes+(64<<10))
@@ -77,6 +93,7 @@ func (s *Server) androidCommit(w http.ResponseWriter, r *http.Request) {
 		SHA     string `json:"sha256"`
 		Notes   string `json:"notes"`
 		Discard bool   `json:"discard"`
+		Percent *int   `json:"percent"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -86,7 +103,21 @@ func (s *Server) androidCommit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "apk_notes", "Укажите описание до 280 символов и хеш проверенного файла.")
 		return
 	}
-	a, err := s.releases().Commit(r.Context(), chi.URLParam(r, "channel"), in.SHA, in.Notes, in.Discard)
+	percent := 100
+	if in.Percent != nil {
+		percent = *in.Percent
+	}
+	if percent < 0 || percent > 100 {
+		writeError(w, 422, "apk_percent", "Укажите долю от 0 до 100 %.")
+		return
+	}
+	store := s.releases()
+	store.BeforePublish = func(ctx context.Context, a androidrelease.Release) error {
+		_, err := s.store.Pool().Exec(ctx, `INSERT INTO android_rollouts(sha256,percent) VALUES ($1,$2)
+      ON CONFLICT(sha256) DO UPDATE SET percent=$2,revision=android_rollouts.revision+1`, a.SHA, percent)
+		return err
+	}
+	a, err := store.Commit(r.Context(), chi.URLParam(r, "channel"), in.SHA, in.Notes, in.Discard)
 	if err != nil {
 		releaseError(w, err)
 		return
@@ -94,5 +125,7 @@ func (s *Server) androidCommit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"release": a, "published": !in.Discard})
 }
 func (s *Server) androidDownload(w http.ResponseWriter, r *http.Request) {
-	s.releases().Serve(w, r, chi.URLParam(r, "file"))
+	store := s.releases()
+	store.AllowDownload = s.allowAndroidDownload
+	store.Serve(w, r, chi.URLParam(r, "file"))
 }

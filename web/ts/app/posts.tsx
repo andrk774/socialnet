@@ -1,5 +1,7 @@
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
 import { usePostDraft } from "./postdraft.js";
+import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
+import { ChatDialog } from "./chatdialog.js";
 import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
@@ -77,6 +79,9 @@ export function Composer(props:ComposerProps) {
   return <PostEditor key={`${me()?.id}:${props.communityId??"personal"}`} {...props}/>;
 }
 function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
+  const cloudBox=useCloudBox();
+  const [showCloudBox,setShowCloudBox]=useState(false);
+  const [editorVersion,setEditorVersion]=useState(0);
   const [place,setPlace] = useState<ContentLocation|null>(null);
   const [placePicker,setPlacePicker] = useState(false);
   const [advanced, setAdvanced] = useState(!compact);
@@ -160,6 +165,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
     try {
       if(!await draft.pause())return;
       const r = await post<Post | Scheduled>("/posts", body);
+      setEditorVersion(v=>v+1);
       setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
       setAudience("everyone"); setPicked([]); setHideEnds("200");
       await draft.clear();
@@ -178,7 +184,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       <textarea id="composer-text" disabled={busy} placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
       </div>
-      {text.trim()&&<AIText text={text} apply={setText} publication/>}
+      <AIText key={editorVersion} text={text} apply={setText} publication disabled={busy}/>
       {videos.length > 0 && <ul class="doc-list">{videos.map(v=><li key={v.id} class="doc"><Icon name="video"/><span class="doc-name">{v.title}</span><button type="button" class="icon-btn" aria-label={`Убрать видео ${v.title}`} onClick={()=>setVideos(videos.filter(x=>x.id!==v.id))}>×</button></li>)}</ul>}
       {videos.length===1&&!when&&!communityId&&audience==="everyone"&&<label><input type="checkbox" checked={trial} onChange={e=>setTrial(e.currentTarget.checked)}/> Пробный показ на 24 часа. В ленте клип увидит новая аудитория. По прямой ссылке доступен всем. Затем появится у подписчиков. Нужен свой открытый клип до 3 минут.</label>}
       {videoPicker && <PostVideoPicker selected={videos} close={()=>setVideoPicker(false)} choose={v=>{setVideos([...videos,v]);setVideoPicker(false);}}/>}
@@ -264,6 +270,9 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       </div>
       {place && <div class="geo-attached"><LocationLink place={place}/><button type="button" class="link" onClick={()=>setPlace(null)}>Убрать место</button></div>}
       {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
+      {showCloudBox&&cloudBox&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)}>
+        <CloudBoxPicker base={cloudBox} draft={text} limit={10000} disabled={busy} apply={value=>{setText(value);setShowCloudBox(false)}}/>
+      </ChatDialog>}
       <div class="composer-bar">
         <div class="composer-tools">
           <button type="button" class="ghost composer-attachment" title="Прикрепить трансляцию" aria-label="Прикрепить трансляцию" aria-expanded={livePicker} disabled={liveId!==null} onClick={()=>setLivePicker(!livePicker)}><Icon name="video"/><span>Эфир</span></button>
@@ -283,6 +292,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
               <option value="500">скрыть 500 м</option><option value="1000">скрыть 1 км</option>
             </select></span>
           </span>
+          {advanced&&cloudBox&&<button type="button" class="ghost composer-attachment" style="width:auto" aria-haspopup="dialog" disabled={busy} onClick={()=>setShowCloudBox(true)}>CloudBox</button>}
           {advanced && <button title="Опрос" aria-label="Опрос" type="button" class="ghost" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false })}><Icon name="poll"/></button>}
           {advanced && <button title="Отложить" aria-label="Отложить" type="button" class="ghost" aria-pressed={when !== null} onClick={() => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null)}><Icon name="calendar"/></button>}
           {!communityId && advanced && (

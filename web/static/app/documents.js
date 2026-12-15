@@ -2,8 +2,10 @@ import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fileSize, get, patch, saveFile, upload } from "./api.js";
 import { Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
+import { useCloudBox } from "./cloudbox.js";
 import { useMe } from "./session.js";
 export function DocumentsPage() {
+    const cloudBox = useCloudBox();
     const limit = useMe()?.plus ? 100 : 50;
     const [q, setQ] = useState(""), [search, setSearch] = useState(""), [kind, setKind] = useState("all"), [busy, setBusy] = useState(false), [error, setError] = useState(null), [loading, setLoading] = useState(false);
     useEffect(() => { const timer = setTimeout(() => setSearch(q.trim()), 250); return () => clearTimeout(timer); }, [q]);
@@ -63,6 +65,7 @@ export function DocumentsPage() {
                 h("h1", null,
                     "\u0424\u0430\u0439\u043B\u044B ",
                     data && h("small", { class: "muted" }, data.total)),
+                cloudBox && h("a", { class: "link", href: cloudBox.href, target: "_blank", rel: "noopener noreferrer" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C CloudBox \u2197"),
                 h("label", { class: "primary file-btn" },
                     busy ? "Загружаем…" : "Загрузить файл",
                     h("input", { type: "file", multiple: true, class: "sr-only", disabled: busy, "aria-label": "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0444\u0430\u0439\u043B", accept: ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.epub,.djvu,.rtf,.txt,.md,.csv,.zip,.rar,.7z,.gz,.gif", onChange: e => { void add(e.currentTarget.files); e.currentTarget.value = ""; } }))),

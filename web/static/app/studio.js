@@ -64,6 +64,7 @@ function Retention({ video: v }) {
             v.converted));
 }
 export function Studio() {
+    const creator = useMe();
     const [cid, group] = useState(0), [area, search] = useState("");
     const data = useLoad(() => get("/studio?area=" + encodeURIComponent(area) + (cid ? "&community=" + cid : "")), [cid, area]);
     const { busy, result, send } = useAction(data.reload);
@@ -74,7 +75,8 @@ export function Studio() {
             h("header", null,
                 h("h1", null, "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F \u0438 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438"),
                 h("a", { href: "/studio" }, "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0430\u0432\u0442\u043E\u0440\u0430"),
-                h("a", { href: "/statistics" }, "\u041F\u043E \u0434\u0430\u0442\u0430\u043C")),
+                h("a", { href: "/statistics" }, "\u041F\u043E \u0434\u0430\u0442\u0430\u043C"),
+                creator && h("a", { href: "/digital?author=" + creator.id }, "\u0422\u043E\u0432\u0430\u0440\u044B \u0438 \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438")),
             h("label", null,
                 "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438",
                 h("select", { value: cid, onChange: e => group(+e.currentTarget.value) },

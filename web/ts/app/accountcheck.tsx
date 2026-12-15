@@ -1,3 +1,4 @@
+import {FamilyControls} from "./family.js";
 import {h} from "../vendor/preact/index.js";
 import {useState} from "../vendor/preact/hooks.js";
 import {get, Page, patch, Self} from "./api.js";
@@ -8,6 +9,7 @@ import {ErrorLine,Loading,useLoad} from "./ui.js";
 interface SecurityEntry {id:number;type:string;user_agent:string;ip?:string;created_at:string}
 interface Privacy {profile_visibility:string;online_visibility:string;friends_visibility:string;message_privacy:string;searchable:boolean}
 const events:Record<string,string>={
+ family_invite:"Приглашение в семью", family_accept:"Подключена семейная защита", family_mode:"Изменён режим защиты семьи", family_leave:"Завершена семейная связь",
  register:"Регистрация",login:"Вход",login_failed:"Неудачная попытка входа",login_new_device:"Вход с нового устройства",
  email_verified:"Почта подтверждена",password_reset:"Сброс пароля",password_changed:"Изменение пароля",
  qr_login_approved:"Подтверждён вход по QR-коду",identity_linked:"Связан сервис входа",backup_code_used:"Использован резервный код",
@@ -45,6 +47,7 @@ async function downloadData(id:number){
 }
 export function AccountCheck(){
  const me=useMe()!;
+ const [familyOpen,showFamily]=useState(false);
  const [show,expand]=useState(false),[busy,wait]=useState(false),[error,fail]=useState<unknown>(null),[note,say]=useState("");
  const status=useLoad(()=>Promise.all([
   get<Self&{privacy:Privacy}>("/users/me"),get<SecurityMethods>("/users/me/security-methods"),
@@ -77,6 +80,8 @@ export function AccountCheck(){
  {account.privacy.message_privacy==="everyone"&&<li><a href="/settings?tab=privacy">Ограничить сообщения от незнакомых людей</a></li>}
  </ul>}
  <details onToggle={e=>expand(e.currentTarget.open)}><summary>История входов и изменений</summary>{show&&<History/>}</details>
+ <details onToggle={e=>showFamily(e.currentTarget.open)}><summary>Семейные аккаунты и родительский контроль</summary>
+ {familyOpen&&<FamilyControls key={me.id}/>}</details>
  <details><summary>Семейный режим приватности</summary>
  <p>Скрыть аккаунт из поиска. Ограничить открытые профиль, список друзей, статус в сети и сообщения кругом друзей. Более строгие ограничения сохранятся. Владелец может изменить настройки в любое время.</p>
  <button class="ghost" disabled={busy} onClick={()=>void apply(true)}>Применить ограничения</button> <a href="/settings?tab=privacy">Настроить вручную</a></details>

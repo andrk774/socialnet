@@ -1,4 +1,5 @@
 import { ProfileBadges, MusicStatus, ShowcaseActions } from "./profileshowcase.js";
+import { ProfileSupport } from "./supportcoins.js";
 import { ProfileMedia } from "./profilemedia.js";
 import { ProfileDetails, ProfileActions } from "./profiledetails.js";
 import { ProfileCover, ProfileMotion } from "./profilecover.js";
@@ -54,7 +55,7 @@ export function ProfilePage({ username }) {
                 h("h1", null,
                     fullName(u),
                     h(AccountBadge, { id: u.id }),
-                    u.plus && h("span", { class: "plus-badge", title: "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u00AB\u041F\u043B\u044E\u0441\u00BB" }, "\u041F\u043B\u044E\u0441")),
+                    u.plus && h("span", { class: "plus-badge", title: "SocialNet Premium \u00B7 \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u00AB\u041F\u043B\u044E\u0441\u00BB" }, "\u041F\u043B\u044E\u0441")),
                 h("p", { class: "muted" },
                     "@",
                     u.username,
@@ -70,6 +71,7 @@ export function ProfilePage({ username }) {
                 u.relationship.can_write && h("button", { class: "ghost", onClick: () => startCall(u) }, "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C"),
                 h(ReportButton, { target: { type: "user", id: u.id }, cls: "ghost" })))),
         h(ErrorLine, { error: error || showcase.error }),
+        !u.closed && h(ProfileSupport, { key: u.id, person: u, self: rel === "self" }),
         rel === "self" && view && h(ShowcaseActions, { id: u.id, plus: !!u.plus, view: view, reload: showcase.reload }),
         (view?.settings.blocks ?? ["about", "media", "reviews"]).map(block => {
             switch (block) {

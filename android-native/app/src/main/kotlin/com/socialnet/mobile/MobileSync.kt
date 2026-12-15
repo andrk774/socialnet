@@ -5,6 +5,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.work.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,11 +21,45 @@ import java.util.concurrent.TimeUnit
 // Mango outbox model adapted to socialnet: durable client ID, ACK before removal,
 // classified retries, account isolation and server reconciliation.
 class MobileSync private constructor(private val context:Context){
- val api=SocialnetApi(context)
  private val cipher=LocalStorageCipher("socialnet_outbox_v1")
  private val mutex=Mutex()
  private val root=File(context.filesDir,"mobile-sync").apply{mkdirs()}
- private var active:Long=runCatching{read("active").optLong("id")}.getOrDefault(0)
+ private val selection = runCatching { read("active") }.getOrElse { JSONObject() }
+ private var active = selection.optLong("id")
+ var api by mutableStateOf(SocialnetApi(context, selection.optString("profile", "session")))
+  private set
+ private var saved = selection.optJSONObject("accounts") ?: JSONObject()
+ private fun persistSelection(id: Long, profile: String, entries: JSONObject) {
+  write("active", JSONObject().put("id", id).put("profile", profile).put("accounts", entries))
+ }
+ internal suspend fun accounts() = withContext(Dispatchers.IO) { mutex.withLock {
+  saved.keys().asSequence().mapNotNull { key ->
+   val id = key.toLongOrNull()?.takeIf { it > 0 && it != active } ?: return@mapNotNull null
+   SavedAccount(id, saved.getJSONObject(key).getString("label"))
+  }.sortedBy { it.label }.toList()
+ } }
+ internal suspend fun switchAccount(target: Long?) = withContext(Dispatchers.IO) { mutex.withLock {
+  val next = if (target == null) "session-" + UUID.randomUUID() else {
+   require(target > 0 && target != active)
+   saved.getJSONObject(target.toString()).getString("profile")
+  }
+  val entries = JSONObject(saved.toString())
+  if (active > 0 && api.hasSession()) {
+   val user = state().getJSONObject("user")
+   val label = listOf(user.optString("first_name"), user.optString("last_name"),
+    user.optString("username").takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty())
+    .filter { it.isNotBlank() }.joinToString(" ").ifBlank { "#$active" }
+   entries.put(active.toString(), JSONObject().put("profile", api.profile).put("label", label))
+  }
+  entries.remove(target?.toString().orEmpty())
+  FirebasePush.disconnect(context)
+  BackgroundNotifications.clear(context)
+  File(context.cacheDir, "shared").listFiles()?.forEach { it.delete() }
+  api.retire { persistSelection(target ?: 0L, next, entries) }
+  active = target ?: 0L
+  saved = entries
+  api = SocialnetApi(context, next)
+ } }
  private val policy=RetryPolicy()
  private val outboxChanges=kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity=1,onBufferOverflow=kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
  internal suspend fun watchOutbox(onChange:suspend ()->Unit){outboxChanges.collect{onChange()}}
@@ -45,7 +82,14 @@ class MobileSync private constructor(private val context:Context){
  private fun state()=read(key())
  private fun queue(s:JSONObject)=s.optJSONArray("queue")?:JSONArray().also{s.put("queue",it)}
  suspend fun activate(user:JSONObject)=withContext(Dispatchers.IO){mutex.withLock{
-  active=user.getLong("id");write("active",JSONObject().put("id",active));val s=state();s.put("user",user);write(key(),s)
+  val id = user.getLong("id")
+  require(id > 0)
+  val s = read("account-$id")
+  s.put("user", user)
+  write("account-$id", s)
+  saved.remove(id.toString())
+  persistSelection(id, api.profile, saved)
+  active = id
   FirebasePush.schedule(context)
  }}
  suspend fun cached():JSONObject=withContext(Dispatchers.IO){mutex.withLock{if(active>0)state() else JSONObject()}}
@@ -218,7 +262,7 @@ class MobileSync private constructor(private val context:Context){
  suspend fun hasPending():Boolean=withContext(Dispatchers.IO){mutex.withLock{if(active<=0)false else {val q=queue(state());(0 until q.length()).any{q.getJSONObject(it).optString("status")=="pending"}}}}
  suspend fun logout()=withContext(Dispatchers.IO){mutex.withLock{try{FirebasePush.disconnect(context);api.logout()}finally{
   BackgroundNotifications.clear(context)
-  if(active>0){file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;file("active").delete();File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
+  if(active>0){file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;persistSelection(0, api.profile, saved);File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
  }}}
  fun schedule(){
   val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

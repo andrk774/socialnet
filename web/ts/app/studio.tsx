@@ -38,13 +38,14 @@ function Retention({video:v}:{video:Video}){
  <small>Подписались за сутки после просмотра · {v.converted}</small></section>;
 }
 export function Studio(){
+ const creator=useMe();
  const [cid,group]=useState(0),[area,search]=useState("");
  const data=useLoad(()=>get<Data>("/studio?area="+encodeURIComponent(area)+(cid?"&community="+cid:"")),[cid,area]);
  const {busy,result,send}=useAction(data.reload);
  const d=data.data,rows=d?.posts??[];
  const sum=(field:"reach"|"likes"|"comments"|"shares")=>rows.reduce((total,row)=>total+row[field],0);
  return <div class="sn-studio">
- <section><header><h1>Аудитория и публикации</h1><a href="/studio">Кабинет автора</a><a href="/statistics">По датам</a></header>
+ <section><header><h1>Аудитория и публикации</h1><a href="/studio">Кабинет автора</a><a href="/statistics">По датам</a>{creator&&<a href={"/digital?author="+creator.id}>Товары и платные подписки</a>}</header>
  <label>Публикации<select value={cid} onChange={e=>group(+e.currentTarget.value)}><option value="0">Личные записи</option>{d?.groups?.map(g=><option value={g.id}>{g.name}</option>)}</select></label>
  <div class="sn-summary">{(["reach","likes","comments","shares"] as const).map((k,i)=><div><b>{sum(k).toLocaleString("ru")}</b>{["Просмотры","Реакции","Комментарии","Пересылки"][i]}</div>)}</div>
  <small>Последние 100 записей. Просмотры считаются по уникальным зрителям каждой записи. Удержание клипов за 30 дней. Досмотром считается воспроизведение от 95% ролика.</small></section>

@@ -75,10 +75,30 @@ let localSignOut = false;
 const signOutKey = "sn-session-signed-out";
 function explicitlySignedOut() { try { return localSignOut || localStorage.getItem(signOutKey) === "1"; } catch { return localSignOut; } }
 function rememberSignOut(value: boolean) { localSignOut = value; try { if (value) localStorage.setItem(signOutKey, "1"); else localStorage.removeItem(signOutKey); } catch { /* storage may be unavailable */ } }
-function acceptLogin(t: string) { rememberSignOut(false); setToken(t); }
+const accountKey="sn-account-changed";
+function readAccountVersion(){try{return localStorage.getItem(accountKey)}catch{return null}}
+let accountVersion=readAccountVersion();
+function accountChanged(){
+  try{
+    localStorage.removeItem("sn-offline-owner");
+    localStorage.setItem(accountKey,String(Date.now())+"-"+Math.random());
+    accountVersion=readAccountVersion();
+  }catch{/* Browser storage can be disabled. */}
+}
+function acceptLogin(t: string) { rememberSignOut(false); accountChanged(); setToken(t); }
 // Called only by the completion document emitted after a verified OIDC login.
 // It enables normal HttpOnly-cookie restoration; it does not grant a session.
-export function completeProviderLogin() { rememberSignOut(false); }
+export function completeProviderLogin() { rememberSignOut(false); accountChanged(); }
+function syncAccount(){
+  if(accountVersion!==readAccountVersion()){
+    setToken(null);
+    window.location.replace("/");
+  }
+}
+if(typeof window!=="undefined"){
+  window.addEventListener("storage",e=>{if(e.key===accountKey)syncAccount()});
+  window.addEventListener("pageshow",e=>{if(e.persisted)syncAccount()});
+}
 if (typeof window !== "undefined") window.addEventListener("storage", e => { if (e.key === signOutKey && e.newValue === "1") setToken(null); });
 let refreshing: Promise<boolean> | null = null;
 const listeners = new Set<(signedIn: boolean) => void>();
@@ -112,6 +132,7 @@ export async function withSessionDeadline<T>(operation: (signal: AbortSignal) =>
 
 export function refresh(): Promise<boolean> {
   const rotate = async (signal: AbortSignal) => {
+      if(accountVersion!==readAccountVersion()){syncAccount();return false}
       if (explicitlySignedOut()) { setToken(null); return false; }
       const revision = authRevision;
       const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin", signal });
@@ -136,6 +157,7 @@ export function refresh(): Promise<boolean> {
 }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown, retry = true, signal?: AbortSignal): Promise<T> {
+  const accountAtStart=accountVersion;
   const headers: Record<string, string> = {};
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -153,7 +175,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   // Consume the rejected response before retrying. Leaving its body unread
   // keeps the original request alive even after the retry succeeds.
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-    if (await refresh()) return api<T>(method, path, body, false, signal);
+    if (accountAtStart===accountVersion && await refresh() && accountAtStart===accountVersion && accountAtStart===readAccountVersion()) return api<T>(method, path, body, false, signal);
   }
   if (!res.ok) {
     const e = (data as ApiErrorBody | null)?.error;
@@ -201,6 +223,7 @@ export async function qrLoginPoll(id: string, poll_token: string): Promise<boole
 
 export async function logout() {
   rememberSignOut(true);
+  try{localStorage.removeItem("sn-offline-owner")}catch{}
   let redirect = "";
   try { try { const result = await api<{url:string}>("POST", "/auth/oidc/logout"); redirect=result.url; } catch { await api("POST", "/auth/logout"); } } finally {
     setToken(null);

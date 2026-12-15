@@ -1,7 +1,8 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fetchBlob, get, post, upload } from "./api.js";
-import { ErrorLine, RichText } from "./ui.js";
+import { coins } from "./coins.js";
+import { ErrorLine, RichText, Loading, useLoad } from "./ui.js";
 import { Icon } from "./shellparts.js";
 export function PrivateVideo({ url }) {
     const [src, setSrc] = useState("");
@@ -172,48 +173,60 @@ export function VideoRecorder({ done, close }) {
             h("button", { class: "ghost", onClick: close }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
         h("small", { class: "muted" }, "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u0438\u0435 \u0434\u043E\u0431\u0430\u0432\u0438\u0442 \u0432\u0438\u0434\u0435\u043E \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F."));
 }
-export function ChatGifts({ recipient, close }) {
-    const [items, setItems] = useState([]);
+export function ChatGifts({ recipient, username, close, onSent }) {
+    const catalog = useLoad(() => get("/gifts/catalog"), []);
     const [gift, setGift] = useState(null);
     const [text, setText] = useState("");
+    const [anonymous, setAnonymous] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [sent, setSent] = useState(false);
+    const [balance, setBalance] = useState(null);
     const [error, setError] = useState(null);
-    const key = useRef(crypto.randomUUID());
+    const [key] = useState(() => crypto.randomUUID());
     const locked = useRef(false);
     const payload = useRef(null);
-    useEffect(() => { void get("/gifts/catalog").then(r => setItems(r.items || []), setError); }, []);
-    async function send() { if (!gift || locked.current)
-        return; locked.current = true; setBusy(true); setError(null); payload.current ??= { gift_id: gift.id, message: text, anonymous: false, idempotency_key: key.current }; try {
-        await post(`/users/${recipient}/gifts`, payload.current);
-        setSent(true);
+    async function send() {
+        if (!gift || locked.current)
+            return;
+        locked.current = true;
+        setBusy(true);
+        setError(null);
+        payload.current ??= { gift_id: gift.id, message: text, anonymous, idempotency_key: key };
+        try {
+            const receipt = await post(`/users/${recipient}/gifts`, payload.current);
+            setBalance(receipt.balance);
+            onSent?.();
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            locked.current = false;
+            setBusy(false);
+        }
     }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        locked.current = false;
-        setBusy(false);
-    } }
-    return h("section", { class: "music-panel", "aria-label": "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0434\u0430\u0440\u043E\u043A" },
-        h("h2", null, "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443"),
-        h(ErrorLine, { error: error }),
-        sent ? h("p", { role: "status" }, "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D. \u041E\u043D \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u043F\u043E\u0434\u0430\u0440\u043A\u0430\u0445 \u043F\u0440\u043E\u0444\u0438\u043B\u044F \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044F; \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435.") : h("div", null,
-            items.map(g => h("button", { disabled: busy || !!gift, onClick: () => setGift(g) },
+    return h("section", { class: "music-panel creator-gifts", "aria-label": "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0434\u0430\u0440\u043E\u043A" },
+        h("h2", null, username ? "Подарок для @" + username : "Подарок собеседнику"),
+        h(ErrorLine, { error: error || catalog.error }),
+        balance !== null ? h("p", { role: "status" },
+            "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D. \u0412 \u043A\u043E\u0448\u0435\u043B\u044C\u043A\u0435 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ",
+            coins(balance),
+            ".") : h("div", null,
+            h("p", null, "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0438 \u043F\u043E\u0437\u0434\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435. \u041C\u043E\u043D\u0435\u0442\u044B \u0437\u0430 \u043F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043F\u0438\u0441\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0441 \u0432\u0430\u0448\u0435\u0433\u043E \u0431\u0430\u043B\u0430\u043D\u0441\u0430 \u0438 \u043D\u0435 \u043F\u043E\u0441\u0442\u0443\u043F\u0430\u044E\u0442 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044E."),
+            !catalog.data && !catalog.error && h(Loading, null),
+            h("div", { class: "row" }, catalog.data?.items?.map(g => h("button", { class: "ghost", key: g.id, "aria-pressed": gift?.id === g.id, disabled: busy || !!payload.current, onClick: () => setGift(g) },
                 "\uD83C\uDF81 ",
                 g.name,
                 " \u00B7 ",
-                g.price,
-                " \u043C\u043E\u043D\u0435\u0442")),
+                coins(g.price)))),
             gift && h("div", null,
-                h("p", null,
-                    gift.name,
-                    ". \u0421 \u0431\u0430\u043B\u0430\u043D\u0441\u0430 \u0431\u0443\u0434\u0435\u0442 \u0441\u043F\u0438\u0441\u0430\u043D\u043E ",
-                    gift.price,
-                    " \u043C\u043E\u043D\u0435\u0442."),
-                h("textarea", { "aria-label": "\u041F\u043E\u0437\u0434\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435", maxLength: 200, value: text, disabled: busy || !!payload.current, onInput: e => setText(e.currentTarget.value) }),
-                h("button", { disabled: busy, onClick: send }, busy ? "Отправка…" : `Подтвердить за ${gift.price} монет`))),
-        h("button", { disabled: busy, onClick: close }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C"));
+                h("label", null,
+                    "\u041F\u043E\u0437\u0434\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435",
+                    h("textarea", { maxLength: 200, value: text, disabled: busy || !!payload.current, onInput: e => setText(e.currentTarget.value) })),
+                h("label", { class: "check" },
+                    h("input", { type: "checkbox", disabled: busy || !!payload.current, checked: anonymous, onChange: e => setAnonymous(e.currentTarget.checked) }),
+                    " \u0421\u043A\u0440\u044B\u0442\u044C \u043C\u043E\u0451 \u0438\u043C\u044F \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438"),
+                h("button", { class: "primary", disabled: busy, onClick: send }, busy ? "Отправка…" : `Подтвердить за ${coins(gift.price)}`))),
+        h("button", { class: "ghost", disabled: busy, onClick: close }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C"));
 }
 export const chatServices = [{ name: "Музыка", path: "/music" }, { name: "Видео", path: "/videos" }, { name: "Фотографии", path: "/photos" }, { name: "Люди рядом", path: "/nearby" }];
 export function ServiceCard({ body }) {

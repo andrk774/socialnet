@@ -83,6 +83,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     }
     LaunchedEffect(muted, ready) { media?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) }
     val videoId = video.optString("id")
+    val captions = rememberVideoCaptions(api, videoId, active && foreground)
     val coverage = remember(postId, videoId) { ClipCoverage() }
     var milestone by remember(postId, videoId) { mutableIntStateOf(0) }
     LaunchedEffect(api, postId, videoId, milestone) {
@@ -160,6 +161,15 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         else if (active && paused) IconButton(onClick = { paused = false }, modifier = Modifier.size(60.dp)
             .background(Color.Black.copy(alpha = .35f), CircleShape).border(1.dp, Color.White.copy(alpha = .2f), CircleShape)) {
             Icon(Icons.Default.PlayArrow, "Воспроизвести клип", Modifier.size(36.dp), tint = Color.White)
+        }
+        if (active && ready && captions.cues.isNotEmpty()) {
+            CaptionOverlay(captions, position, Modifier.align(Alignment.BottomCenter)
+                .padding(start = 14.dp, end = 68.dp, bottom = 170.dp))
+            IconButton(onClick = { captions.toggle(!captions.enabled) }, modifier = Modifier.align(Alignment.TopEnd)
+                .padding(top = 72.dp, end = 120.dp).background(Color.Black.copy(alpha = .3f), CircleShape)) {
+                Icon(if (captions.enabled) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
+                    if (captions.enabled) "Скрыть субтитры" else "Показать субтитры", tint = Color.White)
+            }
         }
         if (active) {
             val targetMedia = remember(url, video) {

@@ -1,0 +1,21 @@
+[Unit]
+Description=Check Mango host disk space and inodes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/mango-disk-alert.py --state /var/lib/mango-disk-alert/status.json
+DynamicUser=yes
+StateDirectory=mango-disk-alert
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+TimeoutStartSec=30s
+StandardOutput=journal
+SyslogLevelPrefix=yes
+SyslogIdentifier=mango-disk-alert

@@ -84,6 +84,8 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
     TextButton(onClick={s.cancelDownloads()},enabled=active>0&&!s.downloadsBusy){Text("Отменить очередь")}
     TextButton(onClick={s.downloadMany(retry.map{it.track})},enabled=retry.isNotEmpty()&&!s.downloadsBusy){Text("Повторить ${retry.size}")}
    }
+   if(retry.isNotEmpty()) TextButton(enabled = !s.downloadsBusy,
+    onClick = { s.dismissUnfinished(retry.map { it.track }) }) { Text("Убрать незавершённые из списка") }
    if(s.downloadsBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
    if(s.downloadNotice.isNotBlank())Text(s.downloadNotice,Modifier.padding(vertical=8.dp))
    if(rows.isEmpty())Text("Выберите «Скачать» в меню трека или выделите несколько треков удержанием.",Modifier.padding(vertical=24.dp))

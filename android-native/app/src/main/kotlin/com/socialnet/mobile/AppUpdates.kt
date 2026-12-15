@@ -49,7 +49,15 @@ internal object UpdatePolicy {
 
 /** Public, credential-free endpoint. Never reuse the authenticated API client for APK downloads. */
 internal class UpdateRepository(private val context:Context) {
-    private companion object { val downloadLock = Mutex() }
+    private companion object {
+        val downloadLock = Mutex()
+        @Synchronized fun bucket(context: Context): Int {
+            val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+            val existing = prefs.getInt("rollout", -1)
+            if (existing in 0..99) return existing
+            return kotlin.random.Random.nextInt(100).also { prefs.edit().putInt("rollout", it).apply() }
+        }
+    }
     private val base=BuildConfig.SERVER_URL
     private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(20,TimeUnit.SECONDS).readTimeout(45,TimeUnit.SECONDS).callTimeout(15,TimeUnit.MINUTES).build()
@@ -60,8 +68,8 @@ internal class UpdateRepository(private val context:Context) {
         val channel=UpdatePolicy.channel(BuildConfig.DEBUG)
         val url=base.trimEnd('/')+"/static/downloads/android/$channel.json"
         require(UpdatePolicy.trustedUrl(base,url)) { "Обновления требуют HTTPS-сервер" }
-        client.newCall(Request.Builder().url(url).header("Cache-Control","no-cache").build()).execute().use { response ->
-            if(response.code==404)return@withContext null
+        client.newCall(Request.Builder().url(url).header("Cache-Control","no-cache").header("X-SocialNet-Rollout", bucket(context).toString()).build()).execute().use { response ->
+            if(response.code==404 || response.code==204)return@withContext null
             check(response.isSuccessful){"Сервер обновлений недоступен (${response.code})"}
             val bytes=response.body.byteStream().use{input->val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(4096);while(output.size()<=65536){val n=input.read(buffer);if(n<0)break;output.write(buffer,0,n)};output.toByteArray()}
             check(bytes.size<=65536){"Некорректный ответ сервера обновлений"}

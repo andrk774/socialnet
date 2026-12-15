@@ -3,7 +3,7 @@
 import { Fragment, h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { Route } from "./api.js";
-import { removeOffline, savedRoutes } from "./offline.js";
+import { offlineOwner, removeOffline, savedRoutes } from "./offline.js";
 import { coords } from "./print.js";
 import { ElevationProfile, km, RouteMap } from "./routes.js";
 import { Empty, Loading } from "./ui.js";
@@ -11,7 +11,8 @@ import { Empty, Loading } from "./ui.js";
 import { OfflineMusic } from "./offlinemusic.js";
 import { OfflineVideos } from "./offlinevideo.js";
 
-export function OfflinePage() {
+export function OfflinePage({userId}:{userId?:number}) {
+  const owner=userId??offlineOwner();
   const [list, setList] = useState<{ route: Route; saved_at: string }[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const load = () => savedRoutes().then(setList, () => setList([]));
@@ -19,8 +20,8 @@ export function OfflinePage() {
   if (!list) return <Loading />;
   return (
     <section class="offline">
-      <OfflineMusic/>
-      <OfflineVideos/>
+      <OfflineMusic userId={owner}/>
+      <OfflineVideos userId={owner}/>
       <h1>Маршруты офлайн</h1>
       {!navigator.onLine && <p class="note">Нет связи. Здесь — маршруты, сохранённые на этом устройстве.</p>}
       {list.length === 0 ? <Empty>Сохранённых маршрутов нет. Откройте маршрут при связи и нажмите «Сохранить офлайн».</Empty> : (

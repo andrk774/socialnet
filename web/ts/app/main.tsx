@@ -63,6 +63,7 @@ import { ArticleEditor, ArticlePage, ArticlesPage } from "./articles.js";
 import { RidesPage } from "./rides.js";
 import { AntennasPage } from "./antennas.js";
 import { PlusPage } from "./plus.js";
+import { DigitalShop } from "./creatorproducts.js";
 import { FundraisersPage } from "./fundraisers.js";
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accountlinks.js";
 import { AdminPage } from "./admin.js";
@@ -125,13 +126,14 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if ((p = match("/events/:id/print", path))) return <PrintPage eventId={+p.id} />;
   if ((p = match("/routes/:id/team", path))) return <RouteTeam key={p.id} id={p.id}/>;
   if ((p = match("/routes/:id/print", path))) return <PrintPage routeId={p.id} />;
-  if (match("/offline", path)) return <OfflinePage />;
+  if (match("/offline", path)) return <OfflinePage userId={myId} key={myId}/>;
   if (match("/record", path)) return <RecordPage />;
   if (match("/qr-login", path)) return <QRApprovePage />;
   if (match("/articles", path)) return <ArticlesPage />;
   if (match("/rides", path)) return <RidesPage />;
   if (match("/feeds", path)) return <AntennasPage />;
   if (match("/plus", path)) return <PlusPage />;
+  if (match("/digital", path)) return <DigitalShop />;
   if (match("/fundraisers", path)) return <FundraisersPage />;
   if (match("/articles/new", path)) return <ArticleEditor />;
   if ((p = match("/articles/:id/edit", path))) return <ArticleEditor id={+p.id} />;
@@ -168,7 +170,7 @@ const navGroups: [string, NavItem[]][] = [
   ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
   ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
   ["Ещё", [["/studio","Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
-    ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
+    ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label
 const tabs: [string, string, string][] = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];

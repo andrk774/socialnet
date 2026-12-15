@@ -119,6 +119,10 @@ func (s *Server) handleUpdatePrivacy(w http.ResponseWriter, r *http.Request) {
 		ProfileVisibility: req.ProfileVisibility, FriendsVisibility: req.FriendsVisibility,
 		MessagePrivacy: req.MessagePrivacy, Searchable: req.Searchable,
 	})
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, 403, "family_locked", "Настройка ограничена семейной защитой. Откройте раздел безопасности.")
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return

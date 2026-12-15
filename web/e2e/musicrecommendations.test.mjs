@@ -61,3 +61,14 @@ test('description selects genres and artist matches, with a bounded collection',
  assert.deepEqual(byDescription(library,{},"  "),[]);
  assert.equal(byDescription(Array.from({length:60},(_,i)=>({...library[0],id:String(i)})),{},"ночь").length,30);
 });
+test('daily and personal mixes respect subscriptions and hidden tracks even in a small catalog',()=>{
+ const prefs={genres:{},subscriptions:[' b '],hidden:['a']};
+ const result=recommend(tracks,[tracks[0]],[tracks[0]],'day',prefs);
+ for(const list of Object.values(result))assert.deepEqual(list.map(t=>t.id),['c','b']);
+});
+test('personal mixes use genre preferences and exclude library additions from discoveries',()=>{
+ const mine={id:'added',artist:'another',in_my_music:false};
+ const prefs={genres:{added:'Джаз',c:'Джаз'},subscriptions:[],hidden:[]};
+ const result=recommend([...tracks,mine],[mine],[],'day',prefs);
+ assert.deepEqual(result.discover.map(t=>t.id),['c','b']);
+});

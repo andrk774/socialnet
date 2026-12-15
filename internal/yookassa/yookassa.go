@@ -208,6 +208,20 @@ type Refund struct {
 	Amount    Amount `json:"amount"`
 }
 
+type RefundRequest struct {
+	PaymentID string  `json:"payment_id"`
+	Amount    Amount  `json:"amount"`
+	Receipt   Receipt `json:"receipt"`
+}
+
+func (c *Client) CreateRefund(ctx context.Context, req RefundRequest, key string) (*Refund, error) {
+	if key == "" {
+		return nil, errors.New("refund idempotency key required")
+	}
+	var r Refund
+	return &r, c.do(ctx, http.MethodPost, "/refunds", key, req, &r)
+}
+
 func (c *Client) GetRefund(ctx context.Context, id string) (*Refund, error) {
 	if id == "" || strings.ContainsAny(id, "/?#%") {
 		return nil, errors.New("bad refund id")

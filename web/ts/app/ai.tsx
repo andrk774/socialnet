@@ -8,7 +8,7 @@ import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
 interface Settings{pdf_ready?:boolean;doc_ready?:boolean;rag_local:boolean;rag_limit:number;rag_mode:string;rag_no_files:boolean;rag_input_usd_million:number;rag_output_usd_million:number;auto_captions:boolean;speech_model:string;mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
 export function AIPanel(){
- useLocale();
+ const en=useLocale()==="en";
  const [data,setData]=useState<Settings>();const [key,setKey]=useState("");const [clear,setClear]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState<unknown>(null);const [saved,setSaved]=useState(false);
  useEffect(()=>{void get<Settings>("/admin/ai").then(setData).catch(setError)},[]);
  function change(k:keyof Settings,v:string|boolean|number){if(data)setData({...data,[k]:v});setSaved(false)}
@@ -32,19 +32,22 @@ export function AIPanel(){
  <label>{tr("Модель распознавания с временными метками")}<input maxLength={128} value={data.speech_model??""} placeholder={tr("Модель с verbose_json и segments")} onInput={e=>change("speech_model",e.currentTarget.value)}/></label><p class="muted">{tr("Аудиодорожка новых видео передаётся настроенному провайдеру. Нужен совместимый audio/transcriptions API с временными метками. На каждые начатые 5 минут видео резервируется один запрос; максимум 6 резервов. Исправления автора сохраняются.")}</p>
  <label>{tr("API-ключ")}<input type="password" autoComplete="new-password" maxLength={4096} disabled={clear} value={key} placeholder={data.key_set?tr("Сохранён — пустое поле не меняет ключ"):tr("Введите ключ провайдера")} onInput={e=>{setKey(e.currentTarget.value);setSaved(false)}}/></label>
  <label><input type="checkbox" checked={clear} onChange={e=>{setClear(e.currentTarget.checked);setSaved(false)}}/> {tr("Удалить ключ")}</label>
- <p class="muted">{tr("Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.")}</p>
+ <p class="muted">{data.mode==="gateway"?(en?"30 text requests per person per day, including failed attempts. Calls may incur charges. The provider receives the selected task and text, or the AI chat question with up to ten prior exchanges. Translating new incoming messages requires both the sender’s permission and the reader’s opt-in. Links, attachments and encrypted chats are excluded from automatic translation.":"Лимит на человека — 30 текстовых запросов в сутки с учётом неудачных попыток. Запрос может быть платным. Провайдер получает выбранное задание и текст, в чате с ИИ — вопрос и до 10 последних пар сообщений. Для перевода новых входящих сообщений нужно согласие автора и читателя. Ссылки, вложения и зашифрованные чаты из автоперевода исключены."):tr("Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.")}</p>
 <label>{tr("Месячный резерв, USD")}<input type="number" min="0.01" max="1000" step="0.01" value={data.monthly_microusd/1000000} onInput={e=>change("monthly_microusd",Math.round(Number(e.currentTarget.value)*1000000))}/></label>
  <label>{tr("Резерв на запрос, USD")}<input type="number" min="0.000001" step="0.000001" value={data.request_microusd/1000000} onInput={e=>change("request_microusd",Math.round(Number(e.currentTarget.value)*1000000))}/></label>
  <p class="muted">{tr("Резерв ограничивает попытки, но не является счётом провайдера. Ошибки также расходуют резерв. Для Mango AI оператор задаёт доверенный SOCIAL_AI_GATEWAY_URL; здесь укажите тот же адрес и отдельный ключ приложения. Пустая модель отключает соответствующую возможность. OCR здесь не подключается.")}</p>
  <button type="submit" class="primary" style="justify-self:start">{busy?tr("Сохранение…"):tr("Сохранить настройки ИИ")}</button><button type="button" onClick={async()=>{setBusy(true);setError(null);try{const r=await post<{message:string}>("/admin/ai/test",{kind:"text"});alert(r.message)}catch(e){setError(e)}finally{setBusy(false)}}}>{tr("Проверить сохранённый текстовый API · возможен расход")}</button></fieldset>{saved&&<p role="status">{tr("Сохранено. Запросы провайдеру при сохранении не отправляются.")}</p>}</form>}</section>
 }
-export function AIText({text,apply,publication=false}:{text:string;apply:(v:string)=>void;publication?:boolean}){
- useLocale();
+export function AIText({text,apply,publication=false,disabled=false}:{text:string;apply:(v:string)=>void;publication?:boolean;disabled?:boolean}){
+ const en=useLocale()==="en";
  const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false);
+ const [brief,setBrief]=useState(""),[tone,setTone]=useState("neutral"),[size,setSize]=useState("short");
  const [reply,setReply]=useState<{text:string;source:string}|null>(null),[error,setError]=useState<unknown>(null);
+ const inFlight=useRef(false);
  useEffect(()=>{const c=new AbortController();void get<{text:boolean}>("/ai/status",c.signal).then(x=>setEnabled(x.text)).catch(()=>{});return()=>c.abort()},[]);
  if(!enabled)return null;
  const limit=publication?10000:4000;
+ const locked=busy||disabled;
  const actions=[
   {name:"Улучшить текст с ИИ",task:""},
   {name:"Исправить ошибки",task:"Исправь орфографию и пунктуацию. Сохрани авторский стиль, факты и язык. Верни только исправленный текст."},
@@ -54,27 +57,49 @@ export function AIText({text,apply,publication=false}:{text:string;apply:(v:stri
   ...(publication?[{name:"Написать по теме",task:"Напиши короткую публикацию по этой теме, не придумывай факты. Верни только текст для публикации."}]
      :[{name:"Перевести на русский",task:"Переведи текст на русский язык. Верни только перевод."}])
  ];
- async function generate(task:string){
-  const prompt=task?task+"\n\n"+text:text;
-  if(busy||!text.trim()||[...prompt].length>4000)return;
-  setBusy(true);setError(null);setReply(null);
+ async function generate(kind:"publication"|"chat"|"text",prompt:string){
+  if(inFlight.current||locked||!prompt.trim()||[...prompt].length>4000)return;
+  inFlight.current=true;setBusy(true);setError(null);setReply(null);
   try{
-   const res=await post<{text:string}>("/ai/generate",{kind:task?"chat":"text",prompt});
+   const res=await post<{text:string}>("/ai/generate",{kind,prompt,request_id:crypto.randomUUID()});
    if(res.text.trim())setReply({source:text,text:res.text});
-  }catch(e){setError(e)}finally{setBusy(false)}
+  }catch(e){setError(e)}finally{inFlight.current=false;setBusy(false)}
  }
- return <aside><details class="chat-ai-details">
-  <summary>{tr("Помощь ИИ с текстом")}</summary>
-  <p class="muted">После нажатия провайдер ИИ получит текст черновика и выбранное задание. Вложения не отправляются.</p>
-  <div class="network-line">{actions.map(a=><button key={a.name} type="button" disabled={busy||!text.trim()||[...text].length+(a.task?[...a.task].length+2:0)>4000} onClick={()=>void generate(a.task)}>{tr(a.name)}</button>)}</div>
-  {[...text].length>3800&&<small>Задание вместе с текстом может содержать до 4000 символов.</small>}
+ const briefPrompt=`Tone: ${tone}. Length: ${size==="short"?"up to 500":"up to 1500"} characters. Write in the language of the brief.\n\n${brief.trim()}`;
+ const append=reply?text+"\n\n"+reply.text:"";
+ return <aside class={publication?"post-ai-helper":undefined}><details class="chat-ai-details">
+  <summary>{publication?(en?"Draft a post with AI":"Написать публикацию с ИИ"):tr("Помощь ИИ с текстом")}</summary>
+  {publication&&<div class="post-ai-brief">
+   <label>{en?"Topic and key facts":"Тема и основные факты"}
+    <textarea rows={3} disabled={locked} value={brief} maxLength={3500} placeholder={en?"What should readers know?":"О чём рассказать читателям? Укажите важные детали."} onInput={e=>{setBrief(e.currentTarget.value);setReply(null)}}/>
+   </label>
+   <div class="post-ai-options">
+    <label>{en?"Tone":"Стиль"}<select value={tone} disabled={locked} onChange={e=>{setTone(e.currentTarget.value);setReply(null)}}>
+     <option value="neutral">{en?"Neutral":"Нейтральный"}</option><option value="friendly">{en?"Friendly":"Дружелюбный"}</option><option value="formal">{en?"Formal":"Деловой"}</option>
+    </select></label>
+    <label>{en?"Length":"Объём"}<select value={size} disabled={locked} onChange={e=>{setSize(e.currentTarget.value);setReply(null)}}>
+     <option value="short">{en?"Up to 500 characters":"До 500 знаков"}</option><option value="long">{en?"Up to 1500 characters":"До 1500 знаков"}</option>
+    </select></label>
+   </div>
+   <p class="muted">{en?"The AI provider will receive only the brief and options. Check the facts before posting.":"Провайдер ИИ получит только тему, факты и параметры. Проверьте факты перед публикацией."}</p>
+   <button class="primary" type="button" disabled={locked||!brief.trim()} onClick={()=>void generate("publication",briefPrompt)}>{en?"Create draft":"Создать черновик"}</button>
+  </div>}
+  {(!publication||!!text.trim())&&<div>
+    <p class="muted">{en?"The actions below send the current draft, including links, and the task to the AI provider. Attachments stay here.":"Для действий ниже провайдер ИИ получит выбранное задание и текст черновика, включая ссылки. Вложения не отправляются."}</p>
+    <div class="network-line">{actions.map(a=>{
+      const prompt=a.task?a.task+"\n\n"+text:text;
+      return <button key={a.name} type="button" class="ghost" disabled={locked||!text.trim()||[...prompt].length>4000} onClick={()=>void generate(a.task?"chat":"text",prompt)}>{tr(a.name)}</button>
+    })}</div>
+    {[...text].length>3800&&<small>{en?"The task and text can contain up to 4000 characters.":"Задание вместе с текстом может содержать до 4000 символов."}</small>}
+  </div>}
   {busy&&<p role="status">{tr("ИИ работает…")}</p>}
   <ErrorLine error={error}/>
-  {reply&&<div><p style="white-space:pre-wrap">{reply.text}</p>
-    {text!==reply.source&&<p>Черновик изменился. Запросите новый вариант.</p>}
-    {reply.text.length>limit&&<p>Ответ длиннее допустимого размера.</p>}
-    <button type="button" disabled={text!==reply.source||reply.text.length>limit} onClick={()=>{apply(reply.text);setReply(null)}}>{tr("Вставить в черновик")}</button>
-    <button type="button" onClick={()=>setReply(null)}>{tr("Отмена")}</button>
+  {reply&&<div class="ai-draft-preview"><p dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere">{reply.text}</p>
+    {text!==reply.source&&<p>{en?"The draft has changed. Generate a new version.":"Черновик изменился. Запросите новый вариант."}</p>}
+    {reply.text.length>limit&&<p>{en?"The response is too long.":"Ответ длиннее допустимого размера."}</p>}
+    <button type="button" class="primary" disabled={locked||text!==reply.source||reply.text.length>limit} onClick={()=>{apply(reply.text);setReply(null)}}>{publication&&text.trim()?(en?"Replace draft text":"Заменить текст черновика"):tr("Вставить в черновик")}</button>
+    {publication&&text.trim()&&<button type="button" class="ghost" disabled={locked||text!==reply.source||append.length>limit} onClick={()=>{apply(append);setReply(null)}}>{en?"Append":"Добавить в конец"}</button>}
+    <button type="button" class="ghost" onClick={()=>setReply(null)}>{tr("Отмена")}</button>
   </div>}
  </details></aside>
 }

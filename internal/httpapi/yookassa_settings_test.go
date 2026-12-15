@@ -1,14 +1,18 @@
 package httpapi
 
 import (
+	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"socialnet/internal/yookassa"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -24,6 +28,7 @@ func TestYooKassaSettings(t *testing.T) {
 	}
 	anna.req("GET", path, nil, 403)
 	fake := &fakeYooKassa{payments: map[string]*yookassa.Payment{}, byKey: map[string]string{}}
+	var refundCalls atomic.Int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, key, ok := r.BasicAuth()
 		if !ok || key != fixtureKey {
@@ -32,6 +37,19 @@ func TestYooKassaSettings(t *testing.T) {
 		}
 		if r.URL.Path == "/me" && r.Method == "GET" {
 			_, _ = fmt.Fprintf(w, `{"account_id":%q,"status":"enabled","test":%t,"fiscalization":{"enabled":%t,"provider":"yoo_receipt"}}`, id, id == "2", id != "3")
+			return
+		}
+		if r.URL.Path == "/refunds" && r.Method == "POST" {
+			refundCalls.Add(1)
+			var body yookassa.RefundRequest
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Receipt.TaxSystemCode != 2 || body.Receipt.Items[0].VATCode != 11 || body.Receipt.Customer.Email != "anna@example.com" || !validUUID(r.Header.Get("Idempotence-Key")) {
+				t.Error("invalid refund receipt")
+			}
+			ref := &yookassa.Refund{ID: "refund-test", Status: "succeeded", PaymentID: body.PaymentID, Amount: body.Amount}
+			fake.mu.Lock()
+			fake.refunds = map[string]*yookassa.Refund{ref.ID: ref}
+			fake.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(ref)
 			return
 		}
 		r.SetBasicAuth("shop", "secret")
@@ -126,7 +144,7 @@ func TestYooKassaSettings(t *testing.T) {
 	fake.mu.Lock()
 	fake.down = false
 	fake.mu.Unlock()
-	if _, err := srv.store.CreatePayment(t.Context(), anna.ID, "coins_100", 100, 9900, "anna@example.com", 2); err == nil {
+	if _, err := srv.store.CreatePayment(t.Context(), anna.ID, "coins_100", 100, 9900, "anna@example.com", 2, 11, 2); err == nil {
 		t.Fatal("stale checkout after pause")
 	}
 	anna.req("POST", p("/wallet/purchases"), map[string]string{"package_id": "coins_100"}, 503)
@@ -154,5 +172,55 @@ func TestYooKassaSettings(t *testing.T) {
 	input["enabled"] = false
 	input["secret_key"] = fixtureKey
 	admin.req("PUT", path, input, 409)
+	report := p("/admin/finance")
+	anna.req("GET", report, nil, 403)
+	admin.req("GET", report+"?days=33", nil, 422)
+	admin.req("GET", report+"?status=invalid", nil, 422)
+	for period, n := range map[string]int{"365": 12, "1": 24, "7": 7, "30": 30} {
+		out := admin.req("GET", report+"?q=ann&status=succeeded&days="+period, nil, 200)
+		series := out["series"].([]any)
+		if len(series) != n || series[n-1].(map[string]any)["gross"] != float64(9900) || out["total"] != float64(1) || len(out["events"].([]any)) == 0 || out["orders"].([]any)[0].(map[string]any)["receipt"] != "succeeded" {
+			t.Fatal(out)
+		}
+	}
+	if a := admin.req("GET", report+"?q=notpresent", nil, 200); a["total"] != float64(0) {
+		t.Fatal(a)
+	}
+	order := pay["id"].(string)
+	srv.financeEvent(t.Context(), order, "receipt", "canceled")
+	srv.financeEvent(t.Context(), order, "receipt", "canceled")
+	var alerts int
+	if err := srv.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM notifications WHERE type='admin_service' AND user_id=$1 AND body LIKE '%Ошибка чека%'`, admin.ID).Scan(&alerts); err != nil || alerts != 1 {
+		t.Fatal("alerts", alerts, err)
+	}
+	action := report + "/" + order
+	admin.req("POST", action+"/sync", map[string]any{}, 204)
+	bodyIn := map[string]any{"amount_kopecks": 9900, "confirm_id": order}
+	anna.req("POST", action+"/refund", bodyIn, 403)
+	admin.req("POST", action+"/refund", map[string]any{"confirm_id": "no", "amount_kopecks": 9900}, 422)
+	admin.req("POST", action+"/refund", map[string]any{"confirm_id": order, "amount_kopecks": 990}, 409)
+	admin.req("POST", action+"/refund", bodyIn, 204)
+	admin.req("POST", action+"/refund", bodyIn, 409)
+	if refundCalls.Load() != 1 || balance(t, anna) != 0 {
+		t.Fatal("refund idempotency")
+	}
+	after := admin.req("GET", report+"?status=refunded", nil, 200)
+	if after["total"] != float64(1) || after["series"].([]any)[29].(map[string]any)["refunds"] != float64(9900) {
+		t.Fatal(after)
+	}
+	file := admin.req("GET", report+"?export=xlsx", nil, 200)
+	blob, err := base64.StdEncoding.DecodeString(file["xlsx"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(blob), int64(len(blob)))
+	if err != nil || len(z.File) != 7 {
+		t.Fatal("invalid excel", err)
+	}
+	if name := os.Getenv("FINANCE_FIXTURE_XLSX"); name != "" {
+		if err = os.WriteFile(name, blob, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	checkInvariant(t, srv)
 }

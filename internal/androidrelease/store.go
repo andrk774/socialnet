@@ -37,6 +37,10 @@ func Channel(s string) bool { return s == "debug" || s == "release" }
 type Store struct {
 	Dir, Origin, Portal string
 	Pins                map[string]string
+	// Policies apply to a specific verified artifact. They run before exposing
+	// its manifest and again on each matching manifest/APK request.
+	BeforePublish func(context.Context, Release) error
+	AllowDownload func(*http.Request, Release, bool) (bool, error)
 }
 type Status struct {
 	Current *Release `json:"current"`
@@ -49,6 +53,10 @@ func (s Store) bucket(public bool) string {
 	}
 	return filepath.Join(s.Dir, "pending")
 }
+
+// Published returns only the artifact served by this instance. Remote catalog
+// entries cannot be controlled by the local distribution policy.
+func (s Store) Published(channel string) (*Release, error) { return s.read(channel, true) }
 
 func (s Store) read(channel string, public bool) (*Release, error) {
 	if !Channel(channel) {
@@ -304,6 +312,12 @@ func (s Store) Commit(ctx context.Context, channel, sha, notes string, discard b
 		a.URL = strings.TrimRight(s.Origin, "/") + Prefix + a.SHA + ".apk"
 		a.Notes = notes
 		a.Updated = time.Now().UTC().Format(time.RFC3339)
+		if s.BeforePublish != nil {
+			if err = s.BeforePublish(ctx, *a); err != nil {
+				_ = os.Remove(target)
+				return nil, err
+			}
+		}
 		if err = writeIndex(dir, *a, true); err != nil {
 			_ = os.Remove(target)
 			return nil, err
@@ -332,15 +346,27 @@ func (s Store) Serve(w http.ResponseWriter, r *http.Request, name string) {
 		if a == nil {
 			continue
 		}
-		if name == channel+".json" {
+		manifest := name == channel+".json"
+		if !manifest && name != a.SHA+".apk" {
+			continue
+		}
+		if s.AllowDownload != nil {
+			allowed, err := s.AllowDownload(r, *a, manifest)
+			if err != nil {
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			if !allowed {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		if manifest {
 			w.Header().Set("Content-Type", "application/json")
 			if r.Method != http.MethodHead {
 				_ = json.NewEncoder(w).Encode(a)
 			}
 			return
-		}
-		if name != a.SHA+".apk" {
-			continue
 		}
 		f, err := os.Open(filepath.Join(s.bucket(true), a.SHA+".apk")) // #nosec G304 -- only a published SHA can be resolved.
 		if err != nil {

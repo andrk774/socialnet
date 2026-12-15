@@ -26,18 +26,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.launch
 
 @Composable
-fun AuthScreen(vm: MobileModel, onMesh: () -> Unit) {
+fun AuthScreen(vm: MobileModel, onMesh: () -> Unit, onAccounts: () -> Unit = {}) {
  val context=LocalContext.current
  var background by remember { mutableStateOf(AuthBackground.read(context)) }
  var registering by rememberSaveable { mutableStateOf(false) }
  AuthAppearance(background){
   if(registering)RegistrationScreen(vm,{registering=false})
-  else AuthContent(vm,onMesh,background,{background=it;AuthBackground.save(context,it)},{registering=true})
+  else AuthContent(vm,onMesh,onAccounts,background,{background=it;AuthBackground.save(context,it)},{registering=true})
  }
 }
 
 @Composable
-private fun AuthContent(vm:MobileModel,onMesh:()->Unit,background:AuthBackground,onBackground:(AuthBackground)->Unit,onRegister:()->Unit){
+private fun AuthContent(vm:MobileModel,onMesh:()->Unit,onAccounts:()->Unit,background:AuthBackground,onBackground:(AuthBackground)->Unit,onRegister:()->Unit){
  var email by rememberSaveable { mutableStateOf("") }
  var password by remember { mutableStateOf("") }
  var code by remember { mutableStateOf("") }
@@ -91,6 +91,7 @@ private fun AuthContent(vm:MobileModel,onMesh:()->Unit,background:AuthBackground
    Spacer(Modifier.height(12.dp))
    Button(onClick={mangoLogin.launch(android.content.Intent(context,MangoLoginActivity::class.java))},enabled=!vm.busy,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFCF42),contentColor=Color(0xFF24342C)),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text("Войти с Mango ID",style=MaterialTheme.typography.titleMedium)}
   }
+  if (vm.savedAccounts.isNotEmpty()) TextButton(onClick = onAccounts, enabled = !vm.busy) { Text("Сохранённые аккаунты") }
   if(vm.challenge.isBlank())TextButton(onClick={vm.forgotPassword(email.trim())},enabled=!vm.busy){Text("Забыли пароль?")}
   if(vm.error.isNotBlank())Text(vm.error,color=MaterialTheme.colorScheme.error)
   if(vm.authNotice.isNotBlank())Text(vm.authNotice)

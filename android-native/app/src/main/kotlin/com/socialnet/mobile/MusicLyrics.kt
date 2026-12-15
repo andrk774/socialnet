@@ -56,7 +56,7 @@ import org.json.JSONObject
         result = null
         loading = true
         error = ""
-        try { result = checked(api.request(path, allowOffline = false)) }
+        try { result = checked(api.request(path, allowOffline = revision == 0)) }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = context.getString(R.string.player_load_error, mobileOperationError(e)) }
         finally { loading = false }
@@ -64,7 +64,12 @@ import org.json.JSONObject
 
     val text = result?.optString("text").orEmpty()
     val duration = session?.duration ?: 0
-    val timeline = remember(text, duration) { karaoke(text, duration) }
+    val timeline = remember(result, duration) {
+        val supplied = runCatching { result?.objectItems("cues")?.map {
+            LyricCue(it.getInt("ms"), it.getString("line"))
+        }.orEmpty() }.getOrDefault(emptyList())
+        karaoke(text, duration, supplied)
+    }
     var original by remember { mutableStateOf(false) }
     val cues = if (original) emptyList() else timeline.lines
     val active by remember(cues, session) { derivedStateOf { cues.activeCue(session?.elapsed ?: 0) } }
@@ -130,7 +135,7 @@ import org.json.JSONObject
                                 error = ""
                                 scope.launch {
                                     try {
-                                        result = checked(api.update(path, JSONObject().put("text", draft)))
+                                        result = checked(api.updateLyrics(path, draft))
                                         editing = false
                                         saved = true
                                         following = true

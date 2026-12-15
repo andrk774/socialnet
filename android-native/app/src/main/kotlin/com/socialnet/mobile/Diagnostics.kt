@@ -129,6 +129,16 @@ internal object Diagnostics {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row { Column(Modifier.weight(1f)) { Text("Сохранять сбои",style=MaterialTheme.typography.titleMedium); Text("Один зашифрованный отчёт Kotlin/Java на устройстве, до 7 дней.",style=MaterialTheme.typography.bodySmall) }
                 Switch(capture,{capture=it;Diagnostics.enable(context,it);if(!it)automatic=false;report="";consent=false},enabled=!busy) }
+            if (automatic) {
+                var health by remember { mutableStateOf(AutoDiagnostics.healthEnabled(context)) }
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Text("Стабильность обновлений", style = MaterialTheme.typography.titleMedium)
+                        Text("Передавать версию и канал приложения при запуске и отправке отчёта о сбое. Данные привязаны к аккаунту.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(health, { AutoDiagnostics.enableHealth(context, it); health = AutoDiagnostics.healthEnabled(context) }, enabled = capture && !busy)
+                }
+            }
             Row { Column(Modifier.weight(1f)){Text("Отправлять автоматически",style=MaterialTheme.typography.titleMedium);Text("Разрешить отправку сведений о сбое в поддержку от моего имени. Не чаще раза в сутки. При выходе из аккаунта разрешение сбрасывается.",style=MaterialTheme.typography.bodySmall)};Switch(automatic,{AutoDiagnostics.enable(context,it);automatic=AutoDiagnostics.enabled(context)},enabled=capture&&!busy) }
             Text("Сохраняются тип ошибки и точки в коде. Текст сообщений об ошибках, переписка, пароли, токены, адреса файлов и история действий не собираются.",style=MaterialTheme.typography.bodySmall)
             TextButton(onClick={Diagnostics.clear(context);report="";consent=false;message="Сохранённый сбой удалён."},enabled=!busy){Text("Удалить сохранённый сбой")}

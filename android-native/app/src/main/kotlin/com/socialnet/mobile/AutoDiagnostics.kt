@@ -22,6 +22,23 @@ internal object AutoDiagnostics {
         val owner = preferences.getString("owner", null)
         return !owner.isNullOrBlank() && preferences.getString("consent-owner-v2", null) == owner
     }
+    fun healthEnabled(c: Context) = enabled(c) && Diagnostics.enabled(c) &&
+        prefs(c).getBoolean("version-health", false)
+    fun enableHealth(c: Context, value: Boolean) {
+        prefs(c).edit().putBoolean("version-health", value && enabled(c)).apply()
+    }
+    suspend fun startup(c: Context, account: Long) {
+        if (!healthEnabled(c) || pending(c) != null) return
+        val now = System.currentTimeMillis()
+        val key = "health-ok-" + BuildConfig.VERSION_CODE
+        if (now - prefs(c).getLong(key, 0L) < TimeUnit.DAYS.toMillis(1)) return
+        try {
+            if (MobileSync.get(c).api.reportHealth(account.toString(), BuildConfig.VERSION_CODE, false) { healthEnabled(c) }) {
+                prefs(c).edit().putLong(key, now).apply()
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* A later launch may report startup. */ }
+    }
     fun install(c: Context) {
         if (enabled(c)) schedule(c)
         else if (!prefs(c).getBoolean("migrated-v2", false)) {
@@ -34,7 +51,7 @@ internal object AutoDiagnostics {
     @Synchronized fun enable(c:Context,value:Boolean) {
         val consent = if (value) prefs(c).getString("owner", null) else null
         clear(c)
-        prefs(c).edit().putString("consent-owner-v2", consent).remove("enabled").commit()
+        prefs(c).edit().putString("consent-owner-v2", consent).remove("version-health").remove("enabled").commit()
         if (enabled(c)) schedule(c)
         else {
             WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-now")
@@ -46,7 +63,7 @@ internal object AutoDiagnostics {
     @Synchronized fun owner(c:Context,value:String) {
         if (prefs(c).getString("owner", null) != value) {
             clear(c)
-            prefs(c).edit().putString("owner",value).remove("consent-owner-v2").apply()
+            prefs(c).edit().putString("owner",value).remove("consent-owner-v2").remove("version-health").apply()
         }
     }
     @Synchronized fun pending(c:Context):JSONObject? = runCatching {
@@ -58,6 +75,7 @@ internal object AutoDiagnostics {
     @Synchronized fun capture(c:Context,error:Throwable){
         if(!enabled(c)||pending(c)!=null||System.currentTimeMillis()-lastSent(c)<TimeUnit.DAYS.toMillis(1))return
         val p=JSONObject().put("id",UUID.randomUUID().toString()).put("at",System.currentTimeMillis()).put("owner",prefs(c).getString("owner",""))
+            .put("version",BuildConfig.VERSION_CODE).put("health",healthEnabled(c))
             .put("body","SocialNet Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nAndroid API: ${Build.VERSION.SDK_INT}\n"+DiagnosticText.crash(error))
         val f=file(c);val output=f.startWrite();try{output.write(cipher().encrypt(p.toString().toByteArray(),binding));f.finishWrite(output)}catch(e:Throwable){f.failWrite(output);throw e}
     }
@@ -79,7 +97,13 @@ class AutoDiagnosticsWorker(c:Context,p:WorkerParameters):CoroutineWorker(c,p){
             val id=report.getString("id");val subject="Автодиагностика Android $id"
             // Retrying a lost response first checks this owner's existing report.
             if(!api.deliverDiagnostic(owner,id,subject,report.getString("body")){AutoDiagnostics.enabled(c)&&Diagnostics.enabled(c)}){AutoDiagnostics.clear(c);return Result.success()}
-            AutoDiagnostics.sent(c,id);Result.success()
+            AutoDiagnostics.sent(c,id)
+            if (report.optBoolean("health") && AutoDiagnostics.healthEnabled(c)) {
+                try { api.reportHealth(owner, report.getInt("version"), true) { AutoDiagnostics.healthEnabled(c) } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Reporting a release metric must never re-submit the ticket. */ }
+            }
+            Result.success()
         }catch(e:CancellationException){throw e}catch(_:Exception){Result.retry()}
     }
 }

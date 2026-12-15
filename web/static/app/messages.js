@@ -1,6 +1,6 @@
 import { useChatDraft } from "./chatdraft.js";
 import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
-import { Translation, useChatTranslator } from "./chattranslate.js";
+import { useChatTranslator } from "./chattranslate.js";
 import { ImportantMessages } from "./important-messages.js";
 import { ReactionBar, useReactions } from "./message-reactions.js";
 import { translate as t, useLocale } from "./i18n.js";
@@ -11,6 +11,7 @@ import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
 import { VideoRecorder, PrivateVideo, ChatGifts, chatServices, ServiceCard } from "./chatmedia.js";
 import { AIChatEntry } from "./ai-chat.js";
+import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
@@ -184,9 +185,10 @@ export function ChatPage({ id }) {
     const [search, setSearch] = useState("");
     const [showSearch, setShowSearch] = useState(false);
     const cloud = useChatDraft(id);
-    const translator = useChatTranslator();
     const [editText, setEditText] = useState("");
     const [miniApps, setMiniApps] = useState(false);
+    const cloudBox = useCloudBox();
+    const [showCloudBox, setShowCloudBox] = useState(false);
     const [attachMenu, setAttachMenu] = useState(false);
     const files = useChatFiles(id);
     const delivery = useRef(null);
@@ -492,6 +494,7 @@ export function ChatPage({ id }) {
     }, [id, msgs === null]);
     const self = me()?.id;
     const encrypted = cloud.saved?.encrypted || msgs?.some(m => m.encrypted);
+    const translator = useChatTranslator(id, self, !!encrypted);
     const readonly = cloud.saved?.channel && cloud.saved.role === "member";
     const visibleMessages = (msgs ?? []).filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return (h("section", { class: "chat" },
@@ -508,6 +511,7 @@ export function ChatPage({ id }) {
             h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", onClick: () => setShowSearch(!showSearch) },
                 h(Icon, { name: "search" })),
             conv && h(ChatTools, { role: cloud.saved?.role, event: !!conv.event_id, encrypted: encrypted, changed: cloud.reload, translation: translator.panel, restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
+        translator.banner,
         nativeCall && conv?.peer && h("div", { class: "music-panel" },
             h("p", null,
                 nativeCall === "video" ? "Видеозвонок" : "Аудиозвонок",
@@ -574,7 +578,7 @@ export function ChatPage({ id }) {
                         " ",
                         m.reply.snippet || t("chat.attachment"))),
                 m.encrypted ? h("em", null, "\u0417\u0430\u0448\u0438\u0444\u0440\u043E\u0432\u0430\u043D\u043D\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435") : m.body && h(ServiceCard, { body: m.body }),
-                translator.pair && m.body && !encrypted && !m.deleted_at && !m.encrypted && m.sender_id !== self && h(Translation, { pair: translator.pair, body: m.body }),
+                translator.translation(m),
                 m.attachments.map((a) => (a.kind === "photo" ? h(ChatPhoto, { key: a.id, photo: a, photos: m.attachments.filter(item => item.kind === "photo"), message: m, sender: m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null, onReply: () => { if (sending.current)
                         return; setReply(m); if (editing)
                         cancelEdit(); } }) :
@@ -657,11 +661,14 @@ export function ChatPage({ id }) {
                     h(AttachmentOption, { icon: "photo", title: "\u0424\u043E\u0442\u043E", description: "\u0418\u0437 \u0433\u0430\u043B\u0435\u0440\u0435\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", action: () => { photoInput.current?.click(); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "music", title: "\u041C\u0443\u0437\u044B\u043A\u0430", description: "\u0418\u0437 \u0432\u0430\u0448\u0435\u0439 \u043C\u0435\u0434\u0438\u0430\u0442\u0435\u043A\u0438", action: chooseMusic }),
                     h(AttachmentOption, { icon: "file", title: "\u0424\u0430\u0439\u043B", description: "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u0441 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", action: () => { docInput.current?.click(); setAttachMenu(false); } }),
+                    !encrypted && cloudBox && h(AttachmentOption, { icon: "file", title: "CloudBox", description: "\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u0444\u0430\u0439\u043B \u0438\u043B\u0438 \u043F\u0430\u043F\u043A\u0443", action: () => { setShowCloudBox(true); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "grid", title: "\u041C\u0438\u043D\u0438-\u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435", description: "\u0418\u0437 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430 SocialNet", action: () => { setMiniApps(true); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "grid", title: "\u0421\u0435\u0440\u0432\u0438\u0441", description: "\u0420\u0430\u0437\u0434\u0435\u043B SocialNet", action: () => { setServicePicker(true); setAttachMenu(false); } }),
                     conv?.peer && h(AttachmentOption, { icon: "heart", title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A", description: "\u0414\u043B\u044F \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430", action: () => { setGiftPicker(true); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "nearby", title: "\u0413\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0438\u044F", description: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u043E\u0447\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435", action: attachLocation })),
                 h("p", { class: "chat-picker-hint" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0435. \u041E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435, \u043A\u043E\u0433\u0434\u0430 \u0431\u0443\u0434\u0435\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u044B.")),
+            showCloudBox && cloudBox && !encrypted && h(ChatDialog, { title: "CloudBox", close: () => setShowCloudBox(false), back: () => { setShowCloudBox(false); setAttachMenu(true); } },
+                h(CloudBoxPicker, { base: cloudBox, draft: text, limit: 4000, disabled: submitting, apply: value => { setText(value); setShowCloudBox(false); } })),
             miniApps && h(ChatDialog, { title: "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u043C\u0438\u043D\u0438-\u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435\u043C", close: () => setMiniApps(false), back: () => { setMiniApps(false); setAttachMenu(true); } },
                 h(ChatMiniApps, { select: value => { setText(old => old ? old + "\n" + value : value); setMiniApps(false); } })),
             servicePicker && h(ChatDialog, { title: "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u043C", close: () => setServicePicker(false), back: () => { setServicePicker(false); setAttachMenu(true); } },

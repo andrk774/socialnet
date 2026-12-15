@@ -100,3 +100,48 @@ function LyricsTranslation({text}:{text:string}) {
   {translation&&<div class="music-lyrics-text">{translation}</div>}
  </details>
 }
+
+// Saving audio never triggers external lyrics lookup. Only fetch on an explicit
+// request and cache the displayed content, without account or edit permissions.
+export function OfflineLyrics({cache,path,id,elapsed,seek}:{
+ cache:string;path:string;id:string;elapsed:number;seek:(seconds:number)=>void
+}){
+ type Copy=Pick<Lyrics,"text"|"cues"|"source">;
+ const [song,setSong]=useState<Copy|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState<unknown>(null);
+ const key=path+"/lyrics";
+ const live=useRef(true);
+ useEffect(()=>{
+  if(!document.getElementById("music-deck-styles")){
+   const link=document.createElement("link");
+   link.id="music-deck-styles";link.rel="stylesheet";link.href="/static/music-player.css";
+   document.head.append(link);
+  }
+  void caches.open(cache).then(c=>c.match(key)).then(r=>r?.json()).then(data=>{
+   if(live.current&&data?.text)setSong(data);
+  }).catch(()=>{}).finally(()=>{if(live.current)setBusy(false)});
+  return()=>{live.current=false};
+ },[cache,key]);
+ async function toggle(){
+  if(busy)return;
+  setBusy(true);setError(null);
+  try{
+   const c=await caches.open(cache);
+   if(song){await c.delete(key);setSong(null);return}
+   const {text,cues,source,lookup_status}=await get<Lyrics>(`/tracks/${encodeURIComponent(id)}/lyrics`);
+   if(!text?.trim())throw new Error(lookup_status==="unavailable"?"Поиск текста временно недоступен.":"У этого трека пока нет текста.");
+   if(!live.current||!await c.match(path))return;
+   const copy={text,cues,source};
+   await c.put(key,Response.json(copy));
+   if(live.current)setSong(copy);
+  }catch(e){if(live.current)setError(e)}
+  finally{if(live.current)setBusy(false)}
+ }
+ return <details class="music-lyrics">
+  <summary>Текст песни{song?" · сохранён":""}</summary>
+  {song?.cues?.length?<TimedLines cues={song.cues} elapsed={elapsed} seek={seek}/>:
+    song?<div class="music-lyrics-text">{song.text}</div>:<p class="muted">Для сохранения текста потребуется интернет.</p>}
+  {song?.source==="LRCLIB"&&<p class="muted">Источник · LRCLIB</p>}
+  <button class="link" disabled={busy} onClick={()=>void toggle()}>{busy?"Загрузка…":song?"Удалить копию текста":"Сохранить текст офлайн"}</button>
+  <ErrorLine error={error}/>
+ </details>;
+}

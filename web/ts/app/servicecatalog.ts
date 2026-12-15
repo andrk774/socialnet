@@ -4,6 +4,7 @@ export const services = [
  {url:"/forms",name:"Заявки",category:"Инструменты",icon:"file",color:"#247b61",text:"Заявка в SocialNet, задача в Messenger и материалы в CloudBox"},
  {url:"/assistant",name:"ИИ-ассистент",category:"Инструменты",icon:"studio",color:"#247b61",text:"Идеи публикаций, вопросы для анкет и помощь с текстом"},
  {url:"/dating",name:"Знакомства",category:"Общение",icon:"heart",color:"#b14976",text:"Анкеты, общие интересы и взаимные симпатии"},
+ {url:"/digital",name:"Цифровые товары",category:"Инструменты",icon:"bag",color:"#6752c9",text:"Материалы авторов и подписки на 30 дней"},
  {url:"/market",name:"Маркет",category:"Инструменты",icon:"bag",color:"#a86432",text:"Товары, покупки за монеты и ваши заказы"},
  {url:"/ads",name:"Реклама",category:"Инструменты",icon:"studio",color:"#6658b4",text:"Кампании, аудитория и отчёты"},
  {url:"/spoken",name:"Подкасты и книги",category:"Медиа",icon:"music",color:"#996336",text:"Серии, эпизоды и подписки на истории"},

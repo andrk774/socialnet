@@ -23,7 +23,7 @@ class MusicSession private constructor(private val context:Context){
   private var instance:MusicSession?=null
   fun get(context:Context):MusicSession=instance?:MusicSession(context.applicationContext).also{instance=it}
  }
- private val api=MobileSync.get(context).api
+ private val api get()=MobileSync.get(context).api
  private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
  var queueTitle by mutableStateOf("");private set
  var queue by mutableStateOf(listOf<JSONObject>());private set
@@ -205,6 +205,7 @@ class MusicSession private constructor(private val context:Context){
  fun removeDownload(t:JSONObject)=downloadAction{it.remove(t)}
  fun cancelDownload(t:JSONObject)=downloadAction{it.cancel(t)}
  fun cancelDownloads()=downloadAction{store->downloadRows.filter{it.active}.forEach{store.cancel(it.track)}}
+ fun dismissUnfinished(tracks:List<JSONObject>)=downloadAction{store->tracks.forEach{store.dismissUnfinished(it)}}
  fun removeDownloads(tracks:List<JSONObject>)=downloadAction{store->tracks.forEach{store.remove(it)}}
  fun changeWifiDownloads(value:Boolean)=downloadAction{it.setWifiOnly(value)}
  private var fragmentEnd=0
@@ -475,5 +476,5 @@ class MusicSession private constructor(private val context:Context){
   changed?.invoke()
   if(changed==null) MusicWidgetProvider.clear(context)
  }
- fun logout(){if (TvSender.session() != null) TvSender.stop();close();MusicWidgetProvider.clear(context);transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
+ fun logout(preserveResume:Boolean=false){if (TvSender.session() != null) TvSender.stop();close(preserveResume);MusicWidgetProvider.clear(context);transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
 }

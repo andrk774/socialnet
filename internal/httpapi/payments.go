@@ -85,7 +85,7 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "email_unverified", "verify your email to receive the receipt")
 		return
 	}
-	pay, err := s.store.CreatePayment(r.Context(), me, pkg.ID, pkg.Coins, pkg.Kopecks, user.Email, m.version)
+	pay, err := s.store.CreatePayment(r.Context(), me, pkg.ID, pkg.Coins, pkg.Kopecks, user.Email, m.version, m.vat, m.tax)
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, 409, "checkout_changed", "Настройки оплаты изменились. Обновите страницу.")
 		return
@@ -118,7 +118,8 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.log.Warn("yookassa create payment", "err", err, "payment", pay.ID)
-		_ = s.store.PaymentFailed(r.Context(), pay.ID, err.Error())
+		_ = s.store.PaymentFailed(r.Context(), pay.ID, "provider_error")
+		s.financeEvent(r.Context(), pay.ID, "payment", "error")
 		writeError(w, http.StatusBadGateway, "payment_provider_error", "payment provider is unavailable, try again later")
 		return
 	}
@@ -126,6 +127,8 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	s.financeEvent(r.Context(), pay.ID, "payment", "pending")
+	s.financeEvent(r.Context(), pay.ID, "receipt", remote.ReceiptRegistration)
 	pay, err = s.store.OwnPayment(r.Context(), me, pay.ID)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -145,6 +148,7 @@ func (s *Server) syncPayment(ctx context.Context, m merchant, p *store.Payment, 
 	defer cancel()
 	remote, err := m.client.GetPayment(ctx, *p.ProviderPaymentID)
 	if err != nil {
+		s.financeEvent(ctx, p.ID, "payment", "unavailable")
 		return err
 	}
 	kop, err := yookassa.ParseKopecks(remote.Amount.Value)
@@ -153,12 +157,17 @@ func (s *Server) syncPayment(ctx context.Context, m merchant, p *store.Payment, 
 	}
 	if err != nil || remote.ID != *p.ProviderPaymentID || kop != p.AmountKopecks ||
 		remote.Amount.Currency != p.Currency || remote.Metadata["payment_id"] != p.ID {
+		s.financeEvent(ctx, p.ID, "payment", "mismatch")
 		s.log.Error("yookassa payment mismatch", "payment", p.ID, "remote", remote.ID, "amount", remote.Amount.Value)
 		return errors.New("payment data mismatch")
+	}
+	if event == "manual" && p.Status != "pending" && (remote.Status != "succeeded" || !remote.Paid) {
+		return errors.New("provider did not confirm paid order")
 	}
 	if remote.Status == "succeeded" && !remote.Paid {
 		return errors.New("succeeded but not paid")
 	}
+	s.financeEvent(ctx, p.ID, "receipt", remote.ReceiptRegistration)
 	if m.managed {
 		if event != "payment."+remote.Status {
 			event = ""
@@ -172,6 +181,7 @@ func (s *Server) syncPayment(ctx context.Context, m merchant, p *store.Payment, 
 	if err != nil {
 		return err
 	}
+	s.financeEvent(ctx, p.ID, "payment", remote.Status)
 	if credited {
 		s.m.business.Inc("coins_purchased")
 		s.m.business.Add(uint64(p.Coins), "coins_purchased_amount")
@@ -242,7 +252,7 @@ func (s *Server) handleYooKassaWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n.Event == "refund.succeeded" {
-		if err := s.applyRefund(r.Context(), m, n.Object.ID); err != nil {
+		if err := s.applyRefund(r.Context(), m, n.Object.ID, true); err != nil {
 			s.log.Warn("yookassa refund", "err", err, "refund", n.Object.ID)
 			writeError(w, http.StatusBadGateway, "retry", "temporary error")
 			return
@@ -274,12 +284,15 @@ func (s *Server) handleYooKassaWebhook(w http.ResponseWriter, r *http.Request) {
 
 // applyRefund: содержимому уведомления не верим — берём возврат из API ЮKassa
 // и сверяем с нашим платежом. Чужой платёж — тихо игнорируем (200).
-func (s *Server) applyRefund(ctx context.Context, m merchant, refundID string) error {
+func (s *Server) applyRefund(ctx context.Context, m merchant, refundID string, webhook bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ref, err := m.client.GetRefund(ctx, refundID)
 	if err != nil {
 		return err
+	}
+	if ref.ID == refundID && ref.Status == "canceled" && ref.Amount.Currency == "RUB" {
+		return s.cancelRefund(ctx, ref)
 	}
 	if ref.ID != refundID || ref.Status != "succeeded" || ref.Amount.Currency != "RUB" {
 		return nil // не завершён или не тот — дождёмся настоящего уведомления
@@ -299,9 +312,13 @@ func (s *Server) applyRefund(ctx context.Context, m merchant, refundID string) e
 	if err != nil {
 		return err
 	}
-	if m.managed {
+	if m.managed && webhook {
 		s.recordProviderStatus(ctx, m.client.ShopID, "refund.succeeded", "")
 	}
+	if _, err := s.store.Pool().Exec(ctx, `UPDATE finance_refunds SET state='succeeded',provider_id=$1 WHERE payment_id=$2 AND amount_kopecks=$3 AND (provider_id=$1 OR (provider_id IS NULL AND state='submitting'))`, ref.ID, res.PaymentID, kop); err != nil {
+		return err
+	}
+	s.financeEvent(ctx, res.PaymentID, "refund", "succeeded")
 	if !res.Replayed {
 		s.m.business.Inc("payment_refunded")
 		s.log.Info("payment refunded", "payment", res.PaymentID, "user_id", res.UserID, "coins", res.Coins, "debt", res.Debt)

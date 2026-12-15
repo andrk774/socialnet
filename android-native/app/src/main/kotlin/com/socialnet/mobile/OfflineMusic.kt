@@ -76,8 +76,18 @@ class OfflineMusic(private val context:Context,val owner:Long) {
  suspend fun remove(track:JSONObject)=withContext(Dispatchers.IO){
   val key=id(track);cancel(track)
   lock(key).withLock{
-   listOf(audioFile(key),hlsFolder(key),partial(key),File(root,"$key.json")).forEach(::discard)
+   listOf(audioFile(key),hlsFolder(key),partial(key),File(root,"$key.json"),File(requests,"$key.json")).forEach(::discard)
   };Unit
+ }
+ suspend fun dismissUnfinished(track: JSONObject) = withContext(Dispatchers.IO) {
+  val key = id(track)
+  lock(key).withLock {
+   // A row may have finished between rendering and tapping. Never delete playable audio here.
+   if (audio(track) == null && wm.getWorkInfosForUniqueWork(name(key)).get().all { it.state.isFinished }) {
+    discard(File(requests, "$key.json"))
+    discard(partial(key))
+   }
+  }
  }
  suspend fun setWifiOnly(value:Boolean)=withContext(Dispatchers.IO){
   wifiOnly=value

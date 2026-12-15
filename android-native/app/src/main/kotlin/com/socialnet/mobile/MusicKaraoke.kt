@@ -80,8 +80,12 @@ private fun markedWords(raw: String, start: Int, end: Int, offset: Int): Pair<St
     return line.toString() to words
 }
 
-internal fun karaoke(text: String, duration: Int): Karaoke {
-    val timed = lyricCues(text)
+internal fun karaoke(text: String, duration: Int, supplied: List<LyricCue> = emptyList()): Karaoke {
+    val timed = supplied.takeIf { cues ->
+        cues.any { it.line.isNotBlank() } && cues.size <= 10_000 &&
+            cues.all { it.ms >= 0 && (duration <= 0 || it.ms.toLong() <= duration.toLong() + 2000) } &&
+            cues.zipWithNext().all { (a,b) -> a.ms < b.ms }
+    } ?: lyricCues(text)
     val source = timed.ifEmpty { approximateLines(text, duration) }
     val lines = mutableListOf<LyricCue>()
     val words = mutableListOf<List<SungWord>>()

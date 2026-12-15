@@ -82,4 +82,83 @@ const engineResult=await page.evaluate(async()=>{
  e.seek(0);e.toggle();await new Promise(r=>setTimeout(r,200));
  e.setSleep(.001);await new Promise(r=>setTimeout(r,500));const sleep=e.current.audio.paused&&e.state.message.includes('Таймер');e.destroy();return{overlap,adopted,eq,leveling,endPause,sleep,transitions,clean:e.current===null&&e.incoming===null}
 });assert.deepEqual(engineResult,{overlap:true,adopted:true,eq:true,leveling:true,endPause:true,sleep:true,transitions:1,clean:true});console.log('PASS: real audio crossfade overlap/adoption, EQ filters, sleep deadline and resource cleanup.');
+// Track 1 was saved in the deck. Add another copy for this account and one
+// for a different account, then test actual playback with networking disabled.
+await page.goto(base);
+await page.route('**/api/v1/tracks/track1/lyrics',route=>route.fulfill({json:{
+ text:"First\nSecond",cues:[{ms:1500,line:"First"},{ms:4000,line:"Second"}],can_edit:true
+}}));
+await page.evaluate(async tracks=>{
+ const {h,render}=await import('/static/vendor/preact/index.js');
+ const {MusicDownloads,OfflineMusic}=await import('/static/app/offlinemusic.js');
+ render(h('div',{},h('aside',{id:'extra'},h(MusicDownloads,{userId:1,track:tracks[1]})),
+   h('aside',{id:'other'},h(MusicDownloads,{userId:2,track:tracks[2]})),
+   h(OfflineMusic,{userId:1})), document.getElementById('mount'));
+},tracks);
+for(const scope of ['#other','#extra']){
+ await page.locator(scope).getByText('Сохранить офлайн',{exact:true}).click();
+ await page.locator(scope).getByText('Удалить офлайн',{exact:true}).waitFor();
+}
+await page.getByText('Музыка офлайн · 2',{exact:true}).waitFor();
+assert.equal(await page.locator('.offline-music-row').count(),2);
+await page.getByRole('button',{name:/^Слушать всё/}).click();
+const player=page.locator('.offline-music-player');
+await player.getByText('Текст песни',{exact:true}).click();
+await player.getByText('Сохранить текст офлайн',{exact:true}).click();
+await player.getByText('Second',{exact:true}).waitFor();
+await page.context().setOffline(true);
+await player.locator('audio').evaluate(el=>el.currentTime=11.7);
+await player.getByText(/Медленный рассвет/).waitFor();
+await page.waitForFunction(()=>document.querySelector('.offline-music-player audio')?.currentTime>0);
+await player.getByText('Предыдущий',{exact:true}).click();
+await player.getByText('Текст песни · сохранён',{exact:true}).click();
+await player.locator('audio').evaluate(el=>el.pause());
+await player.getByText('Second',{exact:true}).click();
+assert.equal(await player.locator('audio').evaluate(el=>el.currentTime),4);
+await page.locator('.offline-music-row').first().getByText('Удалить офлайн',{exact:true}).click();
+await page.getByText('Музыка офлайн · 1',{exact:true}).waitFor();
+assert.equal(await player.count(),0);
+assert.deepEqual(await page.evaluate(async()=>Promise.all(['1','2'].map(async id=>{
+ const cache=await caches.open('sn-offline-music-'+id);
+ return (await cache.keys()).map(k=>new URL(k.url).pathname);
+}))),[['/offline/music/track2'],['/offline/music/track3']]);
+await page.context().setOffline(false);
+assert.deepEqual(errors,[]);
+console.log('PASS: offline audio queue, timed lyrics, copy deletion and per-account isolation.');
+// Host actions retain the same device lease while reopening a vote.
+await page.goto(base);
+const saves=[];
+await page.route('**/api/v1/music/listen',route=>{
+ if(route.request().method()==="GET")return route.fulfill({json:{friends:[],state:null}});
+ saves.push(route.request().postDataJSON());
+ return route.fulfill({json:{revision:'r'+saves.length}});
+});
+await page.route('**/api/v1/music/listen/1/votes',route=>route.fulfill({json:{
+ round:"first",track_id:tracks[0].id,options:tracks.slice(1).map(t=>({...t,mine:false,votes:0}))
+}}));
+await page.evaluate(async tracks=>{
+ const {h,render}=await import('/static/vendor/preact/index.js');
+ const {ListenControls}=await import('/static/app/listen.js');
+ render(h(ListenControls,{owner:1,queue:tracks,position:0,audio:{current:new Audio()},active:true,
+  autoAllowed:false,promote:()=>{},restore:()=>{}}),document.getElementById('mount'));
+},tracks);
+await page.getByRole('button',{name:/Слушать вместе/}).click();
+await page.getByText('Включить для друзей',{exact:true}).click();
+const live=page.getByRole('button',{name:'В эфире для друзей',exact:true});
+await live.click();
+await page.getByText('Новое голосование',{exact:true}).click();
+await page.getByText('Начать голосование',{exact:true}).click();
+await live.click();
+await page.getByText('Следующий трек · голосование',{exact:true}).waitFor();
+await page.getByText('Закрыть голосование и продолжить эфир',{exact:true}).click();
+await live.click();
+await page.getByText('Отключить синхронизацию',{exact:true}).click();
+await page.getByRole('button',{name:/Слушать вместе/}).waitFor();
+for(let i=1;i<saves.length;i++)assert.equal(saves[i].revision,'r'+i);
+assert.deepEqual(saves.find(s=>s.poll)?.poll,['track2','track3']);
+assert.equal(saves.at(-2).sharing,true);
+assert.equal(saves.at(-2).poll,undefined);
+assert.equal(saves.at(-1).sharing,false);
+assert.deepEqual(errors,[]);
+console.log('PASS: host opens and closes a ballot without ending the room or taking over another device.');
 }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

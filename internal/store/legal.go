@@ -155,6 +155,8 @@ func (s *Store) DeleteAccountReason(ctx context.Context, id int64, reason string
 			`DELETE FROM user_profile_sections WHERE user_id = $1`,
 			`DELETE FROM audience_choices WHERE user_id=$1`,
 			`DELETE FROM audience_minutes WHERE user_id=$1`,
+			`DELETE FROM android_release_health WHERE user_id=$1`,
+			`DELETE FROM family_controls WHERE owner_id=$1 OR guardian_id=$1`,
 			`DELETE FROM music_votes WHERE voter_id=$1`,
 			`DELETE FROM music_listen WHERE user_id=$1`,
 			`DELETE FROM chat_business WHERE user_id=$1`,

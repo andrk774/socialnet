@@ -1,7 +1,8 @@
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fetchBlob, get, post, upload } from "./api.js";
-import { ErrorLine, RichText } from "./ui.js";
+import { coins } from "./coins.js";
+import { ErrorLine, RichText, Loading, useLoad } from "./ui.js";
 import { Icon } from "./shellparts.js";
 
 export type VideoMessage = {id:string; duration_sec:number; url:string};
@@ -71,12 +72,48 @@ export function VideoRecorder({done,close}:{done:(v:VideoMessage)=>void;close:()
 }
 
 type Gift={id:number;name:string;price:number};
-export function ChatGifts({recipient,close}:{recipient:number;close:()=>void}) {
-  const [items,setItems]=useState<Gift[]>([]);const [gift,setGift]=useState<Gift|null>(null);const [text,setText]=useState("");const [busy,setBusy]=useState(false);const [sent,setSent]=useState(false);const [error,setError]=useState<unknown>(null);
-  const key=useRef(crypto.randomUUID());const locked=useRef(false);const payload=useRef<{gift_id:number;message:string;anonymous:boolean;idempotency_key:string}|null>(null);
-  useEffect(()=>{void get<{items:Gift[]}>("/gifts/catalog").then(r=>setItems(r.items||[]),setError);},[]);
-  async function send(){if(!gift||locked.current)return;locked.current=true;setBusy(true);setError(null);payload.current??={gift_id:gift.id,message:text,anonymous:false,idempotency_key:key.current};try{await post(`/users/${recipient}/gifts`,payload.current);setSent(true);}catch(e){setError(e);}finally{locked.current=false;setBusy(false);}}
-  return <section class="music-panel" aria-label="Отправить подарок"><h2>Подарок собеседнику</h2><ErrorLine error={error}/>{sent?<p role="status">Подарок отправлен. Он появится в подарках профиля получателя; получатель получит уведомление.</p>:<div>{items.map(g=><button disabled={busy||!!gift} onClick={()=>setGift(g)}>🎁 {g.name} · {g.price} монет</button>)}{gift&&<div><p>{gift.name}. С баланса будет списано {gift.price} монет.</p><textarea aria-label="Поздравление" maxLength={200} value={text} disabled={busy||!!payload.current} onInput={e=>setText(e.currentTarget.value)}/><button disabled={busy} onClick={send}>{busy?"Отправка…":`Подтвердить за ${gift.price} монет`}</button></div>}</div>}<button disabled={busy} onClick={close}>Закрыть</button></section>;
+export function ChatGifts({recipient, username, close, onSent}: {recipient: number; username?: string; close: () => void; onSent?: () => void}) {
+  const catalog = useLoad(() => get<{items: Gift[]}>("/gifts/catalog"), []);
+  const [gift, setGift] = useState<Gift | null>(null);
+  const [text, setText] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [key] = useState(() => crypto.randomUUID());
+  const locked = useRef(false);
+  const payload = useRef<{gift_id: number; message: string; anonymous: boolean; idempotency_key: string} | null>(null);
+
+  async function send() {
+    if (!gift || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError(null);
+    payload.current ??= {gift_id: gift.id, message: text, anonymous, idempotency_key: key};
+    try {
+      const receipt = await post<{balance: number}>(`/users/${recipient}/gifts`, payload.current);
+      setBalance(receipt.balance);
+      onSent?.();
+    } catch (e) { setError(e); }
+    finally { locked.current = false; setBusy(false); }
+  }
+  return <section class="music-panel creator-gifts" aria-label="Отправить подарок">
+    <h2>{username ? "Подарок для @" + username : "Подарок собеседнику"}</h2>
+    <ErrorLine error={error || catalog.error} />
+    {balance !== null ? <p role="status">Подарок отправлен. В кошельке осталось {coins(balance)}.</p> : <div>
+      <p>Подарок и поздравление появятся в профиле. Монеты за подарок списываются с вашего баланса и не поступают получателю.</p>
+      {!catalog.data && !catalog.error && <Loading />}
+      <div class="row">
+        {catalog.data?.items?.map(g => <button class="ghost" key={g.id} aria-pressed={gift?.id === g.id} disabled={busy || !!payload.current} onClick={() => setGift(g)}>🎁 {g.name} · {coins(g.price)}</button>)}
+      </div>
+      {gift && <div>
+        <label>Поздравление<textarea maxLength={200} value={text} disabled={busy || !!payload.current} onInput={e => setText(e.currentTarget.value)}/></label>
+        <label class="check"><input type="checkbox" disabled={busy || !!payload.current} checked={anonymous} onChange={e => setAnonymous(e.currentTarget.checked)} /> Скрыть моё имя в профиле и уведомлении</label>
+        <button class="primary" disabled={busy} onClick={send}>{busy ? "Отправка…" : `Подтвердить за ${coins(gift.price)}`}</button>
+      </div>}
+    </div>}
+    <button class="ghost" disabled={busy} onClick={close}>Закрыть</button>
+  </section>;
 }
 
 export const chatServices=[{name:"Музыка",path:"/music"},{name:"Видео",path:"/videos"},{name:"Фотографии",path:"/photos"},{name:"Люди рядом",path:"/nearby"}];

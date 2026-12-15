@@ -16,6 +16,7 @@ import { Composer, Emoji, PostList, PostView, communityEmoji } from "./posts.js"
 import { query } from "./router.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, UserLink, useLoad } from "./ui.js";
 import { DeleteAccount } from "./legal.js";
+import { CommunitySupport } from "./supportcoins.js";
 import { CommunityFundraisers } from "./fundraisers.js";
 import { Stories } from "./stories.js";
 import { SecurityFactor } from "./securityfactor.js";
@@ -179,6 +180,7 @@ export function CommunityPage({ slug }: { slug: string }) {
       </header>
       <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>
       <StudioGroup key={com.id+com.my_role} id={com.id}/>
+      {(com.my_role || com.visibility === "open") && <CommunitySupport key={com.id} id={com.id} name={com.name} admin={["admin", "owner"].includes(com.my_role)} />}
       <CommunityFundraisers communityId={com.id} admin={["admin", "owner"].includes(com.my_role)} />
       <CommunityAnswers key={com.id} id={com.id}/>
       <Calendar community={com.id}/>
@@ -287,6 +289,11 @@ export function WalletPage() {
         {w.data && <p class="balance"><strong>{coins(w.data.balance)}</strong></p>}
         <a href="/coins">Как работают монеты и возвраты →</a>
       </div>
+      <nav class="row" aria-label="Покупки за монеты">
+        <a href="/plus">SocialNet Premium</a>
+        <a href="/digital?library=1">Мои покупки и подписки на авторов</a>
+        <a href="/fundraisers">Сборы сообществ</a>
+      </nav>
       <ErrorLine error={w.error||packs.error}/>
       {w.data && w.data.debt > 0 && (
         <p class="banner" role="status">

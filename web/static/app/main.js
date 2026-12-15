@@ -62,6 +62,7 @@ import { ArticleEditor, ArticlePage, ArticlesPage } from "./articles.js";
 import { RidesPage } from "./rides.js";
 import { AntennasPage } from "./antennas.js";
 import { PlusPage } from "./plus.js";
+import { DigitalShop } from "./creatorproducts.js";
 import { FundraisersPage } from "./fundraisers.js";
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accountlinks.js";
 import { AdminPage } from "./admin.js";
@@ -169,7 +170,7 @@ function routes(path, onRead, myId) {
     if ((p = match("/routes/:id/print", path)))
         return h(PrintPage, { routeId: p.id });
     if (match("/offline", path))
-        return h(OfflinePage, null);
+        return h(OfflinePage, { userId: myId, key: myId });
     if (match("/record", path))
         return h(RecordPage, null);
     if (match("/qr-login", path))
@@ -182,6 +183,8 @@ function routes(path, onRead, myId) {
         return h(AntennasPage, null);
     if (match("/plus", path))
         return h(PlusPage, null);
+    if (match("/digital", path))
+        return h(DigitalShop, null);
     if (match("/fundraisers", path))
         return h(FundraisersPage, null);
     if (match("/articles/new", path))
@@ -245,7 +248,7 @@ const navGroups = [
     ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
     ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
     ["Ещё", [["/studio", "Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
-            ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/plus", "Плюс"], ["/settings", "Настройки"]]],
+            ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label
 const tabs = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];

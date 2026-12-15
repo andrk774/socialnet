@@ -7,7 +7,7 @@ import { Graffiti, drawingFile } from "./graffiti.js";
 import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
 export function AIPanel() {
-    useLocale();
+    const en = useLocale() === "en";
     const [data, setData] = useState();
     const [key, setKey] = useState("");
     const [clear, setClear] = useState(false);
@@ -102,7 +102,7 @@ export function AIPanel() {
                     h("input", { type: "checkbox", checked: clear, onChange: e => { setClear(e.currentTarget.checked); setSaved(false); } }),
                     " ",
                     tr("Удалить ключ")),
-                h("p", { class: "muted" }, tr("Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.")),
+                h("p", { class: "muted" }, data.mode === "gateway" ? (en ? "30 text requests per person per day, including failed attempts. Calls may incur charges. The provider receives the selected task and text, or the AI chat question with up to ten prior exchanges. Translating new incoming messages requires both the sender’s permission and the reader’s opt-in. Links, attachments and encrypted chats are excluded from automatic translation." : "Лимит на человека — 30 текстовых запросов в сутки с учётом неудачных попыток. Запрос может быть платным. Провайдер получает выбранное задание и текст, в чате с ИИ — вопрос и до 10 последних пар сообщений. Для перевода новых входящих сообщений нужно согласие автора и читателя. Ссылки, вложения и зашифрованные чаты из автоперевода исключены.") : tr("Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.")),
                 h("label", null,
                     tr("Месячный резерв, USD"),
                     h("input", { type: "number", min: "0.01", max: "1000", step: "0.01", value: data.monthly_microusd / 1000000, onInput: e => change("monthly_microusd", Math.round(Number(e.currentTarget.value) * 1000000)) })),
@@ -123,14 +123,17 @@ export function AIPanel() {
                     } } }, tr("Проверить сохранённый текстовый API · возможен расход"))),
             saved && h("p", { role: "status" }, tr("Сохранено. Запросы провайдеру при сохранении не отправляются."))));
 }
-export function AIText({ text, apply, publication = false }) {
-    useLocale();
+export function AIText({ text, apply, publication = false, disabled = false }) {
+    const en = useLocale() === "en";
     const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false);
+    const [brief, setBrief] = useState(""), [tone, setTone] = useState("neutral"), [size, setSize] = useState("short");
     const [reply, setReply] = useState(null), [error, setError] = useState(null);
+    const inFlight = useRef(false);
     useEffect(() => { const c = new AbortController(); void get("/ai/status", c.signal).then(x => setEnabled(x.text)).catch(() => { }); return () => c.abort(); }, []);
     if (!enabled)
         return null;
     const limit = publication ? 10000 : 4000;
+    const locked = busy || disabled;
     const actions = [
         { name: "Улучшить текст с ИИ", task: "" },
         { name: "Исправить ошибки", task: "Исправь орфографию и пунктуацию. Сохрани авторский стиль, факты и язык. Верни только исправленный текст." },
@@ -140,15 +143,15 @@ export function AIText({ text, apply, publication = false }) {
         ...(publication ? [{ name: "Написать по теме", task: "Напиши короткую публикацию по этой теме, не придумывай факты. Верни только текст для публикации." }]
             : [{ name: "Перевести на русский", task: "Переведи текст на русский язык. Верни только перевод." }])
     ];
-    async function generate(task) {
-        const prompt = task ? task + "\n\n" + text : text;
-        if (busy || !text.trim() || [...prompt].length > 4000)
+    async function generate(kind, prompt) {
+        if (inFlight.current || locked || !prompt.trim() || [...prompt].length > 4000)
             return;
+        inFlight.current = true;
         setBusy(true);
         setError(null);
         setReply(null);
         try {
-            const res = await post("/ai/generate", { kind: task ? "chat" : "text", prompt });
+            const res = await post("/ai/generate", { kind, prompt, request_id: crypto.randomUUID() });
             if (res.text.trim())
                 setReply({ source: text, text: res.text });
         }
@@ -156,23 +159,49 @@ export function AIText({ text, apply, publication = false }) {
             setError(e);
         }
         finally {
+            inFlight.current = false;
             setBusy(false);
         }
     }
-    return h("aside", null,
+    const briefPrompt = `Tone: ${tone}. Length: ${size === "short" ? "up to 500" : "up to 1500"} characters. Write in the language of the brief.\n\n${brief.trim()}`;
+    const append = reply ? text + "\n\n" + reply.text : "";
+    return h("aside", { class: publication ? "post-ai-helper" : undefined },
         h("details", { class: "chat-ai-details" },
-            h("summary", null, tr("Помощь ИИ с текстом")),
-            h("p", { class: "muted" }, "\u041F\u043E\u0441\u043B\u0435 \u043D\u0430\u0436\u0430\u0442\u0438\u044F \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u0418\u0418 \u043F\u043E\u043B\u0443\u0447\u0438\u0442 \u0442\u0435\u043A\u0441\u0442 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0430 \u0438 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435. \u0412\u043B\u043E\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u044E\u0442\u0441\u044F."),
-            h("div", { class: "network-line" }, actions.map(a => h("button", { key: a.name, type: "button", disabled: busy || !text.trim() || [...text].length + (a.task ? [...a.task].length + 2 : 0) > 4000, onClick: () => void generate(a.task) }, tr(a.name)))),
-            [...text].length > 3800 && h("small", null, "\u0417\u0430\u0434\u0430\u043D\u0438\u0435 \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u043C\u043E\u0436\u0435\u0442 \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0434\u043E 4000 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432."),
+            h("summary", null, publication ? (en ? "Draft a post with AI" : "Написать публикацию с ИИ") : tr("Помощь ИИ с текстом")),
+            publication && h("div", { class: "post-ai-brief" },
+                h("label", null,
+                    en ? "Topic and key facts" : "Тема и основные факты",
+                    h("textarea", { rows: 3, disabled: locked, value: brief, maxLength: 3500, placeholder: en ? "What should readers know?" : "О чём рассказать читателям? Укажите важные детали.", onInput: e => { setBrief(e.currentTarget.value); setReply(null); } })),
+                h("div", { class: "post-ai-options" },
+                    h("label", null,
+                        en ? "Tone" : "Стиль",
+                        h("select", { value: tone, disabled: locked, onChange: e => { setTone(e.currentTarget.value); setReply(null); } },
+                            h("option", { value: "neutral" }, en ? "Neutral" : "Нейтральный"),
+                            h("option", { value: "friendly" }, en ? "Friendly" : "Дружелюбный"),
+                            h("option", { value: "formal" }, en ? "Formal" : "Деловой"))),
+                    h("label", null,
+                        en ? "Length" : "Объём",
+                        h("select", { value: size, disabled: locked, onChange: e => { setSize(e.currentTarget.value); setReply(null); } },
+                            h("option", { value: "short" }, en ? "Up to 500 characters" : "До 500 знаков"),
+                            h("option", { value: "long" }, en ? "Up to 1500 characters" : "До 1500 знаков")))),
+                h("p", { class: "muted" }, en ? "The AI provider will receive only the brief and options. Check the facts before posting." : "Провайдер ИИ получит только тему, факты и параметры. Проверьте факты перед публикацией."),
+                h("button", { class: "primary", type: "button", disabled: locked || !brief.trim(), onClick: () => void generate("publication", briefPrompt) }, en ? "Create draft" : "Создать черновик")),
+            (!publication || !!text.trim()) && h("div", null,
+                h("p", { class: "muted" }, en ? "The actions below send the current draft, including links, and the task to the AI provider. Attachments stay here." : "Для действий ниже провайдер ИИ получит выбранное задание и текст черновика, включая ссылки. Вложения не отправляются."),
+                h("div", { class: "network-line" }, actions.map(a => {
+                    const prompt = a.task ? a.task + "\n\n" + text : text;
+                    return h("button", { key: a.name, type: "button", class: "ghost", disabled: locked || !text.trim() || [...prompt].length > 4000, onClick: () => void generate(a.task ? "chat" : "text", prompt) }, tr(a.name));
+                })),
+                [...text].length > 3800 && h("small", null, en ? "The task and text can contain up to 4000 characters." : "Задание вместе с текстом может содержать до 4000 символов.")),
             busy && h("p", { role: "status" }, tr("ИИ работает…")),
             h(ErrorLine, { error: error }),
-            reply && h("div", null,
-                h("p", { style: "white-space:pre-wrap" }, reply.text),
-                text !== reply.source && h("p", null, "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u0417\u0430\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043D\u043E\u0432\u044B\u0439 \u0432\u0430\u0440\u0438\u0430\u043D\u0442."),
-                reply.text.length > limit && h("p", null, "\u041E\u0442\u0432\u0435\u0442 \u0434\u043B\u0438\u043D\u043D\u0435\u0435 \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u043E\u0433\u043E \u0440\u0430\u0437\u043C\u0435\u0440\u0430."),
-                h("button", { type: "button", disabled: text !== reply.source || reply.text.length > limit, onClick: () => { apply(reply.text); setReply(null); } }, tr("Вставить в черновик")),
-                h("button", { type: "button", onClick: () => setReply(null) }, tr("Отмена")))));
+            reply && h("div", { class: "ai-draft-preview" },
+                h("p", { dir: "auto", style: "white-space:pre-wrap;overflow-wrap:anywhere" }, reply.text),
+                text !== reply.source && h("p", null, en ? "The draft has changed. Generate a new version." : "Черновик изменился. Запросите новый вариант."),
+                reply.text.length > limit && h("p", null, en ? "The response is too long." : "Ответ длиннее допустимого размера."),
+                h("button", { type: "button", class: "primary", disabled: locked || text !== reply.source || reply.text.length > limit, onClick: () => { apply(reply.text); setReply(null); } }, publication && text.trim() ? (en ? "Replace draft text" : "Заменить текст черновика") : tr("Вставить в черновик")),
+                publication && text.trim() && h("button", { type: "button", class: "ghost", disabled: locked || text !== reply.source || append.length > limit, onClick: () => { apply(append); setReply(null); } }, en ? "Append" : "Добавить в конец"),
+                h("button", { type: "button", class: "ghost", onClick: () => setReply(null) }, tr("Отмена")))));
 }
 export function AISticker({ created, onWorking }) {
     useLocale();

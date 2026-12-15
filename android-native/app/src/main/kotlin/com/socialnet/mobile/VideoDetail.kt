@@ -23,8 +23,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,17 +32,20 @@ import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoDetail(
+internal fun VideoViewer(
     api: SocialnetApi, video: JSONObject, initialPosition: Int = 0,
-    initialExpanded: Boolean = false, onPosition: (Int) -> Unit = {}, onClose: () -> Unit,
+    initialExpanded: Boolean, pip: Boolean, pipSupported: Boolean, enterPip: (Float) -> Unit,
+    onPosition: (Int) -> Unit = {}, onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    var visible by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     val url = video.optString("mp4_url").takeUnless { it.isBlank() || it == "null" }
         ?: video.optString("hls_url").takeUnless { it.isBlank() || it == "null" }.orEmpty()
     var player by remember(url) { mutableStateOf<VideoView?>(null) }
     var media by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(url) { mutableStateOf(false) }
+    val captions = rememberVideoCaptions(api, video.optString("id"), visible && prepared)
     var playing by remember(url) { mutableStateOf(false) }
     var buffering by remember(url) { mutableStateOf(true) }
     var muted by remember(url) { mutableStateOf(false) }
@@ -71,13 +72,14 @@ fun VideoDetail(
     }
     LaunchedEffect(prepared, player) {
         while (prepared) {
-            player?.let { position = it.currentPosition; playing = it.isPlaying }
+            player?.let { position = it.currentPosition; playing = it.isPlaying; savePosition(position) }
             delay(250)
         }
     }
     DisposableEffect(owner, url) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { player?.pause(); playing = false }
+            if (event == Lifecycle.Event.ON_START) visible = true
+            if (event == Lifecycle.Event.ON_STOP) { visible = false; player?.pause(); playing = false }
         }
         owner.lifecycle.addObserver(observer)
         onDispose {
@@ -98,11 +100,11 @@ fun VideoDetail(
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(url)), "Поделиться видео"))
     }
-    Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    key(url) {
         BackHandler { if (expanded && !initialExpanded) expanded = false else close() }
         Surface(Modifier.fillMaxSize(), color = Color(0xFF0D0F13), contentColor = Color.White) {
-            Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(if (pip) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding()) {
+                if (!pip) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { close() }) { Icon(Icons.Default.ArrowBack, "Назад к видео") }
                     Text(video.optString("title").ifBlank { "Видео" }, Modifier.weight(1f).padding(horizontal = 8.dp),
                         style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -112,12 +114,15 @@ fun VideoDetail(
                     TvButton(target, position = { tvStart(position.toLong(), duration.toLong()) },
                         pause = { player?.pause(); playing = false },
                         resume = { ms -> player?.seekTo(ms); player?.start(); playing = true })
+                    if (pipSupported) IconButton(enabled = prepared && !buffering && playing, onClick = { enterPip(ratio) }) {
+                        Icon(Icons.Default.PictureInPictureAlt, "Картинка в картинке")
+                    }
                     IconButton(onClick = { sheet = true }) { Icon(Icons.Default.MoreHoriz, "Параметры видео") }
                 }
                 Box(
-                    (if (expanded) Modifier.weight(1f).fillMaxWidth() else Modifier.padding(horizontal = 12.dp)
+                    (if (expanded || pip) Modifier.weight(1f).fillMaxWidth() else Modifier.padding(horizontal = 12.dp)
                         .fillMaxWidth().aspectRatio(ratio.coerceIn(.8f, 1.9f)))
-                        .clip(RoundedCornerShape(if (expanded) 0.dp else 20.dp)).background(Color.Black),
+                        .clip(RoundedCornerShape(if (expanded || pip) 0.dp else 20.dp)).background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (headers != null && error.isBlank()) key(url, retry) {
@@ -130,7 +135,7 @@ fun VideoDetail(
                                     mp.setVolume(if (latestMuted) 0f else 1f, if (latestMuted) 0f else 1f)
                                     if (latestSpeed != 1f) runCatching { mp.playbackParams = mp.playbackParams.setSpeed(latestSpeed) }
                                     view.seekTo(latestPosition.coerceIn(0, duration.coerceAtLeast(0)))
-                                    MusicSession.get(c).pause(); view.start(); playing = true
+                                    if (visible) { MusicSession.get(c).pause(); view.start(); playing = true }
                                 }
                                 view.setOnInfoListener { _, what, _ ->
                                     if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) buffering = true
@@ -147,20 +152,22 @@ fun VideoDetail(
                         }, modifier = Modifier.fillMaxSize())
                     }
                     if (!prepared) RemoteArtwork(api, video.optString("poster_url"), Modifier.fillMaxSize(), fit = true)
-                    if (error.isBlank()) VideoPlayerChrome(
+                    if (prepared) CaptionOverlay(captions, position, Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 8.dp).padding(bottom = if (pip) 4.dp else 74.dp), compact = pip)
+                    if (error.isBlank() && !pip) VideoPlayerChrome(
                         playing, prepared, buffering, position, duration, muted, expanded,
                         onToggle = { toggle() },
                         onMute = { muted = !muted; media?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) },
                         onSeek = { player?.seekTo(it); position = it }, onExpand = { expanded = !expanded },
                         onSettings = { sheet = true },
-                    ) else Column(Modifier.padding(24.dp).background(Color.Black.copy(alpha = .75f), RoundedCornerShape(16.dp))
+                    ) else if (error.isNotBlank()) Column(Modifier.padding(24.dp).background(Color.Black.copy(alpha = .75f), RoundedCornerShape(16.dp))
                         .padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.Refresh, null, Modifier.size(32.dp))
                         Text(error, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = { player?.stopPlayback(); player = null; media = null; headers = null; prepared = false; buffering = true; error = ""; retry++ }) { Text("Повторить") }
                     }
                 }
-                if (!expanded) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
+                if (!expanded && !pip) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
                     Text(video.optString("title").ifBlank { "Видео" }, style = MaterialTheme.typography.headlineSmall)
                     val date = video.optString("created_at").takeUnless { it == "null" }.orEmpty().take(10)
                     if (date.isNotBlank()) Text(date, Modifier.padding(top = 6.dp), color = Color(0xFF989FAA), style = MaterialTheme.typography.bodySmall)
@@ -181,8 +188,10 @@ fun VideoDetail(
             }
         }
     }
-    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = Color(0xFF1B2028), contentColor = Color.White) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+    if (sheet && !pip) ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = Color(0xFF1B2028), contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+            CaptionSettings(captions)
+            Spacer(Modifier.height(12.dp))
             Text("Скорость воспроизведения", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(16.dp))
             listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f).chunked(3).forEach { rates ->

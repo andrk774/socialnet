@@ -16,6 +16,7 @@ import { Composer, PostList, PostView, communityEmoji } from "./posts.js";
 import { query } from "./router.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, UserLink, useLoad } from "./ui.js";
 import { DeleteAccount } from "./legal.js";
+import { CommunitySupport } from "./supportcoins.js";
 import { CommunityFundraisers } from "./fundraisers.js";
 import { Stories } from "./stories.js";
 import { SecurityFactor } from "./securityfactor.js";
@@ -206,6 +207,7 @@ export function CommunityPage({ slug }) {
             h("a", { href: "#community-materials", "data-external": true }, "\u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
             h("a", { href: "#community-apps", "data-external": true }, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F")),
         h(StudioGroup, { key: com.id + com.my_role, id: com.id }),
+        (com.my_role || com.visibility === "open") && h(CommunitySupport, { key: com.id, id: com.id, name: com.name, admin: ["admin", "owner"].includes(com.my_role) }),
         h(CommunityFundraisers, { communityId: com.id, admin: ["admin", "owner"].includes(com.my_role) }),
         h(CommunityAnswers, { key: com.id, id: com.id }),
         h(Calendar, { community: com.id }),
@@ -336,6 +338,10 @@ export function WalletPage() {
             w.data && h("p", { class: "balance" },
                 h("strong", null, coins(w.data.balance))),
             h("a", { href: "/coins" }, "\u041A\u0430\u043A \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u043C\u043E\u043D\u0435\u0442\u044B \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B \u2192")),
+        h("nav", { class: "row", "aria-label": "\u041F\u043E\u043A\u0443\u043F\u043A\u0438 \u0437\u0430 \u043C\u043E\u043D\u0435\u0442\u044B" },
+            h("a", { href: "/plus" }, "SocialNet Premium"),
+            h("a", { href: "/digital?library=1" }, "\u041C\u043E\u0438 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u043D\u0430 \u0430\u0432\u0442\u043E\u0440\u043E\u0432"),
+            h("a", { href: "/fundraisers" }, "\u0421\u0431\u043E\u0440\u044B \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432")),
         h(ErrorLine, { error: w.error || packs.error }),
         w.data && w.data.debt > 0 && (h("p", { class: "banner", role: "status" },
             "\u0414\u043E\u043B\u0433 \u043F\u043E\u0441\u043B\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u2014 ",

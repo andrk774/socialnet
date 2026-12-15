@@ -2,7 +2,8 @@
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, patch, post } from "./api.js";
-import { loadMe } from "./session.js";
+import { coins } from "./coins.js";
+import { loadMe, useMe } from "./session.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
 
 interface Plus { active: boolean; expires_at: string | null; auto_renew: boolean; price: number; days: number; limits: Record<string, [number, number]> }
@@ -15,6 +16,9 @@ const dateFmt = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", y
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export function PlusPage() {
+  const me = useMe();
+  const wallet = useLoad(() => get<{balance: number; debt: number}>("/wallet?limit=1"), []);
+  const [receipt,setReceipt] = useState("");
   const st = useLoad(() => get<Plus>("/plus"), []);
   const [key, setKey] = useState(newKey); // один ключ на одну покупку: повтор не спишет дважды
   const [busy, setBusy] = useState(false);
@@ -22,20 +26,39 @@ export function PlusPage() {
   if (st.error) return <ErrorLine error={st.error} />;
   if (!st.data) return <Loading />;
   const p = st.data;
+  const terms = p.auto_renew ? "Автопродление включено." : "Без автоматических списаний.";
   const buy = async () => {
-    setBusy(true); setError(null);
-    try { await post("/plus/buy", { idempotency_key: key }); setKey(newKey()); st.reload(); await loadMe(); } catch (e) { setError(e); } finally { setBusy(false); }
+    if (busy || !confirm(`Списать ${coins(p.price)} за SocialNet Premium на ${p.days} дней? ${terms}`)) return;
+    setBusy(true); setError(null); setReceipt("");
+    try {
+      const result = await post<Plus & {balance: number}>("/plus/buy", { price: p.price, idempotency_key: key });
+      setKey(newKey());
+      st.set(result);
+      wallet.reload();
+      setReceipt("Подписка оплачена. На балансе " + coins(result.balance) + ".");
+      await loadMe();
+    } catch (e) { setError(e); } finally { setBusy(false); }
   };
+  const renew = async (on: boolean) => {
+    if (busy || (on && !confirm(`Автоматически списывать ${coins(p.price)} за каждые ${p.days} дней SocialNet Premium? Отключить продление можно здесь.`))) return;
+    setBusy(true); setError(null); setReceipt("");
+    try { st.set(await patch<Plus>("/plus", {auto_renew: on})); }
+    catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const insufficient = wallet.data && (wallet.data.debt > 0 || wallet.data.balance < p.price);
   return (
     <section class="plus-page">
-      <h1>socialnet <span class="plus-badge">Плюс</span></h1>
-      {p.active
-        ? <p class="note">Подписка действует до {dateFmt.format(new Date(p.expires_at!))}.{" "}
-          <label class="check inline-check"><input type="checkbox" checked={p.auto_renew}
-            onChange={(e) => patch("/plus", { auto_renew: (e.target as HTMLInputElement).checked }).then(st.reload, setError)} /> продлевать автоматически</label></p>
-        : <p>Больше возможностей для походов и клубов — {p.price} монет за {p.days} дней.</p>}
+      <header class="premium-intro">
+        <h1>SocialNet Premium</h1>
+        <p>Подписка «Плюс» · {coins(p.price)} за {p.days} дней</p>
+        {p.active && <strong>Действует до {dateFmt.format(new Date(p.expires_at!))}</strong>}
+        <p>{terms}</p>
+        {p.expires_at && (p.active || p.auto_renew) && <button class="ghost" disabled={busy} onClick={() => renew(!p.auto_renew)}>
+          {p.auto_renew ? "Отключить автопродление" : "Включить автопродление"}
+        </button>}
+      </header>
       <table class="plus-table">
-        <thead><tr><th></th><th>Обычно</th><th>С «Плюсом»</th></tr></thead>
+        <thead><tr><th>Возможности</th><th>Обычно</th><th>Premium</th></tr></thead>
         <tbody>
           {Object.entries(p.limits).map(([k, [a, b]]) => <tr key={k}><td>{limitNames[k] ?? k}</td><td>{a}</td><td><strong>{b}</strong></td></tr>)}
           <tr><td>Общение, звонки и музыка</td><td>✓</td><td>✓</td></tr>
@@ -46,9 +69,14 @@ export function PlusPage() {
           <tr><td>Список группы CSV для регистрации в МЧС</td><td>—</td><td>✓</td></tr>
         </tbody>
       </table>
-      <ErrorLine error={error} />
-      <button class="primary" disabled={busy} onClick={buy}>{p.active ? `Продлить на ${p.days} дней — ${p.price} монет` : `Подключить за ${p.price} монет`}</button>
-      <p class="hint">Монеты списываются с вашего кошелька. Пополнить — в разделе <a href="/wallet">Кошелёк</a>.</p>
+      <ErrorLine error={error || wallet.error} />
+      {receipt && <p class="note" role="status">{receipt}</p>}
+      {wallet.data && <p><a href="/wallet">В кошельке · {coins(wallet.data.balance)}</a></p>}
+      {!me?.email_verified && <p>Для подключения <a href="/settings">подтвердите почту</a>.</p>}
+      {insufficient && <p>{wallet.data?.debt ? "Погасите долг в кошельке, чтобы оплатить подписку." : "Недостаточно монет для оплаты подписки."}</p>}
+      <button class="primary" disabled={busy || insufficient || !me?.email_verified} onClick={buy}>
+        {p.active ? "Продлить" : "Подключить"} за {coins(p.price)} на {p.days} дней
+      </button>
     </section>
   );
 }

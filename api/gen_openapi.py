@@ -231,6 +231,23 @@ r("GET", A + "/security/events", "auth", "Журнал безопасности"
 # --- профиль ---
 r("GET", A + "/users/me", "users", "Свой профиль", resp=S("Self"))
 r("PATCH", A + "/users/me", "users", "Изменить профиль", obj(**{"first_name?": str_, "last_name?": str_, "status_text?": str_, "city?": str_, "about?": str_}), S("Self"))
+# Insert next to /users/me/privacy
+family_link = obj(id=int_, username=str_, role=enum("owner","guardian"), active=bool_, mode=enum("friends","private"))
+r("GET", A+"/users/me/family", "users", "Семейные связи и приглашения текущего пользователя", resp=obj(items=arr(family_link)))
+r("POST", A+"/users/me/family", "users", "Семейная защита 18+. Владелец приглашает друга по username. Друг подтверждает с PIN из 6 цифр и меняет режим по PIN. Выйти можно с обеих сторон. Для invite и accept требуется consent=true.", body=obj(action=enum("invite","accept","mode","leave"), **{"id?":int_, "username?":str_, "mode?":enum("friends","private"), "consent?":bool_, "pin?":{"type":"string","pattern":"^[0-9]{6}$","writeOnly":True}}), code=204)
+r("POST", A+"/users/me/android-health", "users", "Добровольный отчёт о стабильности текущей сборки Android", body=obj(channel=enum("debug","release"),versionCode=int_,status=enum("ok","crash"),consent=bool_), code=204)
+
+r("GET",A+"/conversations/{id}/translation","messages","Настройки перевода сообщений через Mango AI",resp=obj(available=bool_,consent=bool_))
+r("PUT",A+"/conversations/{id}/translation","messages","Разрешить перевод моих новых сообщений через Mango AI",obj(consent=bool_),code=204)
+r("POST",A+"/conversations/{id}/messages/{mid}/translate","messages","Перевести входящее сообщение с согласием автора",obj(target=str_,consent=bool_),obj(text=str_))
+creator_kind = enum("subscription", "digital")
+creator_product = obj(id=int_, author_id=int_, username=str_, kind=creator_kind, title=str_, description=str_, price=int_, archived=bool_, **{"body?":str_, "expires_at?":dt, "sales?":int_})
+r("GET", A + "/creator-products", "wallet", "Магазин цифровых товаров и подписки авторов. ?author=<id> для профиля, ?library=1 для своих покупок, ?before=&limit= для страниц", resp=lst(creator_product))
+r("POST", A + "/creator-products", "wallet", "Опубликовать цифровой товар или подписку на 30 дней", obj(kind=creator_kind, title=str_, description=str_, price=int_, body=str_), obj(id=int_), 201)
+r("POST", A + "/creator-products/{id}/buy", "wallet", "Купить за указанную цену в монетах без автопродления", obj(price=int_, idempotency_key=uuid), S("TxResult"), 201)
+r("POST", A + "/creator-products/{id}/notes", "wallet", "Добавить материал для подписчиков", obj(body=str_), code=204)
+r("DELETE", A + "/creator-products/{id}", "wallet", "Остановить продажу с сохранением оплаченного доступа", code=204)
+
 r("PATCH", A + "/users/me/privacy", "users", "Настройки приватности", S("Privacy"), S("Self"))
 r("PUT", A + "/users/me/avatar", "users", "Установить аватар", obj(media_id=nullable(uuid)), S("Self"))
 r("GET", A + "/users/{id}", "users", "Профиль пользователя", resp=S("Profile"))
@@ -453,7 +470,7 @@ r("POST", A+"/mod/ads/campaigns/{id}/action", "moderation", "Approve another adv
 r("GET", A+"/admin/ads/settings", "moderation", "Read test advertising settings",resp=ad_settings)
 r("PUT", A+"/admin/ads/settings", "moderation", "Configure test-only CPM and enablement",body=obj(enabled=bool_,cpm_kopecks=int_),resp=ad_settings)
 r("GET", A + "/ai/status", "messages", "AI feature availability", resp=obj(community_search=bool_,community_ai=bool_,text=bool_,images=bool_,image_references=bool_,auto_captions=bool_))
-r("POST", A + "/ai/generate", "messages", "Generate text, sticker, contextual chat or grounded news answer; chat/news share text quota", obj(kind=enum("text","image","chat","news"),prompt=str_,**{"source_text?":str_,"source_media_id?":uuid,"history?":arr(obj(role=enum("user","assistant"),content=str_))}), {"type":"object"})
+r("POST", A + "/ai/generate", "messages", "Generate text, sticker, contextual chat or grounded news answer; chat/news share text quota", obj(kind=enum("text","image","chat","news","publication"),prompt=str_,**{"request_id?":str_,"source_text?":str_,"source_media_id?":uuid,"history?":arr(obj(role=enum("user","assistant"),content=str_))}), {"type":"object"})
 news_preferences=obj(enabled=bool_,collapsed=bool_,shared=bool_,career=bool_,sources={"type":"array","maxItems":6,"items":str_})
 r("GET",A+"/feed/news/preferences","posts","Personal news sources and shared technology/career selections",resp=news_preferences)
 r("PUT",A+"/feed/news/preferences","posts","Save own news preferences; HTTPS feeds only",body=news_preferences,resp=news_preferences)
@@ -464,6 +481,9 @@ checkout_view = obj(**checkout_fields, key_set=bool_, source=str_, webhook_url=s
                     verified_at=nullable(dt), receipts_enabled=bool_, receipt_provider=str_, operator=obj(**operator_fields),
                     operator_ready=bool_, inn_mismatch=bool_, last_event=str_, last_event_at=nullable(dt),
                     last_receipt=str_, last_receipt_at=nullable(dt))
+r("GET", A + "/admin/finance", "admin", "Финансовый отчёт, журнал заказов и чеков. days=1|7|30|365, page, q, status, export=xlsx",resp="json")
+r("POST", A + "/admin/finance/{pid}/refund", "admin", "Возврат всей оставшейся суммы с чеком по заказу",obj(confirm_id=uuid,amount_kopecks=int_),code=204)
+r("POST", A + "/admin/finance/{pid}/sync", "admin", "Сверить уже созданный платёж и возврат",obj(),code=204)
 r("GET", A + "/admin/yookassa", "admin", "ЮKassa и оператор без секретного ключа", resp=checkout_view)
 r("PUT", A + "/admin/yookassa", "admin", "Проверить магазин через /me и сохранить настройки",
   obj(**checkout_fields, **{"secret_key?": {"type":"string","writeOnly":True,"format":"password"}}), checkout_view)
@@ -625,7 +645,7 @@ r("GET", A + "/antennas/{id}/posts", "wall", "Записи ленты (толь�
 plus_s = obj(active=bool_, expires_at={"type": ["string", "null"], "format": "date-time"}, auto_renew=bool_, price=int_, days=int_, limits=obj())
 r("GET", A + "/plus", "wallet", "Подписка «Плюс»: состояние, цена в монетах, лимиты (обычный и с «Плюсом»)", resp=plus_s)
 r("POST", A + "/plus/buy", "wallet", "Купить или продлить на 30 дней за монеты (ключ идемпотентности обязателен)",
-  obj(idempotency_key=str_), {"allOf": [plus_s, obj(replayed=bool_, balance=int_)]}, 201)
+  obj(idempotency_key=str_, **{"price?":int_}), {"allOf": [plus_s, obj(replayed=bool_, balance=int_)]}, 201)
 r("PATCH", A + "/plus", "wallet", "Автопродление", obj(auto_renew=bool_), plus_s)
 r("POST", A + "/events/{id}/review", "events", "Отзыв участника об организаторе (после похода, 90 дней; повторно — исправить)", obj(rating=enum_int(1, 2, 3, 4, 5), **{"text?": str_}), obj(id=int_))
 r("DELETE", A + "/events/{id}/review", "events", "Удалить свой отзыв о походе", code=204)
@@ -1171,7 +1191,7 @@ r("GET", A+"/arcade/ranking", "discovery", "Рейтинг: обязательн
 
 
 # Social navigation and account-scoped discovery.
-r("GET", A+"/video-feed", "discovery", "Общая видеолента: mode=all|subscriptions|saved; q, topic, author, before, limit", resp="json")
+r("GET", A+"/video-feed", "discovery", "Общая видеолента: mode=all|subscriptions|saved|recommended (персональный порядок внутри страницы); q, topic, author, before, limit", resp="json")
 r("GET", A+"/discover/communities", "discovery", "Рекомендации открытых сообществ по интересам", resp="json")
 r("GET", A+"/videos/{vid}/saved", "discovery", "Состояние сохранения доступного видео", resp="json")
 r("PUT", A+"/videos/{vid}/saved", "discovery", "Добавить видео в Смотреть позже", body={"type":"object"}, code=204)
@@ -1193,9 +1213,11 @@ r("GET", A+"/friends/suggestions", "users", "Общие знакомства т�
 android_apk = obj(packageName=enum("com.socialnet.mobile"), versionName=str_, versionCode=int_,
                   minSdk=int_, channel=enum("release", "debug"), signer=str_, size=int_,
                   sha256=str_, notes=str_, **{"url?":str_, "updatedAt?":str_})
-r("GET", A+"/admin/android-releases/{channel}", "moderation", "Текущий выпуск и черновик Android для debug или release. Требуется releases.manage", resp=obj(current=nullable(android_apk),draft=nullable(android_apk),ecosystem=bool_))
+android_rollout = obj(percent=int_,revision=int_,paused=bool_,reports=int_,crashes=int_)
+r("GET", A+"/admin/android-releases/{channel}", "moderation", "Выпуск, черновик и локальная раздача APK. Требуется releases.manage", resp=obj(current=nullable(android_apk),draft=nullable(android_apk),ecosystem=bool_,rollout=nullable(android_rollout)))
+r("POST", A+"/admin/android-releases/{channel}/publish", "moderation", "Опубликовать APK или удалить черновик. Доля по умолчанию 100%", body=obj(sha256=str_, **{"notes?":str_, "discard?":bool_, "percent?":int_}), resp=obj(release=android_apk,published=bool_))
+r("PUT", A+"/admin/android-releases/{channel}/rollout", "moderation", "Доля раздачи APK (0–100). После автоостановки необходимо resume=true для нового периода наблюдения.", body=obj(sha256=str_,revision=int_,percent=int_,**{"resume?":bool_}), code=204)
 r("POST", A+"/admin/android-releases/{channel}/draft", "moderation", "Загрузить подписанный APK в черновик. Проверяются ClamAV, пакет, канал, подпись и версия", code=201, content=upload_form(), resp=android_apk)
-r("POST", A+"/admin/android-releases/{channel}/publish", "moderation", "Опубликовать проверенный SHA-256 с описанием или удалить черновик по discard=true", body=obj(sha256=str_, **{"notes?":str_, "discard?":bool_}), resp=obj(release=android_apk,published=bool_))
 r("GET", A+"/admin/communication-limits", "moderation", "Лимиты звонков и эфиров", resp="json")
 r("PUT", A+"/admin/communication-limits", "moderation", "Сохранить лимиты: call_speakers 2–32, call_viewers и peer_live_viewers 1–128, server_live_viewers 0–100000", body={"type":"object"}, resp="json")
 

@@ -202,7 +202,9 @@ export function ListenControls(props:Props){
         const sharing=action==="share"||action==="room";
         const ballot=action==="room"?{track:current,ids:candidates.map(t=>t.id)}:undefined;
         if(ballot&&ballot.track!==v.tracks[v.index].id)return;
-        const {revision}=await save(v,sharing,saved?.revision,ballot?.ids);
+        // Opening or closing a ballot must not take over another device.
+        const revisionBefore=session?.kind==="source"?session.revision:saved?.revision;
+        const {revision}=await save(v,sharing,revisionBefore,ballot?.ids);
         if(seq!==generation.current)return;
         if(saved)latest.current.restore(saved);
         setSession({kind:"source",revision,sharing,ballot});
@@ -215,6 +217,12 @@ export function ListenControls(props:Props){
   const saved=data?.state,track=saved?.tracks[saved.index];
   const label=session?.kind==="guest"?"Слушаем вместе · "+session.friend.name:
     session?.sharing?"В эфире для друзей":session?"Синхронизация включена":"Слушать вместе · Мои устройства";
+  const roomOptions=candidates.length>=2?<details>
+    <summary>{session?"Новое голосование":"Комната с голосованием"}</summary>
+    <p>До смены трека друзья увидят эти варианты. Лидер голосования станет следующим в очереди.</p>
+    <ol>{candidates.map(t=><li key={t.id}>{t.artist} — {t.title}</li>)}</ol>
+    <button class="ghost" disabled={busy} onClick={()=>void run("room")}>{session?"Начать голосование":"Открыть комнату и голосование"}</button>
+  </details>:props.queue.length>0&&<small>Для голосования добавьте в очередь ещё два разных трека.</small>;
   return <>
     <button type="button" class="link" aria-haspopup="dialog" disabled={busy} onClick={()=>{
       setOpen(true);if(!session)void run("refresh");
@@ -231,6 +239,9 @@ export function ListenControls(props:Props){
               aria-pressed={o.mine} onClick={()=>void vote(o.id)}>{o.mine?"✓ ":""}{o.artist} — {o.title} · {o.votes}</button>)}
             <small>Первым идёт лидер. При равенстве голосов учитывается исходный порядок.</small>
           </div>}
+          {session.kind==="source"&&session.sharing&&(ballot?
+            <button class="link" disabled={busy} onClick={()=>void run("share")}>Закрыть голосование и продолжить эфир</button>:
+            roomOptions)}
           <button class="ghost" disabled={busy} onClick={()=>void run("stop")}>{session.kind==="guest"?"Выйти из сеанса":"Отключить синхронизацию"}</button>
         </>:<>
           <strong>Мои устройства</strong>
@@ -252,12 +263,7 @@ export function ListenControls(props:Props){
           <strong>Слушать вместе</strong>
           <small>Включите синхронизацию с друзьями, чтобы они видели текущий трек и могли подключиться. Очередь останется личной. Сеанс завершится при скрытии вкладки.</small>
           <button class="ghost" disabled={busy||!props.queue.length} onClick={()=>void run("share")}>Включить для друзей</button>
-          {candidates.length>=2&&<details><summary>Комната с голосованием</summary>
-            <p>До смены трека друзья также увидят эти варианты. Лидер голосования станет следующим в очереди.</p>
-            <ol>{candidates.map(t=><li key={t.id}>{t.artist} — {t.title}</li>)}</ol>
-            <button class="ghost" disabled={busy} onClick={()=>void run("room")}>Открыть комнату и голосование</button>
-          </details>}
-          {props.queue.length>0&&candidates.length<2&&<small>Для голосования добавьте в очередь ещё два разных трека.</small>}
+          {roomOptions}
           {!props.queue.length&&<small class="muted">Сначала выберите трек в плеере.</small>}
           {data?.friends.map(f=><button key={f.id} class="ghost" disabled={busy} onClick={()=>void run(f)}>Слушать с другом · {f.name}</button>)}
           {data&&!data.friends.length&&<small class="muted">Сейчас никто из друзей не ведёт сеанс.</small>}

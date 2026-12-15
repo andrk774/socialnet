@@ -2248,3 +2248,168 @@ dialog.sn-video-sheet.sn-anchored::backdrop{background:#08152526}
  .yk-panel button{width:100%;font-size:.92rem;padding-inline:10px}
  .yk-steps{gap:4px 14px}
 }
+
+.creator-shop nav,.creator-support>.row,.creator-gifts .row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.creator-shop nav a{padding:7px 12px;border-radius:10px;text-decoration:none}
+.creator-shop nav a[aria-current],.creator-shop nav a:hover,.creator-gifts button[aria-pressed=true]{background:var(--tint);color:var(--malachite-2)}
+.creator-shop .creator-kind{color:var(--malachite-2);font-weight:600;font-size:var(--step--1)}
+.creator-item details,.creator-support{margin:14px 0}
+.creator-reader p,.creator-support article p{white-space:pre-wrap;overflow-wrap:anywhere}
+.creator-reader p{margin:10px 0;line-height:1.6;padding:14px;border-radius:12px;background:var(--paper)}
+.creator-gifts label,.creator-gifts button,.creator-support h2,.creator-shop summary+p{margin-top:10px}
+.creator-support>.ghost{justify-self:start}
+.premium-intro{background:linear-gradient(115deg,var(--tint),var(--surface));padding:clamp(14px,3vw,24px);border:1px solid var(--line);border-radius:18px}
+.premium-intro h1{margin:0 0 6px}
+.plus-page .plus-table{width:100%;max-width:100%}
+@media (max-width:500px){.plus-page .plus-table{font-size:var(--step--1);overflow-wrap:anywhere}.plus-page .plus-table :is(th,td){padding:6px 3px}}
+
+/* Publication brief, translation status, connected file links */
+.post-ai-helper, .cloudbox-picker {min-width:0;overflow-wrap:anywhere}
+.post-ai-helper summary {color:var(--malachite);font-size:14px;font-weight:600;cursor:pointer;padding:8px 0}
+.post-ai-helper details[open] {background:var(--tint);padding:12px;border-radius:14px}
+.post-ai-brief,.post-ai-brief label,.cloudbox-picker,.cloudbox-picker label {display:grid;gap:8px;min-width:0}
+.post-ai-options,.chat-translation-status,.post-ai-helper .network-line {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.post-ai-options label {flex:1 1 155px}
+.post-ai-brief select,.composer .post-ai-brief textarea,.cloudbox-picker input,.chat-extensions select {width:100%;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;padding:10px}
+.post-ai-brief .primary,.cloudbox-picker .primary {justify-self:start}
+.post-ai-helper p,.cloudbox-picker p {margin:6px 0;line-height:1.5}
+.post-ai-helper .muted,.cloudbox-picker .muted {font-size:13px}
+.post-ai-helper .ai-draft-preview {margin-top:12px;padding:12px;border-radius:10px;background:var(--paper)}
+.post-ai-helper .ai-draft-preview button {margin:4px}
+.chat-translation-status {justify-content:space-between;font-size:13px;padding:6px 12px;background:var(--tint)}
+
+.family-controls,.family-controls .stack,.family-controls article{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.account-check .family-controls article{display:grid;padding-block:16px}
+.family-controls p,.family-controls ul{margin:0;line-height:1.55}
+.family-controls label,.family-controls button{white-space:normal;overflow-wrap:anywhere}
+.family-controls input:not([type=checkbox]){display:block;width:100%;margin-top:6px}
+.family-controls input[type=checkbox]{width:1em;vertical-align:middle}
+.family-controls button,.apk-rollout button{justify-self:start;min-height:42px}
+.apk-admin .apk-rollout{display:grid;gap:10px;padding-block:14px;border-top:1px solid var(--line)}
+.apk-admin .apk-rollout input[type=range],.apk-admin .apk-draft input[type=range]{width:100%}
+
+.video-recommendation-settings, .video-recommendation-undo {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  margin-block: 12px;
+}
+.video-recommendation-settings summary { cursor: pointer; font-weight: 600; }
+.video-recommendation-undo { display: grid; align-content: center; gap: 8px; }
+.hub-video-caption .link { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.hub-video-caption small { color: var(--ink-2); font-size: .8rem; }
+.offline-music-player { display: grid; gap: 12px; padding-block: 16px; overflow-wrap: anywhere; }
+.offline-music-player > * { min-width: 0; }
+.offline-music-player .network-line { flex-wrap: wrap; }
+.offline-music-player summary { cursor: pointer; padding: 8px 0; }
+.offline-music-row [aria-current=true] { font-weight: 700; color: var(--accent); }
+
+/* Financial reports and the order confirmation dialog. */
+.sn-finance {
+  --fin-gross: var(--mp-accent, #5855df);
+  --fin-refund: #db7729;
+  --fin-soft: var(--mp-soft, var(--tint));
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sn-finance :is(h2,h3) {margin: 0; line-height: 1.2}
+.sn-finance h2 {font-size: 1.55rem}
+.sn-finance h3 {font-size: 1.12rem}
+.sn-finance :is(input,select,button,label) {min-width: 0; max-width: 100%; margin: 0; font: inherit}
+.sn-finance :is(input,select,.ghost,.primary,.fin-danger) {min-height: 40px; border-radius: 10px; white-space: normal}
+.sn-finance :is(input,select) {width: 100%; padding: 8px 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink)}
+.sn-finance :is(.ghost,.primary,.fin-danger) {padding: 8px 13px; font-size: .89rem; font-weight: 600}
+.sn-finance .primary,.sn-finance .fin-view [aria-pressed=true] {background: var(--fin-gross); color: white; border: 1px solid transparent}
+.sn-finance .fin-ids,.sn-finance .fin-id {overflow-wrap: anywhere; font: .82rem/1.5 ui-monospace,monospace; user-select: text}
+.sn-finance .fin-row,.fin-actions,.fin-legend,.fin-readout,.fin-filters,.fin-export {display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0}
+.sn-finance .fin-row,.fin-export {justify-content: space-between}
+.sn-finance :is(.fin-row,.fin-filters,.fin-actions)>* {min-width: 0}
+.sn-finance .fin-row {margin-bottom: 12px}
+.fin-measures {display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin: 18px 0 24px}
+.fin-measures div {background: var(--surface); border: 1px solid var(--line); border-radius: 15px; padding: 14px}
+.fin-measures div:first-child {background: var(--fin-soft); border-color: transparent}
+.fin-measures dt {font-size: .84rem; color: var(--ink-2)}
+.fin-measures dd {margin: 6px 0 0; font-size: clamp(1.05rem,2.45cqi,1.55rem); font-weight: 650; line-height: 1.25; letter-spacing: -.02em}
+.fin-legend,.fin-readout,.sn-finance .fin-axis {font-size: .83rem; color: var(--ink-2)}
+.fin-legend span::before {content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; background: var(--fin-gross); border-radius: 3px}
+.fin-legend span+span::before {background: var(--fin-refund)}
+.fin-chart {height: 150px; display: flex; align-items: stretch; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 25%)}
+.sn-finance button.fin-bar {display: flex; align-items: flex-end; justify-content: center; flex: 1 1 0; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent}
+.sn-finance button.fin-bar:is(:hover,[aria-pressed=true]) {background: color-mix(in srgb,var(--fin-gross) 12%,transparent); box-shadow: 0 2px 0 var(--fin-gross)}
+.sn-finance .fin-bar span {width: 37%; max-width: 24px; background: var(--fin-gross); border-radius: 3px 3px 0 0}
+.sn-finance .fin-bar span+span {background: var(--fin-refund)}
+.sn-finance .fin-axis {margin: 7px 0}
+.fin-readout {padding: 10px 12px; background: var(--fin-soft); border-radius: 10px; gap: 6px 16px; margin-bottom: 8px; color: var(--ink)}
+.fin-results {border-top: 1px solid var(--line); padding: 20px 0 0; margin-top: 20px; scroll-margin-top: 80px}
+.fin-view,.fin-export,.fin-filters {margin: 0 0 16px}
+.fin-export p {flex: 1 1 250px; margin: 0}
+.fin-filters {align-items: end}
+.fin-filters label,.fin-dialog label {display: grid; gap: 5px; flex: 1 1 150px; font-size: .84rem; font-weight: 600}
+.fin-filters label:first-child {flex: 2 1 220px}
+.fin-filters label :is(select,input),.fin-dialog label input {font-size: .94rem; font-weight: 400}
+.fin-filters+ p {margin-bottom: 8px}
+.fin-list {padding: 0; margin: 0 0 16px; list-style: none; line-height: 1.45}
+.fin-order,.fin-entry {display: grid; gap: 12px; grid-template-columns: minmax(0,2.3fr) minmax(0,1fr) minmax(0,1.25fr) 158px; border-top: 1px solid var(--line); padding: 16px 0; font-size: .85rem; color: var(--ink-2)}
+.fin-order strong,.fin-entry strong {font-size: .98rem; color: var(--ink)}
+.fin-order>div {min-width: 0; display: flex; flex-direction: column; align-items: start; gap: 5px}
+.fin-order .fin-actions {align-items: stretch; gap: 8px}
+.fin-order .fin-actions button {font-size: .84rem; padding: 7px}
+.fin-entry {grid-template-columns: 1fr .75fr 1.1fr 2fr; align-items: center; padding: 10px 0}
+.fin-entry .fin-id {text-align: left}
+.fin-state {display: inline-block; width: fit-content; max-width: 100%; padding: 3px 8px; border-radius: 8px; font-size: .8rem; font-weight: 600; color: var(--ink); background: var(--paper)}
+.fin-state.fin-good {background: #def5eb; color: #126744}
+.fin-state.fin-bad {background: #fde7e7; color: #942e3c}
+.fin-state.fin-wait,.fin-warning {background: #fff1da; color: #804305}
+.fin-warning {padding: 10px 14px; border-radius: 10px}
+.sn-finance .fin-dialog {padding: clamp(14px,4vw,24px); width: min(470px,calc(100vw - 24px)); max-height: 92dvh; border: 1px solid var(--line); border-radius: 20px; color: var(--ink); background: var(--surface); overflow-wrap: anywhere}
+.fin-dialog::backdrop {background: #11142d85}
+.sn-finance .fin-dialog h3 {margin: 6px 0 16px}
+.fin-dialog .fin-actions {margin-top: 15px; justify-content: end}
+.fin-dialog .fin-danger {background: #ac283e; color: white; border: 0}
+@container (max-width: 800px) {
+  .fin-measures {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .fin-order {grid-template-columns: minmax(0,1.75fr) minmax(0,1fr) minmax(0,1.35fr)}
+  .fin-order .fin-actions {grid-column: 1/-1; flex-direction: row; align-items: center}
+  .fin-order .fin-actions button {padding-inline: 12px}
+  .fin-entry {grid-template-columns: 1fr 1fr 1fr}
+  .fin-entry button.fin-id {grid-column: 1/-1}
+}
+@container (max-width: 530px) {
+  .fin-order {grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px}
+  .fin-order-main,.fin-entry time {grid-column: 1/-1}
+  .fin-entry {grid-template-columns: 1fr 1fr; gap: 6px}
+  .fin-filters label,.fin-filters label:first-child {flex-basis: 100%}
+  .fin-filters button,.fin-actions>* {flex: 1 1 auto}
+  .fin-measures {gap: 7px}
+  .fin-measures div {padding: 10px}
+  .fin-chart {height: 115px}
+  .fin-readout strong {flex-basis: 100%}
+  .fin-readout {gap: 4px 12px}
+  .sn-finance .fin-axis {font-size: .75rem}
+  .fin-export button {width: 100%}
+}
+@container (max-width: 300px) {
+  .fin-measures,.fin-order {grid-template-columns: minmax(0,1fr)}
+  .fin-measures div {padding: 8px 10px}
+  .fin-measures dd {margin-top: 2px}
+}
+@media print {
+  body:has(.sn-finance) :is(.shell>:not(.layout),.layout>:not(#main),#main>:not(.admin),.admin>:not(.admin-content),.fin-screen,.fin-dialog,.note,.error) {display: none!important}
+  body:has(.sn-finance),body:has(.sn-finance) :is(#app,.shell,.layout,#main,.admin,.admin-content,.sn-finance) {
+    display: block!important; overflow: visible!important; height: auto!important; width: auto!important; max-width: none!important;
+    padding: 0!important; margin: 0!important; color: #111!important; background: white!important; border: 0!important; box-shadow: none!important
+  }
+  .sn-finance {--ink:#111; --ink-2:#333; --surface:#fff; --paper:#eee; --line:#ccc; --fin-soft:#f3f3fb; print-color-adjust: exact; -webkit-print-color-adjust: exact}
+  .sn-finance .fin-revenue,.sn-finance .fin-order,.sn-finance .fin-entry {break-inside: avoid}
+  .sn-finance .fin-measures {grid-template-columns: repeat(4,minmax(0,1fr)); margin: 10px 0}
+  .sn-finance .fin-chart {height: 88px}
+  .sn-finance .fin-bar {display: flex!important}
+  .sn-finance .fin-order {grid-template-columns: 1.6fr .8fr 1fr; padding: 8px 0; gap: 7px}
+  .sn-finance .fin-entry {grid-template-columns: 1fr .65fr .9fr 2fr; padding: 6px 0}
+  .sn-finance .fin-entry .fin-id {grid-column: auto; color: #111}
+  .sn-finance .fin-list :is(strong,span,time,button) {font-size: 9pt}
+}

@@ -117,3 +117,65 @@ function LyricsTranslation({ text }) {
         h(ErrorLine, { error: error }),
         translation && h("div", { class: "music-lyrics-text" }, translation));
 }
+// Saving audio never triggers external lyrics lookup. Only fetch on an explicit
+// request and cache the displayed content, without account or edit permissions.
+export function OfflineLyrics({ cache, path, id, elapsed, seek }) {
+    const [song, setSong] = useState(null), [busy, setBusy] = useState(true), [error, setError] = useState(null);
+    const key = path + "/lyrics";
+    const live = useRef(true);
+    useEffect(() => {
+        if (!document.getElementById("music-deck-styles")) {
+            const link = document.createElement("link");
+            link.id = "music-deck-styles";
+            link.rel = "stylesheet";
+            link.href = "/static/music-player.css";
+            document.head.append(link);
+        }
+        void caches.open(cache).then(c => c.match(key)).then(r => r?.json()).then(data => {
+            if (live.current && data?.text)
+                setSong(data);
+        }).catch(() => { }).finally(() => { if (live.current)
+            setBusy(false); });
+        return () => { live.current = false; };
+    }, [cache, key]);
+    async function toggle() {
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const c = await caches.open(cache);
+            if (song) {
+                await c.delete(key);
+                setSong(null);
+                return;
+            }
+            const { text, cues, source, lookup_status } = await get(`/tracks/${encodeURIComponent(id)}/lyrics`);
+            if (!text?.trim())
+                throw new Error(lookup_status === "unavailable" ? "Поиск текста временно недоступен." : "У этого трека пока нет текста.");
+            if (!live.current || !await c.match(path))
+                return;
+            const copy = { text, cues, source };
+            await c.put(key, Response.json(copy));
+            if (live.current)
+                setSong(copy);
+        }
+        catch (e) {
+            if (live.current)
+                setError(e);
+        }
+        finally {
+            if (live.current)
+                setBusy(false);
+        }
+    }
+    return h("details", { class: "music-lyrics" },
+        h("summary", null,
+            "\u0422\u0435\u043A\u0441\u0442 \u043F\u0435\u0441\u043D\u0438",
+            song ? " · сохранён" : ""),
+        song?.cues?.length ? h(TimedLines, { cues: song.cues, elapsed: elapsed, seek: seek }) :
+            song ? h("div", { class: "music-lyrics-text" }, song.text) : h("p", { class: "muted" }, "\u0414\u043B\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0442\u0435\u043A\u0441\u0442\u0430 \u043F\u043E\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u0438\u043D\u0442\u0435\u0440\u043D\u0435\u0442."),
+        song?.source === "LRCLIB" && h("p", { class: "muted" }, "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A \u00B7 LRCLIB"),
+        h("button", { class: "link", disabled: busy, onClick: () => void toggle() }, busy ? "Загрузка…" : song ? "Удалить копию текста" : "Сохранить текст офлайн"),
+        h(ErrorLine, { error: error }));
+}

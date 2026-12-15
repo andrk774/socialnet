@@ -11,6 +11,7 @@ import { ReportChat } from "./reportchat.js";
 import { LiveAdmin } from "./liveadmin.js";
 import { TicketsPage } from "./tickets.js";
 import { MapsAdmin } from "./mapsadmin.js";
+import { FinanceTab } from "./finance.js";
 import { YooKassaTab } from "./yookassa.js";
 import { MonetizationTab } from "./monetization.js";
 // Админка: сводка, пользователи, жалобы, тревоги, журнал аудита.
@@ -57,7 +58,7 @@ const tabs = [
  ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
  ["ads","Реклама","ads.read"], ["video-analytics","Видеоаналитика","analytics.read"],
  ["audio-analytics","Аудиоаналитика","analytics.read"], ["live","Эфиры","system.read"],
- ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"], ["yookassa","ЮKassa","finance.manage"],
+ ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"], ["finance","Финансы","finance.manage"], ["yookassa","ЮKassa","finance.manage"],
  ["system","Система","system.read|system.manage"], ["android-releases","Обновления APK","releases.manage"], ["errors","Ошибки приложения","system.read"], ["security","Журнал безопасности","security.read"],
  ["alerts","Тревоги","security.read"], ["audit","Журнал","audit.read"],
 ] as const;
@@ -87,6 +88,7 @@ export function AdminPage() {
       {tab === "live" && <LiveAdmin/>}
       {tab === "maps" && <MapsAdmin/>}
       {tab === "monetization" && <MonetizationTab/>}
+      {tab === "finance" && <FinanceTab/>}
       {tab === "yookassa" && <YooKassaTab/>}
       {tab === "stats" && <StatsTab key={me()?.id} user={me()!.id} />}
       {tab === "recommendations" && <RecommendationPanel/>}

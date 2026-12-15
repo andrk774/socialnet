@@ -48,6 +48,9 @@
 <receiver android:name=".ConversationReplyReceiver" android:exported="false"/>
 <receiver android:name=".ConversationReadReceiver" android:exported="false"/>
 <service android:name=".SocialnetMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
+<activity android:name=".VideoPlayerActivity" android:exported="false"
+    android:supportsPictureInPicture="true"
+    android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
 <activity android:name=".UpdateActivity" android:launchMode="singleTop" android:exported="false"/>
 <activity android:name=".SectionActivity" android:windowSoftInputMode="adjustResize" android:exported="false"/><service android:name=".MusicPlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="androidx.media3.session.MediaSessionService"/><action android:name="androidx.media3.session.MediaLibraryService"/><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service><activity android:launchMode="singleTop" android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:exported="true"><meta-data android:name="android.app.shortcuts" android:resource="@xml/social_shortcuts"/>
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="${musicLinkHost}" android:path="/music"/></intent-filter></activity>

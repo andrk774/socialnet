@@ -1,4 +1,5 @@
 import { ProfileBadges, MusicStatus, Showcase, ShowcaseActions } from "./profileshowcase.js";
+import { ProfileSupport } from "./supportcoins.js";
 import { ProfileMedia } from "./profilemedia.js";
 import { ProfileDetails, ProfileActions } from "./profiledetails.js";
 import { ProfileCover, ProfileMotion } from "./profilecover.js";
@@ -51,7 +52,7 @@ export function ProfilePage({ username }: { username: string }) {
       {!u.closed&&<ProfileCover key={u.id} id={u.id} self={rel === "self"} video={view?.cover_url}/>}<header class={u.closed?"profile-head":"profile-head profile-head-covered"}>
         {view?.avatar_url?<div class="showcase-face"><Avatar user={u} size={144}/><ProfileMotion key={view.avatar_url} url={view.avatar_url} portrait/></div>:rel === "self" ? <AvatarUpload user={u} onSaved={prof.reload} /> : <Avatar user={u} size={144} />}
         <div>
-          <h1>{fullName(u)}<AccountBadge id={u.id}/>{u.plus && <span class="plus-badge" title="Подписка «Плюс»">Плюс</span>}</h1>
+          <h1>{fullName(u)}<AccountBadge id={u.id}/>{u.plus && <span class="plus-badge" title="SocialNet Premium · Подписка «Плюс»">Плюс</span>}</h1>
           <p class="muted">@{u.username}{u.presence?.online ? " · в сети" : ""}</p>
           {u.status_text && <p class="status">{u.status_text}</p>}
           {u.city && <p class="muted">{u.city}</p>}{view?.music&&<MusicStatus track={view.music}/>}{!u.closed&&<ProfileDetails user={u}/>}
@@ -67,6 +68,7 @@ export function ProfilePage({ username }: { username: string }) {
         )}
       </header>
       <ErrorLine error={error||showcase.error} />
+      {!u.closed && <ProfileSupport key={u.id} person={u} self={rel === "self"} />}
       {rel==="self"&&view&&<ShowcaseActions id={u.id} plus={!!u.plus} view={view} reload={showcase.reload}/>}
       {(view?.settings.blocks??["about","media","reviews"]).map(block=>{
         switch(block){

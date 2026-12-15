@@ -54,28 +54,25 @@ export function VideoDownloads({ video, userId }) {
         h("button", { class: saved ? "ghost danger" : "ghost", disabled: busy, onClick: () => run(true) }, busy ? "Подождите…" : saved ? "Удалить офлайн" : "Сохранить офлайн"),
         h(ErrorLine, { error: error }));
 }
-export function OfflineVideos() {
+export function OfflineVideos({ userId }) {
     const [items, setItems] = useState([]), [playing, setPlaying] = useState(null), [error, setError] = useState(null);
     useEffect(() => { let alive = true; async function load() { try {
         const result = [];
-        if (typeof caches !== "undefined")
-            for (const name of await caches.keys()) {
-                if (!name.startsWith(prefix))
-                    continue;
-                const c = await caches.open(name);
-                for (const req of await c.keys()) {
-                    const r = await c.match(req);
-                    if (r)
-                        result.push({ clip: JSON.parse(decodeURIComponent(r.headers.get("X-Video") || "")), user: Number(name.slice(prefix.length)), size: (await r.blob()).size });
-                }
+        if (userId && typeof caches !== "undefined") {
+            const c = await caches.open(prefix + userId);
+            for (const req of await c.keys()) {
+                const r = await c.match(req);
+                if (r)
+                    result.push({ clip: JSON.parse(decodeURIComponent(r.headers.get("X-Video") || "")), user: userId, size: (await r.blob()).size });
             }
+        }
         if (alive)
             setItems(result);
     }
     catch (e) {
         if (alive)
             setError(e);
-    } } void load(); window.addEventListener("offline-video-change", load); return () => { alive = false; window.removeEventListener("offline-video-change", load); }; }, []);
+    } } void load(); window.addEventListener("offline-video-change", load); return () => { alive = false; window.removeEventListener("offline-video-change", load); }; }, [userId]);
     useEffect(() => () => { if (playing)
         URL.revokeObjectURL(playing.url); }, [playing]);
     async function play(clip, user) { try {

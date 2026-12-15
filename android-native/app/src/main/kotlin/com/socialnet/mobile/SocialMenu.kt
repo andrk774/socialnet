@@ -12,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.CancellationException
 
-@Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit){
+@Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit,onAccounts:()->Unit = {}){
  var accountMenu by remember{mutableStateOf(false)}
  var aiSupported by remember{mutableStateOf(false)}
  LaunchedEffect(api){try{aiSupported=api.request("/ai/status").optBoolean("text")}catch(e:CancellationException){throw e}catch(_:Exception){aiSupported=false}}
@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
     IconButton(onClick={accountMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Меню аккаунта")}
     SocialDropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}){
      SocialDropdownMenuItem(text={Text("Мой профиль")},leadingIcon={Icon(Icons.Outlined.Person,null)},enabled=username.isNotBlank(),onClick={accountMenu=false;onOpen("u/$username")})
+     SocialDropdownMenuItem(text={Text("Сменить аккаунт")},leadingIcon={Icon(Icons.Outlined.SwitchAccount,null)},onClick={accountMenu=false;onAccounts()})
      SocialDropdownMenuItem(text={Text("Настройки")},leadingIcon={Icon(Icons.Outlined.Settings,null)},onClick={accountMenu=false;onOpen("settings")})
      SocialDropdownMenuItem(text={Text("Помощь")},leadingIcon={Icon(Icons.Outlined.HelpOutline,null)},onClick={accountMenu=false;onOpen("help")})
      HorizontalDivider()

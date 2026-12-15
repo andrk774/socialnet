@@ -134,7 +134,8 @@ class MusicPlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!isPlaybackOngoing || !music.playing) stopPlaybackHost()
+        // isPlaying is false during buffering, track changes and authorization refresh.
+        if (!music.playRequested && !music.playing) stopPlaybackHost()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

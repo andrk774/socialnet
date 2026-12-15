@@ -28,10 +28,38 @@ function rememberSignOut(value) { localSignOut = value; try {
         localStorage.removeItem(signOutKey);
 }
 catch { /* storage may be unavailable */ } }
-function acceptLogin(t) { rememberSignOut(false); setToken(t); }
+const accountKey = "sn-account-changed";
+function readAccountVersion() { try {
+    return localStorage.getItem(accountKey);
+}
+catch {
+    return null;
+} }
+let accountVersion = readAccountVersion();
+function accountChanged() {
+    try {
+        localStorage.removeItem("sn-offline-owner");
+        localStorage.setItem(accountKey, String(Date.now()) + "-" + Math.random());
+        accountVersion = readAccountVersion();
+    }
+    catch { /* Browser storage can be disabled. */ }
+}
+function acceptLogin(t) { rememberSignOut(false); accountChanged(); setToken(t); }
 // Called only by the completion document emitted after a verified OIDC login.
 // It enables normal HttpOnly-cookie restoration; it does not grant a session.
-export function completeProviderLogin() { rememberSignOut(false); }
+export function completeProviderLogin() { rememberSignOut(false); accountChanged(); }
+function syncAccount() {
+    if (accountVersion !== readAccountVersion()) {
+        setToken(null);
+        window.location.replace("/");
+    }
+}
+if (typeof window !== "undefined") {
+    window.addEventListener("storage", e => { if (e.key === accountKey)
+        syncAccount(); });
+    window.addEventListener("pageshow", e => { if (e.persisted)
+        syncAccount(); });
+}
 if (typeof window !== "undefined")
     window.addEventListener("storage", e => { if (e.key === signOutKey && e.newValue === "1")
         setToken(null); });
@@ -70,6 +98,10 @@ export async function withSessionDeadline(operation) {
 }
 export function refresh() {
     const rotate = async (signal) => {
+        if (accountVersion !== readAccountVersion()) {
+            syncAccount();
+            return false;
+        }
         if (explicitlySignedOut()) {
             setToken(null);
             return false;
@@ -103,6 +135,7 @@ export function refresh() {
     return refreshing;
 }
 export async function api(method, path, body, retry = true, signal) {
+    const accountAtStart = accountVersion;
     const headers = {};
     let payload;
     if (body instanceof FormData)
@@ -128,7 +161,7 @@ export async function api(method, path, body, retry = true, signal) {
     // Consume the rejected response before retrying. Leaving its body unread
     // keeps the original request alive even after the retry succeeds.
     if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-        if (await refresh())
+        if (accountAtStart === accountVersion && await refresh() && accountAtStart === accountVersion && accountAtStart === readAccountVersion())
             return api(method, path, body, false, signal);
     }
     if (!res.ok) {
@@ -176,6 +209,10 @@ export async function qrLoginPoll(id, poll_token) {
 }
 export async function logout() {
     rememberSignOut(true);
+    try {
+        localStorage.removeItem("sn-offline-owner");
+    }
+    catch { }
     let redirect = "";
     try {
         try {

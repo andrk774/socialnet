@@ -38,7 +38,7 @@ const CheckoutLock int64 = 7148148
 
 // CreatePayment: не больше 5 незавершённых покупок за час — защита от
 // накрутки запросов к платёжному шлюзу.
-func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string, checkoutVersion int) (*Payment, error) {
+func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string, checkoutVersion, vat, tax int) (*Payment, error) {
 	// Serialize the short order reservation with settings changes, never the provider call.
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -65,8 +65,8 @@ func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins
 		return nil, ErrLimit
 	}
 	p, err := scanPayment(tx.QueryRow(ctx, `
-		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email)
-		VALUES ($1, $2, $3, $4, $5) RETURNING `+paymentCols, user, pkg, coins, kopecks, email))
+		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email,receipt_vat_code,receipt_tax_system_code)
+		VALUES ($1, $2, $3, $4, $5,$6,$7) RETURNING `+paymentCols, user, pkg, coins, kopecks, email, vat, tax))
 	if err != nil {
 		return nil, err
 	}

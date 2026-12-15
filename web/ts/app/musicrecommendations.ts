@@ -2,15 +2,38 @@ import type { Track } from "./music.js";
 export function dailyScore(id:string, seed:string):number {
  let n=2166136261; for(const c of seed+id) n=Math.imul(n^c.charCodeAt(0),16777619); return n>>>0;
 }
-export function recommend(catalog:Track[], mine:Track[], recent:Track[], seed:string) {
- const affinity=new Map<string,number>();
- for(const [items,weight] of [[mine,1],[recent,3]] as [Track[],number][]) for(const t of items) {
-  const artist=t.artist.trim().toLowerCase(); if(artist) affinity.set(artist,(affinity.get(artist)||0)+weight);
+type Preferences = Pick<Wave,"hidden"|"genres"|"subscriptions">;
+function listenerProfile(mine:Track[],recent:Track[],preferences:Preferences){
+ const hidden=new Set(preferences.hidden),saved=new Set(mine.map(t=>t.id));
+ const follows=new Set(preferences.subscriptions.map(a=>a.toLowerCase().trim()).filter(Boolean));
+ const artists=new Map<string,number>(),genres=new Map<string,number>();
+ for(const [tracks,weight] of [[mine,1],[recent,3]] as const){
+  for(const t of new Map(tracks.map(t=>[t.id,t])).values()){
+   if(hidden.has(t.id))continue;
+   const k=artistKey(t),g=preferences.genres[t.id];
+   if(k)artists.set(k,(artists.get(k)??0)+weight);
+   if(g)genres.set(g,(genres.get(g)??0)+weight);
+  }
  }
  const heard=new Set(recent.map(t=>t.id));
- const unique=[...new Map(catalog.map(t=>[t.id,t])).values()];
- const ranked=unique.sort((a,b)=>((affinity.get(b.artist.trim().toLowerCase())||0)-(heard.has(b.id)?2:0))-((affinity.get(a.artist.trim().toLowerCase())||0)-(heard.has(a.id)?2:0))||dailyScore(a.id,seed)-dailyScore(b.id,seed));
- return {forYou:ranked.slice(0,30),discover:ranked.filter(t=>!t.in_my_music&&!heard.has(t.id)).slice(0,30),daily:[...ranked.slice(0,80)].sort((a,b)=>dailyScore(a.id,seed)-dailyScore(b.id,seed)).slice(0,30)};
+ const known=(t:Track)=>t.in_my_music||saved.has(t.id)||heard.has(t.id);
+ function affinity(t:Track){
+  const k=artistKey(t),g=preferences.genres[t.id];
+  return Math.min(8,artists.get(k)??0)+Math.min(3,genres.get(g)??0)+(follows.has(k)?6:0);
+ }
+ return {hidden,heard,known,affinity};
+}
+
+export function recommend(catalog:Track[],mine:Track[],recent:Track[],seed:string,
+ preferences:Preferences={genres:{},hidden:[],subscriptions:[]}){
+ const {hidden,heard,known,affinity}=listenerProfile(mine,recent,preferences);
+ const unique=[...new Map(catalog.filter(t=>!hidden.has(t.id)).map(t=>[t.id,t])).values()];
+ const ranked=unique.map(t=>({t,score:affinity(t)-(heard.has(t.id)?2:0),tie:dailyScore(t.id,seed)}))
+  .sort((a,b)=>b.score-a.score||a.tie-b.tie).map(x=>x.t);
+ // A pure shuffle loses all personalization for catalogs smaller than 80.
+ const daily=ranked.slice(0,80).map(t=>({t,score:affinity(t)-(heard.has(t.id)?3:0)+dailyScore(t.id,"daily:"+seed)/4294967296*6}))
+  .sort((a,b)=>b.score-a.score).map(x=>x.t);
+ return {forYou:ranked.slice(0,30),discover:ranked.filter(t=>!known(t)).slice(0,30),daily:daily.slice(0,30)};
 }
 
 function artistKey(t:Track){return t.artist.trim().toLowerCase()}
@@ -37,25 +60,12 @@ export interface Wave {
 // Refresh the ranking when the queue runs low. Penalize recently played
 // tracks and rotate artists, even for a library dominated by a single album.
 export function waveBatch(wave:Wave,mine:Track[],recent:Track[],previous:Track[],round:number){
- const hidden=new Set(wave.hidden),saved=new Set(mine.map(t=>t.id));
- const follows=new Set(wave.subscriptions.map(a=>a.toLowerCase().trim()));
- recent=[...new Map([...recent,...(wave.history??[])].map(t=>[t.id,t])).values()];
- const artists=new Map<string,number>(),genres=new Map<string,number>();
- for(const [tracks,weight] of [[mine,1],[recent,3]] as [Track[],number][]){
-  for(const t of tracks){
-   if(hidden.has(t.id))continue;
-   const k=artistKey(t),g=wave.genres[t.id];
-   if(k)artists.set(k,(artists.get(k)??0)+weight);
-   if(g)genres.set(g,(genres.get(g)??0)+weight);
-  }
- }
- const heard=new Set(recent.map(t=>t.id));
+ const {hidden,heard,known,affinity}=listenerProfile(mine,[...recent,...(wave.history??[])],wave);
  const pool=[...new Map(wave.catalog.filter(t=>!hidden.has(t.id)).map(t=>[t.id,t])).values()];
  const excluded=new Set(previous.slice(-Math.max(1,Math.min(40,Math.floor(pool.length/2)))).map(t=>t.id));
  const ranked=pool.filter(t=>!excluded.has(t.id)).map(t=>{
-  const k=artistKey(t),g=wave.genres[t.id],known=t.in_my_music||saved.has(t.id)||heard.has(t.id);
-  const score=Math.min(8,artists.get(k)??0)+Math.min(3,genres.get(g)??0)+(follows.has(k)?6:0)-
-    (heard.has(t.id)?3:0)+(wave.mode==="discover"&&!known?20:wave.mode==="familiar"&&known?20:0)+
+  const score=affinity(t)-(heard.has(t.id)?3:0)+
+    (wave.mode==="discover"&&!known(t)?20:wave.mode==="familiar"&&known(t)?20:0)+
     dailyScore(t.id,wave.seed+":"+round)/4294967296*6;
   return {t,score};
  }).sort((a,b)=>b.score-a.score);
