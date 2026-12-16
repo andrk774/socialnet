@@ -104,7 +104,8 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
     lyrics: Boolean, select: (Boolean) -> Unit, savePlaylist: () -> Unit, dismiss: () -> Unit
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val background = androidx.compose.ui.graphics.lerp(Color(0xFF1C1B1A),tint,.10f)
+    val background by androidx.compose.animation.animateColorAsState(
+        androidx.compose.ui.graphics.lerp(Color(0xFF373434),tint,.36f),label="Фон текста песни")
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, shape=RoundedCornerShape(0.dp),
         containerColor = Color(0xFF111113), contentColor = Color.White, dragHandle = null) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101012),tint.copy(alpha=.42f)),endY=370f))
@@ -121,7 +122,7 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (lyrics) {
                         MusicLyrics(api,track,session)
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(30.dp)
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp)
                             .background(Brush.verticalGradient(listOf(Color.Transparent,background))))
                     } else {
                         Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {

@@ -57,3 +57,8 @@ object MusicLinks {
   URLDecoder.decode(values.single().getOrNull(1).orEmpty(),"UTF-8").takeIf{uuid.matches(it)}?.lowercase(Locale.ROOT)
  }.getOrNull()
 }
+
+internal fun catalogQueryAllowed(query:String):Boolean {
+    val value=query.trim()
+    return value.codePointCount(0,value.length) in 2..64
+}

@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,35 +79,21 @@ import org.json.JSONObject
     LaunchedEffect(active, following, editing, original) {
         if (editing || original) scroll.scrollToItem(0)
         else if (following && active >= 0) {
-            scroll.animateScrollToItem(active)
+            scroll.animateScrollToItem(active + if (error.isNotBlank()) 1 else 0)
         }
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (!editing && text.isNotBlank()) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                TranslateLyrics(api, text)
-            }
-        }
-        if (!editing && session != null && timeline.lines.isNotEmpty() && duration > 0) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                val timing = when {
-                    timeline.estimatedLines -> R.string.karaoke_plain
-                    timeline.estimatedWords -> R.string.karaoke_interpolated
-                    else -> R.string.karaoke_timed
-                }
-                Text(if (original) stringResource(R.string.karaoke_original) else stringResource(timing),
-                    Modifier.weight(1f), color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { original = !original; following = true }) {
-                    Text(stringResource(if (original) R.string.karaoke_on else R.string.karaoke_original), color = Color.White)
-                }
+        if (!editing && original) {
+            TextButton(onClick={original=false;following=true},modifier=Modifier.fillMaxWidth()){
+                Text(stringResource(R.string.karaoke_on),color=Color.White)
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 state = scroll, modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 72.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (loading) item {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -166,7 +151,9 @@ import org.json.JSONObject
                         Text(text, fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else itemsIndexed(cues) { index, cue ->
-                    val canSeek = session != null && !session.loading && cue.ms < session.duration && cue.line.isNotBlank()
+                    val canSeek = session != null && !session.loading && cue.ms in 0 until session.duration && cue.line.isNotBlank()
+                    val ink by androidx.compose.animation.animateColorAsState(
+                        if(index == active) Color.White else Color.White.copy(alpha=.48f),label="Текущая строка")
                     val words = timeline.words[index]
                     val word by remember(words, session) {
                         derivedStateOf { session?.let { words.activeWord(it.elapsed) } }
@@ -174,17 +161,29 @@ import org.json.JSONObject
                     val line = buildAnnotatedString {
                         append(cue.line)
                         if (index == active) word?.let {
-                            addStyle(SpanStyle(color = Color(0xFF91E9FF), textDecoration = TextDecoration.Underline),
+                            addStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold),
                                 it.chars.first, it.chars.last + 1)
                         }
                     }
-                    Text(line, Modifier.fillMaxWidth().clickable(enabled = canSeek,
-                        onClickLabel = stringResource(R.string.player_jump)) {
-                        session?.seek(cue.ms)
-                        following = true
-                    }.padding(vertical = 4.dp), fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold,
-                        color = if (index == active) Color.White else Color.White.copy(alpha = .48f))
+                    Text(line, Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(enabled = canSeek,
+                        onClickLabel = stringResource(R.string.player_jump)+" · "+time(cue.ms)) {
+                        if(session!=null && seekLyricLine(cue,session.duration,id,session.current?.optString("id"),session.loading,session::seek)){
+                            following=true
+                        }
+                    }.padding(vertical=6.dp),fontSize=24.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold,color=ink)
                 }
+                if (!editing && text.isNotBlank() && session!=null && timeline.lines.isNotEmpty() && !original) item {
+                    val timing=when {
+                        timeline.estimatedLines -> R.string.karaoke_plain
+                        timeline.estimatedWords -> R.string.karaoke_interpolated
+                        else -> R.string.karaoke_timed
+                    }
+                    Text(stringResource(timing),color=Color.White.copy(.76f),style=MaterialTheme.typography.bodySmall)
+                    TextButton(onClick={original=true;following=true}) {
+                        Text(stringResource(R.string.karaoke_original),color=Color.White)
+                    }
+                }
+                if (!editing && text.isNotBlank()) item { TranslateLyrics(api,text) }
                 if (lyrics.optString("source") == "LRCLIB") item {
                     TextButton(onClick = { uriHandler.openUri("https://lrclib.net") }) {
                         Text(stringResource(R.string.player_source))

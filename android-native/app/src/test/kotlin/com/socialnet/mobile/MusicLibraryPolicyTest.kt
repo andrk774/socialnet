@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicLibraryPolicyTest {
+    @Test fun globalSearchAcceptsTwoToSixtyFourCodePoints() {
+        check(catalogQueryAllowed(" 48 "))
+        check(!catalogQueryAllowed(" 4 "))
+        check(catalogQueryAllowed("😀".repeat(64)))
+        check(!catalogQueryAllowed("А".repeat(65)))
+    }
  private val rows=listOf(MusicLibraryEntry("a","Лето","Море",125),MusicLibraryEntry("b","Ночь","Море",210),MusicLibraryEntry("c","Лето","Другой",65))
  @Test fun searchMatchesAllWordsAcrossTitleAndArtist(){
   assertEquals(listOf("a"),filterMusic(rows,"  МОРЕ   леТО ",MusicOrder.SAVED).map{it.id})

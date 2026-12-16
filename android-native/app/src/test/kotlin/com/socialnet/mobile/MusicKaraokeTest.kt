@@ -4,6 +4,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicKaraokeTest {
+    @Test fun tapChoosesTheCorrectOccurrenceAndCanSeekBackToZero() {
+        val lines = karaoke("[00:00]Раз\n[00:03.75]Припев\n[00:05]Припев", 9000).lines
+        val calls=mutableListOf<Int>()
+        listOf(2,1,0).forEach { index ->
+            assertTrue(seekLyricLine(lines[index],9000,"a","a",false){ calls.add(it) })
+        }
+        assertEquals(listOf(5000,3750,0),calls)
+    }
+    @Test fun noJumpToAnotherTrackToSilenceOrBeforeThePlayerIsReady() {
+        val cue=LyricCue(1200,"Строка")
+        val blocked:(Int)->Unit={fail("unexpected seek")}
+        assertFalse(seekLyricLine(cue,5000,"a","b",false,blocked))
+        assertFalse(seekLyricLine(cue,1200,"a","a",false,blocked))
+        assertFalse(seekLyricLine(cue,5000,"a","a",true,blocked))
+        assertFalse(seekLyricLine(LyricCue(20," "),5000,"a","a",false,blocked))
+    }
+    @Test fun plainLinesSeekUsingEstimatedTimeline() {
+        val timeline=karaoke("Раз\nДва",10000)
+        var position=0
+        assertTrue(timeline.estimatedLines)
+        assertTrue(seekLyricLine(timeline.lines[1],10000,"t","t",false){position=it})
+        assertEquals(5000,position)
+    }
+
     @Test fun plainTimingIsLocalAndTracksPlayback() {
         val raw = "Раз два\n\nТри"
         val result = karaoke(raw, 9000)

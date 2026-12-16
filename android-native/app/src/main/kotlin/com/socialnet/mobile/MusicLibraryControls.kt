@@ -43,13 +43,28 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable internal fun MusicLibraryRow(api:SocialnetApi,s:MusicSession,track:JSONObject,selection:Boolean,checked:Boolean,onSelect:()->Unit,onPlay:()->Unit,onPlaylist:()->Unit,onRemove:(()->Unit)?=null,moveUp:(()->Unit)?=null,moveDown:(()->Unit)?=null,enabled:Boolean=true){
+@Composable internal fun MusicLibraryRow(api:SocialnetApi,s:MusicSession,track:JSONObject,selection:Boolean,checked:Boolean,onSelect:()->Unit,onPlay:()->Unit,onPlaylist:()->Unit,onRemove:(()->Unit)?=null,moveUp:(()->Unit)?=null,moveDown:(()->Unit)?=null,enabled:Boolean=true,quickDownload:Boolean=false){
  var menu by remember{mutableStateOf(false)};val context=LocalContext.current
+ var confirm by remember(track){mutableStateOf(false)}
+ if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Удалить скачанную копию?")},
+  text={Text(track.optString("title")+" останется в вашей музыке.")},
+  confirmButton={TextButton(enabled=!s.downloadsBusy,onClick={s.removeDownload(track);confirm=false}){Text("Удалить")}},
+  dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+ val stored=s.downloaded(track)
+ val status=s.downloadState(track)
+ val running=!stored&&status.isNotBlank()&&status!="Повторить"
  ListItem(
   headlineContent={Text(track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},
   supportingContent={Text(track.optString("artist")+" · "+musicDuration(track.optLong("duration_sec"))+(if(s.downloaded(track))" · Скачано"else s.downloadState(track).takeIf{it.isNotEmpty()}?.let{" · $it"}.orEmpty()),maxLines=2,overflow=TextOverflow.Ellipsis)},
   leadingContent={if(selection)Checkbox(checked,onCheckedChange={onSelect()},enabled=enabled)else Cover(api,track,Modifier.size(48.dp))},
-  trailingContent={Box{
+  trailingContent={Row(verticalAlignment=Alignment.CenterVertically){
+   if(quickDownload&&!selection){
+    IconButton(enabled=enabled&&!s.downloadsBusy&&!running,onClick={if(stored)confirm=true else s.download(track)}){
+     Icon(when{stored->Icons.Default.DownloadDone;running->Icons.Default.Downloading;else->Icons.Default.Download},
+      if(stored)"Удалить скачанную копию" else if(running)status else "Скачать трек")
+    }
+   }
+   Box{
    IconButton(onClick={menu=true},enabled=enabled){Icon(Icons.Default.MoreVert,"Действия: ${track.optString("title")}")}
    SocialDropdownMenu(menu,{menu=false}){
     SocialDropdownMenuItem(text={Text(if(checked)"Снять выделение"else "Выбрать")},onClick={menu=false;onSelect()})
@@ -57,12 +72,12 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
     SocialDropdownMenuItem(text={Text("Добавить в плейлист")},onClick={menu=false;onPlaylist()})
     SocialDropdownMenuItem(text={Text("Играть следующим")},onClick={menu=false;s.enqueue(track,true)})
     SocialDropdownMenuItem(text={Text("Добавить в очередь")},onClick={menu=false;s.enqueue(track)})
-    SocialDropdownMenuItem(text={Text(if(s.downloaded(track))"Удалить скачанный файл"else "Скачать")},enabled=!s.downloadsBusy,onClick={menu=false;if(s.downloaded(track))s.removeDownload(track)else s.download(track)})
+    SocialDropdownMenuItem(text={Text(if(s.downloaded(track))"Удалить скачанный файл"else "Скачать")},enabled=!s.downloadsBusy&&!running,onClick={menu=false;if(stored)confirm=true else s.download(track)})
     if(moveUp!=null)SocialDropdownMenuItem(text={Text("Выше в плейлисте")},onClick={menu=false;moveUp()})
     if(moveDown!=null)SocialDropdownMenuItem(text={Text("Ниже в плейлисте")},onClick={menu=false;moveDown()})
     if(onRemove!=null)SocialDropdownMenuItem(text={Text("Убрать из плейлиста")},onClick={menu=false;onRemove()})
    }
-  }},
+  }}},
   modifier=Modifier.combinedClickable(enabled=enabled,onClick={if(selection)onSelect()else onPlay()},onLongClick=onSelect,onLongClickLabel="Выбрать трек"),
   colors=ListItemDefaults.colors(containerColor=if(checked)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
  )

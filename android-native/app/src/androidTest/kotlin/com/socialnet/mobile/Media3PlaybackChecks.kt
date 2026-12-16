@@ -106,7 +106,17 @@ internal fun verifyMedia3Playback(i: Instrumentation, phase: String): String {
             main { c.pause() }; await("Controller pause") { !music.playing && !music.playRequested }
             val paused = main { music.positionMs }; Thread.sleep(500); main { check(kotlin.math.abs(music.positionMs - paused) < 100) }
             main { c.seekTo(5000) }; await("Controller seek") { music.positionMs in 4900..5100 }
+            val cue=LyricCue(8200,"Припев")
+            main {
+                check(seekLyricLine(cue,music.duration,tracks[0].getString("id"),music.current?.optString("id"),music.loading,music::seek))
+            }
+            await("Seek from lyrics while paused") { !music.playing && music.positionMs in 8100..8300 }
             main { c.play() }; await("Controller resume") { music.playing }
+            main {
+                check(seekLyricLine(LyricCue(710,"Начало"),music.duration,tracks[0].getString("id"),music.current?.optString("id"),music.loading,music::seek))
+            }
+            await("Seek from lyrics during playback") { music.playing && music.positionMs in 600..2600 }
+            passed += "lyric jump preserves pause and playback"
             main { c.seekToNext() }; await("Controller next") { music.index == 1 && music.playing }
             main { c.seekToPrevious() }; await("Controller previous") { music.index == 0 && music.playing }
             shell("input keyevent KEYCODE_MEDIA_PAUSE"); await("System media pause") { !music.playing }

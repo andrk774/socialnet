@@ -102,3 +102,11 @@ internal fun karaoke(text: String, duration: Int, supplied: List<LyricCue> = emp
     }
     return Karaoke(lines, words, timed.isEmpty() && lines.isNotEmpty(), estimated)
 }
+
+// An old lyric row can receive a tap during the frame in which the current track changes.
+internal fun seekLyricLine(cue:LyricCue, duration:Int, expectedId:String, currentId:String?,
+                          loading:Boolean, seek:(Int)->Unit):Boolean {
+    if (loading || expectedId.isBlank() || currentId!=expectedId || cue.line.isBlank() || cue.ms !in 0 until duration) return false
+    seek(cue.ms)
+    return true
+}
