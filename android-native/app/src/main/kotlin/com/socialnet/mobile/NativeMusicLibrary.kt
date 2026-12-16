@@ -99,6 +99,7 @@ private enum class LibraryTab(val label: Int) {
   if(changing || next==tab)return
   focus.clearFocus()
   clear()
+  toolsMenu=false
   insidePlaylist=false
   query=""
   tab=next
@@ -150,18 +151,6 @@ private enum class LibraryTab(val label: Int) {
     }
    }
   }else{
-   Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-    TextButton(onClick={focus.clearFocus();center=true}){
-     Icon(Icons.Default.Download,null)
-     Spacer(Modifier.width(6.dp))
-     val active=s.downloadRows.count{it.active}
-     Text(stringResource(R.string.library_downloads)+if(active>0)" · $active" else "")
-    }
-    Spacer(Modifier.weight(1f))
-    TextButton(onClick={focus.clearFocus();selecting=!selecting;selected=emptySet()},enabled=!changing&&(selecting||shown.isNotEmpty())){
-     Text(stringResource(if(selecting)R.string.library_done else R.string.library_select))
-    }
-   }
    if(selecting)MusicSelectionBar(pickedIds,visibleIds,changing||s.downloadsBusy,
     onSelectAll={selected=selectVisibleMusic(pickedIds,visibleIds)},onClear={clear()},
     onDownload={focus.clearFocus();s.downloadMany(picked);center=true},onPlaylist={addTracks=picked},onRemove={remove=true})
@@ -173,6 +162,17 @@ private enum class LibraryTab(val label: Int) {
       Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
      IconButton(onClick={focus.clearFocus();transfer=true}){Icon(Icons.Default.ImportExport,stringResource(R.string.library_import))}
      Box{IconButton(onClick={focus.clearFocus();toolsMenu=true}){Icon(Icons.Default.MoreVert,"Меню медиатеки")};SocialDropdownMenu(toolsMenu,{toolsMenu=false}){
+      val active=s.downloadRows.count{it.active}
+      SocialDropdownMenuItem(
+       text={Text(stringResource(R.string.library_downloads)+if(active>0)" · $active" else "")},
+       leadingIcon={Icon(Icons.Default.Download,null)},
+       onClick={toolsMenu=false;center=true})
+      SocialDropdownMenuItem(
+       text={Text(stringResource(if(selecting)R.string.library_done else R.string.library_select))},
+       leadingIcon={Icon(Icons.Default.Check,null)},
+       enabled=!changing&&(selecting||shown.isNotEmpty()),
+       onClick={toolsMenu=false;if(selecting)clear() else {selected=emptySet();selecting=true}})
+      HorizontalDivider()
       MusicOrder.entries.forEach{o->SocialDropdownMenuItem(text={Text(if(o==MusicOrder.SAVED)"По добавлению"else o.label)},onClick={order=o;toolsMenu=false})}
       SocialDropdownMenuItem(text={Text("Кабинет артиста")},onClick={toolsMenu=false;cabinet=true})
      }}

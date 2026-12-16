@@ -37,12 +37,10 @@ import java.io.File
  var account by remember{mutableStateOf("")}
  var browser by remember{mutableStateOf(false)}
  var address by remember{mutableStateOf("vk.com")}
- var pageLoading by remember{mutableStateOf(false)}
+ var page by remember{mutableStateOf(ImportPage())}
  var pageProgress by remember{mutableIntStateOf(0)}
- var pageError by remember{mutableStateOf("")}
  var pageSlow by remember{mutableStateOf(false)}
  var pageSequence by remember{mutableIntStateOf(0)}
- var musicPage by remember{mutableStateOf(false)}
  var desktop by remember{mutableStateOf(false)}
  var rows by remember{mutableStateOf(emptyList<JSONObject>())}
  val streams=remember{mutableStateListOf<String>()}
@@ -75,24 +73,29 @@ import java.io.File
    override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean {
     if(!r.isForMainFrame)return false
     if(VkImportPolicy.navigation(r.url.toString()))return false
-    pageError="Сервис предложил переход за пределы разрешённых страниц. Выберите другой способ входа на странице источника.";pageLoading=false
+    page=page.fail("Сервис предложил переход за пределы разрешённых страниц. Выберите другой способ входа на странице источника.")
     return true
    }
    override fun onPageStarted(v:WebView,u:String,b:android.graphics.Bitmap?){
-    address=android.net.Uri.parse(u).host.orEmpty();musicPage=VkImportPolicy.page(u)
-    pageLoading=true;pageProgress=0;pageError="";pageSlow=false;pageSequence++
+    address=android.net.Uri.parse(u).host.orEmpty()
+    page=page.start(u);pageProgress=0;pageSlow=false;pageSequence++
    }
    override fun onPageFinished(v:WebView,u:String){
-    pageLoading=false;pageSlow=false;musicPage=VkImportPolicy.page(u);CookieManager.getInstance().flush()
+    page=page.finish(u)
+    if(!page.loading)pageSlow=false
+    CookieManager.getInstance().flush()
    }
    override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){
-    if(r.isForMainFrame){pageLoading=false;pageError="Страница источника не загрузилась. Проверьте подключение и нажмите «Обновить»."}
+    if(r.isForMainFrame&&page.error.isBlank())page=page.fail(
+     if(e.errorCode==ERROR_FAILED_SSL_HANDSHAKE) ImportPage.TLS_ERROR
+     else "Страница источника не загрузилась. Проверьте подключение и нажмите «Обновить».")
    }
    override fun onReceivedHttpError(v:WebView,r:WebResourceRequest,e:WebResourceResponse){
-    if(r.isForMainFrame){pageLoading=false;pageError="Сервис вернул ошибку ${e.statusCode}. Попробуйте обновить страницу позже."}
+    if(r.isForMainFrame)page=page.fail("Сервис вернул ошибку ${e.statusCode}. Попробуйте обновить страницу позже.")
    }
    override fun onReceivedSslError(v:WebView,h:SslErrorHandler,e:android.net.http.SslError){
-    h.cancel();pageLoading=false;pageError="Не удалось проверить защищённое соединение с внешней платформой. Проверьте дату и сеть на телефоне."
+    h.cancel()
+    page=page.certificateFailed(e.url)
    }
    override fun shouldInterceptRequest(v:WebView,r:WebResourceRequest):WebResourceResponse?{
     val u=r.url.toString();if(VkImportPolicy.manifest(u))v.post{if(!streams.contains(u)){if(streams.size>=30)streams.removeAt(0);streams.add(u)}}
@@ -106,7 +109,7 @@ import java.io.File
   })
  }}
  LaunchedEffect(pageSequence,browser){
-  if(browser&&pageLoading){delay(25000);if(pageLoading)pageSlow=true}
+  if(browser&&page.loading){delay(25000);if(page.loading)pageSlow=true}
  }
  LaunchedEffect(Unit){try{account=api.request("/users/me").getString("id")}catch(_:Exception){status="Для импорта нужен вход в SocialNet"}}
  DisposableEffect(Unit){onDispose{job?.cancel();stopPlayer();web.stopLoading();web.destroy();engine.close();files.forEach{it.delete()}}}
@@ -132,7 +135,7 @@ import java.io.File
   audio=engine.inspect(f);status="Файл открыт. Проверьте название и исполнителя."
  }}
  fun scan(){run{
-  require(VkImportPolicy.page(web.url.orEmpty())){"Откройте музыку на странице источника"}
+  require(page.ready&&VkImportPolicy.page(web.url.orEmpty())){"Откройте музыку на странице источника"}
   val result=web.json("(()=>{ $core;const list=$collect;const current=$playing;try{const t=SocialnetVK.playingTrack(current,list.items);list.items=[t,...list.items.filter(x=>x.key!==t.key)];}catch(e){}return list;})()").getJSONObject("value")
   rows=(0 until result.getJSONArray("items").length().coerceAtMost(200)).map{result.getJSONArray("items").getJSONObject(it)}
   browser=false;status=if(rows.isEmpty())"Треки не найдены. Откройте «Моя музыка», прокрутите список и повторите." else "Найдено ${rows.size}. Выберите песню."
@@ -160,16 +163,18 @@ import java.io.File
    CenterAlignedTopAppBar(title={Text(if(browser)address else "Музыка из браузера")},windowInsets=WindowInsets(0,0,0,0),actions={IconButton(onClick={if(browser)browser=false else if(!busy)onClose()}){Icon(Icons.Default.Close,"Закрыть")}})
    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    if(browser){
-    if(musicPage)Text("Запустите нужный трек, затем получите список.",Modifier.padding(horizontal=12.dp,vertical=4.dp),style=MaterialTheme.typography.bodySmall)
-    if(pageLoading)LinearProgressIndicator(progress={pageProgress/100f},modifier=Modifier.fillMaxWidth())
-    if(pageError.isNotBlank())Text(pageError,Modifier.padding(horizontal=12.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-    if(pageSlow&&pageError.isBlank())Text("Сервис долго загружается. Можно подождать или обновить страницу.",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
+    if(page.music&&page.error.isBlank())Text("Запустите нужный трек, затем получите список.",Modifier.padding(horizontal=12.dp,vertical=4.dp),style=MaterialTheme.typography.bodySmall)
+    if(page.loading)LinearProgressIndicator(progress={pageProgress/100f},modifier=Modifier.fillMaxWidth())
+    if(page.error.isNotBlank())Text(page.error,Modifier.padding(horizontal=12.dp),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+    if(page.resourceRejected&&page.ready)Text("Часть ресурсов не загрузилась. Некоторые обложки или записи могут быть недоступны.",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
+    if(status.isNotBlank()&&!busy&&page.error.isBlank())Text(status,Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
+    if(pageSlow&&page.loading&&page.error.isBlank())Text("Сервис долго загружается. Можно подождать или обновить страницу.",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceBetween){
-     TextButton(onClick={pageError="";web.reload()}){Text("Обновить")}
-     if(musicPage)TextButton(onClick={desktop=!desktop;web.settings.userAgentString=if(desktop)WebSettings.getDefaultUserAgent(context).replace(Regex("\\([^)]*\\)"),"(X11; Linux x86_64)").replace(" Mobile","") else WebSettings.getDefaultUserAgent(context);web.reload()}){Text(if(desktop)"Мобильная версия" else "Версия для компьютера")}
+     TextButton(onClick={page=page.start(web.url.orEmpty());pageSlow=false;web.reload()}){Text("Обновить")}
+     if(page.music)TextButton(onClick={page=page.start(web.url.orEmpty());pageSlow=false;desktop=!desktop;web.settings.userAgentString=if(desktop)WebSettings.getDefaultUserAgent(context).replace(Regex("\\([^)]*\\)"),"(X11; Linux x86_64)").replace(" Mobile","") else WebSettings.getDefaultUserAgent(context);web.reload()}){Text(if(desktop)"Мобильная версия" else "Версия для компьютера")}
     }
     AndroidView(factory={web},modifier=Modifier.fillMaxWidth().weight(1f))
-    if(musicPage)Button(onClick=::scan,enabled=!busy&&!pageLoading&&pageError.isBlank(),shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().padding(12.dp).heightIn(min=48.dp)){Text("Получить список треков")}
+    if(page.music)Button(onClick=::scan,enabled=!busy&&page.ready,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().padding(12.dp).heightIn(min=48.dp)){Text("Получить список треков")}
    }else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
     Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()){
      Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -177,7 +182,7 @@ import java.io.File
       Text("1. Откройте источник и включите песню\n2. Получите аудио и проверьте обложку\n3. Прослушайте и перенесите трек",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
      }
     }
-    Button(onClick={browser=true},enabled=!busy,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(selected==null)"Открыть источник" else "Получить аудио из источника")}
+    Button(onClick={status="";browser=true},enabled=!busy,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(selected==null)"Открыть источник" else "Получить аудио из источника")}
     OutlinedButton(onClick={localAudio.launch(arrayOf("audio/*"))},enabled=!busy,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Выбрать аудиофайл на телефоне")}
     if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodyMedium)
     if(busy)TextButton(onClick={job?.cancel()}){Text("Остановить")}

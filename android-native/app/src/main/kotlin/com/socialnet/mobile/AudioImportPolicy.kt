@@ -6,7 +6,7 @@ internal object VkImportPolicy {
  const val AUDIO_LIMIT=50*1024*1024
  const val COVER_LIMIT=5*1024*1024
  private fun uri(raw:String,fragmentAllowed:Boolean=false)=runCatching{URI(raw).takeIf{it.scheme=="https"&&it.rawUserInfo==null&&it.port==-1&&(fragmentAllowed||it.rawFragment==null)}}.getOrNull()
- fun page(raw:String):Boolean=uri(raw)?.host in listOf("vk.com","vk.ru","www.vk.com","www.vk.ru","m.vk.com","m.vk.ru")
+ fun page(raw:String):Boolean=uri(raw,true)?.host in listOf("vk.com","vk.ru","www.vk.com","www.vk.ru","m.vk.com","m.vk.ru")
  fun navigation(raw:String):Boolean=uri(raw,true)?.host in listOf("vk.com","vk.ru","www.vk.com","www.vk.ru","m.vk.com","m.vk.ru","id.vk.com","id.vk.ru","login.vk.com","login.vk.ru","oauth.vk.com","oauth.vk.ru")
  fun media(raw:String,cover:Boolean=false):Boolean {
   val host=uri(raw)?.host?.lowercase()?:return false
