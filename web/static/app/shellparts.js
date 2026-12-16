@@ -147,7 +147,7 @@ export function AccountMenu({ user }) {
                 h("a", { href: "/settings" },
                     h(Icon, { name: "settings" }),
                     "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438"),
-                h("button", { onClick: () => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system") },
+                h("button", { class: "mango-theme", "data-mode": theme, onClick: () => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system") },
                     h(Icon, { name: "theme" }),
                     "\u0422\u0435\u043C\u0430: ",
                     { system: "Системная", light: "Светлая", dark: "Тёмная" }[theme]),

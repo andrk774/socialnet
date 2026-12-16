@@ -1,3 +1,4 @@
+import { QueueGrip, animateRemoval, MangoStatus } from "./mango-ui.js";
 import { FragmentLink, MotionCover, presets } from "./musicextras.js";
 import { patch } from "./api.js";
 import { TvOutput } from "./tvoutput.js";
@@ -138,9 +139,8 @@ export function MusicDeck(p) {
                     duration(state.elapsed),
                     " / ",
                     duration(state.length))),
-            (state.status === "loading" || state.message) && h("div", { class: "deck-status", role: state.status === "error" ? "alert" : "status" },
-                state.status === "loading" ? "Загружаем трек…" : state.message,
-                state.status === "error" && h("button", { class: "ghost", disabled: retrying, onClick: () => void retry() }, retrying ? "Обновляем ссылку…" : "Повторить")),
+            state.status === "error" ? h(MangoStatus, { kind: "music", compact: true, detail: retrying ? "Обновляем ссылку…" : state.message, retry: () => { if (!retrying)
+                    void retry(); } }) : (state.status === "loading" || state.message) && h("div", { class: "deck-status", role: "status" }, state.status === "loading" ? "Загружаем трек…" : state.message),
             sleep === -1 && h("small", { class: "deck-sleep" }, "\u041F\u0430\u0443\u0437\u0430 \u043F\u043E\u0441\u043B\u0435 \u0442\u0440\u0435\u043A\u0430"),
             sleep > 0 && h("small", { class: "deck-sleep" },
                 "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u00B7 ",
@@ -186,7 +186,8 @@ export function MusicDeck(p) {
                 h("span", null, "\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F"),
                 h("span", { "aria-hidden": "true" }, "\u203A"))) : panel === "animation" ? h(MusicAnimationPicker, null) : panel === "queue" ? h("div", { class: "deck-queue" },
             h("p", { class: "muted" }, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u043D\u0438\u0436\u0435 \u2014 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0435 \u0443\u0434\u0430\u043B\u044F\u044E\u0442 \u043C\u0443\u0437\u044B\u043A\u0443 \u0438\u0437 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438."),
-            p.queue.map((t, i) => h("article", { key: i, class: i === p.position ? "current" : "" },
+            p.queue.map((t, i) => h("article", { key: i, "data-position": i, class: i === p.position ? "current" : "" },
+                h(QueueGrip, { index: i, move: p.move }),
                 h("button", { class: "deck-queue-title", onClick: () => p.choose(i) },
                     h("small", null,
                         i + 1,
@@ -196,7 +197,7 @@ export function MusicDeck(p) {
                 h("div", null,
                     h("button", { "aria-label": "Поднять трек " + (i + 1), disabled: i === 0, onClick: () => p.move(i, -1) }, "\u2191"),
                     h("button", { "aria-label": "Опустить трек " + (i + 1), disabled: i === p.queue.length - 1, onClick: () => p.move(i, 1) }, "\u2193"),
-                    h("button", { "aria-label": "Убрать из очереди трек " + (i + 1), onClick: () => p.remove(i) },
+                    h("button", { "aria-label": "Убрать из очереди трек " + (i + 1), onClick: e => animateRemoval(e.currentTarget, () => p.remove(i)) },
                         h(Icon, { name: "close" }))))))
             : panel === "settings" ? h("div", { class: "deck-settings" },
                 h("label", null,

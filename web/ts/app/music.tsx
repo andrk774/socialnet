@@ -1,3 +1,4 @@
+import {reorder,MangoStatus} from "./mango-ui.js";
 import {CoverPrompt,PlaylistArt} from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
 import { MusicDeck, RepeatMode } from "./musicdeck.js";
@@ -149,7 +150,11 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
   function heard(t:Track) {setRecent(old=>{const next=[t,...old.filter(x=>x.id!==t.id)].slice(0,24);try{localStorage.setItem(`sn-listening-${userId}`,JSON.stringify(next));}catch{}return next;});}
   function nextTrack(){setAutoplay(true);setResumeAt(0);if(position+1<queue.length)setPosition(position+1);else if(repeat==="queue")setPosition(0);}
   function choosePosition(index:number){selectionVersion.current++;userStarted.current=true;setSharedLinkError("");setRestored(true);setAutoplay(true);setResumeAt(0);setRestoreNotice("");if(index===position)void audio.current?.play().catch(()=>{});else setPosition(index);}
-  function moveQueue(index:number,offset:number){const target=index+offset;if(target<0||target>=queue.length)return;const next=[...queue];[next[index],next[target]]=[next[target],next[index]];setQueue(next);if(position===index)setPosition(target);else if(position===target)setPosition(index);setShuffle(false);}
+  function moveQueue(index:number,offset:number){
+    const next=reorder(queue,index,index+offset,position);
+    if(next.rows===queue)return;
+    setQueue(next.rows);setPosition(next.current);setShuffle(false);
+  }
   function removeQueue(index:number){setQueue(queue.filter((_,i)=>i!==index));if(index<position)setPosition(position-1);else if(index===position){setAutoplay(!paused);setResumeAt(0);setPosition(Math.min(position,Math.max(0,queue.length-2)));}}
   function toggleShuffle(){if(shuffle){setShuffle(false);return;}const seen=new Set(queue.slice(0,position+1).map(t=>t.id));const rest=queue.slice(position+1).filter(t=>{if(seen.has(t.id))return false;seen.add(t.id);return true});for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]]}setQueue([...queue.slice(0,position+1),...rest]);setShuffle(true);}
   async function load(after?: number) {
@@ -266,8 +271,8 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       <label class="music-search"><Icon name="search" /><input type="search" placeholder="Поиск музыки" aria-label="Поиск музыки" value={query} onInput={(e) => setQuery(e.currentTarget.value)} /></label>
       {tab === "home" && !query && <div class="music-mix"><button class="mix-play" aria-label="Слушать мой микс" disabled={busy} onClick={mix}>▶</button><h2>Слушать мой микс</h2><p>Ваша музыка в любимом порядке</p><button class="mix-settings" onClick={() => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); }}>☷ Настроить</button></div>}
     </div>
-    {tab !== "offline" && <ErrorLine error={error ?? results.error ?? playlists.error} />}
-    {sharedLinkError&&<p class="error" role="alert">{sharedLinkError}</p>}
+    {tab !== "offline" && (error ? <ErrorLine error={error}/> : <ErrorLine page="music" retry={()=>{results.reload();playlists.reload()}} error={results.error ?? playlists.error}/>)}
+    {sharedLinkError&&<MangoStatus kind="music" detail={sharedLinkError}/>}
     {active && !query && ["home","radio","overview","updates"].includes(tab) && <MusicDiscovery current={playing} onHidden={updateHidden} startWave={startWave} waving={!!wave} key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
     {(tab === "home" || tab === "mine") && !query && <MusicFriends mine={tracks} userId={userId} rows={rows}/>}
     {tab === "mine" && !query && recent.length>0 && <div class="music-panel music-history"><div class="music-section-head"><h2>Недавно прослушанные</h2><button class="link" onClick={()=>{setRecent([]);try{localStorage.removeItem(`sn-listening-${userId}`);}catch{}}}>Очистить историю</button></div>{rows(recent)}</div>}

@@ -1,3 +1,4 @@
+import { MangoStatus, screenFor, VideoFailure } from "./mango-ui.js";
 import { tr, translate, useLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
@@ -96,8 +97,15 @@ const messages = {
     wallet_debt: "Сначала нужно погасить долг за возвращённую покупку.",
     already_claimed: "Бонус уже получен сегодня. Возвращайтесь завтра.",
 };
-export function ErrorLine({ error }) {
+export function ErrorLine({ error, page, retry }) {
     useLocale();
+    if (error instanceof VideoFailure)
+        return h(MangoStatus, { kind: "video", compact: true, retry: error.retry, detail: error.message });
+    if (error && page) {
+        const kind = screenFor(error instanceof ApiError ? error.status : 0, navigator.onLine, page === "page" ? undefined : page);
+        if (kind !== null)
+            return h(MangoStatus, { kind: kind, retry: retry });
+    }
     return error ? h("p", { class: "error", role: "alert" }, errorText(error)) : null;
 }
 // useLoad: загрузка данных с повтором по reload().

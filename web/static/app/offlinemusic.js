@@ -17,6 +17,7 @@ function download(blob, t) {
 }
 export function MusicDownloads({ track: t, userId }) {
     const [saved, setSaved] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(null);
+    const [progress, setProgress] = useState(null), [notice, setNotice] = useState("");
     const name = prefix + userId;
     useEffect(() => {
         let alive = true;
@@ -39,6 +40,8 @@ export function MusicDownloads({ track: t, userId }) {
             return;
         setBusy(true);
         setError(null);
+        setNotice("");
+        setProgress(null);
         try {
             if (save && typeof caches === "undefined")
                 throw new Error("Сохранение офлайн доступно по HTTPS или на localhost.");
@@ -50,17 +53,19 @@ export function MusicDownloads({ track: t, userId }) {
             }
             else {
                 const hit = await cache?.match(path);
-                const blob = hit ? await hit.blob() : await fetchBlob(t.url);
+                const blob = hit ? await hit.blob() : await fetchBlob(t.url, true, setProgress);
                 if (!blob.size || !blob.type.startsWith("audio/"))
                     throw new Error("Не удалось получить аудиофайл.");
                 if (!save) {
                     download(blob, t);
+                    setNotice("Файл передан браузеру");
                     return;
                 }
                 await cache.put(path, new Response(blob, { headers: {
                         "Content-Type": blob.type, "X-Track": encodeURIComponent(JSON.stringify(t)), "X-Track-Size": String(blob.size)
                     } }));
             }
+            setNotice(saved ? "Офлайн-копия удалена" : "Сохранено на устройстве");
             setSaved(!saved);
             window.dispatchEvent(new CustomEvent(changed, { detail: { name, id: t.id, saved: !saved } }));
         }
@@ -73,7 +78,11 @@ export function MusicDownloads({ track: t, userId }) {
     }
     return h("div", { class: "music-download-actions" },
         h("button", { class: "link", disabled: busy, onClick: () => void run(false) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0444\u0430\u0439\u043B"),
-        h("button", { class: "link", disabled: busy, "aria-pressed": saved, onClick: () => void run(true) }, busy ? "Загрузка…" : saved ? "Удалить офлайн" : "Сохранить офлайн"),
+        h("button", { class: "link", disabled: busy, "aria-pressed": saved, onClick: () => void run(true) }, saved ? "Удалить офлайн" : "Сохранить офлайн"),
+        busy && h("div", { class: "mango-transfer", role: "status" },
+            h("progress", { "aria-label": "\u041E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0430 \u0444\u0430\u0439\u043B\u0430", max: 100, value: progress ?? undefined }),
+            progress === null ? "Обрабатываем файл…" : progress + "%"),
+        notice && !error && h("span", { role: "status", class: "mango-done" }, notice),
         h(ErrorLine, { error: error }));
 }
 async function library(userId) {

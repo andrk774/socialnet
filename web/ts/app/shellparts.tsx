@@ -105,7 +105,7 @@ export function AccountMenu({ user }: { user: Self }) {
         <a href="/help"><Icon name="settings" />Помощь</a>
         <a href="/bookmarks"><Icon name="bookmark" />Мои закладки</a>
         <a href="/settings"><Icon name="settings" />Настройки</a>
-        <button onClick={() => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")}><Icon name="theme" />Тема: {{ system: "Системная", light: "Светлая", dark: "Тёмная" }[theme]}</button>
+        <button class="mango-theme" data-mode={theme} onClick={() => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")}><Icon name="theme" />Тема: {{ system: "Системная", light: "Светлая", dark: "Тёмная" }[theme]}</button>
         <button onClick={() => void logout().catch(() => {})}><Icon name="exit" />Выйти</button>
       </nav>
       <AccountSwitcher user={user}/>

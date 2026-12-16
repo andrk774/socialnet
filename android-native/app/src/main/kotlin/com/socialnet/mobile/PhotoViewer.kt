@@ -43,7 +43,14 @@ import org.json.JSONObject
  var scale by remember{mutableFloatStateOf(1f)};var offset by remember{mutableStateOf(Offset.Zero)}
  LaunchedEffect(pager.currentPage){scale=1f;offset=Offset.Zero;zoomed=false}
  LaunchedEffect(photo,revision){error="";try{val bytes=api.download(api.mediaPath(photo.optString("url")));bitmap=withContext(Dispatchers.Default){val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds);var sample=1;while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2560)sample*=2;BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=sample})?:error("Не удалось прочитать фотографию")}}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Фото недоступно"}}
- BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(),contentAlignment=Alignment.Center){
+ BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+     val distance=(pager.currentPage-page+pager.currentPageOffsetFraction).coerceIn(-1f,1f)
+     rotationY=distance*16f
+     cameraDistance=18f*density
+     scaleX=1f-kotlin.math.abs(distance)*.08f
+     scaleY=scaleX
+     alpha=1f-kotlin.math.abs(distance)*.25f
+ },contentAlignment=Alignment.Center){
  val width=constraints.maxWidth.toFloat();val height=constraints.maxHeight.toFloat()
  val transform=rememberTransformableState{change,pan,_->scale=(scale*change).coerceIn(1f,5f);val x=width*(scale-1)/2;val y=height*(scale-1)/2;offset=Offset((offset.x+pan.x).coerceIn(-x,x),(offset.y+pan.y).coerceIn(-y,y));zoomed=scale>1.01f}
  bitmap?.let{b->Image(b.asImageBitmap(),"Фотография ${page+1}",contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize().transformable(state=transform,canPan={scale>1.01f}).pointerInput(page){detectTapGestures(onDoubleTap={scale=if(scale>1f)1f else 2.5f;offset=Offset.Zero;zoomed=scale>1f})}.graphicsLayer{scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y})}

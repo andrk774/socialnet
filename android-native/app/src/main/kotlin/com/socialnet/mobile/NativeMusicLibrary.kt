@@ -155,7 +155,7 @@ private enum class LibraryTab(val label: Int) {
     onSelectAll={selected=selectVisibleMusic(pickedIds,visibleIds)},onClear={clear()},
     onDownload={focus.clearFocus();s.downloadMany(picked);center=true},onPlaylist={addTracks=picked},onRemove={remove=true})
    if(changing||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-   if(error.isNotBlank())Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)
+   if(error.isNotBlank() && source.isEmpty() && tab==LibraryTab.TRACKS) MangoStatus("Музыка недоступна",error){revision++} else if(error.isNotBlank())Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)
    LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=20.dp)){
     item{Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
      Text(stringResource(R.string.library_summary,shown.size,musicDuration(shown.sumOf{it.optLong("duration_sec")})),

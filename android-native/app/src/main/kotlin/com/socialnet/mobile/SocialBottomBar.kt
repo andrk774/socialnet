@@ -28,11 +28,12 @@ import com.socialnet.mobile.theme.appearancePreference
         "Музыка" -> Icons.Outlined.MusicNote
         else -> SocialNavigationIcons.get("Menu", active)
     }
+    val size by androidx.compose.animation.core.animateDpAsState(if (active) 31.dp else 27.dp, label = "Раздел")
     BadgedBox(badge = {
         if (label == "Чаты" && unread > 0) Badge(containerColor = Color(0xFFFF3347), contentColor = Color.White) {
             Text(if (unread > 99) "99+" else unread.toString())
         }
-    }) { Icon(icon, null, Modifier.size(28.dp)) }
+    }) { Icon(icon, null, Modifier.size(size)) }
 }
 
 @Composable internal fun SocialBottomBar(selected: String, unread: Int, onSelect: (String) -> Unit) {
@@ -44,7 +45,7 @@ import com.socialnet.mobile.theme.appearancePreference
                     selected = selected == label, onClick = { onSelect(label) },
                     modifier = Modifier.semantics { contentDescription = label },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = Color.Transparent,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),

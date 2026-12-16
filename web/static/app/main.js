@@ -4,6 +4,7 @@ import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, translate, useLocale, loadLocale } from "./i18n.js";
+import { MangoDock, MangoStatus, MangoToast, screenFor } from "./mango-ui.js";
 import { SessionScreen } from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
@@ -239,10 +240,7 @@ function routes(path, onRead, myId) {
         return h(AdminPage, null);
     if (match("/oauth/authorize", path))
         return h(OAuthPage, null);
-    return h("section", null,
-        h("h1", null, "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430"),
-        h("p", null,
-            h("a", { href: "/" }, "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F \u0432 \u043B\u0435\u043D\u0442\u0443")));
+    return h(MangoStatus, { kind: 404 });
 }
 const navGroups = [
     ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
@@ -267,6 +265,7 @@ function Shell() {
         document.addEventListener("visibilitychange", track);
         return () => { clearInterval(timer); document.removeEventListener("visibilitychange", track); };
     }, [user?.id, user?.consent_required]);
+    const [notice, setNotice] = useState(0);
     const [unread, setUnread] = useState(0);
     const [q, setQ] = useState("");
     const [more, setMore] = useState(false);
@@ -289,7 +288,7 @@ function Shell() {
     const countUnread = () => get("/notifications?limit=1").then((r) => setUnread(r.unread), () => { });
     useEffect(() => {
         countUnread();
-        const notification = on("notification", () => { setUnread((n) => n + 1); playNotificationSound(); });
+        const notification = on("notification", () => { setUnread((n) => n + 1); setNotice(n => n + 1); playNotificationSound(); });
         const message = on("message", (m) => { if (!m.silent && user && m.sender_id && m.sender_id !== user.id)
             playNotificationSound(); });
         return () => { notification(); message(); };
@@ -310,6 +309,8 @@ function Shell() {
         href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread)));
     return (h("div", { class: "shell" },
         h(CallManager, null),
+        h(MangoDock, null, groups.flatMap(([, items]) => items).filter(([url]) => ["/", "/im", "/music", "/photos", "/clips", "/bookmarks", "/friends", "/communities", "/videos", "/notifications"].includes(url)).map(([url, label]) => link(url, label, "mango-shortcut"))),
+        h(MangoToast, { count: notice }),
         h("header", { class: "topbar" },
             h("div", { class: "topbar-in" },
                 h("a", { href: "/", class: "wordmark", "aria-label": design.name + " — лента" },
@@ -328,6 +329,9 @@ function Shell() {
                 h(AccountMenu, { user: user }))),
         h("div", { class: path === "/" || path.startsWith("/?") ? "layout layout-feed" : "layout" },
             h("nav", { class: "sidenav", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B" },
+                h("button", { type: "button", class: "link mango-open", "aria-haspopup": "dialog", "aria-keyshortcuts": "Control+K Meta+K", onClick: () => document.querySelector(".mango-dock")?.showModal() },
+                    "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F ",
+                    h("kbd", null, "Ctrl K")),
                 h("a", { href: `/u/${user.username}`, "aria-label": "\u041C\u043E\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C", "aria-current": active(`/u/${user.username}`) ? "page" : undefined },
                     h(Icon, { name: "profile" }),
                     h("span", null, tr("Профиль"))),
@@ -347,6 +351,7 @@ function Shell() {
                 h("button", { class: more ? "tab active" : "tab", "aria-expanded": more, onClick: () => setMore(!more) }, tr("Ещё"))),
             more && (h("div", { class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
                     setMore(false); } },
+                h("button", { class: "ghost", type: "button", onClick: () => { setMore(false); document.querySelector(".mango-dock")?.showModal(); } }, "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F"),
                 groups.map(([title, items]) => (h("section", { key: title },
                     h("h2", { class: "nav-title" }, title),
                     h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
@@ -402,6 +407,11 @@ function App() {
     useLocale();
     useEffect(() => { void loadLocale(); loadNetwork(); window.addEventListener("online", loadNetwork); return () => window.removeEventListener("online", loadNetwork); }, []);
     const [state, setState] = useState("loading");
+    const [failure, setFailure] = useState(null);
+    function failed(e) {
+        setFailure(screenFor(Number(e?.status) || 0, navigator.onLine));
+        setState("error");
+    }
     const [attempt, setAttempt] = useState(0);
     const lp = usePath().split("?")[0];
     useEffect(() => {
@@ -421,9 +431,9 @@ function App() {
                 startRealtime();
                 setState("in");
             }
-            catch {
+            catch (e) {
                 if (active && run === generation)
-                    setState("error");
+                    failed(e);
             }
         };
         const off = onAuthChange((inNow) => {
@@ -453,9 +463,9 @@ function App() {
                 else
                     setState("out");
             }
-            catch {
+            catch (e) {
                 if (active)
-                    setState("error");
+                    failed(e);
             }
             finally {
                 restoring = false;
@@ -478,6 +488,9 @@ function App() {
         return h(ForgotPasswordPage, null);
     if (state === "loading")
         return h(SessionScreen, null);
+    if (state === "error" && failure && lp !== "/offline")
+        return h("main", { class: "content" },
+            h(MangoStatus, { kind: failure, retry: () => setAttempt(n => n + 1) }));
     if (state === "error")
         return h(Fragment, null,
             h(SessionScreen, { error: true, retry: () => setAttempt(n => n + 1) }),

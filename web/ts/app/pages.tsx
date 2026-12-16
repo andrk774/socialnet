@@ -60,7 +60,7 @@ export function FeedPage() {
 
 export function PostPage({ id }: { id: number }) {
   const p = useLoad(() => get<Post>(`/posts/${id}`), [id]);
-  if (p.error) return <ErrorLine error={p.error} />;
+  if (p.error) return <ErrorLine page="post" retry={p.reload} error={p.error} />;
   return p.data ? <PostView initial={p.data} /> : <Loading />;
 }
 
@@ -150,7 +150,7 @@ export function CommunityPage({ slug }: { slug: string }) {
   useEffect(() => { if(c.data && me) rememberCommunity(c.data,me.id); },[c.data,me?.id]);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState<unknown>(null);
-  if (c.error) return <ErrorLine error={c.error} />;
+  if (c.error) return <ErrorLine page="page" retry={c.reload} error={c.error} />;
   if (!c.data) return <Loading />;
   const com = c.data;
   async function toggle() {

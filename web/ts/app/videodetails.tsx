@@ -10,7 +10,7 @@ export function VideoDetails({id,saved,saving,onSave}:{id:string;saved:boolean|u
  const data=useLoad(()=>get<{publication:Post|null;video:{title:string;description:string;views:number;created_at:string}}>(`/videos/${id}/experience`),[id]);
  const [expanded,setExpanded]=useState(false),[menu,setMenu]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[note,setNote]=useState("");const root=useRef<HTMLDivElement>(null);
  useEffect(()=>{const close=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setMenu(false)};document.addEventListener("pointerdown",close);return()=>document.removeEventListener("pointerdown",close)},[]);
- if(!data.data)return <ErrorLine error={data.error}/>;
+ if(!data.data)return <ErrorLine page="video" error={data.error} retry={data.reload}/>;
  const {video,publication:p}=data.data;
  async function like(){if(!p||busy)return;setBusy(true);setError(null);try{const result=p.my_reaction?await del<{likes_count:number}>(`/posts/${p.id}/reactions`):await post<{likes_count:number}>(`/posts/${p.id}/reactions`,{reaction:"like"});data.set({...data.data!,publication:{...p,likes_count:result.likes_count,my_reaction:p.my_reaction?null:"like"}})}catch(e){setError(e)}finally{setBusy(false)}}
  async function share(){const url=new URL(`/videos?video=${id}`,location.origin).href;try{await navigator.clipboard.writeText(url);setNote("Ссылка скопирована");setMenu(false)}catch{setNote("Не удалось скопировать ссылку. Её можно скопировать из адресной строки.")}}

@@ -12,7 +12,7 @@ export function VideoDetails({ id, saved, saving, onSave }) {
     useEffect(() => { const close = (e) => { if (!root.current?.contains(e.target))
         setMenu(false); }; document.addEventListener("pointerdown", close); return () => document.removeEventListener("pointerdown", close); }, []);
     if (!data.data)
-        return h(ErrorLine, { error: data.error });
+        return h(ErrorLine, { page: "video", error: data.error, retry: data.reload });
     const { video, publication: p } = data.data;
     async function like() { if (!p || busy)
         return; setBusy(true); setError(null); try {

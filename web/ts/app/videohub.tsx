@@ -57,7 +57,7 @@ function VideoFeed({mode,search,topic,author,open}:{mode:string;search:string;to
   finally{if(alive.current)setUpdating(false)}
  }
  const seen=new Set<string>();
- return <><ErrorLine error={error||feedbackError}/>
+ return <><ErrorLine page={!items.length && error?"video":undefined} error={error||feedbackError}/>
  <div class="video-grid hub-video-grid">{items.flatMap(p=>hidden.includes(p.id)?
   [<article key={p.id} class="video-card video-recommendation-undo" role="status">
    <p>Публикация скрыта из рекомендаций ленты и видео.</p>

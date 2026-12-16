@@ -1,3 +1,4 @@
+import { VideoFailure } from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
 import { usePostDraft } from "./postdraft.js";
 import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
@@ -929,7 +930,7 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     return (h("figure", { class: "video" },
         h("div", { class: "video-stage" },
             hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { setResumed(true); tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
-                    progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже.")); }, preload: "none", poster: poster, playsInline: true },
+                    progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new VideoFailure(() => { setError(null); ref.current?.load(); })); }, preload: "none", poster: poster, playsInline: true },
                 hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
                 mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
                 captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: placeCaptions, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },

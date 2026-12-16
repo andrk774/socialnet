@@ -61,6 +61,10 @@ internal fun accentColors(key: String, dark: Boolean): ColorScheme {
         prefs.edit().putString(key, value).apply()
     }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadioButton(selected, onClick = null)
+        if(key=="theme") {
+            val size by androidx.compose.animation.core.animateDpAsState(if(selected) 26.dp else 20.dp,label="Оформление")
+            Text(when(value){"dark"->"☾";"light"->"☀";else->"◐"},modifier=Modifier.width(size),color=MaterialTheme.colorScheme.primary)
+        }
         Text(label, Modifier.weight(1f))
         if (color != null) Box(Modifier.size(24.dp).background(color, CircleShape))
     }

@@ -70,7 +70,7 @@ export function FeedPage() {
 export function PostPage({ id }) {
     const p = useLoad(() => get(`/posts/${id}`), [id]);
     if (p.error)
-        return h(ErrorLine, { error: p.error });
+        return h(ErrorLine, { page: "post", retry: p.reload, error: p.error });
     return p.data ? h(PostView, { initial: p.data }) : h(Loading, null);
 }
 export function TagPage({ tag }) {
@@ -164,7 +164,7 @@ export function CommunityPage({ slug }) {
     const [msg, setMsg] = useState("");
     const [error, setError] = useState(null);
     if (c.error)
-        return h(ErrorLine, { error: c.error });
+        return h(ErrorLine, { page: "page", retry: c.reload, error: c.error });
     if (!c.data)
         return h(Loading, null);
     const com = c.data;

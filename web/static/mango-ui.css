@@ -1,0 +1,101 @@
+/* Mango UI. Theme colours come from the host; the console keeps its own contrast. */
+.mango-status {
+  --accent:#245bea; --tilt:-6deg;
+  box-sizing:border-box; width:min(100%,920px); margin:auto;
+  padding:clamp(20px,5vw,56px) clamp(14px,4vw,44px);
+  color:var(--ink); text-align:center; border:1px solid var(--line); border-radius:22px;
+  background:radial-gradient(ellipse at 50% 36%,#5088ff20,transparent 62%),var(--surface);
+  container-type:inline-size;
+}
+.mango-scene { width:min(100%,488px); margin:0 auto 32px }
+.mango-number { position:relative; isolation:isolate; height:132px; display:grid; place-items:center; font:950 56px/1 var(--font); letter-spacing:-.055em }
+.mango-number:before { content:attr(data-number); position:absolute; inset:0; z-index:-1; opacity:.055; font-size:clamp(80px,30cqi,135px); letter-spacing:-.08em; padding-right:.08em; display:grid; place-items:center }
+.mango-number span { position:absolute; left:0; bottom:6px; letter-spacing:.06em; font:750 10px var(--font); background:var(--tint); color:var(--malachite); border:1px solid var(--line); padding:5px 9px; border-radius:18px }
+@container (width < 580px) { .mango-number span { display:none } }
+.mango-number b { font-weight:950 }
+.mango-console {
+  position:relative; text-align:left; background:#17191d; color:#d5deef;
+  padding:17px 20px 22px; border-radius:19px; box-shadow:0 14px 36px #16296030;
+}
+.mango-console>div { display:flex; gap:6px; align-items:center; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid #ffffff18 }
+.mango-console i { width:11px; height:11px; border-radius:50%; background:#ff5e58 }
+.mango-console i+i { background:#ffbe2f }
+.mango-console i+i+i { background:#2acb68 }
+.mango-console small { margin-left:10px; color:#a6aec2; letter-spacing:1.5px; font:700 10px monospace }
+.mango-console code { color:inherit; background:none; padding:0; font:500 clamp(10px,2.9cqi,15px)/1.9 monospace; overflow-wrap:anywhere }
+.mango-console em { color:#6ebeff; font-style:normal }
+.mango-console strong { color:#70e6ae; font-weight:500 }
+.mango-console mark { color:#ffd976; background:none }
+.mango-console img { position:absolute; right:8px; top:-39px; height:auto; width:min(24%,113px); transform:rotate(var(--tilt)); filter:drop-shadow(0 8px 12px #0003) }
+.mango-status:is([data-kind="403"],[data-kind="offline"],[data-kind="post"]) { --tilt:10deg }
+.mango-status:is([data-kind="500"],[data-kind="video"]) { --tilt:-14deg }
+.mango-status:is([data-kind="music"],[data-kind="503"]) .mango-console img { transform:scaleX(-1) rotate(6deg) }
+.mango-status h2 { margin:0; color:inherit; line-height:1.18; letter-spacing:-.035em; font-size:clamp(21px,5.6cqi,31px); font-weight:800 }
+.mango-status p { max-width:480px; margin:14px auto 0; font:400 16px/1.55 var(--font); color:var(--ink-2); overflow-wrap:anywhere }
+.mango-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:28px }
+.mango-actions :is(a,button) { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:46px; padding:10px 21px; border:1px solid var(--line); border-radius:14px; background:var(--surface); font-size:15px; font-weight:650; color:var(--ink); text-decoration:none }
+.mango-actions :first-child { color:white; background:var(--accent); border-color:transparent; box-shadow:0 4px 10px #1551e52b }
+.mango-actions :is(a,button):hover { filter:brightness(.94) }
+@container (width < 478px) {
+ .mango-console { padding:14px }
+ .mango-console img { top:-45px; right:2px; width:74px }
+ .mango-number { height:105px; font-size:42px }
+ .mango-actions>* { flex:1 1 auto }
+}
+.mango-status.mango-compact { padding:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; text-align:left; margin-block:8px }
+.mango-compact h2 { font-size:17px }
+.mango-compact p { flex:1 1 160px; margin:0; font-size:14px }
+.mango-compact .mango-actions { margin:0 }
+.shell .mango-open { display:flex; width:100%; align-items:center; gap:6px; justify-content:space-between; font-size:13px; margin-bottom:6px }
+.mango-open kbd { border-radius:6px; border:1px solid var(--line); background:var(--surface); padding:3px; font-size:11px; white-space:nowrap }
+.mango-launch { display:contents }
+.mango-dock { padding:0; border-radius:24px; border:1px solid var(--line); color:var(--ink); background:var(--surface); box-shadow:0 12px 56px #091a3930; width:min(460px,92vw); max-height:85dvh }
+.mango-dock::backdrop { background:#08173563; backdrop-filter:blur(5px) }
+.mango-dock>div { padding:18px }
+.mango-dock header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px }
+.mango-dock nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr)); gap:8px }
+.mango-shortcut { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; position:relative; text-align:center; padding:12px 3px; color:var(--ink); background:var(--paper); border-radius:15px; text-decoration:none; font-size:13px }
+.mango-shortcut svg { width:26px; height:26px; color:var(--malachite) }
+.mango-shortcut:is(:hover,:focus-visible,[aria-current]) { background:var(--tint) }
+.mango-toast { position:fixed; z-index:90; top:calc(70px + env(safe-area-inset-top)); right:12px; display:flex; max-width:calc(100vw - 24px); padding:8px 10px; align-items:center; border:1px solid var(--line); border-radius:16px; box-shadow:0 10px 28px #12264a27; background:var(--surface) }
+.mango-toast a { color:var(--ink); padding:6px 12px; font-weight:600; text-decoration:none }
+.mango-toast a span { display:block; color:var(--malachite); font-size:13px }
+.mango-toast button,.mango-dock header button { background:none; border:0; color:inherit; font-size:22px; width:40px; height:40px; padding:0 }
+@supports(backdrop-filter:blur(8px)) {
+ .shell :is(.tabbar,.account-panel,.more-sheet),.mango-toast,.mango-dock { background:color-mix(in srgb,var(--surface) 91%,transparent); backdrop-filter:blur(18px) saturate(135%) }
+}
+.account-panel .mango-theme:after { content:""; margin-left:auto; width:38px; height:20px; flex-shrink:0; border-radius:12px; background:radial-gradient(circle at center,#fff 6px,transparent 7px) 50% center/16px 100% no-repeat,#717d93 }
+.account-panel .mango-theme[data-mode="dark"]:after { background-position:100% center; background-color:#395fe3 }
+.account-panel .mango-theme[data-mode="light"]:after { background-position:0 center; background-color:#357ec9 }
+.music-download-actions :is(.mango-transfer,.mango-done,.error) { flex-basis:100%; grid-column:1/-1; text-align:center }
+.mango-transfer { display:flex; gap:12px; align-items:center }
+.mango-transfer progress { flex:1; min-width:0; height:10px; accent-color:var(--malachite) }
+.mango-done { color:var(--malachite) }
+.mango-grip { user-select:none; touch-action:none; cursor:grab; flex-shrink:0; display:grid; place-items:center; width:34px; min-height:46px; color:var(--ink-2); font-size:25px }
+.deck-queue .mango-moving { opacity:.62 }
+.deck-queue .mango-target { box-shadow:inset 0 -3px var(--malachite) }
+.mango-removed { display:flex; align-items:center; overflow:hidden; border-radius:14px; background:var(--tint); pointer-events:none; z-index:99; animation:mango-out .24s ease-in both }
+.mango-removed > :not(.deck-queue-title) { display:none }
+.mango-removed .deck-queue-title { display:grid; flex:1; text-align:left; background:none; border:0 }
+@media(max-width:480px) {
+ .deck-queue article { display:grid; grid-template-columns:36px minmax(0,1fr); gap:2px }
+ .deck-queue article>div { grid-column:2; justify-content:space-evenly }
+ .deck-queue .mango-grip { grid-row:span 2; height:100% }
+ .shell .tabbar .tab { font-size:clamp(10px,3vw,12px); min-width:0 }
+}
+@keyframes mango-in { from { opacity:0; translate:0 9px } to { opacity:1; translate:0 0 } }
+@keyframes mango-pop { from { scale:.88; translate:0 5px } 65% { scale:1.1; translate:0 -2px } to { scale:1; translate:0 0 } }
+@keyframes mango-out { to { opacity:0; scale:.90; translate:8% 0 } }
+@media(prefers-reduced-motion:no-preference) {
+ .mango-console img { animation:mango-pop .52s ease-out }
+ .mango-toast,.mango-done,.mango-console code,.account-menu[open] .account-panel,.more-sheet,.mango-dock[open] { animation:mango-in .22s ease-out }
+ .tabbar [aria-current="page"] svg,.sidenav [aria-current="page"] svg,.tabbar .badge { animation:mango-pop .32s ease-out }
+ .tabbar .tab,.sidenav a,.mango-shortcut,.mango-theme:after,.mango-actions>* { transition:background-color .2s,background-position .22s,transform .2s }
+ .mango-shortcut:hover { transform:translateY(-3px) }
+ .photo-year .photo-grid { perspective:1000px }
+ .photo-year .photo-grid button,.album-tile { transition:transform .23s,box-shadow .23s }
+ .photo-year .photo-grid button:is(:hover,:focus-visible):not([aria-pressed]),.album-tile:is(:hover,:focus-visible) {
+   transform:perspective(800px) translateY(-4px) rotateX(4deg) rotateY(-5deg); box-shadow:0 10px 22px #091a3930; z-index:1
+ }
+}
+@media(prefers-reduced-motion:reduce) { .mango-removed { display:none } }

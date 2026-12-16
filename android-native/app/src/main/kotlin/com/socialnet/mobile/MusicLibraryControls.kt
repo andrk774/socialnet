@@ -90,10 +90,10 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
    if(s.downloadNotice.isNotBlank())Text(s.downloadNotice,Modifier.padding(vertical=8.dp))
    if(rows.isEmpty())Text("Выберите «Скачать» в меню трека или выделите несколько треков удержанием.",Modifier.padding(vertical=24.dp))
    LazyColumn(Modifier.weight(1f)){items(rows,key={it.track.optString("id")}){row->Column{
-    ListItem(headlineContent={Text(row.track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text(row.track.optString("artist")+"\n"+row.state+(if(row.active)" · ${row.percent}%"else "")+(if(row.reason.isNotBlank())"\n"+row.reason else ""))},trailingContent={
+    ListItem(leadingContent={MangoTransfer(row)},headlineContent={Text(row.track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text(row.track.optString("artist")+"\n"+row.state+(if(row.active&&row.percent>0)" · ${row.percent.coerceIn(0,99)}%"else "")+(if(row.reason.isNotBlank())"\n"+row.reason else ""))},trailingContent={
      IconButton(enabled=!s.downloadsBusy,onClick={when{row.active->s.cancelDownload(row.track);row.bytes>0->remove=row.track;else->s.download(row.track)}}){Icon(when{row.active->Icons.Default.Close;row.bytes>0->Icons.Default.DeleteOutline;else->Icons.Default.Refresh},when{row.active->"Отменить загрузку";row.bytes>0->"Удалить файл с устройства";else->"Скачать повторно"})}
     })
-    if(row.active)LinearProgressIndicator(progress={row.percent/100f},modifier=Modifier.fillMaxWidth())
+
    }}}
   }}
  }

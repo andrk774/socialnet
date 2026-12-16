@@ -145,7 +145,7 @@ function VideoFeed({ mode, search, topic, author, open }) {
     }
     const seen = new Set();
     return h(Fragment, null,
-        h(ErrorLine, { error: error || feedbackError }),
+        h(ErrorLine, { page: !items.length && error ? "video" : undefined, error: error || feedbackError }),
         h("div", { class: "video-grid hub-video-grid" }, items.flatMap(p => hidden.includes(p.id) ?
             [h("article", { key: p.id, class: "video-card video-recommendation-undo", role: "status" },
                     h("p", null, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439 \u043B\u0435\u043D\u0442\u044B \u0438 \u0432\u0438\u0434\u0435\u043E."),

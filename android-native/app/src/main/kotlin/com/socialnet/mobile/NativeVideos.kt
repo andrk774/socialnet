@@ -48,7 +48,7 @@ private fun videoTime(seconds:Int)=if(seconds>=3600)"${seconds/3600}:${(seconds/
  }
  LazyColumn(Modifier.weight(1f)){
  if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
- if(error.isNotBlank())item{Text(error,Modifier.padding(16.dp));TextButton(onClick={reload++}){Text("Повторить")}}
+ if(error.isNotBlank())item{MangoStatus("Не удалось открыть видео",error){reload++}}
  if(videos.none{it.optString("title").contains(query,true)}&&!busy&&error.isBlank())item{MediaEmpty(Icons.Default.VideoLibrary,if(query.isNotBlank())"Ничего не найдено"else if(tab==2)"История просмотров"else if(tab==1)"Новые видео появятся здесь"else "Здесь будут ваши видео",if(query.isNotBlank())"Измените запрос или выберите другой раздел."else if(tab==2)"Посмотренные ролики появятся здесь."else if(tab==1)"В доступных публикациях пока нет роликов."else "Загрузите ролик или откройте вкладку «Для вас».",if(tab==0&&query.isBlank())"Загрузить видео"else null){uploading=true}}
  items(videos.filter{it.optString("title").contains(query,true)},key={it.optString("id")}){v->Column(Modifier.padding(horizontal=12.dp,vertical=8.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(enabled=v.optString("status")=="ready"){selected=v}){
  Box{RemoteArtwork(api,v.optString("poster_url"),Modifier.fillMaxWidth().aspectRatio(16f/9f));Surface(Modifier.align(Alignment.BottomEnd).padding(8.dp),color=Color.Black.copy(alpha=.65f),contentColor=Color.White,shape=RoundedCornerShape(4.dp)){Text(videoTime(v.optInt("duration_sec")),Modifier.padding(horizontal=6.dp,vertical=2.dp))};Icon(Icons.Default.PlayCircle,"Смотреть",Modifier.align(Alignment.Center).size(48.dp),tint=Color.White)}

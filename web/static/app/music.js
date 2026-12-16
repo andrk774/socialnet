@@ -1,3 +1,4 @@
+import { reorder, MangoStatus } from "./mango-ui.js";
 import { CoverPrompt, PlaylistArt } from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
 import { MusicDeck } from "./musicdeck.js";
@@ -251,11 +252,14 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         void audio.current?.play().catch(() => { });
     else
         setPosition(index); }
-    function moveQueue(index, offset) { const target = index + offset; if (target < 0 || target >= queue.length)
-        return; const next = [...queue]; [next[index], next[target]] = [next[target], next[index]]; setQueue(next); if (position === index)
-        setPosition(target);
-    else if (position === target)
-        setPosition(index); setShuffle(false); }
+    function moveQueue(index, offset) {
+        const next = reorder(queue, index, index + offset, position);
+        if (next.rows === queue)
+            return;
+        setQueue(next.rows);
+        setPosition(next.current);
+        setShuffle(false);
+    }
     function removeQueue(index) { setQueue(queue.filter((_, i) => i !== index)); if (index < position)
         setPosition(position - 1);
     else if (index === position) {
@@ -515,8 +519,8 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                     h("h2", null, "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u043C\u043E\u0439 \u043C\u0438\u043A\u0441"),
                     h("p", null, "\u0412\u0430\u0448\u0430 \u043C\u0443\u0437\u044B\u043A\u0430 \u0432 \u043B\u044E\u0431\u0438\u043C\u043E\u043C \u043F\u043E\u0440\u044F\u0434\u043A\u0435"),
                     h("button", { class: "mix-settings", onClick: () => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); } }, "\u2637 \u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C"))),
-            tab !== "offline" && h(ErrorLine, { error: error ?? results.error ?? playlists.error }),
-            sharedLinkError && h("p", { class: "error", role: "alert" }, sharedLinkError),
+            tab !== "offline" && (error ? h(ErrorLine, { error: error }) : h(ErrorLine, { page: "music", retry: () => { results.reload(); playlists.reload(); }, error: results.error ?? playlists.error })),
+            sharedLinkError && h(MangoStatus, { kind: "music", detail: sharedLinkError }),
             active && !query && ["home", "radio", "overview", "updates"].includes(tab) && h(MusicDiscovery, { current: playing, onHidden: updateHidden, startWave: startWave, waving: !!wave, key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
             (tab === "home" || tab === "mine") && !query && h(MusicFriends, { mine: tracks, userId: userId, rows: rows }),
             tab === "mine" && !query && recent.length > 0 && h("div", { class: "music-panel music-history" },

@@ -36,7 +36,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  if(full)MusicFull(api,music){full=false}
  Scaffold(topBar={TopAppBar(navigationIcon={IconButton(onClick=onBack){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"Назад")}},title={Text("Профиль")},actions={IconButton(onClick={revision++},enabled=!busy){Icon(Icons.Outlined.Refresh,"Обновить")}})},bottomBar={MusicMini(api,music){full=true}}){padding->Column(Modifier.padding(padding).fillMaxSize()){
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
- if(error.isNotBlank())Text(error,Modifier.padding(16.dp),color=MaterialTheme.colorScheme.error)
+ if(error.isNotBlank() && user==null) MangoStatus("Профиль недоступен",error){revision++} else if(error.isNotBlank())Text(error,Modifier.padding(16.dp),color=MaterialTheme.colorScheme.error)
  val u=user
  if(u!=null){val id=u.getLong("id");val rel=u.optJSONObject("relationship")?:JSONObject();val status=rel.optString("status");val name="${u.profileText("first_name")} ${u.profileText("last_name")}".trim().ifBlank{username}
  val header:@Composable ()->Unit={Column(Modifier.fillMaxWidth()){

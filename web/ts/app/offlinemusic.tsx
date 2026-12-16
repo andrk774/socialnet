@@ -22,6 +22,7 @@ function download(blob:Blob,t:Track){
 
 export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
  const [saved,setSaved]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
+ const [progress,setProgress]=useState<number|null>(null),[notice,setNotice]=useState("");
  const name=prefix+userId;
  useEffect(()=>{
   let alive=true;
@@ -38,7 +39,7 @@ export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
  },[t.id,name]);
  async function run(save:boolean){
   if(busy)return;
-  setBusy(true);setError(null);
+  setBusy(true);setError(null);setNotice("");setProgress(null);
   try{
    if(save&&typeof caches==="undefined")throw new Error("Сохранение офлайн доступно по HTTPS или на localhost.");
    const cache=typeof caches!=="undefined"?await caches.open(name):null;
@@ -48,13 +49,14 @@ export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
     await cache!.delete(path);
    }else{
     const hit=await cache?.match(path);
-    const blob=hit?await hit.blob():await fetchBlob(t.url);
+    const blob=hit?await hit.blob():await fetchBlob(t.url,true,setProgress);
     if(!blob.size||!blob.type.startsWith("audio/"))throw new Error("Не удалось получить аудиофайл.");
-    if(!save){download(blob,t);return}
+    if(!save){download(blob,t);setNotice("Файл передан браузеру");return}
     await cache!.put(path,new Response(blob,{headers:{
      "Content-Type":blob.type,"X-Track":encodeURIComponent(JSON.stringify(t)),"X-Track-Size":String(blob.size)
     }}));
    }
+   setNotice(saved?"Офлайн-копия удалена":"Сохранено на устройстве");
    setSaved(!saved);
    window.dispatchEvent(new CustomEvent(changed,{detail:{name,id:t.id,saved:!saved}}));
   }catch(e){setError(e)}finally{setBusy(false)}
@@ -62,8 +64,13 @@ export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
  return <div class="music-download-actions">
   <button class="link" disabled={busy} onClick={()=>void run(false)}>Скачать файл</button>
   <button class="link" disabled={busy} aria-pressed={saved} onClick={()=>void run(true)}>
-   {busy?"Загрузка…":saved?"Удалить офлайн":"Сохранить офлайн"}
+   {saved?"Удалить офлайн":"Сохранить офлайн"}
   </button>
+  {busy&&<div class="mango-transfer" role="status">
+    <progress aria-label="Обработка файла" max={100} value={progress??undefined}/>
+    {progress===null?"Обрабатываем файл…":progress+"%"}
+  </div>}
+  {notice&&!error&&<span role="status" class="mango-done">{notice}</span>}
   <ErrorLine error={error}/>
  </div>;
 }

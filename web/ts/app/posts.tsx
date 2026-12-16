@@ -1,3 +1,4 @@
+import {VideoFailure} from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
 import { usePostDraft } from "./postdraft.js";
 import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
@@ -671,7 +672,7 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   return (
     <figure class="video"><div class="video-stage">
       {hls || mp4Source ? (
-        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже."));}} preload="none" poster={poster} playsInline>
+        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new VideoFailure(()=>{setError(null);ref.current?.load()}));}} preload="none" poster={poster} playsInline>
           {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" />}
           {mp4Source && <source src={mp4Source} type="video/mp4" />}
           {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} onLoad={e=>{const track=e.currentTarget.track;for(const cue of Array.from(track.cues??[]))if(cue instanceof VTTCue&&cue.line==="auto")cue.line=-4}} default/>}

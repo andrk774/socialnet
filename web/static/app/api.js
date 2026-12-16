@@ -248,13 +248,34 @@ export async function upload(path, file, fields = {}) {
 }
 export const fullName = (u) => [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username;
 // fetchBlob — бинарный ответ с авторизацией (голосовые сообщения).
-export async function fetchBlob(path, retry = true) {
+export async function fetchBlob(path, retry = true, progress) {
     const res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "same-origin" });
     if (res.status === 401 && retry && (await refresh()))
-        return fetchBlob(path, false);
+        return fetchBlob(path, false, progress);
     if (!res.ok)
         throw new ApiError(res.status, "http_" + res.status, res.statusText);
-    return res.blob();
+    if (!progress || !res.body)
+        return res.blob();
+    const length = Number(res.headers.get("Content-Length"));
+    const reader = res.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done)
+                break;
+            size += value.byteLength;
+            chunks.push(new Uint8Array(value));
+            progress(length > 0 ? Math.min(99, Math.floor(100 * size / length)) : null);
+        }
+    }
+    finally {
+        reader.releaseLock();
+    }
+    if (length > 0 && !res.headers.has("content-encoding") && size !== length)
+        throw new Error("Файл загрузился не полностью.");
+    return new Blob(chunks, { type: res.headers.get("Content-Type") || "" });
 }
 // saveFile — скачать документ: он закрыт токеном, поэтому не простой ссылкой.
 export async function saveFile(path, name) {

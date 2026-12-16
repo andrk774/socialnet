@@ -4,6 +4,7 @@ import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, translate, useLocale, loadLocale } from "./i18n.js";
+import { MangoDock, MangoStatus, MangoToast, screenFor, ScreenKind } from "./mango-ui.js";
 import {SessionScreen} from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
@@ -160,7 +161,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/scheduled", path)) { const c = query("community"); return <ScheduledPage communityId={c ? +c : undefined} />; }
   if (match("/admin", path)) return <AdminPage />;
   if (match("/oauth/authorize", path)) return <OAuthPage />;
-  return <section><h1>Страница не найдена</h1><p><a href="/">Вернуться в ленту</a></p></section>;
+  return <MangoStatus kind={404}/>;
 }
 
 // Разделы по группам: на компьютере — боковое меню с заголовками, на
@@ -188,6 +189,7 @@ function Shell() {
     document.addEventListener("visibilitychange", track);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", track); };
   }, [user?.id, user?.consent_required]);
+  const [notice,setNotice]=useState(0);
   const [unread, setUnread] = useState(0);
   const [q, setQ] = useState("");
   const [more, setMore] = useState(false);
@@ -209,7 +211,7 @@ function Shell() {
   const countUnread = () => get<{ unread: number }>("/notifications?limit=1").then((r) => setUnread(r.unread), () => {});
   useEffect(() => {
     countUnread();
-    const notification = on("notification", () => { setUnread((n) => n + 1); playNotificationSound(); });
+    const notification = on("notification", () => { setUnread((n) => n + 1); setNotice(n=>n+1); playNotificationSound(); });
     const message = on("message", (m) => { if (!m.silent && user && m.sender_id && m.sender_id !== user.id) playNotificationSound(); });
     return () => { notification(); message(); };
   }, [user?.id]);
@@ -229,6 +231,8 @@ function Shell() {
   return (
     <div class="shell">
       <CallManager />
+      <MangoDock>{groups.flatMap(([,items])=>items).filter(([url])=>["/","/im","/music","/photos","/clips","/bookmarks","/friends","/communities","/videos","/notifications"].includes(url)).map(([url,label])=>link(url,label,"mango-shortcut"))}</MangoDock>
+      <MangoToast count={notice}/>
       <header class="topbar"><div class="topbar-in">
         <a href="/" class="wordmark" aria-label={design.name+" — лента"}><span class={"brand-mark"+([...design.mark].length>1?" brand-pair":"")} aria-hidden="true">{design.mark}</span><span class="network-name">{design.name}</span></a>
         <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
@@ -242,6 +246,7 @@ function Shell() {
       </div></header>
       <div class={path === "/" || path.startsWith("/?") ? "layout layout-feed" : "layout"}>
       <nav class="sidenav" aria-label="Разделы">
+        <button type="button" class="link mango-open" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={()=>document.querySelector<HTMLDialogElement>(".mango-dock")?.showModal()}>Быстрый доступ <kbd>Ctrl K</kbd></button>
         <a href={`/u/${user.username}`} aria-label="Мой профиль" aria-current={active(`/u/${user.username}`) ? "page" : undefined}><Icon name="profile" /><span>{tr("Профиль")}</span></a>
         {groups.map(([title, items], index) => index === 0 ? (
           <section key={title} class="nav-group"><h2 class="nav-title">{title}</h2><ul>{items.map(([href,label])=><li key={href}>{link(href,label)}</li>)}</ul></section>
@@ -255,6 +260,7 @@ function Shell() {
       </nav>
       {more && (
         <div class="more-sheet" role="dialog" aria-label="Все разделы" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMore(false); }}>
+          <button class="ghost" type="button" onClick={()=>{setMore(false);document.querySelector<HTMLDialogElement>(".mango-dock")?.showModal()}}>Быстрый доступ</button>
           {groups.map(([title, items]) => (
             <section key={title}><h2 class="nav-title">{title}</h2><div class="more-grid">{items.map(([href, label]) => link(href, label, "more-item"))}</div></section>
           ))}
@@ -314,6 +320,11 @@ function App() {
   useLocale();
   useEffect(()=>{void loadLocale();loadNetwork();window.addEventListener("online",loadNetwork);return()=>window.removeEventListener("online",loadNetwork)},[]);
   const [state, setState] = useState<"loading" | "in" | "out" | "error">("loading");
+  const [failure,setFailure]=useState<ScreenKind|null>(null);
+  function failed(e:unknown){
+    setFailure(screenFor(Number((e as {status?:number})?.status)||0,navigator.onLine));
+    setState("error");
+  }
   const [attempt, setAttempt] = useState(0);
   const lp = usePath().split("?")[0];
   useEffect(() => {
@@ -326,8 +337,8 @@ function App() {
         if (!active || run !== generation) return;
         if (!signedIn()) { setMe(null); setState("out"); return; }
         startRealtime(); setState("in");
-      } catch {
-        if (active && run === generation) setState("error");
+      } catch (e) {
+        if (active && run === generation) failed(e);
       }
     };
     const off = onAuthChange((inNow) => {
@@ -342,7 +353,7 @@ function App() {
         const ok = signedIn() || await refresh();
         if (!active) return;
         if (ok) await identify(); else setState("out");
-      } catch { if (active) setState("error"); }
+      } catch (e) { if (active) failed(e); }
       finally { restoring = false; }
     };
     const online = () => { if (!me()) void restore(); };
@@ -356,6 +367,7 @@ function App() {
   if (lp === "/reset-password") return <ResetPasswordPage />;
   if (lp === "/forgot-password" && state !== "in") return <ForgotPasswordPage />;
   if (state === "loading") return <SessionScreen />;
+  if (state==="error" && failure && lp!=="/offline") return <main class="content"><MangoStatus kind={failure} retry={()=>setAttempt(n=>n+1)}/></main>;
   if (state === "error") return <><SessionScreen error retry={() => setAttempt(n => n + 1)}/>{lp === "/offline" && <OfflinePage />}</>;
   // без сети войти нельзя, но сохранённые маршруты доступны
   if (state === "out" && (!navigator.onLine || location.pathname === "/offline")) return <main class="content offline-only"><OfflinePage /><p><a href="/">Войти</a></p></main>;
