@@ -24,6 +24,23 @@ function usernameProblem(name) {
         return "auth.username.reserved";
     return "";
 }
+const fieldIcons = {
+    mail: "M4 4.5h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM3 6l9 7 9-7",
+    lock: "M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm1 0V7a5 5 0 0 1 10 0v3",
+    person: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2",
+    handle: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 8v6a2.5 2.5 0 0 0 5 0v-2a9 9 0 1 0-4.5 7.8",
+};
+function FieldIcon({ name, children }) {
+    return h("span", { class: "sn-input" },
+        h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "aria-hidden": "true", "stroke-linecap": "round", "stroke-linejoin": "round" },
+            h("path", { d: fieldIcons[name] })),
+        children);
+}
+function SubmitButton({ busy, disabled, label }) {
+    return h("button", { type: "submit", class: "primary wide sn-submit", disabled: busy || disabled, "aria-busy": busy },
+        busy && h("span", { class: "sn-submit-spinner", "aria-hidden": "true" }),
+        label);
+}
 export function RegistrationForm({ onSubmit, busy, error }) {
     const [consents, setConsents] = useState(noConsents);
     const [problem, setProblem] = useState("");
@@ -59,22 +76,26 @@ export function RegistrationForm({ onSubmit, busy, error }) {
             h("div", { class: "row" },
                 h("label", null,
                     tr("Имя"),
-                    h("input", { placeholder: tr("Имя"), name: "first_name", autoComplete: "given-name", required: true, maxLength: 64 })),
+                    h(FieldIcon, { name: "person" },
+                        h("input", { placeholder: tr("Анна"), name: "first_name", autoComplete: "given-name", required: true, maxLength: 64 }))),
                 h("label", null,
                     tr("Фамилия"),
-                    h("input", { placeholder: tr("Фамилия"), name: "last_name", autoComplete: "family-name", maxLength: 64 }))),
+                    h(FieldIcon, { name: "person" },
+                        h("input", { placeholder: tr("Иванова"), name: "last_name", autoComplete: "family-name", maxLength: 64 })))),
             h("label", null,
                 h("span", { id: hint + "-label" }, tr("Имя пользователя")),
-                h("input", { name: "username", autoComplete: "username", autoCapitalize: "none", autoCorrect: "off", spellcheck: false, placeholder: translate("auth.username.example"), required: true, "aria-labelledby": hint + "-label", "aria-describedby": hint, "aria-invalid": !!problem, onInput: e => { if (problem)
-                        setProblem(usernameProblem(cleanUsername(e.currentTarget.value))); }, onBlur: e => { e.currentTarget.value = cleanUsername(e.currentTarget.value); } }),
+                h(FieldIcon, { name: "handle" },
+                    h("input", { name: "username", autoComplete: "username", autoCapitalize: "none", autoCorrect: "off", spellcheck: false, placeholder: translate("auth.username.example"), required: true, "aria-labelledby": hint + "-label", "aria-describedby": hint, "aria-invalid": !!problem, onInput: e => { if (problem)
+                            setProblem(usernameProblem(cleanUsername(e.currentTarget.value))); }, onBlur: e => { e.currentTarget.value = cleanUsername(e.currentTarget.value); } })),
                 h("small", { id: hint, class: problem ? "error" : "muted", "aria-live": "polite" }, translate(problem || "auth.username.hint"))),
             h("label", null,
                 tr("Почта"),
-                h("input", { name: "email", placeholder: "name@example.com", type: "email", autoComplete: "email", required: true })),
+                h(FieldIcon, { name: "mail" },
+                    h("input", { name: "email", placeholder: "name@example.com", type: "email", autoComplete: "email", required: true }))),
             h(PasswordField, { fresh: true }),
             h(ConsentChecks, { value: consents, onChange: setConsents })),
         conflict ? error !== dismissed && h(ErrorNotice, { message: conflict, close: () => setDismissed(error) }) : h(ErrorLine, { error: error }),
-        h("button", { class: "primary wide", disabled: busy || !ready }, tr("Создать аккаунт"))));
+        h(SubmitButton, { busy: busy, disabled: !ready, label: tr("Создать аккаунт") })));
 }
 export function AuthPage() {
     useLocale();
@@ -131,6 +152,8 @@ export function AuthPage() {
         else
             url.searchParams.delete("mode");
         history.replaceState(history.state, "", url);
+        // The return button can sit several screens below the first field on mobile.
+        window.scrollTo(0, 0);
     }
     return (h("main", { class: "sn-entry", id: "main", tabIndex: -1 },
         h("header", { class: "sn-entry-bar" },
@@ -139,10 +162,11 @@ export function AuthPage() {
                 brand),
             h(LanguagePicker, null)),
         h("div", { class: "sn-entry-stage" },
-            h("section", { class: "sn-access" + (registering ? " sn-signup" : ""), "aria-busy": busy },
+            h("section", { key: mfa ? "mfa" : qr ? "qr" : mode, class: "sn-access" + (registering ? " sn-signup" : ""), "aria-busy": busy },
                 !qr && h("div", { class: "sn-title" },
                     h("span", { class: "sn-logo", "aria-hidden": "true" }, design.mark),
-                    h("h1", null, mfa ? tr("Подтвердите вход") : registering ? tr("Регистрация") : translate("auth.screen.signInTo", { name: brand }))),
+                    h("h1", null, mfa ? tr("Подтвердите вход") : registering ? tr("Регистрация") : translate("auth.screen.signInTo", { name: brand })),
+                    !mfa && !registering && h("p", null, tr("Добро пожаловать!"))),
                 !identity && h("div", { class: "auth-pending", role: "status", "aria-live": "polite" },
                     h("span", { class: "auth-loading-mark", "aria-hidden": "true" }),
                     h("p", null, tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")),
@@ -164,7 +188,10 @@ export function AuthPage() {
                             mfa ? h("label", null,
                                 tr("Код из приложения или резервный код"),
                                 h("input", { ...field("code"), autoComplete: "one-time-code", autoFocus: true, required: true })) : h(Fragment, null,
-                                h("input", { ...field("email"), name: "identifier", "aria-label": tr("Почта или логин"), placeholder: tr("Почта или логин"), autoComplete: "username", autoCapitalize: "none", spellcheck: false, required: true, onInput: e => { e.currentTarget.setCustomValidity(""); field("email").onInput(e); } }),
+                                h("label", null,
+                                    tr("Почта или логин"),
+                                    h(FieldIcon, { name: "mail" },
+                                        h("input", { ...field("email"), name: "identifier", autoComplete: "username", autoCapitalize: "none", placeholder: translate("auth.username.example"), spellcheck: false, required: true, onInput: e => { e.currentTarget.setCustomValidity(""); field("email").onInput(e); } }))),
                                 h(PasswordField, { ...field("password") }),
                                 h("div", { class: "sn-options" },
                                     h("label", null,
@@ -173,7 +200,7 @@ export function AuthPage() {
                                     h("a", { href: "/forgot-password" }, tr("Забыли пароль?"))),
                                 !remember && h("small", { class: "muted" }, tr("Снимите галочку на чужом устройстве. Тогда вход сохранится только на время сеанса браузера.")))),
                         h(ErrorLine, { error: error }),
-                        h("button", { class: "primary wide", disabled: busy }, tr(mfa ? "Подтвердить" : "Войти"))),
+                        h(SubmitButton, { busy: busy, label: tr(mfa ? "Подтвердить" : "Войти") })),
                     mfa ? h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("login") }, tr("Назад"))
                         : registering ? h("p", { class: "sn-return" },
                             tr("Уже есть аккаунт?"),
@@ -181,17 +208,18 @@ export function AuthPage() {
                             h("button", { class: "link", disabled: busy, onClick: () => changeView("login") }, tr("Войти")))
                             : h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("register") }, tr("Создать аккаунт"))),
                 identity && !mfa && !qr && h(Fragment, null,
-                    identity.local && (!registering || identity.providers.length > 0) && h("div", { class: "sn-or" }, tr("или с помощью")),
-                    identity.local && !registering && h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("qr") },
-                        h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2" },
-                            h("rect", { x: "2", y: "2", width: "8", height: "8", rx: "2" }),
-                            h("rect", { x: "14", y: "2", width: "8", height: "8", rx: "2" }),
-                            h("rect", { x: "2", y: "14", width: "8", height: "8", rx: "2" }),
-                            h("path", { d: "M14 13v5h4v4m0-9v2h4m0 3v5m-8-3v3" })),
-                        tr("QR-код")),
-                    identity.providers.map(p => h("a", { key: p.id, class: "sn-alt", "data-external": true, href: p.url },
-                        p.id === "mango" && h("span", { class: "sn-mango", "aria-hidden": "true" }, "M"),
-                        p.label))),
+                    identity.local && (!registering || identity.providers.length > 0) && h("div", { class: "sn-or" }, tr(registering ? "Или зарегистрируйтесь через" : "Или войдите через")),
+                    h("div", { class: "sn-methods" },
+                        identity.local && !registering && h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("qr") },
+                            h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2" },
+                                h("rect", { x: "2", y: "2", width: "8", height: "8", rx: "2" }),
+                                h("rect", { x: "14", y: "2", width: "8", height: "8", rx: "2" }),
+                                h("rect", { x: "2", y: "14", width: "8", height: "8", rx: "2" }),
+                                h("path", { d: "M14 13v5h4v4m0-9v2h4m0 3v5m-8-3v3" })),
+                            tr("QR-код")),
+                        identity.providers.map(p => h("a", { key: p.id, class: "sn-alt", "data-external": true, href: p.url, "aria-label": p.label }, p.id === "mango" ? h(Fragment, null,
+                            h("span", { class: "sn-mango", "aria-hidden": "true" }, "M"),
+                            "Mango ID") : p.label)))),
                 !registering && !qr && !mfa && h("p", { class: "sn-terms" },
                     tr("Нажимая «Войти», вы принимаете"),
                     " ",
@@ -206,8 +234,9 @@ function PasswordField({ fresh = false, value, onInput }) {
     const [show, setShow] = useState(false);
     return h("div", { class: "sn-password" },
         h("label", null,
-            h("span", { class: fresh ? "" : "sr-only" }, tr("Пароль")),
-            h("input", { name: "password", type: show ? "text" : "password", value: value, onInput: onInput, placeholder: tr(fresh ? "От 8 символов" : "Пароль"), autoComplete: fresh ? "new-password" : "current-password", minLength: 8, maxLength: 128, required: true })),
+            tr("Пароль"),
+            h(FieldIcon, { name: "lock" },
+                h("input", { name: "password", type: show ? "text" : "password", value: value, onInput: onInput, placeholder: tr(fresh ? "От 8 символов" : "Введите пароль"), autoComplete: fresh ? "new-password" : "current-password", minLength: 8, maxLength: 128, required: true }))),
         h("button", { type: "button", "aria-label": tr(show ? "Скрыть пароль" : "Показать пароль"), onClick: () => setShow(!show) },
             h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", stroke: "currentColor", fill: "none", "stroke-width": "1.8", "stroke-linecap": "round", "aria-hidden": "true" },
                 h("path", { d: "M2 12Q12 -4 22 12Q12 28 2 12Z" }),

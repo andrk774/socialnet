@@ -3415,5 +3415,29 @@ export const catalog = {
     "auth.screen.privacy": {
         "ru": "политику конфиденциальности",
         "en": "privacy policy"
+    },
+    "auth.screen.welcome": {
+        "ru": "Добро пожаловать!",
+        "en": "Welcome!"
+    },
+    "auth.screen.passwordHint": {
+        "ru": "Введите пароль",
+        "en": "Enter your password"
+    },
+    "auth.screen.otherLogin": {
+        "ru": "Или войдите через",
+        "en": "Or sign in with"
+    },
+    "auth.screen.otherRegistration": {
+        "ru": "Или зарегистрируйтесь через",
+        "en": "Or sign up with"
+    },
+    "auth.screen.firstNameExample": {
+        "ru": "Анна",
+        "en": "Anna"
+    },
+    "auth.screen.lastNameExample": {
+        "ru": "Иванова",
+        "en": "Smith"
     }
 };

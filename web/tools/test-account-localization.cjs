@@ -26,11 +26,25 @@ window.changeLocale=setLocale;function Harness(){useLocale();const [view,change]
  const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});await page.waitForFunction(()=>window.ready);await page.locator('.auth-entry .settings-row select').selectOption('en');
-  await page.getByRole('heading',{name:'Your people. Your stories.',exact:true}).waitFor();await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});await page.waitForFunction(()=>window.ready);await page.locator('.sn-entry-bar select').selectOption('en');
+  await page.getByRole('heading',{name:'Sign in to SocialNet',exact:true}).waitFor();await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  await page.getByLabel('Email or username',{exact:true}).fill('dark774');
+  await page.getByRole('button',{name:'Show password',exact:true}).click();
+  assert.equal(await page.locator('[name=password]').getAttribute('type'),'text');
+  await page.getByRole('button',{name:'Hide password',exact:true}).click();
+  assert.equal(await page.locator('[name=password]').getAttribute('type'),'password');
   for(const width of [1280,390]){await page.setViewportSize({width,height:900});await page.screenshot({path:path.join(artifactDir,'social-auth-en-'+width+'.png'),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
-  await page.getByRole('button',{name:'Sign up',exact:true}).click();await page.getByLabel('I am at least 18 years old',{exact:true}).waitFor();assert.equal(await page.locator('.consents input:checked').count(),0);await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Sign in with a QR code from your phone',exact:true}).click();await page.getByRole('heading',{name:'QR code sign-in',exact:true}).waitFor();await page.getByRole('img',{name:'Sign-in QR code',exact:true}).waitFor();await page.getByText(/Code valid for \d+ s/).waitFor();await page.getByRole('button',{name:'Sign in with a password',exact:true}).click();
+  await page.setViewportSize({width:320,height:568});
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await page.getByLabel('I am at least 18 years old',{exact:true}).waitFor();
+  assert.equal(await page.locator('.consents input:checked').count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.locator('input[name=username]').fill('dark774');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.getByLabel('Email or username',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+  assert.equal(await page.locator('[name=identifier]').inputValue(),'dark774');
+  await page.getByRole('button',{name:'QR code',exact:true}).click();await page.getByRole('heading',{name:'QR code sign-in',exact:true}).waitFor();await page.getByRole('img',{name:'Sign-in QR code',exact:true}).waitFor();await page.getByText(/Code valid for \d+ s/).waitFor();await page.getByRole('button',{name:'Sign in another way',exact:true}).click();
   await page.evaluate(()=>showView('forgot'));await page.getByRole('heading',{name:'Password recovery',exact:true}).waitFor();await page.getByLabel('Email',{exact:true}).fill('example@example.org');await page.getByRole('button',{name:'Send link',exact:true}).click();await page.getByText('If this email address is registered, we have sent a link to it. The link expires after a limited time.',{exact:true}).waitFor();assert.equal(JSON.parse(calls.find(x=>x.path.endsWith('/password/forgot')).body).email,'example@example.org');
   await page.evaluate(()=>showView('reset'));await page.getByLabel('New password',{exact:true}).fill('Example-only-new-password');await page.getByRole('button',{name:'Save',exact:true}).click();await page.getByText('Password changed. All sessions have ended.',{exact:false}).waitFor();
   await page.evaluate(()=>showView('error'));await page.getByRole('alert').getByText('Microphone or camera access is denied. Allow access in your app or browser settings.',{exact:true}).waitFor();
