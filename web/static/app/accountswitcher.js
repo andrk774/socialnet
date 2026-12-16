@@ -1,6 +1,7 @@
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { login, verify2FA, fullName, get, withSessionDeadline } from "./api.js";
+import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { login, register, verify2FA, fullName, get, withSessionDeadline } from "./api.js";
+import { RegistrationForm } from "./auth.js";
 import { Avatar, ErrorLine, Loading } from "./ui.js";
 const key = "sn-known-profiles";
 // Keep only public profile fields, including when migrating the previous
@@ -29,6 +30,7 @@ export function AccountSwitcher({ user }) {
     const [mfa, setMFA] = useState(""), [code, setCode] = useState("");
     const [busy, setBusy] = useState(false), [error, setError] = useState(null);
     const [profile, select] = useState();
+    const [creating, setCreating] = useState(false);
     const [methods, show] = useState();
     const dialog = useRef(null);
     useEffect(() => {
@@ -40,7 +42,20 @@ export function AccountSwitcher({ user }) {
         window.addEventListener("storage", changed);
         return () => window.removeEventListener("storage", changed);
     }, [user.id, user.username, user.first_name, user.last_name, user.avatar_url]);
-    function clear() { setPassword(""); setEmail(""); setMFA(""); setCode(""); setError(null); }
+    function clear() { setPassword(""); setEmail(""); setMFA(""); setCode(""); setError(null); setCreating(false); }
+    function changeMode() {
+        setPassword("");
+        setEmail("");
+        setError(null);
+        setCreating(!creating);
+    }
+    useLayoutEffect(() => {
+        const panel = dialog.current;
+        if (!panel?.open)
+            return;
+        panel.scrollTop = 0;
+        panel.querySelector("input")?.focus({ preventScroll: true });
+    }, [creating]);
     function open(p) {
         clear();
         select(p);
@@ -53,15 +68,16 @@ export function AccountSwitcher({ user }) {
         setProfiles(all);
         save(all);
     }
-    async function submit(e) {
-        e.preventDefault();
+    async function submit(registration) {
         if (busy)
             return;
         setBusy(true);
         setError(null);
         try {
             const signIn = async () => {
-                if (mfa)
+                if (registration)
+                    await register(registration);
+                else if (mfa)
                     await verify2FA(mfa, code.trim());
                 else {
                     const result = await login(email.trim(), password);
@@ -102,12 +118,15 @@ export function AccountSwitcher({ user }) {
             h("span", { "aria-hidden": "true" }, "\uFF0B"),
             "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0430\u043A\u043A\u0430\u0443\u043D\u0442"),
         h("p", { class: "muted" }, "\u0417\u0434\u0435\u0441\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0438\u043C\u0435\u043D\u0430 \u0438 \u0430\u0432\u0430\u0442\u0430\u0440\u044B. \u0414\u043B\u044F \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0432\u043E\u0439\u0434\u0438\u0442\u0435 \u0441\u043D\u043E\u0432\u0430."),
-        h("dialog", { ref: dialog, class: "music-dialog account-login", "aria-label": "\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430", onClose: clear, onCancel: e => { if (busy)
+        h("dialog", { ref: dialog, class: "music-dialog account-login", "aria-label": creating ? "Регистрация" : "Переключение аккаунта", onClose: clear, onKeyDown: e => { if (e.key === "Escape")
+                e.stopPropagation(); }, onClick: e => { if (e.target.closest('a[target="_blank"]'))
+                e.stopPropagation(); }, onCancel: e => { if (busy)
                 e.preventDefault(); } },
             h("div", { class: "stack" },
-                h("h2", null, mfa ? "Подтверждение входа" : profile ? "Войти как @" + profile.username : "Войти в другой аккаунт"),
+                h("h2", null, creating ? "Регистрация" : mfa ? "Подтверждение входа" : profile ? "Войти как @" + profile.username : "Войти в другой аккаунт"),
                 !methods && !error && h(Loading, null),
-                methods?.local && h("form", { class: "stack", onSubmit: submit },
+                methods?.local && creating && h(RegistrationForm, { onSubmit: submit, busy: busy, error: error }),
+                methods?.local && !creating && h("form", { class: "stack", onSubmit: e => { e.preventDefault(); void submit(); } },
                     mfa ? h("label", null,
                         "\u041A\u043E\u0434 \u0434\u0432\u0443\u0445\u0444\u0430\u043A\u0442\u043E\u0440\u043D\u043E\u0439 \u0437\u0430\u0449\u0438\u0442\u044B \u0438\u043B\u0438 \u0440\u0435\u0437\u0435\u0440\u0432\u043D\u044B\u0439 \u043A\u043E\u0434",
                         h("input", { required: true, autoComplete: "one-time-code", value: code, onInput: e => setCode(e.currentTarget.value) })) : h(Fragment, null,
@@ -118,7 +137,8 @@ export function AccountSwitcher({ user }) {
                             "\u041F\u0430\u0440\u043E\u043B\u044C",
                             h("input", { type: "password", required: true, autoComplete: "current-password", value: password, onInput: e => setPassword(e.currentTarget.value) }))),
                     h("button", { class: "primary", disabled: busy }, "\u0412\u043E\u0439\u0442\u0438")),
-                !mfa && !busy && methods?.providers.map(p => h("a", { class: "primary", "data-external": true, key: p.id, href: p.url + "?switch=1" }, p.label)),
-                h(ErrorLine, { error: error }),
-                h("button", { type: "button", disabled: busy, onClick: () => dialog.current?.close() }, "\u041E\u0442\u043C\u0435\u043D\u0430"))));
+                methods?.local && !mfa && h("button", { type: "button", class: "ghost", disabled: busy, onClick: changeMode }, creating ? "Вернуться ко входу" : "Создать новый аккаунт"),
+                !creating && !mfa && !busy && methods?.providers.map(p => h("a", { class: "primary", "data-external": true, key: p.id, href: p.url + "?switch=1" }, p.label)),
+                !creating && h(ErrorLine, { error: error }),
+                h("button", { type: "button", class: "link", disabled: busy, onClick: () => dialog.current?.close() }, "\u041E\u0442\u043C\u0435\u043D\u0430"))));
 }

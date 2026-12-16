@@ -7,6 +7,40 @@ import { login, register, verify2FA } from "./api.js";
 import { ConsentChecks, noConsents } from "./legal.js";
 import { ErrorLine } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
+export function RegistrationForm({ onSubmit, busy, error }) {
+    const [fields, setFields] = useState({ email: "", password: "", username: "", first_name: "", last_name: "" });
+    const [consents, setConsents] = useState(noConsents);
+    const field = (k) => ({
+        value: fields[k], onInput: (e) => setFields({ ...fields, [k]: e.target.value })
+    });
+    const ready = consents.age_confirmed && consents.accept_terms && consents.pd_consent;
+    return (h("form", { class: "auth-form", onSubmit: e => {
+            e.preventDefault();
+            if (ready && !busy)
+                onSubmit({ ...fields, ...consents });
+        } },
+        h("fieldset", { disabled: busy },
+            h("legend", { class: "sr-only" }, tr("Регистрация")),
+            h("div", { class: "row" },
+                h("label", null,
+                    tr("Имя"),
+                    h("input", { ...field("first_name"), autoComplete: "given-name", required: true, maxLength: 64 })),
+                h("label", null,
+                    tr("Фамилия"),
+                    h("input", { ...field("last_name"), autoComplete: "family-name", maxLength: 64 }))),
+            h("label", null,
+                tr("Имя пользователя"),
+                h("input", { ...field("username"), autoComplete: "username", pattern: "[A-Za-z0-9_]{3,32}", required: true, title: tr("3–32 символа: латиница, цифры, _") })),
+            h("label", null,
+                tr("Почта"),
+                h("input", { ...field("email"), type: "email", autoComplete: "email", required: true })),
+            h("label", null,
+                tr("Пароль"),
+                h("input", { ...field("password"), type: "password", autoComplete: "new-password", minLength: 8, maxLength: 128, required: true })),
+            h(ConsentChecks, { value: consents, onChange: setConsents })),
+        h(ErrorLine, { error: error }),
+        h("button", { class: "primary wide", disabled: busy || !ready }, tr("Создать аккаунт"))));
+}
 export function AuthPage() {
     useLocale();
     const design = useNetwork();
@@ -16,25 +50,25 @@ export function AuthPage() {
     const [mode, setMode] = useState(() => new URLSearchParams(location.search).get("mode") === "register" ? "register" : "login");
     const [mfa, setMfa] = useState(null);
     const [qr, setQr] = useState(false);
-    const [f, setF] = useState({ email: "", password: "", username: "", first_name: "", last_name: "", code: "" });
-    const [consents, setConsents] = useState(noConsents);
+    const [f, setF] = useState({ email: "", password: "", code: "" });
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const field = (k) => ({ value: f[k], onInput: (e) => setF({ ...f, [k]: e.target.value }) });
-    async function submit(e) {
-        e.preventDefault();
+    async function submit(registration) {
+        if (busy)
+            return;
         setBusy(true);
         setError(null);
         try {
             if (mfa)
                 await verify2FA(mfa, f.code.trim());
-            else if (mode === "login") {
+            else if (registration)
+                await register(registration);
+            else {
                 const r = await login(f.email, f.password);
                 if (r.mfa_token)
                     setMfa(r.mfa_token);
             }
-            else
-                await register({ email: f.email, password: f.password, username: f.username, first_name: f.first_name, last_name: f.last_name, ...consents });
         }
         catch (err) {
             setError(err);
@@ -59,35 +93,24 @@ export function AuthPage() {
                 h("p", null, tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")),
                 h(ErrorLine, { error: error }),
                 error && h("button", { class: "ghost", onClick: () => location.reload() }, tr("Повторить"))),
-            identity?.local && (qr ? h(QRLoginBox, { onCancel: () => setQr(false) }) : h("form", { class: "auth-form", onSubmit: submit },
+            identity?.local && (qr ? h(QRLoginBox, { onCancel: () => setQr(false) }) : mode === "register" ? (h(RegistrationForm, { onSubmit: submit, busy: busy, error: error })) : h("form", { class: "auth-form", onSubmit: e => { e.preventDefault(); void submit(); } },
                 mfa ? (h("label", null,
                     tr("Код из приложения или резервный код"),
                     h("input", { ...field("code"), inputMode: "numeric", autoComplete: "one-time-code", autoFocus: true, required: true }))) : (h("fieldset", null,
-                    h("legend", { class: "sr-only" }, tr(mode === "login" ? "Вход" : "Регистрация")),
-                    mode === "register" && (h("div", { class: "row" },
-                        h("label", null,
-                            tr("Имя"),
-                            h("input", { ...field("first_name"), autoComplete: "given-name", required: true, maxLength: 64 })),
-                        h("label", null,
-                            tr("Фамилия"),
-                            h("input", { ...field("last_name"), autoComplete: "family-name", maxLength: 64 })))),
-                    mode === "register" && h("label", null,
-                        tr("Имя пользователя"),
-                        h("input", { ...field("username"), autoComplete: "username", pattern: "[A-Za-z0-9_]{3,32}", required: true, title: tr("3–32 символа: латиница, цифры, _") })),
+                    h("legend", { class: "sr-only" }, tr("Вход")),
                     h("label", null,
                         tr("Почта"),
                         h("input", { ...field("email"), type: "email", autoComplete: "email", required: true })),
                     h("label", null,
                         tr("Пароль"),
-                        h("input", { ...field("password"), type: "password", autoComplete: mode === "login" ? "current-password" : "new-password", minLength: 8, maxLength: 128, required: true })),
-                    mode === "register" && h(ConsentChecks, { value: consents, onChange: setConsents }))),
+                        h("input", { ...field("password"), type: "password", autoComplete: "current-password", minLength: 8, maxLength: 128, required: true })))),
                 h(ErrorLine, { error: error }),
-                h("button", { class: "primary wide", disabled: busy || (mode === "register" && !mfa && (!consents.age_confirmed || !consents.accept_terms || !consents.pd_consent)) }, tr(mfa ? "Подтвердить" : mode === "login" ? "Войти" : "Создать аккаунт")))),
+                h("button", { class: "primary wide", disabled: busy }, tr(mfa ? "Подтвердить" : "Войти")))),
             identity?.providers.map(p => h("a", { class: "primary wide", "data-external": true, style: p.id === "mango" ? "display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none" : "", href: p.url }, p.label)),
             identity?.local && !mfa && !qr && (h("p", { class: "auth-switch" },
                 tr(mode === "login" ? "Ещё нет аккаунта?" : "Уже есть аккаунт?"),
                 " ",
-                h("button", { class: "link", onClick: () => { setMode(mode === "login" ? "register" : "login"); setError(null); } }, tr(mode === "login" ? "Зарегистрироваться" : "Войти")))),
+                h("button", { class: "link", disabled: busy, onClick: () => { setMode(mode === "login" ? "register" : "login"); setError(null); } }, tr(mode === "login" ? "Зарегистрироваться" : "Войти")))),
             identity?.local && mode === "login" && !mfa && !qr && h("p", { class: "auth-switch" },
                 h("button", { class: "link", onClick: () => setQr(true) }, tr("Вход по QR-коду с телефона"))),
             identity?.local && mode === "login" && !mfa && !qr && h("p", { class: "auth-switch" },
