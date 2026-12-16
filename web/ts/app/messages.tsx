@@ -351,11 +351,18 @@ export function ChatPage({ id }: { id: number }) {
   const encrypted=cloud.saved?.encrypted||msgs?.some(m=>m.encrypted);
   const translator=useChatTranslator(id,self,!!encrypted);
   const readonly=cloud.saved?.channel&&cloud.saved.role==="member";
+  const canCompose=!editing&&!readonly&&!submitting&&!encrypted;
+  const canSchedule=!editing&&!encrypted&&cloud.saved&&text.trim()&&!reply&&!files.items.length&&!files.pending&&!sticker&&!track&&!video&&!voice&&!recording&&!preparingVoice;
+  function insertTemplate(value:string){
+    if(!canCompose||sending.current)return;
+    if((text+value).length+(text?1:0)>4000){setNotice("Не хватает места для шаблона. Сократите сообщение.");return}
+    setText(old=>old?old+"\n"+value:value)
+  }
   const visibleMessages=(msgs??[]).filter(m=>!showSearch||!search||m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
 
   return (
     <section class="chat">
-      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
+      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
       {translator.banner}
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
@@ -418,17 +425,13 @@ export function ChatPage({ id }: { id: number }) {
       </div>
       {readonly&&<p class="chat-feedback">Это канал. Публиковать могут только администраторы.</p>}
       <fieldset class="chat-composer" hidden={readonly} disabled={submitting||readonly}>
-      {!editing&&<div class="chat-compose-tools">
+      {!editing&&(cloud.controls||canSchedule)&&<div class="chat-compose-tools">
         {cloud.controls}
-        {!encrypted&&cloud.saved&&text.trim()&&!reply&&!files.items.length&&!files.pending&&!sticker&&!track&&!video&&!voice&&!recording&&!preparingVoice&&
+        {canSchedule&&
           <ScheduleDraft id={id} body={text} done={(body,date)=>{
             cloud.clearSent(body);
             setNotice("Отправка запланирована на "+date.toLocaleString("ru-RU"));
           }}/>}
-        {!encrypted&&<BusinessPanel insert={value=>{
-          if((text+value).length+(text?1:0)>4000){setNotice("Не хватает места для шаблона. Сократите сообщение.");return}
-          setText(old=>old?old+"\n"+value:value)
-        }}/>}
       </div>}
       {videoPicker&&<ChatDialog title="Видеосообщение" close={()=>setVideoPicker(false)}><VideoRecorder key={id} close={()=>setVideoPicker(false)} done={v=>{setVideo(v);setVideoPicker(false);}}/></ChatDialog>}
       {giftPicker&&conv?.peer&&<ChatDialog title="Подарок собеседнику" close={()=>setGiftPicker(false)}><ChatGifts key={id} recipient={conv.peer.id} close={()=>setGiftPicker(false)}/></ChatDialog>}

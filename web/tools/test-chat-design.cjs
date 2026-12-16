@@ -2,6 +2,7 @@ const fs=require('fs'),path=require('path'),http=require('http'),assert=require(
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'../static'),out=process.env.QA_OUTPUT||fs.mkdtempSync(path.join(require('os').tmpdir(),'socialnet-ui-'));
 fs.mkdirSync(out,{recursive:true});
+let draft={user_id:1,enabled:true,body:'',revision:1,encrypted:false,role:'owner',group:true,channel:false};
 let scheduled=[],topics=[],stickerItems=[],writes=[];
 const messages=[{id:1,conversation_id:7,sender_id:1,body:'Проверяем удобство переписки и длинные сообщения.',attachments:[],created_at:'2026-12-03T10:00:00Z'},{id:2,conversation_id:7,sender_id:2,body:'Сообщение собеседника',attachments:[],created_at:'2026-12-03T10:01:00Z'}];
 const server=http.createServer(async(req,res)=>{
@@ -10,7 +11,13 @@ const server=http.createServer(async(req,res)=>{
   let data='';for await(const c of req)data+=c;let body;try{body=JSON.parse(data)}catch{}
   const p=url.pathname.slice(7);let result={items:[]};
   if(req.method!=='GET')writes.push({p,body,method:req.method});
-  if(p==='/conversations')result={items:[{id:7,kind:'group',title:'Беседа с очень длинным названием для проверки интерфейса',members_count:2}]};
+  if(p==='/auth/login')result={access_token:'fixture'};
+  else if(p==='/conversations/7/draft'){
+   if(req.method==='PUT')draft={...draft,...body,revision:draft.revision+1};
+   result=draft;
+  }
+  else if(p==='/messages/business')result={templates:['Здравствуйте!'],auto_reply:''};
+  else if(p==='/conversations')result={items:[{id:7,kind:'group',title:'Беседа с очень длинным названием для проверки интерфейса',members_count:2}]};
   else if(p==='/conversations/7/reactions')result={items:[]};
   else if(p==='/conversations/7/important')result={message_ids:[]};
   else if(p==='/conversations/7/messages')result={items:messages};
@@ -35,10 +42,26 @@ const server=http.createServer(async(req,res)=>{
  async function checkDialog(){assert(await page.getByRole('dialog').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}), 'dialog inside viewport');assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'dialog no horizontal overflow')}
  try{
  await page.goto('http://127.0.0.1:'+server.address().port);
- await page.evaluate(async()=>{const {h,render}=await import('/static/vendor/preact/index.js');const {setMe}=await import('/static/app/session.js');setMe({id:1,first_name:'Тест',last_name:'Дизайна',username:'qa'});const {ChatPage}=await import('/static/app/messages.js');render(h(ChatPage,{id:7}),document.getElementById('mount'))});
+ await page.evaluate(async()=>{const {h,render}=await import('/static/vendor/preact/index.js');const {login}=await import('/static/app/api.js');await login('fixture@example.invalid','fixture');const {setMe}=await import('/static/app/session.js');setMe({id:1,first_name:'Тест',last_name:'Дизайна',username:'qa'});const {ChatPage}=await import('/static/app/messages.js');render(h(ChatPage,{id:7}),document.getElementById('mount'))});
  await page.getByRole('button',{name:'Меню беседы'}).waitFor();
  await page.locator('.chat-log .msg').first().waitFor();
  assert.equal(await page.locator('.chat>details').count(),0);
+ await page.setViewportSize({width:320,height:740});
+ const field=page.getByRole('textbox',{name:'Сообщение',exact:true});
+ await field.waitFor();
+ assert.equal(await page.locator('.chat-compose-tools').count(),0);
+ await page.getByRole('button',{name:'Меню беседы'}).click();
+ const sync=page.getByRole('button',{name:/Синхронизация/});await sync.waitFor();
+ assert.equal(await sync.getAttribute('aria-pressed'),'true');
+ page.once('dialog',d=>d.accept());await sync.click();
+ await page.locator('.chat-tool-options button[aria-pressed=false]').waitFor();
+ assert.equal(draft.enabled,false);
+ await page.getByRole('button',{name:/Шаблоны/}).click();
+ await page.getByRole('button',{name:'Вставить в сообщение'}).click();
+ assert.equal(await field.inputValue(),'Здравствуйте!');
+ assert.equal(await page.getByRole('dialog').count(),0);
+ await field.fill('');
+ assert.equal(await page.locator('.chat-compose-tools').count(),0);
  for(const [width,theme] of [[1200,'light'],[390,'light'],[390,'dark']]){
   await page.setViewportSize({width,height:900});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
   await page.screenshot({path:out+'/chat-'+width+'-'+theme+'.png'});
@@ -49,9 +72,9 @@ const server=http.createServer(async(req,res)=>{
  }
  await page.getByRole('button',{name:'Меню беседы'}).click();await page.getByRole('button',{name:/Темы и отложенные/}).click();
  await page.getByRole('textbox',{name:'Новая тема'}).fill('Планы');await page.getByRole('button',{name:'Создать тему',exact:true}).click();await page.getByText('Тема создана',{exact:true}).waitFor();
- await page.getByRole('textbox',{name:'Текст',exact:true}).fill('Завтра на связи');await page.getByLabel('Когда отправить').fill('2020-01-01T10:00');await page.getByRole('button',{name:'Запланировать отправку'}).click();await page.getByText('Выберите время в будущем.').waitFor();
+ await page.getByRole('textbox',{name:'Текст',exact:true}).fill('Завтра на связи');await page.getByLabel('Когда отправить').fill('2020-01-01T10:00');await page.getByRole('button',{name:'Запланировать отправку'}).click();await page.getByText('Выберите время от 30 секунд до 365 дней вперёд.').waitFor();
  assert.equal(writes.filter(x=>x.p.endsWith('scheduled-messages')).length,0);
- await page.getByLabel('Когда отправить').fill('2030-01-01T10:00');await page.getByRole('button',{name:'Запланировать отправку'}).click();await page.getByText('Сообщение запланировано',{exact:true}).waitFor();assert.equal(writes.filter(x=>x.p.endsWith('scheduled-messages')).length,1);await page.keyboard.press('Escape');
+ await page.getByLabel('Когда отправить').fill(new Date(Date.now()+2*86400000).toISOString().slice(0,16));await page.getByRole('button',{name:'Запланировать отправку'}).click();await page.getByText('Сообщение запланировано',{exact:true}).waitFor();assert.equal(writes.filter(x=>x.p.endsWith('scheduled-messages')).length,1);await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Стикеры',exact:true}).click();await checkDialog();
  await page.getByLabel('Картинка стикера').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('bad')});await page.getByText('Выберите PNG, JPEG или GIF размером до 10 МБ.').waitFor();
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');

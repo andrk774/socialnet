@@ -496,6 +496,17 @@ export function ChatPage({ id }) {
     const encrypted = cloud.saved?.encrypted || msgs?.some(m => m.encrypted);
     const translator = useChatTranslator(id, self, !!encrypted);
     const readonly = cloud.saved?.channel && cloud.saved.role === "member";
+    const canCompose = !editing && !readonly && !submitting && !encrypted;
+    const canSchedule = !editing && !encrypted && cloud.saved && text.trim() && !reply && !files.items.length && !files.pending && !sticker && !track && !video && !voice && !recording && !preparingVoice;
+    function insertTemplate(value) {
+        if (!canCompose || sending.current)
+            return;
+        if ((text + value).length + (text ? 1 : 0) > 4000) {
+            setNotice("Не хватает места для шаблона. Сократите сообщение.");
+            return;
+        }
+        setText(old => old ? old + "\n" + value : value);
+    }
     const visibleMessages = (msgs ?? []).filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return (h("section", { class: "chat" },
         h("header", { class: "chat-top" },
@@ -510,7 +521,7 @@ export function ChatPage({ id }) {
                 h(Icon, { name: "phone" })),
             h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", onClick: () => setShowSearch(!showSearch) },
                 h(Icon, { name: "search" })),
-            conv && h(ChatTools, { role: cloud.saved?.role, event: !!conv.event_id, encrypted: encrypted, changed: cloud.reload, translation: translator.panel, restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
+            conv && h(ChatTools, { sync: canCompose ? cloud.sync : undefined, insertTemplate: canCompose ? insertTemplate : undefined, role: cloud.saved?.role, event: !!conv.event_id, encrypted: encrypted, changed: cloud.reload, translation: translator.panel, restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
         translator.banner,
         nativeCall && conv?.peer && h("div", { class: "music-panel" },
             h("p", null,
@@ -627,20 +638,13 @@ export function ChatPage({ id }) {
             h("div", { ref: end })),
         readonly && h("p", { class: "chat-feedback" }, "\u042D\u0442\u043E \u043A\u0430\u043D\u0430\u043B. \u041F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C \u043C\u043E\u0433\u0443\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u044B."),
         h("fieldset", { class: "chat-composer", hidden: readonly, disabled: submitting || readonly },
-            !editing && h("div", { class: "chat-compose-tools" },
+            !editing && (cloud.controls || canSchedule) && h("div", { class: "chat-compose-tools" },
                 cloud.controls,
-                !encrypted && cloud.saved && text.trim() && !reply && !files.items.length && !files.pending && !sticker && !track && !video && !voice && !recording && !preparingVoice &&
+                canSchedule &&
                     h(ScheduleDraft, { id: id, body: text, done: (body, date) => {
                             cloud.clearSent(body);
                             setNotice("Отправка запланирована на " + date.toLocaleString("ru-RU"));
-                        } }),
-                !encrypted && h(BusinessPanel, { insert: value => {
-                        if ((text + value).length + (text ? 1 : 0) > 4000) {
-                            setNotice("Не хватает места для шаблона. Сократите сообщение.");
-                            return;
-                        }
-                        setText(old => old ? old + "\n" + value : value);
-                    } })),
+                        } })),
             videoPicker && h(ChatDialog, { title: "\u0412\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: () => setVideoPicker(false) },
                 h(VideoRecorder, { key: id, close: () => setVideoPicker(false), done: v => { setVideo(v); setVideoPicker(false); } })),
             giftPicker && conv?.peer && h(ChatDialog, { title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443", close: () => setGiftPicker(false) },

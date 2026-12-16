@@ -10,7 +10,7 @@ export function BusinessPanel({ insert }) {
         open && h(ChatDialog, { title: "\u0428\u0430\u0431\u043B\u043E\u043D\u044B \u0438 \u0430\u0432\u0442\u043E\u043E\u0442\u0432\u0435\u0442", close: () => setOpen(false) },
             h(BusinessSettings, { insert: insert ? text => { insert(text); setOpen(false); } : undefined })));
 }
-function BusinessSettings({ insert }) {
+export function BusinessSettings({ insert }) {
     const path = "/messages/business";
     const result = useLoad(() => get(path), []);
     const [busy, setBusy] = useState(false), [saved, setSaved] = useState(false), [error, setError] = useState(null);

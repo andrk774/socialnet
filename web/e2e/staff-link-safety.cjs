@@ -13,14 +13,24 @@ const server=http.createServer(async(req,res)=>{
  if(u.pathname.startsWith('/api/'))return json({error:{code:'unauthorized',message:'fixture'}},401);
  let file=u.pathname.startsWith('/static/')?path.resolve(root,'.'+u.pathname.slice(7)):path.join(root,'index.html');
  if(!file.startsWith(root)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
- const type=file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html';res.writeHead(200,{'Content-Type':type});fs.createReadStream(file).pipe(res);
+ const type=file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'text/html';res.writeHead(200,{'Content-Type':type});fs.createReadStream(file).pipe(res);
 });
-(async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;const browser=await chromium.launch({headless:true});
+(async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});
  try{const ctx=await browser.newContext({viewport:{width:1280,height:900}});const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));let external=0,lastReferrer='';await ctx.route('https://destination.example/**',async route=>{external++;lastReferrer=route.request().headers().referer||'';await route.fulfill({contentType:'text/html',body:'<h1>Destination fixture</h1>'});});
  const away=url=>origin+'/away#'+encodeURIComponent(url);
  await page.goto(away('https://destination.example/ok'));await page.waitForURL('https://destination.example/ok');assert.equal(external,1);assert.equal(checks,1);assert.equal(lastReferrer,'');
  verdict='blocked';await page.goto(away('https://destination.example/bad'));await page.getByRole('heading',{name:'Переход заблокирован'}).waitFor();assert.equal(await page.getByRole('link',{name:'Перейти на сайт'}).count(),0);assert.equal(external,1);
  verdict='unavailable';await page.goto(away('https://destination.example/unknown'));await page.getByRole('heading',{name:'Проверка временно недоступна'}).waitFor();assert.equal(external,1);
+ const portrait=page.locator('.link-check-portrait img');
+ await portrait.evaluate(el=>el.decode());
+ assert.equal(await portrait.getAttribute('src'),'/static/link-bengal.webp');
+ for(const [width,theme] of [[1280,'light'],[390,'light'],[320,'dark']]){
+  await page.setViewportSize({width,height:820});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+  assert(await portrait.isVisible());
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width);
+  if(process.env.QA_OUTPUT)await page.screenshot({path:path.join(process.env.QA_OUTPUT,'link-'+width+'.png'),fullPage:true});
+ }
+ await page.setViewportSize({width:1280,height:900});
  verdict='no_known_threats';delay=250;await page.goto(away('https://destination.example/cancel'));await page.getByRole('button',{name:'Отменить переход'}).click();await page.getByRole('heading',{name:'Переход отменён'}).waitFor();assert.equal(external,1);delay=0;
  const before=checks;await page.goto(away('http://127.0.0.1/private'));await page.getByRole('heading',{name:'Переход заблокирован'}).waitFor();assert.equal(checks,before);
  await page.goto(origin+'/fixture');await page.evaluate(async()=>{const {h,render}=await import('/static/vendor/preact/index.js');const {LinkSecuritySetting}=await import('/static/app/link-check.js');render(h(LinkSecuritySetting,{}),document.getElementById('app'));});await page.getByRole('checkbox').uncheck();

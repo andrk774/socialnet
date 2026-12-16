@@ -31,8 +31,12 @@ export function LinkCheckPage() {
   return()=>{canceled=true;controller.abort();clearTimeout(timeout);if(redirect)clearTimeout(redirect);};
  },[raw,attempt,paused]);
  const titles:Record<State,string>={checking:"Проверяем ссылку…",opening:"Открываем сайт…",blocked:"Переход заблокирован",warning:"Проверьте адрес сайта",unavailable:"Проверка временно недоступна",paused:"Переход отменён"};
- return <main class="link-check" id="main"><a class="link-check-brand" href="/">SocialNet</a><section class="link-check-card" aria-labelledby="link-check-title">
- <span class="link-check-icon" aria-hidden="true">{state==="blocked"?"!":"↗"}</span><p class="link-check-eyebrow">ПРОВЕРКА ССЫЛКИ</p>
+ return <main class="link-check" id="main"><section class="link-check-card" data-state={result.blocked?"blocked":state} aria-labelledby="link-check-title">
+ <a class="link-check-brand" href="/"><span class="brand-mark" aria-hidden="true">S</span>socialnet</a>
+ <div class="link-check-layout">
+ <div class="link-check-portrait" aria-hidden="true"><img src="/static/link-bengal.webp" width="480" height="480" alt="" fetchpriority="high"/></div>
+ <div class="link-check-info">
+ <p class="link-check-eyebrow">Внешняя ссылка</p>
  <h1 ref={heading} tabIndex={-1} id="link-check-title" aria-live="polite">{titles[result.blocked?"blocked":state]}</h1>
  {result.host&&<div class="link-check-address"><small>Адрес сайта</small><strong dir="ltr">{result.host}</strong><details><summary>Полная ссылка</summary><code dir="ltr">{result.url}</code></details></div>}
  {result.reasons.length>0&&<ul class="link-check-warnings">{result.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
@@ -42,9 +46,9 @@ export function LinkCheckPage() {
  {state==="unavailable"&&<p>Не удалось получить результат проверки. Автоматический переход остановлен.</p>}
  <div class="link-check-actions"><a class="link-check-back" href="/">Остаться в SocialNet</a>{(state==="opening"||state==="checking")&&<button onClick={()=>setPaused(true)}>Отменить переход</button>}
  {state==="unavailable"&&<button onClick={()=>{setPaused(false);setAttempt(n=>n+1);}}>Повторить проверку</button>}
- {!result.blocked&&["warning","unavailable","paused"].includes(state)&&<a class="primary" href={result.url} data-link-approved="true" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Перейти на сайт ↗</a>}</div>
+ {!result.blocked&&["warning","unavailable","paused"].includes(state)&&<a class="link-check-go" href={result.url} data-link-approved="true" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Перейти на сайт<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12 12 4M4 4h8v8"/></svg></a>}</div>
  <p class="link-check-footnote">База: Phishing.Database. Проверка известных фишинговых адресов не сканирует файлы и содержимое сайта. <a href="/settings?tab=security">Настройки проверки</a></p>
- </section></main>;
+ </div></div></section></main>;
 }
 
 export function LinkSecuritySetting(){

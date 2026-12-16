@@ -106,19 +106,18 @@ export function useChatDraft(id:number) {
       :"Синхронизировать текст черновика этого чата между устройствами? Сервер получит текст и сохранит его в зашифрованном виде. Вложения останутся на устройстве.";
     if(confirm(description))flush(!saved.enabled);
   }
-  const label=saved?.enabled?(busy||saved.body!==text?"Сохраняем черновик…":text?"Черновик сохранён":"Синхронизация включена"):"Облачный черновик";
-  const compact=saved?.enabled?(busy||saved.body!==text?"Сохраняем…":text?"Сохранено":"Синхронизация"):"Черновик";
-  const controls=<div class="chat-sync">
+  const sync=saved&&!saved.encrypted&&!conflict&&!failed?{
+    enabled:saved.enabled,busy,toggle,
+    status:busy||saved.enabled&&saved.body!==text?"Сохраняем черновик…":saved.enabled?text?"Черновик сохранён":"Включена для этого диалога":"Выключена для этого диалога"
+  }:undefined;
+  const controls=failed||conflict||saved?.encrypted?<div class="chat-sync">
     {failed?<button type="button" onClick={reload}>Не удалось синхронизировать · Повторить</button>:
      conflict?<div class="chat-sync-conflict" role="alert">
        <strong>На другом устройстве есть изменения</strong>
        <p>{conflict.body||"Облачный черновик удалён"}</p>
        <button type="button" onClick={()=>{accept(conflict);show(conflict.body)}}>Принять изменения</button>
        <button type="button" onClick={()=>{accept(conflict);flush()}}>Оставить мой текст</button>
-     </div>:saved?.encrypted?<small>Синхронизация выключена. Веб-версия отправляет текст без сквозного шифрования.</small>:
-     saved&&<button type="button" disabled={busy} onClick={toggle} aria-pressed={saved.enabled} aria-label={label} title={label}>
-       <span class="sync-full">{label}</span><span class="sync-short" aria-hidden="true">{compact}</span>
-     </button>}
-  </div>;
-  return {text,setText,clearSent,controls,saved,reload};
+     </div>:<small>Синхронизация выключена. Веб-версия отправляет текст без сквозного шифрования.</small>}
+  </div>:null;
+  return {text,setText,clearSent,controls,sync,saved,reload};
 }

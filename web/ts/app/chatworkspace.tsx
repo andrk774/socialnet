@@ -15,7 +15,7 @@ export function BusinessPanel({insert}:{insert?:(text:string)=>void}) {
   </>;
 }
 
-function BusinessSettings({insert}:{insert?:(text:string)=>void}){
+export function BusinessSettings({insert}:{insert?:(text:string)=>void}){
   const path="/messages/business";
   const result=useLoad(()=>get<Business>(path),[]);
   const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[error,setError]=useState<unknown>(null);

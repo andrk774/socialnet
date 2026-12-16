@@ -53,10 +53,10 @@
 }
 .chat-compose-tools .chat-sync>button[aria-pressed=true] { color:var(--malachite); background:var(--tint) }
 .chat-compose-tools .chip:hover, .chat-compose-tools .chat-sync>button:hover {border-color:var(--malachite)}
-.chat-compose-tools .sync-short {display:none}
+.chat-tool-options>button[aria-pressed=true] .chat-tool-symbol{color:var(--malachite);background:var(--tint)}
 @container (max-width:470px) {
- .chat-compose-tools .sync-full,.chat-compose-tools .schedule-draft span {display:none}
- .chat-compose-tools .sync-short {display:inline}
+ .chat-compose-tools .schedule-draft span {display:none}
+ .chat-tool-options strong,.chat-tool-options small,.chat-compose-tools .chat-sync>button{overflow-wrap:anywhere;white-space:normal}
  .chat-compose-tools .chat-sync>button, .chat-compose-tools .chip {padding-inline:8px}
  .chat-compose-tools .chip.schedule-draft {padding-inline:0;width:44px}
 }
