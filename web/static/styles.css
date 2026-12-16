@@ -2413,3 +2413,15 @@ dialog.sn-video-sheet.sn-anchored::backdrop{background:#08152526}
   .sn-finance .fin-entry .fin-id {grid-column: auto; color: #111}
   .sn-finance .fin-list :is(strong,span,time,button) {font-size: 9pt}
 }
+
+/* SocialNet TV */
+dialog.tv-remote{margin:auto;padding:0;border:0;background:var(--card,#fff);color:var(--ink,#182035);border-radius:22px;width:min(400px,94vw);overflow:auto;max-height:90vh}
+dialog.tv-remote::backdrop{background:#090f238f}
+.tv-remote>div,.tv-remote form{display:grid;gap:14px;min-width:0}
+.tv-remote>div{padding:22px}
+.tv-remote header,.tv-buttons{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.tv-remote header strong{font-size:21px}.tv-remote p{margin:0;overflow-wrap:anywhere}
+.tv-remote input{min-width:0;width:100%}
+.tv-remote input:not([type=range]),.tv-challenge{font-size:28px;letter-spacing:.26em;text-align:center;font-variant-numeric:tabular-nums}
+.tv-remote button{min-height:42px}.tv-remote [role=alert]{color:var(--danger,#d2354b)}
+button.tv-code{width:100%;display:flex;align-items:center;gap:12px;white-space:normal}

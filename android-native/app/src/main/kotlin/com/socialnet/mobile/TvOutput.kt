@@ -92,12 +92,13 @@ private fun DeviceOption(image: androidx.compose.ui.graphics.vector.ImageVector,
 @Composable
 internal fun TvOutput(
     media: TvMedia?, audio: Boolean = false, position: () -> Long = { 0L },
-    pause: () -> Unit = {}, resume: (Int) -> Unit = {}, onClose: () -> Unit,
+    pause: () -> Unit = {}, resume: (Int) -> Unit = {}, queue: List<TvMedia> = emptyList(), index: Int = 0, onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val cast = TvSender.cast
     val state = TvSender.state
-    var searching by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(permitted(context)) }
+    var byCode by remember { mutableStateOf(ScreenLink.key.isNotBlank()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var denied by remember { mutableStateOf(false) }
@@ -123,9 +124,13 @@ internal fun TvOutput(
                 IconButton(enabled = !busy, onClick = onClose) { Icon(Icons.Default.Close, "Закрыть") }
             }
             val session = if (state == CastState.CONNECTED) TvSender.session() else null
+            if (session == null) {
+                DeviceOption(Icons.Default.QrCode, "SocialNet TV · по коду", "QR-код, вся очередь и караоке") { byCode = !byCode }
+                if (byCode) TvCodePanel(media, queue, index, position, pause)
+            }
             if (session != null) {
                 key(session, media?.url) {
-                    RemoteControls(session, media, position, pause, resume, busy, { busy = it }, { message = it }, onClose)
+                    RemoteControls(session, media, queue, index, position, pause, resume, busy, { busy = it }, { message = it }, onClose)
                 }
             } else if (media != null) {
                 Text(media.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -141,6 +146,7 @@ internal fun TvOutput(
                     }
                     else -> CastDevices(cast, media.music) { message = it }
                 }
+                if (searching && permitted(context)) DlnaPanel(context, media, pause)
                 if (denied) {
                     Text("Разрешите доступ к локальной сети для поиска телевизоров.")
                     TextButton(onClick = {
@@ -218,7 +224,7 @@ private fun RemoteMediaClient.snapshot() = TvStatus(mediaInfo?.contentId,
 
 @Composable
 private fun RemoteControls(
-    session: CastSession, media: TvMedia?, position: () -> Long, pause: () -> Unit, resume: (Int) -> Unit,
+    session: CastSession, media: TvMedia?, queue: List<TvMedia>, index: Int, position: () -> Long, pause: () -> Unit, resume: (Int) -> Unit,
     busy: Boolean, pending: (Boolean) -> Unit, report: (String) -> Unit, close: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -283,6 +289,11 @@ private fun RemoteControls(
             send(transfer = true) { TvSender.load(session, media, position()) }
         }) { Text("Передать на ТВ · " + media.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
+    if (queue.size in 2..60 && queue.getOrNull(index)?.url == media?.url) {
+        OutlinedButton(enabled = remote != null && !busy, onClick = {
+            send(transfer = true) { TvSender.loadQueue(session, queue, index, position()) }
+        }) { Text("Передать очередь · "+queue.size) }
+    } else if(queue.size>60) Text("Для большой очереди используйте SocialNet TV по коду.")
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (same && remote != null) {
         OutlinedButton(enabled = !busy, onClick = {

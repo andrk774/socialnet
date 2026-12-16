@@ -245,6 +245,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/trails", s.handleTrails)
 	r.Get("/trails/{id}", s.handleTrail)
 	r.Get("/qr/e/{id}", s.handleQRScan)
+	r.Get("/tv", func(w http.ResponseWriter, r *http.Request) { s.serveStatic(w, r, "/static/tv.html") })
 	r.Get("/robots.txt", s.handleRobots)
 	r.Get("/sitemap.xml", s.handleSitemap)
 	r.Get("/api/v1/openapi.json", s.handleOpenAPI)
@@ -272,6 +273,9 @@ func (s *Server) Router() http.Handler {
 		r.Use(limitJSONBody)
 
 		r.Route("/api/v1", func(r chi.Router) {
+			r.With(limitMiddleware(newIPRateLimiter(0.15, 8))).Post("/tv/open", s.tvOpen)
+			r.With(limitMiddleware(s.limiter("tv-pulse", 12, 35))).Post("/tv/pulse", s.tvPulse)
+			r.With(limitMiddleware(s.limiter("tv-lyrics", 1, 10))).Post("/tv/lyrics", s.tvLyrics)
 			r.With(limitMiddleware(s.limiter("workflow-hooks", .5, 10))).Post("/workflow-hooks/{id}", s.workflowHook)
 			r.With(limitMiddleware(s.limiter("error-ingest", 2, 30))).Post("/error-ingest", s.errorCollect)
 			r.With(limitMiddleware(s.limiter("linkcheck", 0.5, 10))).Post("/links/check", s.handleLinkCheck)
@@ -311,6 +315,8 @@ func (s *Server) Router() http.Handler {
 				r.Use(s.requireAuth)
 				r.Use(s.communityAudit)
 				r.Use(s.moduleEnabled)
+				r.With(limitMiddleware(newIPRateLimiter(0.1, 6))).Post("/tv/link", s.tvLink)
+				r.With(limitMiddleware(s.limiter("tv-control", 12, 35))).Post("/tv/control", s.tvControl)
 				s.discoveryRoutes(r)
 				s.formRoutes(r)
 				s.bookingRoutes(r)

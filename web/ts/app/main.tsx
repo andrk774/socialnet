@@ -1,3 +1,4 @@
+import {useTVLink} from "./tvremote.js";
 import { useScreenSamples } from "./audience.js";
 import {loadNetwork, useNetwork, NetworkHome, blocked} from "./network.js";
 import { rememberSearch } from "./searchhistory.js";
@@ -180,6 +181,7 @@ function Shell() {
   const design=useNetwork();
   const path = usePath();
   const user = useMe();
+  useTVLink(user && !user.consent_required ? user.id : undefined);
   useScreenSamples(user && !user.consent_required ? user.id : undefined);
   useEffect(() => {
     if (!user || user.consent_required) return;

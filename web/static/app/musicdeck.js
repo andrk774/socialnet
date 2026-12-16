@@ -152,7 +152,7 @@ export function MusicDeck(p) {
                 h("div", null,
                     h("strong", null, p.track.title),
                     h("small", null, p.track.artist))),
-            h(TvOutput, { key: p.track.id, element: () => p.audioRef.current }),
+            h(TvOutput, { key: p.track.id, queue: p.queue, position: p.position, element: () => p.audioRef.current }),
             h("button", { type: "button", onClick: () => { setPanel(null); p.onMix(); } },
                 h(Icon, { name: "music" }),
                 h("span", null, "\u041C\u0438\u043A\u0441 \u043F\u043E \u0442\u0440\u0435\u043A\u0443")),

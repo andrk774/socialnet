@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.MediaInfo
+import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.framework.CastContext
@@ -97,14 +98,23 @@ internal object TvSender {
         }
     }
 
-    fun load(session: CastSession, media: TvMedia, start: Long): PendingResult<RemoteMediaClient.MediaChannelResult>? {
-        if (session !== TvSender.session()) return null
+    private fun info(media: TvMedia): MediaInfo {
         val metadata = MediaMetadata(if (media.music) MediaMetadata.MEDIA_TYPE_MUSIC_TRACK else MediaMetadata.MEDIA_TYPE_MOVIE)
         metadata.putString(MediaMetadata.KEY_TITLE, media.title.ifBlank { if (media.music) "Музыка" else "Видео" })
         if (media.music && media.artist.isNotBlank()) metadata.putString(MediaMetadata.KEY_ARTIST, media.artist)
-        val info = MediaInfo.Builder(media.url).setContentType(media.mime)
+        return MediaInfo.Builder(media.url).setContentType(media.mime)
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED).setMetadata(metadata).build()
-        val request = MediaLoadRequestData.Builder().setMediaInfo(info)
+    }
+
+    fun loadQueue(session:CastSession, queue:List<TvMedia>, index:Int, start:Long): PendingResult<RemoteMediaClient.MediaChannelResult>? {
+        if (session !== TvSender.session() || index !in queue.indices || queue.any { !it.music }) return null
+        val items=queue.map { MediaQueueItem.Builder(info(it)).setAutoplay(true).build() }.toTypedArray()
+        return session.remoteMediaClient?.queueLoad(items,index,com.google.android.gms.cast.MediaStatus.REPEAT_MODE_REPEAT_OFF,start,null)
+    }
+
+    fun load(session: CastSession, media: TvMedia, start: Long): PendingResult<RemoteMediaClient.MediaChannelResult>? {
+        if (session !== TvSender.session()) return null
+        val request = MediaLoadRequestData.Builder().setMediaInfo(info(media))
             .setCurrentTime(start).setAutoplay(true).build()
         return session.remoteMediaClient?.load(request)
     }

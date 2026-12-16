@@ -215,7 +215,8 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  if(showLargeCover)LargeMusicCover(api,s.current,coverColor){showLargeCover=false}
  if(sheet=="tv"){
   val target=s.current?.let { track -> tvMedia(BuildConfig.SERVER_URL,track.optString("url"),track.optString("title"),track.optString("artist"))?.takeIf { it.music } }
-  TvOutput(target,audio=true,position={tvStart(s.positionMs,s.duration.toLong())},pause={s.pause()},resume={s.seek(it);s.resume()}){sheet=""}
+  val tvQueue=remember(s.queue){s.queue.mapNotNull{track->tvMedia(BuildConfig.SERVER_URL,track.optString("url"),track.optString("title"),track.optString("artist"))?.takeIf{it.music}}.takeIf{it.size==s.queue.size}.orEmpty()}
+  TvOutput(target,audio=true,queue=tvQueue,index=s.index,position={tvStart(s.positionMs,s.duration.toLong())},pause={s.pause()},resume={s.seek(it);s.resume()}){sheet=""}
  }else if(sheet=="artists") {
   val track=s.current
   if(track!=null && names.isNotEmpty()) PlayerArtists(api,s,track,dismiss={sheet=""}){name->sheet="";artistPage=name}

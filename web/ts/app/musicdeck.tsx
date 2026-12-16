@@ -59,7 +59,7 @@ export function MusicDeck(p:Props){
  </section>
  {panel&&<ChatDialog title={panel==="queue"?"Очередь воспроизведения":panel==="settings"?"Настройки плеера":panel==="more"?"Ещё в плеере":panel==="animation"?"Анимация":panel==="download"?"Скачать трек":panel==="lyrics"?"Текст песни":panel==="share"?"Поделиться треком":"Сейчас играет"} close={()=>setPanel(null)}>
  {panel==="lyrics"?<MusicLyrics elapsed={state.elapsed} seek={t=>engine.current?.seek(t)} key={p.track.id} id={p.track.id} title={p.track.title} artist={p.track.artist}/>:panel==="download"?<MusicDownloads key={p.track.id} track={p.track} userId={p.userId}/>:panel==="share"?<FragmentLink key={p.track.id} track={p.track} elapsed={state.elapsed}/>:panel==="more"?<div class="deck-more-menu"><div class="deck-menu-track"><span class="deck-cover">{cover}</span><div><strong>{p.track.title}</strong><small>{p.track.artist}</small></div></div>
- <TvOutput key={p.track.id} element={()=>p.audioRef.current}/>
+ <TvOutput key={p.track.id} queue={p.queue} position={p.position} element={()=>p.audioRef.current}/>
  <button type="button" onClick={()=>{setPanel(null);p.onMix()}}><Icon name="music"/><span>Микс по треку</span></button>
  <button type="button" onClick={()=>{setPanel(null);p.onPlaylist()}}><Icon name="plus"/><span>Добавить в плейлист</span></button>
  <button type="button" onClick={()=>setPanel("lyrics")}><Icon name="file"/><span>Текст песни</span></button>

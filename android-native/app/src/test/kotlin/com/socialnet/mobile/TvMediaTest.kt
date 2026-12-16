@@ -41,4 +41,19 @@ class TvMediaTest {
         assertEquals(Int.MAX_VALUE, tvReturnPosition(Long.MAX_VALUE))
         assertEquals(0, tvReturnPosition(-1))
     }
+
+    @Test fun tvQrKeepsLeadingZerosAndBindsOrigin(){
+        assertEquals("004712",tvQR(base+"#tv=004712",base))
+        listOf("https://other.test/#tv=004712",base+"#tv=234",base+"#tv=1234567",base+"#tv=123456&x").forEach {assertNull(tvQR(it,base))}
+    }
+
+    @Test fun onlyLocalRendererControlsOnSameDevice(){
+        val peer=java.net.InetAddress.getByName("192.168.1.31")
+        val base=java.net.URI("http://192.168.1.31:1400/tv.xml")
+        val xml="<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>TV</friendlyName><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/control</controlURL></service></serviceList></device></root>"
+        assertEquals("http://192.168.1.31:1400/control",rendererInfo(xml.toByteArray(),base,peer)?.control.toString())
+        assertNull(rendererInfo(xml.replace("/control<","http://other.test/control<").toByteArray(),base,peer))
+        assertNull(rendererInfo(("<!DOCTYPE test>"+xml).toByteArray(),base,peer))
+        assertFalse(localTV(java.net.URI("http://127.0.0.1/"),peer))
+    }
 }
