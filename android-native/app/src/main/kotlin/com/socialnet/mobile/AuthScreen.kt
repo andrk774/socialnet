@@ -31,8 +31,10 @@ fun AuthScreen(vm: MobileModel, onMesh: () -> Unit, onAccounts: () -> Unit = {})
  var background by remember { mutableStateOf(AuthBackground.read(context)) }
  var registering by rememberSaveable { mutableStateOf(false) }
  AuthAppearance(background){
-  if(registering)RegistrationScreen(vm,{registering=false})
-  else AuthContent(vm,onMesh,onAccounts,background,{background=it;AuthBackground.save(context,it)},{registering=true})
+  androidx.compose.animation.Crossfade(registering, label = "Вход и регистрация") { signup ->
+   if(signup)RegistrationScreen(vm,{vm.clearAuthMessage();registering=false})
+   else AuthContent(vm,onMesh,onAccounts,background,{background=it;AuthBackground.save(context,it)},{vm.clearAuthMessage();registering=true})
+  }
  }
 }
 
@@ -81,7 +83,7 @@ private fun AuthContent(vm:MobileModel,onMesh:()->Unit,onAccounts:()->Unit,backg
    LaunchedEffect(vm.challenge){password="";code=""}
    SocialTextField(code,{code=it},label={Text("Код или резервный код")},singleLine=true,shape=shape,colors=fieldColors,enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
   } else {
-   SocialTextField(email,{email=it},label={Text("Электронная почта")},singleLine=true,shape=shape,colors=fieldColors,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
+   SocialTextField(email,{email=it;vm.clearAuthMessage()},label={Text("Почта или имя пользователя")},singleLine=true,shape=shape,colors=fieldColors,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,autoCorrectEnabled=false),enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
    Spacer(Modifier.height(12.dp))
    SocialTextField(password,{password=it},label={Text("Пароль")},singleLine=true,shape=shape,colors=fieldColors,visualTransformation=if(showPassword) VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),trailingIcon={IconButton(onClick={showPassword=!showPassword}){Icon(if(showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,if(showPassword) "Скрыть пароль" else "Показать пароль")}},enabled=!vm.busy,modifier=Modifier.fillMaxWidth())
   }
@@ -92,14 +94,21 @@ private fun AuthContent(vm:MobileModel,onMesh:()->Unit,onAccounts:()->Unit,backg
    Button(onClick={mangoLogin.launch(android.content.Intent(context,MangoLoginActivity::class.java))},enabled=!vm.busy,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFCF42),contentColor=Color(0xFF24342C)),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text("Войти с Mango ID",style=MaterialTheme.typography.titleMedium)}
   }
   if (vm.savedAccounts.isNotEmpty()) TextButton(onClick = onAccounts, enabled = !vm.busy) { Text("Сохранённые аккаунты") }
-  if(vm.challenge.isBlank())TextButton(onClick={vm.forgotPassword(email.trim())},enabled=!vm.busy){Text("Забыли пароль?")}
+  if(vm.challenge.isBlank())TextButton(onClick={
+   vm.clearAuthMessage()
+   if(android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches())vm.forgotPassword(email.trim())
+   else info="Для восстановления пароля введите электронную почту вместо имени пользователя."
+  },enabled=!vm.busy){Text("Забыли пароль?")}
   if(vm.error.isNotBlank())Text(vm.error,color=MaterialTheme.colorScheme.error)
   if(vm.authNotice.isNotBlank())Text(vm.authNotice)
   Spacer(Modifier.height(20.dp))
   Spacer(Modifier.weight(1f))
   Spacer(Modifier.height(48.dp))
-  TextButton(onClick=onRegister,modifier=Modifier.fillMaxWidth()){Text("Нет аккаунта?",color=blue)}
-  Button(onClick=onRegister,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=blue),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text("Регистрация",style=MaterialTheme.typography.titleMedium)}
+  if(vm.challenge.isBlank()){
+   Text("Нет аккаунта?",color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Spacer(Modifier.height(8.dp))
+   Button(onClick=onRegister,enabled=!vm.busy,shape=shape,colors=ButtonDefaults.buttonColors(containerColor=blue),modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)){Text("Регистрация",style=MaterialTheme.typography.titleMedium)}
+  }else TextButton(onClick={vm.cancelMfa();code=""},enabled=!vm.busy){Text("Вернуться ко входу")}
 
   TextButton(onClick={openSection(context,"/support")},modifier=Modifier.padding(vertical=12.dp)){Text("Обращения в службу поддержки",color=MaterialTheme.colorScheme.onSurfaceVariant)}
  }

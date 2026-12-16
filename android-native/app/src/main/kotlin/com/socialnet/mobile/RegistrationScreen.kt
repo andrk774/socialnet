@@ -33,18 +33,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
-private fun cleanSignupName(raw: String): String {
+internal fun cleanSignupName(raw: String): String {
     val name = raw.trim { it.isWhitespace() || it in '\u200B'..'\u200F' || it == '\u2060' || it == '\uFEFF' }
     return if (name.matches(Regex("@[A-Za-z0-9_]+"))) name.drop(1) else name
 }
 
-private fun signupNameError(value: String): String? = when {
+internal fun signupNameError(value: String): String? = when {
     value.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' } -> "Переключитесь на английскую раскладку"
     value.length !in 3..32 -> "Введите от 3 до 32 символов"
     !Regex("[A-Za-z0-9_]+").matches(value) -> "Используйте латинские буквы, цифры и знак _"
     Regex("bot[0-9]+", RegexOption.IGNORE_CASE).matches(value) -> "Это имя зарезервировано"
     else -> null
 }
+
+internal fun validSignupPassword(value: String) = value.codePointCount(0, value.length) in 8..128
 
 /** Same registration contract and three explicit consents as the website. */
 @Composable
@@ -64,7 +66,7 @@ internal fun RegistrationScreen(vm: MobileModel, onBack: () -> Unit) {
     val usernameError = signupNameError(username)
     val valid = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() &&
         first.isNotBlank() && usernameError == null &&
-        password.length in 8..128 && adult && terms && consent
+        validSignupPassword(password) && adult && terms && consent
     BackHandler { if (!vm.busy) onBack() }
 
     Surface(color = colors.background) {
@@ -124,7 +126,7 @@ internal fun RegistrationScreen(vm: MobileModel, onBack: () -> Unit) {
                         RegistrationField(
                             username, { username = cleanSignupName(it) }, "Имя пользователя", !vm.busy,
                             icon = Icons.Outlined.AlternateEmail,
-                            hint = if (username.isBlank()) "Например, dark774" else usernameError ?: "3–32 символа, латиница, цифры и _",
+                            hint = if (username.isBlank()) "Например, marina_24" else usernameError ?: "3–32 символа, латиница, цифры и _",
                             keyboard = KeyboardOptions(autoCorrectEnabled = false),
                         )
                     }
@@ -136,8 +138,8 @@ internal fun RegistrationScreen(vm: MobileModel, onBack: () -> Unit) {
                             keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
                         )
                         RegistrationField(
-                            password, { password = it.take(128) }, "Пароль", !vm.busy,
-                            icon = Icons.Outlined.Lock, hint = "От 8 до 128 символов",
+                            password, { password = it }, "Пароль", !vm.busy,
+                            icon = Icons.Outlined.Lock, hint = if (password.isNotEmpty() && !validSignupPassword(password)) "Нужно от 8 до 128 символов" else "От 8 до 128 символов",
                             keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                             transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailing = {

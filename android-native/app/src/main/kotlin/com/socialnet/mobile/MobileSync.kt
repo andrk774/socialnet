@@ -92,6 +92,10 @@ class MobileSync private constructor(private val context:Context){
   active = id
   FirebasePush.schedule(context)
  }}
+ internal suspend fun videoOwner(session: SocialnetApi): Long = mutex.withLock {
+  check(active > 0 && session === api && api.hasSession()) { "Войдите в аккаунт, чтобы открыть скачанные видео." }
+  active
+ }
  suspend fun cached():JSONObject=withContext(Dispatchers.IO){mutex.withLock{if(active>0)state() else JSONObject()}}
  suspend fun cache(name:String,value:JSONObject)=withContext(Dispatchers.IO){mutex.withLock{if(active>0){val s=state();s.put(name,value);write(key(),s)}}}
  // Draft and outbox changes share one encrypted AtomicFile. Moving a draft to the
@@ -128,10 +132,10 @@ class MobileSync private constructor(private val context:Context){
    check(all.has(conversation.toString())||all.length()<100){"Сохранено 100 черновиков"}
    val resolver=context.contentResolver
    val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?:"attachment"
-   val mime=resolver.getType(uri)?:"application/octet-stream";val kind=attachmentKind(mime,name)
+   val kind=attachmentKind(resolver.getType(uri),name)
    val used=root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.sumOf{it.length()}?:0L
    check(used+kind.maxBytes<=200L*1024*1024){"Хранилище вложений заполнено. Удалите ненужные черновики."}
-   val op=JSONObject().put("id",UUID.randomUUID().toString()).put("name",name).put("mime",mime)
+   val op=JSONObject().put("id",UUID.randomUUID().toString()).put("name",name).put("mime",kind.mime)
    val target=attachmentFile(op)
    created.add(target)
     val size=resolver.openInputStream(uri)?.use{input->java.io.FileOutputStream(target).use{out->val count=AttachmentChunks.store(input,out,kind.maxBytes){bytes,index->cipher.encrypt(bytes,attachmentBinding(op,index))};out.fd.sync();count}}?:throw java.io.FileNotFoundException()
@@ -175,14 +179,13 @@ class MobileSync private constructor(private val context:Context){
   if(uri!=null){
    val resolver=context.contentResolver
    val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}?:"attachment"
-   val mime=resolver.getType(uri)?:"application/octet-stream"
-   val kind=attachmentKind(mime,name)
+   val kind=attachmentKind(resolver.getType(uri),name)
    val used=root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.sumOf{it.length()}?:0L
    val remaining=200L*1024*1024-used;check(remaining>kind.maxBytes){"Очередь вложений заполнена. Дождитесь отправки файлов."}
    val saved=attachmentFile(op)
    try{
     val size=resolver.openInputStream(uri)?.use{input->saved.outputStream().use{out->AttachmentChunks.store(input,out,kind.maxBytes){bytes,index->cipher.encrypt(bytes,attachmentBinding(op,index))}}}?:throw java.io.FileNotFoundException()
-    op.put("file_size",size).put("name",name).put("mime",mime)
+    op.put("file_size",size).put("name",name).put("mime",kind.mime)
    }catch(e:Exception){saved.delete();throw e}
   }
   try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};outboxChanged();schedule()
@@ -226,10 +229,10 @@ class MobileSync private constructor(private val context:Context){
     val uploads=if(op.has("uploads"))draftUploads(op)else listOf(op)
     for(upload in uploads){
      if((upload.has("bytes")||upload.has("file_size"))&&!upload.has("attachment")){
-      val mime=upload.getString("mime");val kind=attachmentKind(mime,upload.getString("name"))
-      val result=if(upload.has("file_size"))api.uploadAttachment(kind.route,upload.getString("name"),mime,upload.getLong("file_size"),purpose="message"){out->
+      val kind=attachmentKind(upload.optString("mime"),upload.getString("name"))
+      val result=if(upload.has("file_size"))api.uploadAttachment(kind.route,upload.getString("name"),kind.mime,upload.getLong("file_size")){out->
        attachmentFile(upload).inputStream().use{input->AttachmentChunks.restore(input,out,upload.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(upload,index))}}
-      }else api.upload(kind.route,upload.getString("name"),mime,android.util.Base64.decode(upload.getString("bytes"),android.util.Base64.NO_WRAP),purpose="message")
+      }else api.upload(kind.route,upload.getString("name"),kind.mime,android.util.Base64.decode(upload.getString("bytes"),android.util.Base64.NO_WRAP),purpose="message")
       upload.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));upload.remove("bytes");write(key(),s)
      }
     }

@@ -16,6 +16,7 @@ import org.json.JSONArray
 
 @Composable fun MediaUploadDialog(api:SocialnetApi,kind:String,onClose:()->Unit,onDone:()->Unit){
  val context=LocalContext.current;val scope=rememberCoroutineScope();val video=kind!="photo";val clip=kind=="clip"
+ var displayName by remember{mutableStateOf("")}
  var uri by remember{mutableStateOf<Uri?>(null)};var title by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var progress by remember{mutableIntStateOf(0)};var phase by remember{mutableStateOf("")};var uploaded by remember{mutableStateOf<JSONObject?>(null)}
  var captionsAvailable by remember { mutableStateOf<Boolean?>(null) }
  var autoCaptions by remember { mutableStateOf(false) }
@@ -24,8 +25,11 @@ import org.json.JSONArray
    catch (e: CancellationException) { throw e } catch (_: Exception) { false }
  }
  var trial by remember { mutableStateOf(false) }
- val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){value->if(value!=null){uri=value;error="";context.contentResolver.query(value,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())title=it.getString(0).substringBeforeLast('.').take(200)}}}
- fun failure(e:Exception)=when((e as? ApiFailure)?.status){428->"Для загрузки нужно принять актуальные условия в настройках аккаунта.";413->"Файл слишком большой";415->"Формат файла не поддерживается";422->"Не удалось обработать файл. Проверьте формат и длительность.";503->"Обработка видео временно недоступна на сервере";else->e.message?:"Не удалось загрузить файл"}
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){value->if(value!=null){uri=value;error=""
+  displayName=runCatching { context.contentResolver.query(value,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)
+   ?.use { if(it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: value.lastPathSegment.orEmpty()
+  title=displayName.substringBeforeLast('.').take(200)}}
+ fun failure(e:Exception)=if(!video)mobileOperationError(e) else when((e as? ApiFailure)?.status){428->"Для загрузки нужно принять актуальные условия в настройках аккаунта.";413->"Файл слишком большой";415->"Формат файла не поддерживается";422->"Не удалось обработать файл. Проверьте формат и длительность.";503->"Обработка видео временно недоступна на сервере";else->e.message?:"Не удалось загрузить файл"}
  suspend fun refreshVideo(){val current=uploaded?:return;uploaded=api.request("/videos/${current.getString("id")}")}
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"photo"->"Загрузить фото";"clip"->"Добавить клип";else->"Загрузить видео"})},text={Column(Modifier.verticalScroll(rememberScrollState())){
  if(video && uploaded == null && captionsAvailable == true) {
@@ -53,8 +57,11 @@ import org.json.JSONArray
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  }},confirmButton={
  if(uploaded==null)TextButton(enabled=uri!=null&&!busy,onClick={scope.launch{busy=true;error="";progress=0;phase="Подготовка";var cached:java.io.File?=null;try{
- val selected=uri!!;val mime=context.contentResolver.getType(selected)?:if(video)"video/mp4"else "image/jpeg"
- cached=withContext(Dispatchers.IO){val f=java.io.File.createTempFile("upload-",if(video)".mp4"else ".jpg",context.cacheDir);try{context.contentResolver.openInputStream(selected)?.use{input->f.outputStream().use{out->val buffer=ByteArray(65536);var total=0L;while(true){currentCoroutineContext().ensureActive();val n=input.read(buffer);if(n<0)break;total+=n;require(total<=if(video)1024L*1024*1024 else 10L*1024*1024){"Файл слишком большой"};out.write(buffer,0,n)}}}?:error("Файл недоступен");require(f.length()>0){"Файл пуст"};f}catch(e:Exception){f.delete();throw e}}
+ val selected=uri!!
+ val rawType=context.contentResolver.getType(selected)
+ val mime=if(video)rawType?:"video/mp4" else attachmentMime(rawType,displayName)
+ val suffix=when(mime){"image/png"->".png";"image/gif"->".gif";else->if(video)".mp4" else ".jpg"}
+ cached=withContext(Dispatchers.IO){val f=java.io.File.createTempFile("upload-",suffix,context.cacheDir);try{context.contentResolver.openInputStream(selected)?.use{input->f.outputStream().use{out->val buffer=ByteArray(65536);var total=0L;while(true){currentCoroutineContext().ensureActive();val n=input.read(buffer);if(n<0)break;total+=n;require(total<=if(video)1024L*1024*1024 else 10L*1024*1024){"Файл слишком большой. Максимум "+if(video)"1 ГБ." else "10 МБ."};out.write(buffer,0,n)}}}?:error("Файл недоступен");require(f.length()>0){"Файл пуст"};f}catch(e:Exception){f.delete();throw e}}
  if(clip)withContext(Dispatchers.IO){val metadata=android.media.MediaMetadataRetriever();try{metadata.setDataSource(cached!!.absolutePath);val duration=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:error("Не удалось определить длительность");require(duration in 1000..180000){"Для клипа выберите видео от 1 секунды до 3 минут"}}finally{metadata.release()}}
  phase="Загрузка";uploaded=api.uploadFile(if(video)"/videos"else "/media",cached!!,mime,title, autoCaptions = autoCaptions && captionsAvailable == true){progress=it}
  if(!video)onDone()else{phase="Обработка";repeat(8){if(uploaded!!.optString("status")=="processing"){delay(1500);refreshVideo()}}}

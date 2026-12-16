@@ -115,15 +115,23 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
     }
    }
    val json=if(text.isBlank()) JSONObject() else runCatching{JSONObject(text)}.getOrElse{JSONObject()}
-   if(!response.isSuccessful) throw ApiFailure(response.code,when(response.code){
+   if(!response.isSuccessful) {
+    val problem=json.optJSONObject("error")
+    val fields=problem?.optJSONObject("fields")?.keys()?.asSequence()?.toSet().orEmpty()
+    val message=authError(path,response.code,problem?.optString("code").orEmpty(),fields)
+     ?: uploadError(path,response.code)
+     ?: when(response.code){
     401->unauthorizedMessage(path)
     403->"Нет доступа к этому действию"
     429->"Слишком много запросов. Попробуйте позже"
-    413->"Файл превышает допустимый размер. Для видео в чате — до 50 МБ."
-    415->"Формат файла не поддерживается. Для видео выберите MP4 или WebM."
-    422->if(path=="/video-messages")"Видео не удалось обработать. Допустимо до 60 секунд, 50 МБ и 4096 пикселей."else "Сервер не принял файл или данные. Проверьте формат."
+    413->"Файл превышает допустимый размер."
+    415->"Формат файла не поддерживается."
+    422->"Сервер не принял данные. Проверьте заполненные поля."
+    428->"Примите актуальные условия в настройках аккаунта."
     else->"Не удалось выполнить запрос (код "+response.code+")"
-   })
+    }
+    throw ApiFailure(response.code,message)
+   }
    return json
   }
  }
@@ -218,16 +226,16 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
  }}
  suspend fun upload(path:String,name:String,mime:String,bytes:ByteArray,purpose:String="photo"):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   if(token.isEmpty())refresh()
-  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file",name,bytes.toRequestBody(mime.toMediaType())).apply{if(path=="/media")addFormDataPart("purpose",purpose)}.build()
+  val body=attachmentForm(path,name,bytes.toRequestBody(mime.toMediaType()),purpose)
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}
- internal suspend fun uploadAttachment(path:String,name:String,mime:String,size:Long,purpose:String="photo",write:(java.io.OutputStream)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
-  require(path in setOf("/media","/documents","/video-messages"))
+ internal suspend fun uploadAttachment(path:String,name:String,mime:String,size:Long,write:(java.io.OutputStream)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+  require(path in setOf("/media","/documents","/video-messages","/voice"))
   val job=kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
   val payload=object:RequestBody(){override fun contentType()=mime.toMediaType();override fun contentLength()=size;override fun writeTo(sink:okio.BufferedSink){
    val out=object:java.io.FilterOutputStream(sink.outputStream()) {override fun write(b:ByteArray,off:Int,len:Int){if(!job.isActive)throw java.io.InterruptedIOException("Загрузка отменена");out.write(b,off,len)}};write(out)
   }}
-  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file",name,payload).apply{if(path=="/media")addFormDataPart("purpose",purpose)}.build()
+  val body=attachmentForm(path,name,payload,purpose="message")
   if(token.isEmpty())refresh()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}
@@ -266,7 +274,7 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
   require(path=="/media"||path=="/videos")
   val job=kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
   val payload=object:RequestBody(){override fun contentType()=mime.toMediaType();override fun contentLength()=file.length();override fun writeTo(sink:okio.BufferedSink){file.inputStream().use{input->val buffer=ByteArray(65536);var sent=0L;while(true){if(!job.isActive)throw java.io.InterruptedIOException("Загрузка отменена");val n=input.read(buffer);if(n<0)break;sink.write(buffer,0,n);sent+=n;progress((sent*100/file.length().coerceAtLeast(1)).toInt())}}}}
-  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("title",title).apply{if(path=="/videos")addFormDataPart("auto_captions",autoCaptions.toString())}.addFormDataPart("file",file.name,payload).build()
+  val body=MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("title",title).apply{if(path=="/videos")addFormDataPart("auto_captions",autoCaptions.toString()) else addFormDataPart("purpose","photo")}.addFormDataPart("file",file.name,payload).build()
   if(token.isEmpty())refresh()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
  }}

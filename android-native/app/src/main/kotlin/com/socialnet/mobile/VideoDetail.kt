@@ -45,7 +45,9 @@ internal fun VideoViewer(
     var player by remember(url) { mutableStateOf<VideoView?>(null) }
     var media by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(url) { mutableStateOf(false) }
-    val captions = rememberVideoCaptions(api, video.optString("id"), visible && prepared)
+    var offline by remember(api, video) { mutableStateOf<OfflineVideo?>(null) }
+    var local by remember(api, video) { mutableStateOf<java.io.File?>(null) }
+    val captions = rememberVideoCaptions(api, video.optString("id"), visible && prepared && local == null)
     var playing by remember(url) { mutableStateOf(false) }
     var buffering by remember(url) { mutableStateOf(true) }
     var muted by remember(url) { mutableStateOf(false) }
@@ -66,7 +68,11 @@ internal fun VideoViewer(
     LaunchedEffect(url, retry) {
         try {
             if (url.isBlank()) { error = "Видео ещё не готово к просмотру"; buffering = false }
-            else headers = api.mediaHeaders(url)
+            else {
+                offline = OfflineVideo.open(context, api)
+                local = offline?.file(video.optString("id"))
+                headers = if (local != null) emptyMap() else api.mediaHeaders(url)
+            }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = "Видео недоступно. Проверьте соединение."; buffering = false }
     }
@@ -147,11 +153,13 @@ internal fun VideoViewer(
                                     prepared = false; playing = false; buffering = false
                                     error = "Не удалось воспроизвести видео"; true
                                 }
-                                view.setVideoURI(Uri.parse(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(url)), headers)
+                                val saved = local
+                                if (saved != null) view.setVideoURI(Uri.fromFile(saved))
+                                else view.setVideoURI(Uri.parse(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(url)), headers)
                             }
                         }, modifier = Modifier.fillMaxSize())
                     }
-                    if (!prepared) RemoteArtwork(api, video.optString("poster_url"), Modifier.fillMaxSize(), fit = true)
+                    if (!prepared && headers != null && local == null) RemoteArtwork(api, video.optString("poster_url"), Modifier.fillMaxSize(), fit = true)
                     if (prepared) CaptionOverlay(captions, position, Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = 8.dp).padding(bottom = if (pip) 4.dp else 74.dp), compact = pip)
                     if (error.isBlank() && !pip) VideoPlayerChrome(
@@ -178,6 +186,7 @@ internal fun VideoViewer(
                         Text(video.optString("author").ifBlank { "Видео SocialNet" }, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleSmall)
                         IconButton(onClick = { share() }) { Icon(Icons.Default.Share, "Поделиться видео") }
                     }
+                    offline?.let { OfflineVideoAction(it, video, local != null, removed = ::close) }
                     val description = video.optString("description").takeUnless { it == "null" }.orEmpty()
                     if (description.isNotBlank()) Text(description, color = Color(0xFFCCD0D6), style = MaterialTheme.typography.bodyMedium)
                     HorizontalDivider(Modifier.padding(vertical = 16.dp), color = Color.White.copy(alpha = .08f))

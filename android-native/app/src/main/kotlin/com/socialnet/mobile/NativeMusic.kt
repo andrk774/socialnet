@@ -193,13 +193,13 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
      Column(horizontalAlignment=Alignment.CenterHorizontally){
          Box(Modifier.padding(top=8.dp).size(36.dp,4.dp).background(Color.White.copy(.24f),RoundedCornerShape(2.dp)))
          Row(Modifier.fillMaxWidth().padding(vertical=4.dp)){
-             TextButton(modifier=Modifier.weight(1f),onClick={sheet="queue"}){
+             TextButton(modifier=Modifier.weight(1f).playerSwipe(up=true){sheet="queue"},onClick={sheet="queue"}){
                  Text("Очередь",color=Color.White,style=MaterialTheme.typography.titleMedium)
                  Spacer(Modifier.width(6.dp))
                  Text(s.queue.size.toString(),Modifier.background(Color.White.copy(.1f),RoundedCornerShape(18.dp)).padding(horizontal=6.dp,vertical=2.dp),
                      color=Color.White,style=MaterialTheme.typography.labelMedium)
              }
-             TextButton(modifier=Modifier.weight(1f),onClick={sheet="lyrics"}){
+             TextButton(modifier=Modifier.weight(1f).playerSwipe(up=true){sheet="lyrics"},onClick={sheet="lyrics"}){
                  Text(lyricsLabel,color=Color.White,style=MaterialTheme.typography.titleMedium)
              }
          }

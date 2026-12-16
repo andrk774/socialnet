@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.MediaRouter
 import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
@@ -51,6 +53,23 @@ internal fun mediaOutput(context: Context): String {
     }.getOrDefault(fallback)
 }
 
+// Limit vertical gestures to the header and bottom tabs. The cover pager,
+// scrollable controls and waveform keep their own gestures.
+@Composable
+internal fun Modifier.playerSwipe(up: Boolean, action: () -> Unit): Modifier {
+    val currentAction by rememberUpdatedState(action)
+    return pointerInput(up) {
+        val threshold = 44.dp.toPx()
+        var distance = 0f
+        detectVerticalDragGestures(
+            onDragStart = { distance = 0f },
+            onVerticalDrag = { _, delta -> distance += if (up) -delta else delta },
+            onDragEnd = { if (distance >= threshold) currentAction() },
+            onDragCancel = { distance = 0f },
+        )
+    }
+}
+
 @Composable
 internal fun MusicPlayerHeader(session: MusicSession,onClose:()->Unit,onOutput:()->Unit,onShare:()->Unit){
     val context=LocalContext.current
@@ -68,7 +87,7 @@ internal fun MusicPlayerHeader(session: MusicSession,onClose:()->Unit,onOutput:(
             delay(1500)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().playerSwipe(up=false,onClose).padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
         IconButton(onClick=onClose){Icon(Icons.Default.KeyboardArrowDown,stringResource(R.string.player_minimize),Modifier.size(36.dp))}
         Column(Modifier.weight(1f).clickable(onClickLabel=stringResource(R.string.player_output_choose),onClick=onOutput)
             .padding(vertical=5.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally){

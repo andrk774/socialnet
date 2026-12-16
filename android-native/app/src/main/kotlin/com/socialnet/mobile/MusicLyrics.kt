@@ -79,7 +79,8 @@ import org.json.JSONObject
     LaunchedEffect(active, following, editing, original) {
         if (editing || original) scroll.scrollToItem(0)
         else if (following && active >= 0) {
-            scroll.animateScrollToItem(active + if (error.isNotBlank()) 1 else 0)
+            val index = active + if (error.isNotBlank()) 1 else 0
+            scroll.animateScrollToItem(index, scrollOffset = -scroll.layoutInfo.viewportSize.height / 4)
         }
     }
 
@@ -161,7 +162,7 @@ import org.json.JSONObject
                     val line = buildAnnotatedString {
                         append(cue.line)
                         if (index == active) word?.let {
-                            addStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold),
+                            addStyle(SpanStyle(color = Color(0xFF98FFD3), fontWeight = FontWeight.ExtraBold),
                                 it.chars.first, it.chars.last + 1)
                         }
                     }
@@ -200,7 +201,7 @@ import org.json.JSONObject
                 if (saved) item { Text(stringResource(R.string.player_saved)) }
             }
             if (!following && !editing && active >= 0) {
-                FilledTonalButton(onClick = { following = true }, modifier = Modifier.align(Alignment.BottomCenter)) {
+                FilledTonalButton(onClick = { following = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) {
                     Text(stringResource(R.string.player_follow))
                 }
             }

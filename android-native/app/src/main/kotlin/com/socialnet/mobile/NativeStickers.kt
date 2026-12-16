@@ -41,7 +41,7 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
  fun upload(context:android.content.Context,uri:Uri)=run{
   val mime=context.contentResolver.getType(uri).orEmpty();require(mime in listOf("image/png","image/jpeg","image/gif")){"Выберите PNG, JPEG или GIF"}
   val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{input->val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192);while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=10*1024*1024){"Картинка должна быть не больше 10 МБ"};out.write(buffer,0,n)};out.toByteArray()}?:error("Не удалось прочитать картинку")}
-  result=NativeSticker.from(api.upload("/media","sticker."+when(mime){"image/png"->"png";"image/gif"->"gif";else->"jpg"},mime,bytes));if(title.isBlank())title="Мой стикер"
+  result=NativeSticker.from(api.upload("/media","sticker."+when(mime){"image/png"->"png";"image/gif"->"gif";else->"jpg"},mime,bytes,purpose="sticker"));if(title.isBlank())title="Мой стикер"
  }
  fun save()=run{val photo=result?:return@run;val name=title.trim();require(name.length in 1..64);api.request("/stickers",JSONObject().put("id",photo.id).put("title",name));result=null;title="";list();notice="Стикер добавлен. Выберите его и нажмите «Отправить» в чате."}
  fun clear(){task?.cancel();items=emptyList();result=null;prompt="";title="";error="";notice="";aiEnabled=null}
