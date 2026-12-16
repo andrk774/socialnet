@@ -359,7 +359,15 @@ r("GET", A + "/ws", "messages", "WebSocket: ?ticket=… События: message,
 # --- фото ---
 r("POST", A + "/media", "media", "Загрузить фото (JPEG/PNG/GIF до 10 МБ)", resp=obj(id=uuid, url=str_, thumb_url=str_, width=int_, height=int_, mime=str_), code=201, content=upload_form())
 r("DELETE", A + "/media/{id}", "media", "Удалить фото", code=204)
-r("GET", A + "/photos", "media", "My photo library (UUID after cursor, 200 per page)", resp=obj(items=arr(obj(id=uuid,url=str_,thumb_url=str_,album_id=nullable(int_),archived=bool_,created_at=dt,description=str_, **{"location?": S("ContentLocation")})),next_cursor=nullable(uuid)))
+# Existing TV routes are included when regenerating the media API specification.
+r("GET", "/tv", "music", "Экран проигрывателя для телевизора", resp="html", auth=False)
+r("POST", A+"/tv/open", "music", "Открыть экран проигрывателя", obj(), obj(screen=str_,code=str_,qr=str_), auth=False)
+r("POST", A+"/tv/link", "music", "Связать пульт с экраном", obj(code=str_), obj(controller=str_,challenge=str_))
+r("POST", A+"/tv/control", "music", "Управлять проигрывателем", obj(controller=str_,action=str_,**{"paths?":arr(str_),"index?":int_,"position?":int_}), resp="json")
+r("POST", A+"/tv/pulse", "music", "Обновить состояние экрана", obj(screen=str_,action=str_,**{"applied?":int_,"index?":int_,"position?":int_,"duration?":int_,"state?":str_}), resp="json",auth=False)
+r("POST", A+"/tv/lyrics", "music", "Текст текущей песни", obj(screen=str_,url=str_), resp="json",auth=False)
+
+r("GET", A + "/photos", "media", "My photo library (UUID after cursor, 200 per page)", parameters=[{"name":"view","in":"query","schema":enum("profile"),"description":"Profile preview of up to six distinct recent photos. Omits archived photos and does not paginate."}], resp=obj(items=arr(obj(id=uuid,url=str_,thumb_url=str_,album_id=nullable(int_),archived=bool_,created_at=dt,description=str_, **{"location?": S("ContentLocation")})),next_cursor=nullable(uuid)))
 r("PUT", A + "/photos/{id}/location", "media", "Set or remove an owned library photo location; null removes it", obj(location=nullable(S("ContentLocation"))), code=204)
 r("PUT", A + "/posts/{id}/location", "posts", "Set or remove an owned post location visible to its audience; null removes it", obj(location=nullable(S("ContentLocation"))), code=204)
 r("GET", A + "/search/geo", "search", "Search accessible geotagged posts and photos; inclusive from, exclusive until; private message photos excluded", resp=obj(items=arr(S("GeoHit")), next_offset=nullable(int_)), parameters=[

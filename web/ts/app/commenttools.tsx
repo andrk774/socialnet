@@ -1,8 +1,9 @@
+import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { CommentStickers } from "./commentstickers.js";
 import {tr,translate} from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Comment, Doc, Photo, PostTrack, PostVideo, get, saveFile, upload } from "./api.js";
+import { Comment, Doc, Photo, PostTrack, PostVideo, get, saveFile } from "./api.js";
 import { me } from "./session.js";
 import { ErrorLine, Loading, useLoad, duration } from "./ui.js";
 import { MediaUpload } from "./uploads.js";
@@ -32,9 +33,20 @@ export function CommentExtras({value,onChange,disabled=false}:{value:CommentDraf
  const albums=useLoad(()=>get<{items:{id:number;title:string}[]}>("/photo-albums"),[]);
  useEffect(()=>{if(kind){setQuery("");setAlbum("");dialog.current?.showModal();}},[kind]);
  const close=()=>{if(busy)return;dialog.current?.close();setKind(null);setError(null);};
- function select(item:Choice){if(!kind||kind==="stickers"||total>=10)return;const current=value[kind] as Choice[];if((kind==="photos"&&item.id===value.personal?.id)||current.some(x=>x.id===item.id))return;onChange({...value,[kind]:[...current,item]});}
+ function select(item:Choice, target=kind){if(!target||target==="stickers"||total>=10)return;const current=value[target] as Choice[];if((target==="photos"&&item.id===value.personal?.id)||current.some(x=>x.id===item.id))return;onChange({...value,[target]:[...current,item]});}
  async function more(){if(!kind||kind==="stickers"||!library.data?.next_cursor||busy)return;setBusy(true);try{const old=library.data;const page=await get<{items:Choice[];next_cursor:string|number|null}>(urls[kind]+`&${kind==="photos"?"after":"before"}=${old.next_cursor}`);library.set({...page,items:[...old.items,...page.items]});}catch(e){setError(e)}finally{setBusy(false)}}
- async function add(file:File|undefined){if(!file||busy||!kind||kind==="stickers")return;setBusy(true);setError(null);try{if(total>=10)throw new Error("Можно прикрепить до 10 вложений");if(kind==="photos")setPreview(URL.createObjectURL(file));const item=await upload<Choice>(kind==="photos"?"/media":"/documents",file);select(item);library.reload();}catch(e){setError(e)}finally{setPreview("");setBusy(false)}}
+ async function add(file:File|undefined){
+  if(!file||busy||(kind!=="photos"&&kind!=="documents")||total>=10)return;
+  setBusy(true);setError(null);
+  const photo=kind==="photos"||isPhotoFile(file);
+  try{
+   if(photo)setPreview(URL.createObjectURL(file));
+   const item=await uploadAttachment<Choice>(photo?"photo":"document",file);
+   select(item,photo?"photos":"documents");
+   if(photo&&kind==="documents")setKind("photos");
+   else library.reload();
+  }catch(e){setError(e)}finally{setPreview("");setBusy(false)}
+ }
  return <div class="comment-extras">
  <div class="comment-attachment-toolbar" aria-label={tr("Вложения к комментарию")}>{([["photos",tr("Фото")],["tracks",tr("Музыка")],["videos",tr("Видео")],["documents",tr("Файл")],["stickers",tr("Стикеры")]] as [Kind,string][]).map(([id,label])=><button type="button" class="chip" disabled={disabled} onClick={()=>setKind(id)}>{label}</button>)}</div>
  <div class="comment-draft">{(["photos","tracks","videos","documents"] as const).flatMap(k=>value[k].map(x=><span class="chip" key={x.id}>{"thumb_url" in x?<img src={x.thumb_url} alt={tr("Выбранное фото")}/>:"title" in x?x.title:k}<button type="button" disabled={disabled} aria-label={tr("Убрать вложение")} onClick={()=>onChange({...value,[k]:value[k].filter(y=>y.id!==x.id)})}>×</button></span>))}{value.personal&&<span class="chip"><img src={value.personal.thumb_url||value.personal.url} alt={tr("Предпросмотр стикера")}/><button type="button" disabled={disabled} aria-label={tr("Убрать стикер")} onClick={()=>onChange({...value,personal:undefined})}>×</button></span>}{value.sticker&&<span><Sticker id={value.sticker}/><button type="button" disabled={disabled} onClick={()=>onChange({...value,sticker:""})}>{tr("Убрать стикер")}</button></span>}</div>
@@ -46,7 +58,8 @@ export function CommentExtras({value,onChange,disabled=false}:{value:CommentDraf
    <div class="comment-sticker-grid">{stickers.map(([id,,label])=><button type="button" key={id} aria-label={label} onClick={()=>{onChange({...value,sticker:id,personal:undefined});close();}}><Sticker id={id}/></button>)}</div></CommentStickers>:<>
  <input type="search" aria-label={tr("Поиск вложений")} placeholder={tr("Поиск по загруженным файлам")} value={query} onInput={e=>setQuery(e.currentTarget.value)}/>
  {kind==="photos"&&<label>{tr("Альбом")}<select value={album} onChange={e=>setAlbum(e.currentTarget.value)}><option value="">{tr("Все фотографии")}</option>{albums.data?.items?.map(a=><option value={a.id}>{a.title}</option>)}</select></label>}
- {(kind==="photos"||kind==="documents")&&<label class="file-btn">{tr("Загрузить с устройства")}<input type="file" aria-label={tr("Файл для комментария")} disabled={busy||total>=10} accept={kind==="photos"?"image/jpeg,image/png,image/gif":undefined} onChange={e=>{void add(e.currentTarget.files?.[0]);e.currentTarget.value="";}}/></label>}
+ {(kind==="photos"||kind==="documents")&&<label class="file-btn">{tr("Загрузить с устройства")}<input type="file" aria-label={tr("Файл для комментария")} disabled={busy||total>=10} accept={kind==="photos"?"image/jpeg,image/png,image/gif":attachmentAccept} onChange={e=>{void add(e.currentTarget.files?.[0]);e.currentTarget.value="";}}/></label>}
+ {kind==="documents"&&<small class="muted">{translate("upload.hint")}</small>}
  {(kind==="tracks"||kind==="videos")&&<details><summary>{tr("Загрузить с устройства")}</summary><MediaUpload kind={kind==="tracks"?"music":"video"} onUploaded={library.reload}/></details>}
  {kind==="videos"&&<p class="muted">{tr("Выбрать можно обработанные видео.")}<button type="button" class="link" onClick={library.reload}>{tr("Обновить список")}</button></p>}
  {preview&&<div class="sn-inline-preview" role="status"><img src={preview} width="72" height="72" alt="" />Загрузка фото…</div>}

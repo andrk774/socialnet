@@ -1,12 +1,17 @@
 package httpapi
 
 import (
+	"context"
+	"crypto/sha256"
 	"errors"
-	"github.com/go-chi/chi/v5"
+	"io"
 	"net/http"
-	"socialnet/internal/store"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+
+	"socialnet/internal/store"
 )
 
 func (s *Server) handleDescribePhoto(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +51,66 @@ func (s *Server) handlePopularCommunities(w http.ResponseWriter, r *http.Request
 	writeJSON(w, 200, map[string]any{"items": items})
 }
 
+// Only the profile preview collapses exact copies. Keep separate IDs for
+// captions, albums, posts and comments. A read failure must not hide a photo.
+func (s *Server) profilePhotos(ctx context.Context, owner int64) ([]store.LibraryPhoto, error) {
+	const slots = 6
+	recent, err := s.store.RecentPhotos(ctx, owner, slots*4)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.LibraryPhoto, 0, slots)
+	seen := make(map[[sha256.Size]byte]bool)
+	sizes := make(map[int64]int)
+	for _, p := range recent {
+		sizes[p.SizeBytes]++
+	}
+	for _, p := range recent {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if sizes[p.SizeBytes] > 1 {
+			if hash, ok := s.photoDigest(p); ok {
+				if seen[hash] {
+					continue
+				}
+				seen[hash] = true
+			}
+		}
+		out = append(out, p)
+		if len(out) == slots {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (s *Server) photoDigest(p store.LibraryPhoto) ([sha256.Size]byte, bool) {
+	var digest [sha256.Size]byte
+	file, _, err := s.files.Open(p.ID, "full")
+	if err != nil {
+		return digest, false
+	}
+	defer func() { _ = file.Close() }()
+	h := sha256.New()
+	n, err := io.Copy(h, file)
+	if err != nil || n != p.SizeBytes {
+		return digest, false
+	}
+	h.Sum(digest[:0])
+	return digest, true
+}
+
 func (s *Server) handleLibraryPhotos(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("view") == "profile" {
+		photos, err := s.profilePhotos(r.Context(), userIDFrom(r.Context()))
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"items": photos, "next_cursor": nil})
+		return
+	}
 	after := r.URL.Query().Get("after")
 	if after != "" && !validUUID(after) {
 		writeError(w, 400, "bad_request", "invalid cursor")

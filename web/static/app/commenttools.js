@@ -1,8 +1,9 @@
+import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { CommentStickers } from "./commentstickers.js";
 import { tr, translate } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { get, saveFile, upload } from "./api.js";
+import { get, saveFile } from "./api.js";
 import { me } from "./session.js";
 import { ErrorLine, Loading, useLoad, duration } from "./ui.js";
 import { MediaUpload } from "./uploads.js";
@@ -52,9 +53,9 @@ export function CommentExtras({ value, onChange, disabled = false }) {
     } }, [kind]);
     const close = () => { if (busy)
         return; dialog.current?.close(); setKind(null); setError(null); };
-    function select(item) { if (!kind || kind === "stickers" || total >= 10)
-        return; const current = value[kind]; if ((kind === "photos" && item.id === value.personal?.id) || current.some(x => x.id === item.id))
-        return; onChange({ ...value, [kind]: [...current, item] }); }
+    function select(item, target = kind) { if (!target || target === "stickers" || total >= 10)
+        return; const current = value[target]; if ((target === "photos" && item.id === value.personal?.id) || current.some(x => x.id === item.id))
+        return; onChange({ ...value, [target]: [...current, item] }); }
     async function more() { if (!kind || kind === "stickers" || !library.data?.next_cursor || busy)
         return; setBusy(true); try {
         const old = library.data;
@@ -67,23 +68,30 @@ export function CommentExtras({ value, onChange, disabled = false }) {
     finally {
         setBusy(false);
     } }
-    async function add(file) { if (!file || busy || !kind || kind === "stickers")
-        return; setBusy(true); setError(null); try {
-        if (total >= 10)
-            throw new Error("Можно прикрепить до 10 вложений");
-        if (kind === "photos")
-            setPreview(URL.createObjectURL(file));
-        const item = await upload(kind === "photos" ? "/media" : "/documents", file);
-        select(item);
-        library.reload();
+    async function add(file) {
+        if (!file || busy || (kind !== "photos" && kind !== "documents") || total >= 10)
+            return;
+        setBusy(true);
+        setError(null);
+        const photo = kind === "photos" || isPhotoFile(file);
+        try {
+            if (photo)
+                setPreview(URL.createObjectURL(file));
+            const item = await uploadAttachment(photo ? "photo" : "document", file);
+            select(item, photo ? "photos" : "documents");
+            if (photo && kind === "documents")
+                setKind("photos");
+            else
+                library.reload();
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setPreview("");
+            setBusy(false);
+        }
     }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        setPreview("");
-        setBusy(false);
-    } }
     return h("div", { class: "comment-extras" },
         h("div", { class: "comment-attachment-toolbar", "aria-label": tr("Вложения к комментарию") }, [["photos", tr("Фото")], ["tracks", tr("Музыка")], ["videos", tr("Видео")], ["documents", tr("Файл")], ["stickers", tr("Стикеры")]].map(([id, label]) => h("button", { type: "button", class: "chip", disabled: disabled, onClick: () => setKind(id) }, label))),
         h("div", { class: "comment-draft" },
@@ -119,7 +127,8 @@ export function CommentExtras({ value, onChange, disabled = false }) {
                         albums.data?.items?.map(a => h("option", { value: a.id }, a.title)))),
                 (kind === "photos" || kind === "documents") && h("label", { class: "file-btn" },
                     tr("Загрузить с устройства"),
-                    h("input", { type: "file", "aria-label": tr("Файл для комментария"), disabled: busy || total >= 10, accept: kind === "photos" ? "image/jpeg,image/png,image/gif" : undefined, onChange: e => { void add(e.currentTarget.files?.[0]); e.currentTarget.value = ""; } })),
+                    h("input", { type: "file", "aria-label": tr("Файл для комментария"), disabled: busy || total >= 10, accept: kind === "photos" ? "image/jpeg,image/png,image/gif" : attachmentAccept, onChange: e => { void add(e.currentTarget.files?.[0]); e.currentTarget.value = ""; } })),
+                kind === "documents" && h("small", { class: "muted" }, translate("upload.hint")),
                 (kind === "tracks" || kind === "videos") && h("details", null,
                     h("summary", null, tr("Загрузить с устройства")),
                     h(MediaUpload, { kind: kind === "tracks" ? "music" : "video", onUploaded: library.reload })),

@@ -3438,5 +3438,29 @@
   "auth.screen.lastNameExample": {
     "ru": "Иванова",
     "en": "Smith"
+  },
+  "upload.photoSize": {
+    "ru": "Выберите изображение размером до 10 МБ.",
+    "en": "Choose an image up to 10 MB."
+  },
+  "upload.invalidPhoto": {
+    "ru": "Не удалось открыть «{name}». Выберите исправное изображение JPEG, PNG или GIF.",
+    "en": "Could not open “{name}”. Choose a valid JPEG, PNG or GIF image."
+  },
+  "upload.usePhotos": {
+    "ru": "Добавьте «{name}» через раздел «Фото».",
+    "en": "Add “{name}” in Photos."
+  },
+  "upload.invalidDocument": {
+    "ru": "Не удалось загрузить «{name}». Проверьте формат и расширение файла. Можно прикрепить документ, электронную книгу, GIF или архив.",
+    "en": "Could not upload “{name}”. Check the format and extension. You can attach a document, e-book, GIF or archive."
+  },
+  "upload.hint": {
+    "ru": "JPG и PNG прикрепятся как фото. Также можно выбрать документы, GIF и архивы.",
+    "en": "JPG and PNG will be attached as photos. You can also select documents, GIFs and archives."
+  },
+  "upload.limit": {
+    "ru": "К записи можно прикрепить до 10 фото и до 10 документов. Часть файлов пропущена.",
+    "en": "Posts can include up to 10 photos and 10 documents. Some files were skipped."
   }
 }

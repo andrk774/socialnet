@@ -14,6 +14,7 @@ func (s *Store) PopularCommunities(ctx context.Context, viewer int64) ([]Communi
 }
 
 type LibraryPhoto struct {
+	SizeBytes   int64            `json:"-"`
 	Location    *ContentLocation `json:"location,omitempty"`
 	ID          string           `json:"id"`
 	URL         string           `json:"url"`
@@ -31,7 +32,20 @@ type PhotoAlbum struct {
 }
 
 func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, limit int) ([]LibraryPhoto, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text, album_id, archived, created_at,description,location FROM media WHERE owner_id=$1 AND NOT is_sticker AND upload_purpose<>'message' AND ($2='' OR id::text>$2) ORDER BY id::text LIMIT $3`, owner, after, limit)
+	return s.readLibrary(ctx, `SELECT id::text, album_id, archived, created_at,description,location,size_bytes FROM media
+ WHERE owner_id=$1 AND NOT is_sticker AND upload_purpose<>'message' AND ($2='' OR id::text>$2)
+ ORDER BY id::text LIMIT $3`, owner, after, limit)
+}
+
+// RecentPhotos supplies a bounded set for the profile without changing the library cursor.
+func (s *Store) RecentPhotos(ctx context.Context, owner int64, limit int) ([]LibraryPhoto, error) {
+	return s.readLibrary(ctx, `SELECT id::text, album_id, archived, created_at,description,location,size_bytes FROM media
+ WHERE owner_id=$1 AND NOT archived AND NOT is_sticker AND upload_purpose<>'message'
+ ORDER BY created_at DESC, id DESC LIMIT $2`, owner, limit)
+}
+
+func (s *Store) readLibrary(ctx context.Context, query string, args ...any) ([]LibraryPhoto, error) {
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +53,7 @@ func (s *Store) LibraryPhotos(ctx context.Context, owner int64, after string, li
 	out := []LibraryPhoto{}
 	for rows.Next() {
 		var p LibraryPhoto
-		if err := rows.Scan(&p.ID, &p.AlbumID, &p.Archived, &p.CreatedAt, &p.Description, &p.Location); err != nil {
+		if err := rows.Scan(&p.ID, &p.AlbumID, &p.Archived, &p.CreatedAt, &p.Description, &p.Location, &p.SizeBytes); err != nil {
 			return nil, err
 		}
 		p.URL = *MediaURL(&p.ID, "full")

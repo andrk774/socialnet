@@ -1,3 +1,4 @@
+import { photoUploaded } from "./attachment-files.js";
 import { me } from "./session.js";
 import { usePlayback, togglePlayback, seekPlayback, startProfileMix, queueNext, notifyPlaylistChange } from "./playback.js";
 import { h, Fragment } from '../vendor/preact/index.js';
@@ -120,7 +121,7 @@ function ProfileVideo({ item }) {
             opened && h(Video, { src: item.hls_url ?? '', mp4: item.mp4_url, poster: item.poster_url ?? '', title: item.title, onPlay: () => { void post(`/videos/${item.id}/view`).catch(setError); } }),
             h(ErrorLine, { error: error })));
 }
-function mediaPath(id, tab) { return tab === 'music' ? `/users/${id}/music?limit=6` : tab === 'photos' ? '/photos?limit=6' : tab === 'albums' ? '/photo-albums' : tab === 'articles' ? '/articles/mine' : `/users/${id}/videos`; }
+function mediaPath(id, tab) { return tab === 'music' ? `/users/${id}/music?limit=6` : tab === 'photos' ? '/photos?view=profile' : tab === 'albums' ? '/photo-albums' : tab === 'articles' ? '/articles/mine' : `/users/${id}/videos`; }
 function readMedia(cache, path, force = false) {
     const old = cache.get(path);
     if (old?.pending)
@@ -136,12 +137,21 @@ function readMedia(cache, path, force = false) {
 export function ProfileMedia({ id }) {
     const [tab, setTab] = useState('music');
     const cache = useRef(new Map());
+    const [photoVersion, refreshPhotos] = useState(0);
+    useEffect(() => {
+        const uploaded = () => {
+            cache.current.delete(mediaPath(id, "photos"));
+            refreshPhotos(v => v + 1);
+        };
+        window.addEventListener(photoUploaded, uploaded);
+        return () => window.removeEventListener(photoUploaded, uploaded);
+    }, [id]);
     useEffect(() => {
         let stopped = false;
         const connection = navigator.connection;
         if (connection?.saveData || connection?.effectiveType?.includes('2g'))
             return;
-        const timer = setTimeout(() => { const paths = [...new Set(tabs.map(([key]) => mediaPath(id, key)))]; async function warm() { while (paths.length && !stopped) {
+        const timer = setTimeout(() => { const paths = [...new Set(tabs.filter(([key]) => key !== "photos").map(([key]) => mediaPath(id, key)))]; async function warm() { while (paths.length && !stopped) {
             const path = paths.shift();
             await readMedia(cache.current, path).catch(() => { });
         } } void Promise.all([warm(), warm()]); }, 300);
@@ -154,16 +164,16 @@ export function ProfileMedia({ id }) {
             " ",
             label))),
         h("div", { id: "profile-media-content", role: "tabpanel", "aria-labelledby": `profile-tab-${tab}` },
-            h(MediaContent, { key: `${id}-${tab}`, id: id, tab: tab, cache: cache.current })));
+            h(MediaContent, { key: `${id}-${tab}`, id: id, tab: tab, cache: cache.current, revision: tab === "photos" ? photoVersion : 0 })));
 }
-function MediaContent({ id, tab, cache }) {
+function MediaContent({ id, tab, cache, revision }) {
     const [current, setCurrent] = useState(null);
     const path = mediaPath(id, tab);
     const [data, setData] = useState(() => cache.get(path)?.data), [error, setError] = useState(null), [version, setVersion] = useState(0), [busy, setBusy] = useState(false);
     useEffect(() => { let active = true; setError(null); setBusy(true); readMedia(cache, path, version > 0).then(d => { if (active)
         setData(d); }, e => { if (active)
         setError(e); }).finally(() => { if (active)
-        setBusy(false); }); return () => { active = false; }; }, [path, version]);
+        setBusy(false); }); return () => { active = false; }; }, [path, version, revision]);
     const load = { data, reload: () => setVersion(v => v + 1) };
     if (!load.data)
         return error ? h("div", null,
@@ -172,7 +182,16 @@ function MediaContent({ id, tab, cache }) {
             h("span", null),
             h("span", null),
             h("span", null));
-    const items = load.data.items.filter(x => tab === 'clips' ? x.status === 'ready' && !!x.width && !!x.height && x.height > x.width && (x.duration_sec ?? Infinity) <= 60 : tab === 'videos' ? x.status === 'ready' : true).slice(0, 6);
+    let hidden = [];
+    if (tab === "photos") {
+        try {
+            const ids = JSON.parse(localStorage.getItem("sn-photo-albums-" + id) ?? "[]");
+            if (Array.isArray(ids))
+                hidden = ids;
+        }
+        catch { }
+    }
+    const items = load.data.items.filter(x => tab === "photos" ? !x.archived && !hidden.includes(x.album_id ?? 0) : tab === 'clips' ? x.status === 'ready' && !!x.width && !!x.height && x.height > x.width && (x.duration_sec ?? Infinity) <= 60 : tab === 'videos' ? x.status === 'ready' : true).slice(0, 6);
     const link = tab === 'music' ? '/music' : tab === 'photos' ? '/photos' : tab === 'albums' ? '/photos?tab=albums' : tab === 'articles' ? '/articles/new' : '/videos';
     return h("div", { class: "profile-media-body" },
         h(ErrorLine, { error: error }),

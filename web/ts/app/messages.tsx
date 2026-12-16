@@ -1,3 +1,4 @@
+import { attachmentAccept } from "./attachment-files.js";
 import { useChatDraft } from "./chatdraft.js";
 import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
 import { useChatTranslator } from "./chattranslate.js";
@@ -443,7 +444,7 @@ export function ChatPage({ id }: { id: number }) {
       {attachMenu&&<ChatDialog title="Добавить в сообщение" close={()=>setAttachMenu(false)}><div class="chat-attachment-grid">
         <AttachmentOption icon="photo" title="Фото" description="Из галереи устройства" action={()=>{photoInput.current?.click();setAttachMenu(false);}}/>
         <AttachmentOption icon="music" title="Музыка" description="Из вашей медиатеки" action={chooseMusic}/>
-        <AttachmentOption icon="file" title="Файл" description="Документ с устройства" action={()=>{docInput.current?.click();setAttachMenu(false);}}/>
+        <AttachmentOption icon="file" title="Файл" description="Фото, документ или архив" action={()=>{docInput.current?.click();setAttachMenu(false);}}/>
         {!encrypted&&cloudBox&&<AttachmentOption icon="file" title="CloudBox" description="Ссылка на файл или папку" action={()=>{setShowCloudBox(true);setAttachMenu(false)}}/>}
         <AttachmentOption icon="grid" title="Мини-приложение" description="Из каталога SocialNet" action={()=>{setMiniApps(true);setAttachMenu(false);}}/>
         <AttachmentOption icon="grid" title="Сервис" description="Раздел SocialNet" action={()=>{setServicePicker(true);setAttachMenu(false);}}/>
@@ -463,7 +464,7 @@ export function ChatPage({ id }: { id: number }) {
       {sticker&&<DraftAttachment title={sticker.title} image={sticker.url} remove={()=>setSticker(null)}/>}
       <form class="chat-form" onSubmit={send}>
         {(editing||reply)&&<div class="message-context"><strong>{editing?"Редактируемое сообщение":t("chat.replying")}</strong><p>{(editing||reply)?.body||t("chat.attachment")}</p><button type="button" aria-label="Отменить" onClick={()=>editing?cancelEdit():setReply(null)}><Icon name="close"/></button></div>}
-        <input ref={docInput} type="file" multiple hidden disabled={submitting} aria-label="Выбрать файлы" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>
+        <input ref={docInput} type="file" accept={attachmentAccept} multiple hidden disabled={submitting} aria-label="Выбрать файлы" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>
         <input ref={photoInput} type="file" multiple accept="image/png,image/jpeg,image/gif" hidden disabled={submitting} aria-label="Выбрать фотографии" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"photo",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>
         {!editing&&<button type="button" class="icon-btn" aria-label="Прикрепить" aria-haspopup="dialog" aria-expanded={attachMenu} onClick={()=>setAttachMenu(true)}><Icon name="plus"/></button>}
         <button type="button" class="icon-btn" aria-label="Стикеры" title="Стикеры" onClick={()=>setShowStickers(true)}><Icon name="sticker"/></button><MessageField value={text} onInput={input} />

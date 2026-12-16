@@ -1,3 +1,4 @@
+import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import {VideoFailure} from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
 import { usePostDraft } from "./postdraft.js";
@@ -108,6 +109,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
     setPreviews(pending.current);
   }
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [hideEnds, setHideEnds] = useState("200");
   const [poll, setPoll] = useState<PollDraft | null>(null);
@@ -140,7 +142,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
   const gpxFile = useRef<HTMLInputElement>(null);
   const friends = useLoad(() => (audience === "list" ? get<Page<UserCard>>(`/users/${me()!.id}/friends?limit=50`) : Promise.resolve(null)), [audience]);
 
-  async function addPhotos(files: FileList | null) {
+  async function addPhotos(files: FileList | File[] | null) {
     if (!files || busy) return;
     const room = Math.max(0, 10 - photos.length - pending.current.length);
     const next = Array.from(files).slice(0, room).map(file => ({
@@ -158,7 +160,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
         const item = pending.current[0];
         const signal = item.controller.signal;
         try {
-          const saved = await upload<Photo>("/media", item.file, {}, signal);
+          const saved = await uploadAttachment<Photo>("photo", item.file, { signal });
           if (!signal.aborted) setPhotos(xs => [...xs, saved]);
         } catch (e) {
           if (!signal.aborted) showActionError(e, setError, "Не удалось загрузить фото");
@@ -167,15 +169,26 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
     } finally { sendingPhotos.current = false; }
   }
 
-  async function addDocs(files: FileList | null) {
-    if (!files) return;
+  async function addFiles(files: File[]) {
+    if (!files.length || busy || uploadingDocs) return;
     setError(null);
-    for (const f of Array.from(files).slice(0, 10 - docs.length)) {
-      try {
-        const d = await upload<Doc>("/documents", f);
-        setDocs((xs) => [...xs, d]);
-      } catch (e) { showActionError(e, setError, "Не удалось загрузить файл"); }
-    }
+    const images = files.filter(isPhotoFile);
+    const documents = files.filter(f => !isPhotoFile(f));
+    const photoRoom = Math.max(0, 10 - photos.length - pending.current.length);
+    const docRoom = Math.max(0, 10 - docs.length);
+    if (images.length) void addPhotos(images);
+    if (images.length > photoRoom || documents.length > docRoom)
+      showActionError(new ApiError(400, "attachment_limit", wallText("upload.limit")), setError);
+    if (!documents.length || !docRoom) return;
+    setUploadingDocs(true);
+    try {
+      for (const f of documents.slice(0, docRoom)) {
+        try {
+          const d = await uploadAttachment<Doc>("document", f);
+          setDocs(xs => [...xs, d]);
+        } catch (e) { showActionError(e, setError, "Не удалось загрузить файл"); }
+      }
+    } finally { setUploadingDocs(false); }
   }
 
   async function addRoute(files: FileList | null) {
@@ -188,7 +201,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
 
   async function submit(e: Event) {
     e.preventDefault();
-    if (busy || pending.current.length) return;
+    if (busy || uploadingDocs || pending.current.length) return;
     setBusy(true); setError(null); setNote("");
     const body: Record<string, unknown> = { text, location:place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
     if(trial&&videos.length===1&&!when&&!communityId&&audience==="everyone")body.trial=true;
@@ -299,13 +312,13 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       <ErrorLine error={error} />
       {note && <p class="note" role="status">{note}</p>}
       {draft.status&&<p class="post-draft-hint" role="status">{draft.status}
-        {draft.needsLoad&&<button type="button" class="link" disabled={busy || previews.length > 0} onClick={draft.reload}>Загрузить версию из аккаунта</button>}
+        {draft.needsLoad&&<button type="button" class="link" disabled={busy || uploadingDocs || previews.length > 0} onClick={draft.reload}>Загрузить версию из аккаунта</button>}
       </p>}
       {livePicker && <LivePostPicker close={()=>setLivePicker(false)} choose={id=>{setText(value=>`${value.trim()}${value.trim()?"\n":""}${location.origin}/live/${id}`);setLivePicker(false);}}/>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={photos[0]?.url}/>}
       <div class="row composer-advanced" hidden={!advanced}>
-        <button type="button" class="ghost" disabled={busy || previews.length > 0 || draft.needsLoad} onClick={draft.save}>Сохранить черновик</button>
-        <button type="button" class="ghost" disabled={busy || previews.length > 0} onClick={draft.reload}>Загрузить черновик</button>
+        <button type="button" class="ghost" disabled={busy || uploadingDocs || previews.length > 0 || draft.needsLoad} onClick={draft.save}>Сохранить черновик</button>
+        <button type="button" class="ghost" disabled={busy || uploadingDocs || previews.length > 0} onClick={draft.reload}>Загрузить черновик</button>
       </div>
       {place && <div class="geo-attached"><LocationLink place={place}/><button type="button" class="link" onClick={()=>setPlace(null)}>Убрать место</button></div>}
       {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
@@ -317,11 +330,11 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
           <button type="button" class="ghost composer-attachment" title="Прикрепить трансляцию" aria-label="Прикрепить трансляцию" aria-expanded={livePicker} disabled={liveId!==null} onClick={()=>setLivePicker(!livePicker)}><Icon name="video"/><span>Эфир</span></button>
           <button type="button" class="ghost composer-attachment" title="Указать место" aria-label="Указать место" onClick={()=>setPlacePicker(true)}><Icon name="map"/></button>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/gif" multiple hidden onChange={(e) => addPhotos((e.target as HTMLInputElement).files)} />
-          <input ref={docFile} type="file" multiple hidden onChange={(e) => addDocs((e.target as HTMLInputElement).files)} />
+          <input ref={docFile} type="file" multiple hidden accept={attachmentAccept} onChange={e => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; void addFiles(files); }} />
           <input ref={gpxFile} type="file" accept=".gpx,application/gpx+xml" hidden data-kind="gpx" onChange={(e) => addRoute((e.target as HTMLInputElement).files)} />
           <button title="Фото" aria-label="Фото" type="button" class="ghost composer-attachment" onClick={() => file.current?.click()} disabled={busy || photos.length + previews.length >= 10}><Icon name="photo"/>{compact && <span>Фото</span>}</button>
           {compact && <button type="button" class="ghost composer-attachment" disabled={videos.length>=10} onClick={()=>setVideoPicker(true)}><Icon name="video"/><span>Видео</span></button>}
-          <button title="Документ" aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={docs.length >= 10}><Icon name="file"/>{compact && <span>Файл</span>}</button>
+          <button title={wallText("upload.hint")} aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={busy || uploadingDocs || (docs.length >= 10 && photos.length + previews.length >= 10)}><Icon name="file"/>{compact && <span>Файл</span>}</button>
           {compact && <button type="button" class="ghost composer-more" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Ещё <span aria-hidden="true">⌄</span></button>}
           <span class="track-pick composer-advanced" hidden={!advanced}>
             <button title="Трек GPX" aria-label="Трек GPX" type="button" class="ghost" onClick={() => gpxFile.current?.click()} disabled={routes.length >= 3}><Icon name="map"/></button>
@@ -340,7 +353,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
             </select></span>
           )}
         </div>
-        <button type="submit" class="primary" disabled={busy || previews.length > 0 || empty || (audience === "list" && picked.length === 0 && !communityId)}>
+        <button type="submit" class="primary" disabled={busy || uploadingDocs || previews.length > 0 || empty || (audience === "list" && picked.length === 0 && !communityId)}>
           {busy ? "Публикуем…" : when ? "Запланировать" : "Опубликовать"}
         </button>
       </div>

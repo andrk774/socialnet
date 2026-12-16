@@ -1,3 +1,4 @@
+import {photoUploaded} from "./attachment-files.js";
 import {me} from "./session.js";
 import {usePlayback,togglePlayback,seekPlayback,startProfileMix,queueNext,notifyPlaylistChange} from "./playback.js";
 import type {Track} from "./music.js";
@@ -9,7 +10,7 @@ import {Icon} from './shellparts.js';
 import {Video} from './posts.js';
 import {LibraryViewer,DetailedPhoto} from './libraryviewer.js';
 const tabs=[['music','music','Музыка'],['photos','photo','Фото'],['videos','video','Видео'],['albums','photo','Альбомы'],['clips','video','Клипы'],['articles','file','Статьи']];
-interface Item {id:string|number;title?:string;artist?:string;url?:string;thumb_url?:string;cover_url?:string;cover_thumb_url?:string;cover_large_url?:string;in_my_music?:boolean;hls_url?:string;mp4_url?:string;poster_url?:string;status?:string;duration_sec?:number;width?:number;height?:number;count?:number}
+interface Item {id:string|number;title?:string;artist?:string;url?:string;thumb_url?:string;cover_url?:string;cover_thumb_url?:string;cover_large_url?:string;in_my_music?:boolean;hls_url?:string;mp4_url?:string;poster_url?:string;status?:string;duration_sec?:number;width?:number;height?:number;count?:number;album_id?:number|null;archived?:boolean}
 function ProfileTrack({item,items}:{item:Item;items:Item[]}) {
  const playback=usePlayback();
  const current=playback?.id===String(item.id);
@@ -88,27 +89,40 @@ function ProfileVideo({item}:{item:Item}) {
 }
 type MediaData={items:Item[]};
 type MediaCache=Map<string,{data?:MediaData;time:number;pending?:Promise<MediaData>}>;
-function mediaPath(id:number,tab:string){return tab==='music'?`/users/${id}/music?limit=6`:tab==='photos'?'/photos?limit=6':tab==='albums'?'/photo-albums':tab==='articles'?'/articles/mine':`/users/${id}/videos`;}
+function mediaPath(id:number,tab:string){return tab==='music'?`/users/${id}/music?limit=6`:tab==='photos'?'/photos?view=profile':tab==='albums'?'/photo-albums':tab==='articles'?'/articles/mine':`/users/${id}/videos`;}
 function readMedia(cache:MediaCache,path:string,force=false):Promise<MediaData>{
  const old=cache.get(path);if(old?.pending)return old.pending;if(!force&&old?.data&&Date.now()-old.time<60000)return Promise.resolve(old.data);
  const entry=old||{time:0};const pending=get<MediaData>(path).then(data=>{entry.data={items:data.items||[]};entry.time=Date.now();return entry.data}).finally(()=>{entry.pending=undefined});entry.pending=pending;cache.set(path,entry);return pending;
 }
 export function ProfileMedia({id}:{id:number}){
  const [tab,setTab]=useState('music');const cache=useRef<MediaCache>(new Map());
+ const [photoVersion,refreshPhotos]=useState(0);
+ useEffect(()=>{
+  const uploaded=()=>{
+   cache.current.delete(mediaPath(id,"photos"));
+   refreshPhotos(v=>v+1);
+  };
+  window.addEventListener(photoUploaded,uploaded);
+  return ()=>window.removeEventListener(photoUploaded,uploaded);
+ },[id]);
  useEffect(()=>{let stopped=false;const connection=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;if(connection?.saveData||connection?.effectiveType?.includes('2g'))return;
-  const timer=setTimeout(()=>{const paths=[...new Set(tabs.map(([key])=>mediaPath(id,key)))];async function warm(){while(paths.length&&!stopped){const path=paths.shift()!;await readMedia(cache.current,path).catch(()=>{});}}void Promise.all([warm(),warm()]);},300);
+  const timer=setTimeout(()=>{const paths=[...new Set(tabs.filter(([key])=>key!=="photos").map(([key])=>mediaPath(id,key)))];async function warm(){while(paths.length&&!stopped){const path=paths.shift()!;await readMedia(cache.current,path).catch(()=>{});}}void Promise.all([warm(),warm()]);},300);
   return()=>{stopped=true;clearTimeout(timer)};
  },[id]);
  const warm=(key:string)=>{void readMedia(cache.current,mediaPath(id,key)).catch(()=>{})};
- return <section class="profile-media"><div class="profile-media-tabs" role="tablist" aria-label="Материалы профиля">{tabs.map(([key,icon,label])=><button id={`profile-tab-${key}`} role="tab" aria-selected={tab===key} aria-controls="profile-media-content" class={tab===key?'active':''} onPointerEnter={()=>warm(key)} onFocus={()=>warm(key)} onClick={()=>setTab(key)}><Icon name={icon}/> {label}</button>)}</div><div id="profile-media-content" role="tabpanel" aria-labelledby={`profile-tab-${tab}`}><MediaContent key={`${id}-${tab}`} id={id} tab={tab} cache={cache.current}/></div></section>
+ return <section class="profile-media"><div class="profile-media-tabs" role="tablist" aria-label="Материалы профиля">{tabs.map(([key,icon,label])=><button id={`profile-tab-${key}`} role="tab" aria-selected={tab===key} aria-controls="profile-media-content" class={tab===key?'active':''} onPointerEnter={()=>warm(key)} onFocus={()=>warm(key)} onClick={()=>setTab(key)}><Icon name={icon}/> {label}</button>)}</div><div id="profile-media-content" role="tabpanel" aria-labelledby={`profile-tab-${tab}`}><MediaContent key={`${id}-${tab}`} id={id} tab={tab} cache={cache.current} revision={tab==="photos"?photoVersion:0}/></div></section>
 }
-function MediaContent({id,tab,cache}:{id:number;tab:string;cache:MediaCache}){
+function MediaContent({id,tab,cache,revision}:{id:number;tab:string;cache:MediaCache;revision:number}){
  const [current,setCurrent]=useState<string|null>(null);const path=mediaPath(id,tab);
  const [data,setData]=useState<MediaData|undefined>(()=>cache.get(path)?.data),[error,setError]=useState<unknown>(null),[version,setVersion]=useState(0),[busy,setBusy]=useState(false);
- useEffect(()=>{let active=true;setError(null);setBusy(true);readMedia(cache,path,version>0).then(d=>{if(active)setData(d)},e=>{if(active)setError(e)}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[path,version]);
+ useEffect(()=>{let active=true;setError(null);setBusy(true);readMedia(cache,path,version>0).then(d=>{if(active)setData(d)},e=>{if(active)setError(e)}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[path,version,revision]);
  const load={data,reload:()=>setVersion(v=>v+1)};
  if(!load.data)return error?<div><ErrorLine error={error}/><button class="ghost" onClick={load.reload}>Повторить загрузку</button></div>:<div class="profile-media-loading" role="status" aria-label="Загружаем материалы"><span/><span/><span/></div>;
- const items=load.data.items.filter(x=>tab==='clips'?x.status==='ready'&&!!x.width&&!!x.height&&x.height>x.width&&(x.duration_sec??Infinity)<=60:tab==='videos'?x.status==='ready':true).slice(0,6);
+ let hidden:number[]=[];
+ if(tab==="photos"){
+  try{const ids=JSON.parse(localStorage.getItem("sn-photo-albums-"+id)??"[]");if(Array.isArray(ids))hidden=ids;}catch{}
+ }
+ const items=load.data.items.filter(x=>tab==="photos"?!x.archived&&!hidden.includes(x.album_id??0):tab==='clips'?x.status==='ready'&&!!x.width&&!!x.height&&x.height>x.width&&(x.duration_sec??Infinity)<=60:tab==='videos'?x.status==='ready':true).slice(0,6);
  const link=tab==='music'?'/music':tab==='photos'?'/photos':tab==='albums'?'/photos?tab=albums':tab==='articles'?'/articles/new':'/videos';
  return <div class="profile-media-body"><ErrorLine error={error}/><button type="button" class={"ghost profile-media-refresh"+(tab==="music"?" sn-refresh":"")} disabled={busy} onClick={load.reload}>{tab==="music"?<span title="Обновить" aria-label={busy?"Обновляем…":"Обновить"}>↻</span>:busy?"Обновляем…":"Обновить"}</button>{tab==='clips'&&<p class="muted">Вертикальные видео длительностью до минуты</p>}{!items.length?<div class="profile-media-empty"><p class="muted">{tab==='articles'?'Вы ещё не добавили статью':'Здесь пока нет материалов'}</p><a class="button ghost" href={link}>{tab==='articles'?'Создать статью':tab==='albums'?'Создать альбом':tab==='music'?'Добавить музыку':tab==='photos'?'Загрузить фото':'Загрузить видео'}</a></div>:<><div class={`profile-media-items ${tab}`}>{items.map(x=><article key={x.id}>{tab==='music'?<ProfileTrack item={x} items={items}/>:tab==='photos'?<button class="profile-photo-card" onClick={()=>setCurrent(String(x.id))}><img src={x.thumb_url||x.url} alt="Фотография"/></button>:tab==='albums'?<a href="/photos?tab=albums">{x.cover_url&&<img src={x.cover_url} alt=""/>}<strong>{x.title}</strong><p class="muted">{x.count??0} фото</p></a>:tab==='articles'?<a href={`/articles/${x.id}`}><strong>{x.title}</strong></a>:<ProfileVideo item={x}/>}</article>)}</div><a class="profile-media-all" href={tab==='articles'?'/articles':link}>Показать всё</a></>}{tab==='photos'&&current&&items.some(x=>String(x.id)===current)&&<LibraryViewer photo={items.find(x=>String(x.id)===current) as DetailedPhoto} index={items.findIndex(x=>String(x.id)===current)} total={items.length} album="Мои фотографии" onStep={n=>setCurrent(String(items[(items.findIndex(x=>String(x.id)===current)+n+items.length)%items.length].id))} onClose={()=>setCurrent(null)} onChanged={load.reload}/>}</div>
 }
