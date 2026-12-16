@@ -111,6 +111,34 @@
     "ru": "Имя пользователя",
     "en": "Username"
   },
+  "auth.username.example": {
+    "ru": "Например, dark774",
+    "en": "For example, dark774"
+  },
+  "auth.username.hint": {
+    "ru": "От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _.",
+    "en": "Use 3 to 32 letters A–Z, digits or underscores."
+  },
+  "auth.username.cyrillic": {
+    "ru": "В имени есть кириллица. Переключитесь на английскую раскладку и введите имя заново.",
+    "en": "The username contains Cyrillic letters. Switch to an English keyboard and retype it."
+  },
+  "auth.username.spaces": {
+    "ru": "Уберите пробелы и невидимые символы внутри имени.",
+    "en": "Remove spaces and invisible characters inside the username."
+  },
+  "auth.username.characters": {
+    "ru": "Используйте только латинские буквы, цифры и знак _.",
+    "en": "Use only letters A–Z, digits and underscores."
+  },
+  "auth.username.length": {
+    "ru": "Введите от 3 до 32 символов.",
+    "en": "Enter 3 to 32 characters."
+  },
+  "auth.username.reserved": {
+    "ru": "Это имя зарезервировано. Выберите другое.",
+    "en": "This username is reserved. Choose a different one."
+  },
   "auth.confirm": {
     "ru": "Подтвердить",
     "en": "Confirm"

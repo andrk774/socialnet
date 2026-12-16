@@ -119,6 +119,37 @@ const server=http.createServer((req,res)=>{
   await button('Войти').click();
   await button('Зарегистрироваться').click();
   await submit.waitFor();
+  // Guest signup must send the visible login, even after pasting from a profile or using autofill.
+  await page.route('**/api/v1/auth/register',r=>{
+    registrations.push(r.request().postDataJSON());
+    const field=registrations.length===4?'email':'username';
+    return r.fulfill({status:409,json:{error:{code:'conflict',message:'already registered',fields:{[field]:'taken'}}}});
+  });
+  const username=page.locator('input[autocomplete=username]');
+  await page.locator('input[autocomplete=given-name]').fill('Тест');
+  await page.locator('input[type=email]').fill('example@example.org');
+  await page.locator('input[type=password]').fill(' untouched ');
+  for(const box of await page.getByRole('checkbox').all())await box.check();
+  for(const [text,reason] of [['dаrk774','кириллиц'],['dark 774','пробел'],['dark-774','латинские'],['ab','32'],['a'.repeat(33),'32'],['bot100','зарезервировано']]){
+    await username.fill(text);
+    await submit.click();
+    assert.equal(await username.getAttribute('aria-invalid'),'true',text);
+    assert.match(await username.getAttribute('aria-describedby').then(id=>page.locator('[id="'+id+'"]').innerText()),new RegExp(reason,'i'));
+    assert.equal(await username.evaluate(el=>el===document.activeElement),true);
+    assert.equal(registrations.length,2);
+  }
+  for(const [text,expected] of [['dark774','dark774'],[' @dark774\u00a0','dark774'],['\u200bdark774\u200b','dark774'],['a_B','a_B'],['A'.repeat(32),'A'.repeat(32)]]){
+    const before=registrations.length;
+    await username.fill(text);
+    if(before===3)await username.press('Enter');else await submit.click();
+    const message=before===3?'Эта почта уже зарегистрирована.':'Это имя пользователя уже занято.';
+    await page.getByText(message,{exact:true}).waitFor();
+    assert.equal(registrations.length,before+1);
+    assert.equal(registrations.at(-1).username,expected);
+    assert.equal(registrations.at(-1).password,' untouched ');
+    assert.equal(await username.inputValue(),expected);
+    assert.notEqual(await username.getAttribute('aria-invalid'),'true');
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS: registration in picker and guest view, consent, cancel, retry, provider switch, MFA, cross-tab reload, per-owner offline route migration');
  }finally{await browser.close();server.close();}

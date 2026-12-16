@@ -1,44 +1,81 @@
 import { useNetwork } from "./network.js";
-import { tr, useLocale } from "./i18n.js";
+import { tr, translate, useLocale } from "./i18n.js";
 import { LanguagePicker } from "./localization.js";
 import { h } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { login, register, verify2FA } from "./api.js";
+import { useEffect, useId, useState } from "../vendor/preact/hooks.js";
+import { ApiError, login, register, verify2FA } from "./api.js";
 import { ConsentChecks, noConsents } from "./legal.js";
 import { ErrorLine } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
+// Accept pasted profile handles. Never transliterate look-alike letters or join two words.
+function cleanUsername(raw) {
+    return raw.replace(/^[\s\u200B-\u200F\u2060]+|[\s\u200B-\u200F\u2060]+$/gu, "").replace(/^@(?=[A-Za-z0-9_])/, "");
+}
+function usernameProblem(name) {
+    if (/\p{Script=Cyrillic}/u.test(name))
+        return "auth.username.cyrillic";
+    if (/[\s\p{Cf}]/u.test(name))
+        return "auth.username.spaces";
+    if (/[^a-zA-Z0-9_]/.test(name))
+        return "auth.username.characters";
+    if (name.length < 3 || name.length > 32)
+        return "auth.username.length";
+    if (/^bot[0-9]+$/i.test(name))
+        return "auth.username.reserved";
+    return "";
+}
 export function RegistrationForm({ onSubmit, busy, error }) {
-    const [fields, setFields] = useState({ email: "", password: "", username: "", first_name: "", last_name: "" });
     const [consents, setConsents] = useState(noConsents);
-    const field = (k) => ({
-        value: fields[k], onInput: (e) => setFields({ ...fields, [k]: e.target.value })
-    });
+    const [problem, setProblem] = useState("");
+    const [dismissed, setDismissed] = useState(null);
+    const hint = useId();
     const ready = consents.age_confirmed && consents.accept_terms && consents.pd_consent;
-    return (h("form", { class: "auth-form", onSubmit: e => {
+    const conflict = error instanceof ApiError && error.status === 409
+        ? error.fields.username ? tr("Это имя пользователя уже занято.")
+            : error.fields.email ? tr("Эта почта уже зарегистрирована.") : null
+        : null;
+    return (h("form", { class: "auth-form", onInput: () => { if (error && conflict)
+            setDismissed(error); }, onSubmit: e => {
             e.preventDefault();
-            if (ready && !busy)
-                onSubmit({ ...fields, ...consents });
+            if (!ready || busy)
+                return;
+            const input = e.currentTarget.elements.namedItem("username");
+            const username = cleanUsername(input.value);
+            input.value = username;
+            const issue = usernameProblem(username);
+            setProblem(issue);
+            if (issue) {
+                input.focus();
+                return;
+            }
+            // Read what the browser actually shows, including autofill without input events.
+            const data = new FormData(e.currentTarget);
+            const value = (key) => String(data.get(key) ?? "");
+            onSubmit({ username, first_name: value("first_name"), last_name: value("last_name"),
+                email: value("email"), password: value("password"), ...consents });
         } },
         h("fieldset", { disabled: busy },
             h("legend", { class: "sr-only" }, tr("Регистрация")),
             h("div", { class: "row" },
                 h("label", null,
                     tr("Имя"),
-                    h("input", { ...field("first_name"), autoComplete: "given-name", required: true, maxLength: 64 })),
+                    h("input", { name: "first_name", autoComplete: "given-name", required: true, maxLength: 64 })),
                 h("label", null,
                     tr("Фамилия"),
-                    h("input", { ...field("last_name"), autoComplete: "family-name", maxLength: 64 }))),
+                    h("input", { name: "last_name", autoComplete: "family-name", maxLength: 64 }))),
             h("label", null,
-                tr("Имя пользователя"),
-                h("input", { ...field("username"), autoComplete: "username", pattern: "[A-Za-z0-9_]{3,32}", required: true, title: tr("3–32 символа: латиница, цифры, _") })),
+                h("span", { id: hint + "-label" }, tr("Имя пользователя")),
+                h("input", { name: "username", autoComplete: "username", autoCapitalize: "none", autoCorrect: "off", spellcheck: false, placeholder: translate("auth.username.example"), required: true, "aria-labelledby": hint + "-label", "aria-describedby": hint, "aria-invalid": !!problem, onInput: e => { if (problem)
+                        setProblem(usernameProblem(cleanUsername(e.currentTarget.value))); }, onBlur: e => { e.currentTarget.value = cleanUsername(e.currentTarget.value); } }),
+                h("small", { id: hint, class: problem ? "error" : "muted", "aria-live": "polite" }, translate(problem || "auth.username.hint"))),
             h("label", null,
                 tr("Почта"),
-                h("input", { ...field("email"), type: "email", autoComplete: "email", required: true })),
+                h("input", { name: "email", type: "email", autoComplete: "email", required: true })),
             h("label", null,
                 tr("Пароль"),
-                h("input", { ...field("password"), type: "password", autoComplete: "new-password", minLength: 8, maxLength: 128, required: true })),
+                h("input", { name: "password", type: "password", autoComplete: "new-password", minLength: 8, maxLength: 128, required: true })),
             h(ConsentChecks, { value: consents, onChange: setConsents })),
-        h(ErrorLine, { error: error }),
+        conflict ? error !== dismissed && h("p", { class: "error", role: "alert" }, conflict) : h(ErrorLine, { error: error }),
         h("button", { class: "primary wide", disabled: busy || !ready }, tr("Создать аккаунт"))));
 }
 export function AuthPage() {
