@@ -10,7 +10,7 @@ import (
 	"net"
 	"path/filepath"
 	"slices"
-	"socialnet/rankpilot/api"
+	"socialnet/experiments/rankpilot/api"
 	"testing"
 	"time"
 )

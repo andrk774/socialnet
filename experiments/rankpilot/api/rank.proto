@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 package socialnet.rank.v1;
-option go_package = "socialnet/rankpilot/api;api";
+option go_package = "socialnet/experiments/rankpilot/api;api";
 
 service Ranker {
   rpc Order (Page) returns (OrderResult);

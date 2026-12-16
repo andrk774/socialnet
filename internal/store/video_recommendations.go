@@ -68,7 +68,10 @@ func (s *Store) rankVideoPage(ctx context.Context, viewer int64, posts []Post) (
 	}
 	// Reuse the feed's recency, popularity and source diversity rules. An
 	// entire post is demoted only after all its visible clips are familiar.
-	posts = rankRecommendedPosts(posts, signals, time.Now(), 3)
+	posts, err = s.rankRecommendedPosts(ctx, viewer, posts, signals, time.Now(), 3)
+	if err != nil {
+		return nil, err
+	}
 	for i := range posts {
 		if reason := reasons[posts[i].ID]; reason != "" {
 			posts[i].RecommendationReason = reason

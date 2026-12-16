@@ -236,7 +236,7 @@ const file_api_rank_proto_rawDesc = "" +
 	"\vOrderResult\x12\x1c\n" +
 	"\tpositions\x18\x01 \x03(\rR\tpositions2J\n" +
 	"\x06Ranker\x12@\n" +
-	"\x05Order\x12\x17.socialnet.rank.v1.Page\x1a\x1e.socialnet.rank.v1.OrderResultB\x1dZ\x1bsocialnet/rankpilot/api;apib\x06proto3"
+	"\x05Order\x12\x17.socialnet.rank.v1.Page\x1a\x1e.socialnet.rank.v1.OrderResultB)Z'socialnet/experiments/rankpilot/api;apib\x06proto3"
 
 var (
 	file_api_rank_proto_rawDescOnce sync.Once

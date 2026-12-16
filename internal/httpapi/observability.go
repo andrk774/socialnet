@@ -50,6 +50,7 @@ func (s *Server) initMetrics() {
 	}
 	reg.Gauge("socialnet_ws_connections", "Открытые WebSocket-соединения на этом экземпляре.",
 		func() float64 { return float64(s.hub.Connections()) })
+	reg.GaugeVec("socialnet_rank_pilot_pages", "Страницы рекомендаций с момента запуска API.", "result", s.store.RankStats)
 	reg.GaugeVec("socialnet_db_pool_connections", "Соединения пула PostgreSQL.", "state", s.store.PoolStats)
 	reg.GaugeVec("socialnet_queue_depth", "Ожидающие задачи и открытые тревоги.", "queue", func() map[string]float64 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

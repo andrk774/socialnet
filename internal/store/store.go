@@ -29,6 +29,7 @@ var (
 type Store struct {
 	pool   *pgxpool.Pool
 	search SearchEngine
+	pilot  *rankPilot
 }
 
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }

@@ -80,7 +80,7 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 			penalty = 12
 		}
 	}
-	return rankRecommendedPosts(posts, signals, time.Now(), penalty), nil
+	return s.rankRecommendedPosts(ctx, viewer, posts, signals, time.Now(), penalty)
 }
 
 // Expanding an experiment must not move previous participants out of it.
@@ -89,7 +89,10 @@ func recommendationBucket(viewer int64) int {
 	return int(binary.BigEndian.Uint32(sum[:4]) % 100)
 }
 
-func rankRecommendedPosts(posts []Post, signals map[int64]recommendationSignal, now time.Time, penalty int) []Post {
+func (s *Store) rankRecommendedPosts(ctx context.Context, viewer int64, posts []Post, signals map[int64]recommendationSignal, now time.Time, penalty int) ([]Post, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	scores := make(map[int64]float64, len(posts))
 	for i := range posts {
 		p := &posts[i]
@@ -120,25 +123,32 @@ func rankRecommendedPosts(posts []Post, signals map[int64]recommendationSignal, 
 		scores[p.ID] = score
 	}
 	// Soft source diversity keeps one prolific author/community from filling a page.
-	sources := map[int64]int{}
-	source := func(p Post) int64 {
-		if p.Community != nil {
-			return -p.Community.ID
+	if s.pilot != nil {
+		ordered, err := s.pilot.order(ctx, viewer, posts, scores, penalty)
+		if err != nil || ordered != nil {
+			return ordered, err
 		}
-		return p.Author.ID
 	}
+	sources := map[int64]int{}
 	for i := range posts {
 		sort.SliceStable(posts[i:], func(a, b int) bool {
 			x, y := posts[i+a], posts[i+b]
-			sx, sy := scores[x.ID]-float64(penalty*sources[source(x)]), scores[y.ID]-float64(penalty*sources[source(y)])
+			sx, sy := scores[x.ID]-float64(penalty*sources[postSource(x)]), scores[y.ID]-float64(penalty*sources[postSource(y)])
 			if sx == sy {
 				return x.ID > y.ID
 			}
 			return sx > sy
 		})
-		sources[source(posts[i])]++
+		sources[postSource(posts[i])]++
 	}
-	return posts
+	return posts, nil
+}
+
+func postSource(p Post) int64 {
+	if p.Community != nil {
+		return -p.Community.ID
+	}
+	return p.Author.ID
 }
 
 func (s *Store) HideRecommendedPost(ctx context.Context, user, post int64, hidden bool) error {

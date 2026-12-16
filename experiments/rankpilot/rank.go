@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"socialnet/rankpilot/api"
+	"socialnet/experiments/rankpilot/api"
 )
 
 const MaxPage = 100
@@ -91,6 +91,16 @@ func permutation(result *api.OrderResult, n int) bool {
 // OrderOrLocal reports whether the remote result was used. A failed worker
 // cannot add posts or drop one from the API's previously filtered selection.
 func OrderOrLocal(ctx context.Context, c api.RankerClient, p *api.Page) ([]uint32, bool, error) {
+	order, remote, err := TryOrder(ctx, c, p)
+	if err != nil || remote {
+		return order, remote, err
+	}
+	return local(p), false, nil
+}
+
+// TryOrder lets the caller keep its original ordering implementation on
+// failure. Only cancellation of the parent request or invalid input is an error.
+func TryOrder(ctx context.Context, c api.RankerClient, p *api.Page) ([]uint32, bool, error) {
 	if err := validate(p); err != nil {
 		return nil, false, err
 	}
@@ -108,5 +118,5 @@ func OrderOrLocal(ctx context.Context, c api.RankerClient, p *api.Page) ([]uint3
 			return r.Positions, true, nil
 		}
 	}
-	return local(p), false, nil
+	return nil, false, nil
 }

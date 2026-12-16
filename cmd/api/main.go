@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"socialnet/internal/antivirus"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -234,7 +235,20 @@ func run(log *slog.Logger) error {
 			log.Warn("s3 bucket check", "err", err)
 		}
 	}
-	api, err := httpapi.New(cfg, store.New(pool), log)
+	st := store.New(pool)
+	if raw := os.Getenv("SOCIALNET_RANK_PERCENT"); raw != "" && raw != "0" {
+		pct, err := strconv.Atoi(raw)
+		if err != nil {
+			return fmt.Errorf("SOCIALNET_RANK_PERCENT: %w", err)
+		}
+		conn, err := st.EnableRankPilot(os.Getenv("SOCIALNET_RANK_SOCKET"), pct)
+		if err != nil {
+			return fmt.Errorf("rank pilot: %w", err)
+		}
+		defer conn.Close()
+		log.Info("rank pilot enabled", "percent", pct)
+	}
+	api, err := httpapi.New(cfg, st, log)
 	if err != nil {
 		return err
 	}
