@@ -14,6 +14,17 @@ import (
 
 func validCallSDP(s string) bool { return len(s) > 0 && len(s) <= 64000 && strings.HasPrefix(s, "v=0") }
 
+// Browsers normally use UDP for a plain turn: URL. Advertise the same
+// endpoint over TCP as well unless the operator selected a transport.
+// Keep separate entries because some clients read urls as a single string.
+func callRelayURLs(raw string) []string {
+	urls := []string{raw}
+	if strings.HasPrefix(raw, "turn:") && !strings.Contains(raw, "?") && validICE(raw+"?transport=tcp", true) {
+		urls = append(urls, raw+"?transport=tcp")
+	}
+	return urls
+}
+
 func (s *Server) handleCallConfig(w http.ResponseWriter, r *http.Request) {
 	settings, err := s.loadTURN(r.Context())
 	if err != nil {
@@ -29,7 +40,10 @@ func (s *Server) handleCallConfig(w http.ResponseWriter, r *http.Request) {
 		username := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10) + ":" + strconv.FormatInt(userIDFrom(r.Context()), 10)
 		mac := hmac.New(sha1.New, []byte(secret))
 		mac.Write([]byte(username))
-		servers = append(servers, map[string]any{"urls": url, "username": username, "credential": base64.StdEncoding.EncodeToString(mac.Sum(nil))})
+		credential := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+		for _, relayURL := range callRelayURLs(url) {
+			servers = append(servers, map[string]any{"urls": relayURL, "username": username, "credential": credential})
+		}
 		relay = true
 	}
 	w.Header().Set("Cache-Control", "no-store")

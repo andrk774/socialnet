@@ -15,6 +15,17 @@ const problems = [];
 
 async function newUser(name, viewport = { width: 1280, height: 860 }) {
   const ctx = await browser.newContext({ viewport, locale: "ru-RU", colorScheme: "light" });
+  if (process.env.TEST_RELAY_ONLY === "1") {
+    await ctx.addInitScript(() => {
+      const Peer = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends Peer {
+        constructor(config) {
+          super({...config, iceTransportPolicy:"relay"});
+          window.callPeerForTest = this;
+        }
+      };
+    });
+  }
   const page = await ctx.newPage();
   // ответы 4xx — часть сценария (вход без cookie, бонус без почты); всё прочее,
   // включая нарушения CSP («Refused to …»), считается ошибкой
@@ -27,19 +38,20 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
   const benignAbort = (r) => r.failure()?.errorText === "net::ERR_ABORTED" && (r.url().includes("/tiles/") || r.url().endsWith("/api/v1/auth/refresh"));
   page.on("requestfailed", (r) => { if (!r.url().includes("/api/v1/ws") && !benignAbort(r)) problems.push(`${name}: failed ${r.method()} ${r.url()} ${r.failure()?.errorText}`); });
   await page.goto(base + "/");
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await page.getByRole("button", { name: "Создать аккаунт", exact: true }).click();
   await page.getByLabel("Имя", { exact: true }).fill(name === "anna" ? "Анна" : "Борис");
   await page.getByLabel("Имя пользователя").fill(name);
   await page.getByLabel("Почта").fill(`${name}@example.com`);
-  await page.getByLabel("Пароль").fill(`password-${name}`);
+  await page.locator('input[name="password"]').fill(`password-${name}`);
   // без отметок форма не отправляется: каждая обязательна и отдельна
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  const submit = page.getByRole("button", { name: "Создать аккаунт", exact: true });
+  assert.equal(await submit.isDisabled(), true, "consents are mandatory");
   assert.equal(await page.getByLabel("Текст записи",{exact:true}).count(), 0, "registered without consents");
   await page.getByLabel("Мне исполнилось 18 лет").check();
   await page.getByLabel(/Принимаю пользовательское соглашение/).check();
   await page.getByLabel(/Даю согласие на обработку/).check();
   if (name === "anna") await page.screenshot({ path: `${shots}/calls-register.png`, fullPage: true });
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  await submit.click();
   await page.getByLabel("Текст записи",{exact:true}).waitFor({state:'attached'});
   const closedComposer=page.locator('details.feed-create:not([open]) > summary');
   if(await closedComposer.count())await closedComposer.click();
@@ -62,6 +74,20 @@ try {
   for(const p of [anna.page,bob.page]) {
     await p.waitForFunction(()=>{const v=document.querySelector('.call-streams video');return v&&v.videoWidth>0&&v.currentTime>0;});
     await p.evaluate(()=>{window.testCallStreams=[...document.querySelectorAll('.call-streams video')].map(v=>v.srcObject);});
+  }
+  if (process.env.TEST_RELAY_ONLY === "1") {
+    for (const page of [anna.page,bob.page]) {
+      await page.waitForFunction(async () => {
+        const report = await window.callPeerForTest.getStats();
+        const metrics = Array.from(report.values());
+        const selected = metrics.find(r => r.type === "transport" && r.selectedCandidatePairId);
+        const pair = selected && report.get(selected.selectedCandidatePairId);
+        return pair && report.get(pair.localCandidateId)?.candidateType === "relay" &&
+          report.get(pair.remoteCandidateId)?.candidateType === "relay" &&
+          ["audio","video"].every(kind => metrics.some(r => r.type === "inbound-rtp" && r.kind === kind && r.bytesReceived > 0));
+      },null,{timeout:12000});
+    }
+    console.log("PASS bidirectional audio and video on selected relay pairs");
   }
   await anna.page.screenshot({path:`${shots}/call-connected.png`});
   await anna.page.getByRole('dialog',{name:'Звонок',exact:true}).getByRole('button',{name:'Выключить микрофон',exact:true}).click();
