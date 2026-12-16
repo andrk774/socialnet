@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,7 +42,16 @@ internal object UpdateAlerts {
     private val lastCode = "notified-" + UpdatePolicy.channel(BuildConfig.DEBUG)
     private fun prefs(c: Context) = c.getSharedPreferences(WORK, Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", true)
-    val banner = MutableStateFlow<AppRelease?>(null)
+    val prompt = MutableStateFlow<AppRelease?>(null)
+
+    @Volatile var foreground = false
+
+    @Synchronized fun later(c: Context, release: AppRelease) {
+        if (release.mandatory || !prompt.compareAndSet(release, null)) return
+        prefs(c).edit().putLong("later", release.code).putLong("since", System.currentTimeMillis()).apply()
+        displayed(c, release.code)
+        c.getSystemService(NotificationManager::class.java).cancel(WORK, ID)
+    }
 
     @Synchronized fun setEnabled(c: Context, enabled: Boolean) {
         prefs(c).edit().putBoolean("enabled", enabled).apply()
@@ -53,7 +61,7 @@ internal object UpdateAlerts {
                 cancelUniqueWork(WORK)
             }
             c.getSystemService(NotificationManager::class.java).cancel(WORK, ID)
-            banner.value = null
+            prompt.value = null
         }
     }
 
@@ -77,17 +85,19 @@ internal object UpdateAlerts {
         val manager = c.getSystemService(NotificationManager::class.java)
         if (!enabled(c)) return
         if (release == null || release.code <= BuildConfig.VERSION_CODE) {
-            banner.value = null
+            prompt.value = null
             manager.cancel(WORK, ID)
             return
         }
+        val deferred = prefs(c).getLong("later", -1L) == release.code &&
+            System.currentTimeMillis() - prefs(c).getLong("since", 0L) in 0L until 86_400_000L
+        prompt.value = release.takeUnless { deferred && !it.mandatory }
+        if (foreground || prompt.value == null) return
         if (!UpdatePolicy.shouldNotify(release.code, BuildConfig.VERSION_CODE.toLong(), prefs(c).getLong(lastCode, 0))) return
         manager.createNotificationChannel(NotificationChannel(WORK, c.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT))
         if (!manager.areNotificationsEnabled() ||
             manager.getNotificationChannel(WORK)?.importance == NotificationManager.IMPORTANCE_NONE ||
             (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
-            // The worker might run with no Activity. Count only a banner actually displayed.
-            banner.value = release
             return
         }
         val intent = PendingIntent.getActivity(c, 0, Intent(c, UpdateActivity::class.java),
@@ -99,10 +109,9 @@ internal object UpdateAlerts {
             .setContentIntent(intent).setAutoCancel(true).build()
         try {
             manager.notify(WORK, ID, notification)
-            banner.value = null
             displayed(c, release.code)
         } catch (_: SecurityException) {
-            banner.value = release
+            // The in-app prompt remains available without notification permission.
         }
     }
 }
@@ -126,23 +135,19 @@ class UpdateCheckWorker(c: Context, params: WorkerParameters) : CoroutineWorker(
     }
 }
 
-@Composable internal fun UpdateBanner() {
+@Composable internal fun UpdatePrompt() {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     if (state != Lifecycle.State.RESUMED) return
-    val release = UpdateAlerts.banner.collectAsState().value ?: return
-    val c = LocalContext.current
-    DisposableEffect(release) {
-        UpdateAlerts.displayed(c, release.code)
-        onDispose { UpdateAlerts.banner.compareAndSet(release, null) }
+    DisposableEffect(Unit) {
+        UpdateAlerts.foreground = true
+        onDispose { UpdateAlerts.foreground = false }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(modifier = Modifier.weight(1f), onClick = {
-            UpdateAlerts.banner.value = null
-            c.startActivity(Intent(c, UpdateActivity::class.java))
-        }) { Text(stringResource(R.string.update_available, release.name)) }
-        IconButton(onClick = { UpdateAlerts.banner.value = null }) {
-            Icon(Icons.Outlined.Close, stringResource(R.string.update_dismiss))
-        }
+    val release = UpdateAlerts.prompt.collectAsState().value ?: return
+    val c = LocalContext.current
+    LaunchedEffect(release) { UpdateAlerts.displayed(c, release.code) }
+    VersionDialog(release.name, release.notes, release.mandatory, { UpdateAlerts.later(c, release) }) {
+        c.startActivity(Intent(c, UpdateActivity::class.java))
+        UpdateAlerts.later(c, release)
     }
 }
 

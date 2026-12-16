@@ -30,7 +30,7 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-internal data class AppRelease(val code:Long,val name:String,val size:Long,val sha256:String,val url:String,val notes:String)
+internal data class AppRelease(val code:Long,val name:String,val size:Long,val sha256:String,val url:String,val notes:String,val mandatory:Boolean=false)
 
 internal object UpdatePolicy {
     fun channel(debug:Boolean) = if(debug) "debug" else "release"
@@ -76,8 +76,12 @@ internal class UpdateRepository(private val context:Context) {
             val json=JSONObject(bytes.toString(Charsets.UTF_8))
             check(json.getString("packageName")==context.packageName){"Обновление предназначено для другого приложения"}
             check(json.getInt("minSdk")<=Build.VERSION.SDK_INT){"Для обновления требуется более новая версия Android"}
+            val notes = json.optString("notes").trim()
+            val marker = "[обязательно]"
+            val required = json.opt("mandatory") == true || notes.startsWith(marker) ||
+                json.optLong("minSupportedVersionCode", 0L) > BuildConfig.VERSION_CODE
             AppRelease(json.getLong("versionCode"),json.getString("versionName"),json.getLong("size"),
-                json.getString("sha256"),json.getString("url"),json.optString("notes")).also{UpdatePolicy.validate(it,base)}
+                json.getString("sha256"),json.getString("url"),notes.removePrefix(marker).trim(), required).also{UpdatePolicy.validate(it,base)}
         }
     }
     fun downloaded(release:AppRelease)=File(directory,release.sha256+".apk")
