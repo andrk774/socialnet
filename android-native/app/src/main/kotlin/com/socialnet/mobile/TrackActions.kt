@@ -42,27 +42,54 @@ private fun releasePath(t: JSONObject)="/tracks/${android.net.Uri.encode(t.getSt
     HorizontalDivider(Modifier.padding(vertical=9.dp),color=Color.White.copy(alpha=.17f),thickness=.5.dp)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun TrackActions(
-    api:SocialnetApi,s:MusicSession,t:JSONObject,artistCount:Int,openArtist:()->Unit,
-    mix:()->Unit,playlist:()->Unit,navigate:(String)->Unit
-){
+internal data class TrackFeedback(val label:String,val hidden:Boolean,val enabled:Boolean,val toggle:()->Unit)
+
+@Composable internal fun rememberTrackFeedback(api:SocialnetApi,s:MusicSession,id:String):TrackFeedback {
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
-    val id=t.getString("id")
-    var release by remember(id){mutableStateOf<JSONObject?>(null)}
     var hidden by remember(id){mutableStateOf<Boolean?>(null)}
     var busy by remember(id){mutableStateOf(false)}
     var retry by remember(id){mutableIntStateOf(0)}
     var failed by remember(id){mutableStateOf(false)}
-    var confirm by remember(id){mutableStateOf(false)}
     LaunchedEffect(id,retry){
+        if(id.isBlank())return@LaunchedEffect
         failed=false
         try {
             val ids=api.request("/music/preferences",allowOffline=false).optJSONArray("hidden")
             hidden=ids!=null && (0 until ids.length()).any{ids.optString(it)==id}
         }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
     }
+    val label=when { failed->"Повторить загрузку предпочтений"; hidden==true->"Вернуть в рекомендации"; else->"Не нравится" }
+    return TrackFeedback(label,hidden==true,!busy&&(hidden!=null||failed)){
+        if(failed)retry++
+        else if(!busy && hidden!=null && s.current?.optString("id")==id){
+            val value=hidden!=true
+            busy=true
+            scope.launch {
+                try {
+                    api.update("/music/preferences/$id",JSONObject().put("hidden",value))
+                    musicPreferenceRevision.intValue++
+                    if(s.current?.optString("id")==id){
+                        hidden=value
+                        Toast.makeText(context,if(value)"Трек скрыт из рекомендаций" else "Трек возвращён в рекомендации",Toast.LENGTH_SHORT).show()
+                    }
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){Toast.makeText(context,mobileOperationError(e),Toast.LENGTH_SHORT).show()}
+                finally{busy=false}
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun TrackActions(
+    api:SocialnetApi,s:MusicSession,t:JSONObject,feedback:TrackFeedback,artistCount:Int,openArtist:()->Unit,
+    mix:()->Unit,playlist:()->Unit,navigate:(String)->Unit
+){
+    val context=LocalContext.current
+    val id=t.getString("id")
+    var release by remember(id){mutableStateOf<JSONObject?>(null)}
+    var confirm by remember(id){mutableStateOf(false)}
     LaunchedEffect(id){
         try { release=api.request(releasePath(t),allowOffline=false) }
         catch(e:CancellationException){throw e}catch(_:Exception){release=null}
@@ -102,25 +129,8 @@ private fun releasePath(t: JSONObject)="/tracks/${android.net.Uri.encode(t.getSt
                 if(downloaded)s.removeDownload(t) else s.download(t)
                 dismiss()
             }
-            TrackAction(when{failed->"Повторить загрузку предпочтений";hidden==true->"Вернуть в рекомендации";else->"Не нравится"},
-                if(hidden==true)Icons.Outlined.Undo else Icons.Outlined.ThumbDown,
-                enabled=!busy&&(hidden!=null||failed)){
-                if(failed){retry++;return@TrackAction}
-                val value=hidden!=true
-                busy=true
-                scope.launch {
-                    try {
-                        api.update("/music/preferences/$id",JSONObject().put("hidden",value))
-                        musicPreferenceRevision.intValue++
-                        if(s.current?.optString("id")==id){
-                            hidden=value
-                            Toast.makeText(context,if(value)"Трек скрыт из рекомендаций" else "Трек возвращён в рекомендации",Toast.LENGTH_SHORT).show()
-                        }
-                    }catch(e:CancellationException){throw e}
-                    catch(e:Exception){Toast.makeText(context,mobileOperationError(e),Toast.LENGTH_SHORT).show()}
-                    finally{busy=false}
-                }
-            }
+            TrackAction(feedback.label,if(feedback.hidden)Icons.Outlined.Undo else Icons.Outlined.ThumbDown,
+                enabled=feedback.enabled,click=feedback.toggle)
             TrackAction("Поделиться",Icons.Outlined.Share){shareMusic(context,t)}
             SectionRule()
             TrackAction(if(artistCount>1)"Выбрать исполнителя" else "Перейти к исполнителю",Icons.Outlined.Mic,artistCount>0,openArtist)

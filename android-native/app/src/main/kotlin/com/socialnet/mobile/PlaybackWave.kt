@@ -49,9 +49,10 @@ import kotlin.math.*
      ){change,_->change.consume();dragging=(change.position.x/size.width.coerceAtLeast(1)).coerceIn(0f,1f)}}) {
         if(visualStyle in listOf("line","glow","gradient")) {
             val center=size.height/2
-            drawLine(waveColor.copy(alpha=.22f),Offset(0f,center),Offset(size.width,center),6.dp.toPx(),StrokeCap.Round)
-            if(visualStyle=="gradient")drawLine(Brush.horizontalGradient(listOf(waveColor,Color(0xFFB49BFF),Color(0xFFFFD45B))),Offset(0f,center),Offset(size.width*fraction,center),6.dp.toPx(),StrokeCap.Round)
-            else drawLine(playedColor,Offset(0f,center),Offset(size.width*fraction,center),6.dp.toPx(),StrokeCap.Round)
+            val thickness=if(visualStyle=="line")3.dp.toPx() else 6.dp.toPx()
+            drawLine(waveColor.copy(alpha=.22f),Offset(0f,center),Offset(size.width,center),thickness,StrokeCap.Round)
+            if(visualStyle=="gradient")drawLine(Brush.horizontalGradient(listOf(waveColor,Color(0xFFB49BFF),Color(0xFFFFD45B))),Offset(0f,center),Offset(size.width*fraction,center),thickness,StrokeCap.Round)
+            else drawLine(playedColor,Offset(0f,center),Offset(size.width*fraction,center),thickness,StrokeCap.Round)
             val thumb=Offset((size.width*fraction).coerceIn(6.dp.toPx(),(size.width-6.dp.toPx()).coerceAtLeast(6.dp.toPx())),center)
             if(visualStyle=="glow")for(layer in 1..4)drawCircle(playedColor.copy(alpha=.045f),radius=(6+layer*3).dp.toPx(),center=thumb)
             drawCircle(playedColor,6.dp.toPx(),thumb)

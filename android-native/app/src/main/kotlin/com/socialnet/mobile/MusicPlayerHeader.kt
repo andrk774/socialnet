@@ -74,7 +74,8 @@ internal fun MusicPlayerHeader(session: MusicSession,onClose:()->Unit,onOutput:(
             .padding(vertical=5.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally){
             Text(output.uppercase(Locale.getDefault()),style=MaterialTheme.typography.labelSmall,
                 color=Color.White.copy(alpha=.76f),maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-            Text(session.queueTitle.ifBlank{stringResource(R.string.player_queue_source)},style=MaterialTheme.typography.titleMedium,
+            val source=session.queueTitle.ifBlank{stringResource(R.string.player_queue_source)}
+            Text(if(source==stringResource(R.string.player_saved_tracks))stringResource(R.string.player_named_playlist,source) else source,style=MaterialTheme.typography.titleMedium,
                 fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
         }
         IconButton(onClick=onShare,enabled=track!=null){
