@@ -1,4 +1,4 @@
-import { h, ComponentChildren } from "../vendor/preact/index.js";
+import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 
 export class VideoFailure extends Error {
@@ -45,28 +45,6 @@ export function MangoStatus({kind,retry,compact=false,detail}:{kind:ScreenKind;r
       {!compact&&<a href={target}>{action==="offline"?"Открыть сохранённое":action==="help"?"Помощь":action==="search"?"Поиск":"В ленту"}</a>}
     </div>
   </section>;
-}
-
-export function MangoDock({children}:{children:ComponentChildren}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const show = () => dialog.current?.showModal();
-  useEffect(()=>{
-    const key = (e:KeyboardEvent)=>{
-      if (!(e.ctrlKey||e.metaKey) || e.code!=="KeyK" || e.defaultPrevented || e.altKey || e.shiftKey ||
-          document.querySelector("dialog[open]") || (e.target as HTMLElement)?.closest?.("input,textarea,[contenteditable=true]")) return;
-      e.preventDefault(); show();
-    };
-    document.addEventListener("keydown",key);
-    return ()=>document.removeEventListener("keydown",key);
-  },[]);
-  return <div class="mango-launch">
-    <dialog class="mango-dock" ref={dialog} aria-label="Быстрый доступ" onClick={e=>{
-      if (e.target===dialog.current || (e.target as Element).closest("a")) dialog.current?.close();
-    }}>
-      <div><header><strong>Быстрый доступ</strong><button type="button" aria-label="Закрыть" onClick={()=>dialog.current?.close()}>×</button></header>
-      <nav>{children}</nav></div>
-    </dialog>
-  </div>;
 }
 
 export function MangoToast({count}:{count:number}) {

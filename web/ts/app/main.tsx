@@ -4,7 +4,7 @@ import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, translate, useLocale, loadLocale } from "./i18n.js";
-import { MangoDock, MangoStatus, MangoToast, screenFor, ScreenKind } from "./mango-ui.js";
+import { MangoStatus, MangoToast, screenFor, ScreenKind } from "./mango-ui.js";
 import {SessionScreen} from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
@@ -231,7 +231,6 @@ function Shell() {
   return (
     <div class="shell">
       <CallManager />
-      <MangoDock>{groups.flatMap(([,items])=>items).filter(([url])=>["/","/im","/music","/photos","/clips","/bookmarks","/friends","/communities","/videos","/notifications"].includes(url)).map(([url,label])=>link(url,label,"mango-shortcut"))}</MangoDock>
       <MangoToast count={notice}/>
       <header class="topbar"><div class="topbar-in">
         <a href="/" class="wordmark" aria-label={design.name+" — лента"}><span class={"brand-mark"+([...design.mark].length>1?" brand-pair":"")} aria-hidden="true">{design.mark}</span><span class="network-name">{design.name}</span></a>
@@ -246,7 +245,6 @@ function Shell() {
       </div></header>
       <div class={path === "/" || path.startsWith("/?") ? "layout layout-feed" : "layout"}>
       <nav class="sidenav" aria-label="Разделы">
-        <button type="button" class="link mango-open" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={()=>document.querySelector<HTMLDialogElement>(".mango-dock")?.showModal()}>Быстрый доступ <kbd>Ctrl K</kbd></button>
         <a href={`/u/${user.username}`} aria-label="Мой профиль" aria-current={active(`/u/${user.username}`) ? "page" : undefined}><Icon name="profile" /><span>{tr("Профиль")}</span></a>
         {groups.map(([title, items], index) => index === 0 ? (
           <section key={title} class="nav-group"><h2 class="nav-title">{title}</h2><ul>{items.map(([href,label])=><li key={href}>{link(href,label)}</li>)}</ul></section>
@@ -260,7 +258,6 @@ function Shell() {
       </nav>
       {more && (
         <div class="more-sheet" role="dialog" aria-label="Все разделы" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMore(false); }}>
-          <button class="ghost" type="button" onClick={()=>{setMore(false);document.querySelector<HTMLDialogElement>(".mango-dock")?.showModal()}}>Быстрый доступ</button>
           {groups.map(([title, items]) => (
             <section key={title}><h2 class="nav-title">{title}</h2><div class="more-grid">{items.map(([href, label]) => link(href, label, "more-item"))}</div></section>
           ))}

@@ -46,23 +46,12 @@
 .mango-compact h2 { font-size:17px }
 .mango-compact p { flex:1 1 160px; margin:0; font-size:14px }
 .mango-compact .mango-actions { margin:0 }
-.shell .mango-open { display:flex; width:100%; align-items:center; gap:6px; justify-content:space-between; font-size:13px; margin-bottom:6px }
-.mango-open kbd { border-radius:6px; border:1px solid var(--line); background:var(--surface); padding:3px; font-size:11px; white-space:nowrap }
-.mango-launch { display:contents }
-.mango-dock { padding:0; border-radius:24px; border:1px solid var(--line); color:var(--ink); background:var(--surface); box-shadow:0 12px 56px #091a3930; width:min(460px,92vw); max-height:85dvh }
-.mango-dock::backdrop { background:#08173563; backdrop-filter:blur(5px) }
-.mango-dock>div { padding:18px }
-.mango-dock header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px }
-.mango-dock nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr)); gap:8px }
-.mango-shortcut { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; position:relative; text-align:center; padding:12px 3px; color:var(--ink); background:var(--paper); border-radius:15px; text-decoration:none; font-size:13px }
-.mango-shortcut svg { width:26px; height:26px; color:var(--malachite) }
-.mango-shortcut:is(:hover,:focus-visible,[aria-current]) { background:var(--tint) }
 .mango-toast { position:fixed; z-index:90; top:calc(70px + env(safe-area-inset-top)); right:12px; display:flex; max-width:calc(100vw - 24px); padding:8px 10px; align-items:center; border:1px solid var(--line); border-radius:16px; box-shadow:0 10px 28px #12264a27; background:var(--surface) }
 .mango-toast a { color:var(--ink); padding:6px 12px; font-weight:600; text-decoration:none }
 .mango-toast a span { display:block; color:var(--malachite); font-size:13px }
-.mango-toast button,.mango-dock header button { background:none; border:0; color:inherit; font-size:22px; width:40px; height:40px; padding:0 }
+.mango-toast button { background:none; border:0; color:inherit; font-size:22px; width:40px; height:40px; padding:0 }
 @supports(backdrop-filter:blur(8px)) {
- .shell :is(.tabbar,.account-panel,.more-sheet),.mango-toast,.mango-dock { background:color-mix(in srgb,var(--surface) 91%,transparent); backdrop-filter:blur(18px) saturate(135%) }
+ .shell :is(.tabbar,.account-panel,.more-sheet),.mango-toast { background:color-mix(in srgb,var(--surface) 91%,transparent); backdrop-filter:blur(18px) saturate(135%) }
 }
 .account-panel .mango-theme:after { content:""; margin-left:auto; width:38px; height:20px; flex-shrink:0; border-radius:12px; background:radial-gradient(circle at center,#fff 6px,transparent 7px) 50% center/16px 100% no-repeat,#717d93 }
 .account-panel .mango-theme[data-mode="dark"]:after { background-position:100% center; background-color:#395fe3 }
@@ -88,10 +77,9 @@
 @keyframes mango-out { to { opacity:0; scale:.90; translate:8% 0 } }
 @media(prefers-reduced-motion:no-preference) {
  .mango-console img { animation:mango-pop .52s ease-out }
- .mango-toast,.mango-done,.mango-console code,.account-menu[open] .account-panel,.more-sheet,.mango-dock[open] { animation:mango-in .22s ease-out }
+ .mango-toast,.mango-done,.mango-console code,.account-menu[open] .account-panel,.more-sheet { animation:mango-in .22s ease-out }
  .tabbar [aria-current="page"] svg,.sidenav [aria-current="page"] svg,.tabbar .badge { animation:mango-pop .32s ease-out }
- .tabbar .tab,.sidenav a,.mango-shortcut,.mango-theme:after,.mango-actions>* { transition:background-color .2s,background-position .22s,transform .2s }
- .mango-shortcut:hover { transform:translateY(-3px) }
+ .tabbar .tab,.sidenav a,.mango-theme:after,.mango-actions>* { transition:background-color .2s,background-position .22s,transform .2s }
  .photo-year .photo-grid { perspective:1000px }
  .photo-year .photo-grid button,.album-tile { transition:transform .23s,box-shadow .23s }
  .photo-year .photo-grid button:is(:hover,:focus-visible):not([aria-pressed]),.album-tile:is(:hover,:focus-visible) {

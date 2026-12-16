@@ -4,7 +4,7 @@ import { rememberSearch } from "./searchhistory.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
 import { tr, translate, useLocale, loadLocale } from "./i18n.js";
-import { MangoDock, MangoStatus, MangoToast, screenFor } from "./mango-ui.js";
+import { MangoStatus, MangoToast, screenFor } from "./mango-ui.js";
 import { SessionScreen } from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
 import { DataProtectionPage } from "./dataprotection.js";
@@ -309,7 +309,6 @@ function Shell() {
         href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread)));
     return (h("div", { class: "shell" },
         h(CallManager, null),
-        h(MangoDock, null, groups.flatMap(([, items]) => items).filter(([url]) => ["/", "/im", "/music", "/photos", "/clips", "/bookmarks", "/friends", "/communities", "/videos", "/notifications"].includes(url)).map(([url, label]) => link(url, label, "mango-shortcut"))),
         h(MangoToast, { count: notice }),
         h("header", { class: "topbar" },
             h("div", { class: "topbar-in" },
@@ -329,9 +328,6 @@ function Shell() {
                 h(AccountMenu, { user: user }))),
         h("div", { class: path === "/" || path.startsWith("/?") ? "layout layout-feed" : "layout" },
             h("nav", { class: "sidenav", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B" },
-                h("button", { type: "button", class: "link mango-open", "aria-haspopup": "dialog", "aria-keyshortcuts": "Control+K Meta+K", onClick: () => document.querySelector(".mango-dock")?.showModal() },
-                    "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F ",
-                    h("kbd", null, "Ctrl K")),
                 h("a", { href: `/u/${user.username}`, "aria-label": "\u041C\u043E\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C", "aria-current": active(`/u/${user.username}`) ? "page" : undefined },
                     h(Icon, { name: "profile" }),
                     h("span", null, tr("Профиль"))),
@@ -351,7 +347,6 @@ function Shell() {
                 h("button", { class: more ? "tab active" : "tab", "aria-expanded": more, onClick: () => setMore(!more) }, tr("Ещё"))),
             more && (h("div", { class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
                     setMore(false); } },
-                h("button", { class: "ghost", type: "button", onClick: () => { setMore(false); document.querySelector(".mango-dock")?.showModal(); } }, "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F"),
                 groups.map(([title, items]) => (h("section", { key: title },
                     h("h2", { class: "nav-title" }, title),
                     h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),

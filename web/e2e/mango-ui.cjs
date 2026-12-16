@@ -29,7 +29,6 @@ const server=http.createServer((req,res)=>{
    const {MusicDownloads}=await import('/static/app/offlinemusic.js');
    const mount=(c,p,...kids)=>render(h(c,p,...kids),document.getElementById('test'));
    window.show=kind=>mount(m.MangoStatus,{kind,retry:()=>window.didRetry=true});
-   window.showDock=()=>mount(m.MangoDock,{},h('a',{href:'/im'},'Сообщения'));
    window.toast=()=>mount(m.MangoToast,{count:1});
    window.track=()=>mount(MusicDownloads,{userId:175,track:{id:'1',title:'Трек',artist:'Автор',url:'/track',duration_sec:3}});
    let q={rows:['A','B','C','D'],current:1};
@@ -55,9 +54,8 @@ const server=http.createServer((req,res)=>{
    }
  }
  await page.getByText('Повторить').click();assert(await page.evaluate(()=>window.didRetry));
- await page.evaluate(()=>window.showDock());await page.waitForTimeout(160);
- await page.keyboard.press('Control+k');await page.getByRole('dialog').waitFor();
- await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+ const app=fs.readFileSync(path.join(root,'app/main.js'),'utf8');
+ assert.doesNotMatch(app,/mango-open|mango-dock|MangoDock/);
  await page.evaluate(()=>window.toast());await page.getByRole('status').waitFor();await page.getByLabel('Скрыть уведомление').click();
  await page.evaluate(()=>window.queue());
  const grip=page.locator('.mango-grip').first(),target=page.locator('article').nth(3);
@@ -72,6 +70,6 @@ const server=http.createServer((req,res)=>{
  await page.getByText('Сохранено на устройстве').waitFor();
  await page.getByText('Удалить офлайн').click();await page.getByText('Офлайн-копия удалена').waitFor();
  assert.deepEqual(errors,[]);
- console.log('PASS 8 statuses, 3 viewport sizes, retry, keyboard, notification, drag, 64 queue cases, failure, progress, cache removal');
+ console.log('PASS 8 statuses, 3 viewport sizes, retry, no quick panel, notification, drag, 64 queue cases, failure, progress, cache removal');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

@@ -34,7 +34,7 @@ export function loadNetwork() {
 export function NetworkHome({ design }) {
     if (!design.home.length && !design.tagline)
         return null;
-    return h("section", { class: "network-home", "aria-label": "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F" },
+    return h("section", { class: "network-home", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0441\u0435\u0442\u0438" },
         design.tagline && h("strong", null, design.tagline),
         h("div", null, design.home.map(k => h("a", { href: "/" + k, key: k }, label(k)))));
 }

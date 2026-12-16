@@ -36,7 +36,7 @@ export function loadNetwork(){
 }
 export function NetworkHome({design}:{design:Design}){
   if(!design.home.length&&!design.tagline)return null;
-  return <section class="network-home" aria-label="Быстрый доступ">
+  return <section class="network-home" aria-label="Разделы сети">
     {design.tagline&&<strong>{design.tagline}</strong>}
     <div>{design.home.map(k=><a href={"/"+k} key={k}>{label(k)}</a>)}</div>
   </section>

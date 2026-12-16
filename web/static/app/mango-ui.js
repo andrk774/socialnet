@@ -69,31 +69,6 @@ export function MangoStatus({ kind, retry, compact = false, detail }) {
             action === "retry" || action === "offline" ? h("button", { type: "button", onClick: again }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C") : h("a", { href: "/" }, "\u0412 \u043B\u0435\u043D\u0442\u0443"),
             !compact && h("a", { href: target }, action === "offline" ? "Открыть сохранённое" : action === "help" ? "Помощь" : action === "search" ? "Поиск" : "В ленту")));
 }
-export function MangoDock({ children }) {
-    const dialog = useRef(null);
-    const show = () => dialog.current?.showModal();
-    useEffect(() => {
-        const key = (e) => {
-            if (!(e.ctrlKey || e.metaKey) || e.code !== "KeyK" || e.defaultPrevented || e.altKey || e.shiftKey ||
-                document.querySelector("dialog[open]") || e.target?.closest?.("input,textarea,[contenteditable=true]"))
-                return;
-            e.preventDefault();
-            show();
-        };
-        document.addEventListener("keydown", key);
-        return () => document.removeEventListener("keydown", key);
-    }, []);
-    return h("div", { class: "mango-launch" },
-        h("dialog", { class: "mango-dock", ref: dialog, "aria-label": "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F", onClick: e => {
-                if (e.target === dialog.current || e.target.closest("a"))
-                    dialog.current?.close();
-            } },
-            h("div", null,
-                h("header", null,
-                    h("strong", null, "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F"),
-                    h("button", { type: "button", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C", onClick: () => dialog.current?.close() }, "\u00D7")),
-                h("nav", null, children))));
-}
 export function MangoToast({ count }) {
     const [shown, setShown] = useState(false);
     useEffect(() => {
