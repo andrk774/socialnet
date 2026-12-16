@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { VideoFailure } from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
@@ -20,6 +21,7 @@ import { RouteCard, km } from "./routes.js";
 import { Avatar, Empty, ErrorLine, showActionError, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
 import { Icon } from "./shellparts.js";
+import { VideoText, useDiscussionOrder } from "./videodiscussion.js";
 import { CommentExtras, CommentMedia, emptyDraft } from "./commenttools.js";
 import { LivePostCard, LivePostPicker, livePostId } from "./livepost.js";
 const reactions = [
@@ -283,7 +285,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
     const setOpt = (i, v) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
     const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
     const liveId = livePostId(text, location.origin);
-    return (h("form", { class: `composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`, onSubmit: submit },
+    return (h("form", { ...fileDrop(addFiles, busy || uploadingDocs), class: `composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`, onSubmit: submit },
         h("div", { class: "composer-input-row" },
             compact && me() && h(Avatar, { user: me(), size: 40 }),
             h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
@@ -367,7 +369,13 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             h("button", { type: "button", class: "link", onClick: () => setPlace(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E")),
         placePicker && h(LocationPicker, { initial: place, hint: "\u041C\u0435\u0441\u0442\u043E \u0443\u0432\u0438\u0434\u044F\u0442 \u0442\u0435 \u0436\u0435 \u043B\u044E\u0434\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430 \u0437\u0430\u043F\u0438\u0441\u044C.", onClose: () => setPlacePicker(false), onSave: async (value) => { setPlace(value); setPlacePicker(false); } }),
         showCloudBox && cloudBox && h(ChatDialog, { title: "CloudBox", close: () => setShowCloudBox(false) },
-            h(CloudBoxPicker, { base: cloudBox, draft: text, limit: 10000, disabled: busy, apply: value => { setText(value); setShowCloudBox(false); } })),
+            h(CloudBoxPicker, { onPhoto: image => {
+                    if (busy || photos.length + pending.current.length >= 10)
+                        return false;
+                    void addPhotos([image]);
+                    setShowCloudBox(false);
+                    return true;
+                }, base: cloudBox, draft: text, limit: 10000, disabled: busy, apply: value => { setText(value); setShowCloudBox(false); } })),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
                 h("button", { type: "button", class: "ghost composer-attachment composer-live", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
@@ -1066,10 +1074,41 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         !manage && h(ErrorLine, { error: error })));
 }
 export function Comments({ post: p, onCount, onReport }) {
-    const roots = useLoad(() => get(`/posts/${p.id}/comments?limit=50`), [p.id]);
+    const order = useDiscussionOrder(me()?.id, p.id, !!p.discussion);
+    const roots = useLoad(order.load, [p.id]);
     const [replyTo, setReplyTo] = useState(null);
     const [text, setText] = useState("");
     const [draft, setDraft] = useState(emptyDraft);
+    const [attaching, setAttaching] = useState(false);
+    async function attachComment(selected) {
+        if (attaching || sending)
+            return;
+        const left = 10 - draft.photos.length - draft.documents.length - draft.videos.length - draft.tracks.length - Number(!!draft.personal);
+        if (selected.length > left) {
+            setError(new ApiError(400, "attachment_limit", wallText("upload.limit")));
+            return;
+        }
+        setAttaching(true);
+        setError(null);
+        try {
+            for (const f of selected) {
+                if (isPhotoFile(f)) {
+                    const photo = await uploadAttachment("photo", f);
+                    setDraft(d => ({ ...d, photos: [...d.photos, photo] }));
+                }
+                else {
+                    const doc = await uploadAttachment("document", f);
+                    setDraft(d => ({ ...d, documents: [...d.documents, doc] }));
+                }
+            }
+        }
+        catch (e) {
+            showActionError(e, setError, "Не удалось загрузить вложение");
+        }
+        finally {
+            setAttaching(false);
+        }
+    }
     const [sending, setSending] = useState(false);
     const [error, setError] = useState(null);
     const [expanded, setExpanded] = useState({});
@@ -1079,7 +1118,7 @@ export function Comments({ post: p, onCount, onReport }) {
     }
     async function send(e) {
         e.preventDefault();
-        if (sending)
+        if (sending || attaching)
             return;
         setSending(true);
         setError(null);
@@ -1105,7 +1144,16 @@ export function Comments({ post: p, onCount, onReport }) {
         }
     }
     async function remove(c) {
-        await del(`/comments/${c.id}`);
+        try {
+            await del(`/comments/${c.id}`);
+        }
+        catch (e) {
+            setError(e);
+            return;
+        }
+        if (c.id === order.pin)
+            order.toggle(c.id);
+        onCount(Math.max(0, p.comments_count - 1));
         roots.reload();
         if (c.parent_id)
             setExpanded((x) => ({ ...x, [c.parent_id]: (x[c.parent_id] ?? []).filter((r) => r.id !== c.id) }));
@@ -1132,11 +1180,13 @@ export function Comments({ post: p, onCount, onReport }) {
             c.reply_to && h("span", { class: "muted" },
                 " \u043E\u0442\u0432\u0435\u0442 ",
                 c.reply_to.first_name),
+            order.pin === c.id && h("small", { class: "video-pin-note" }, "\u0417\u0430\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u043E \u0443 \u043C\u0435\u043D\u044F"),
             h("p", null,
-                h(RichText, { text: c.text })),
+                h(VideoText, { text: c.text, video: p.discussion })),
             h(CommentMedia, { c: c }),
             h("div", { class: "comment-meta" },
                 h(Time, { iso: c.created_at }),
+                p.discussion && !c.parent_id && h("button", { class: "link", "aria-pressed": order.pin === c.id, onClick: () => order.toggle(c.id) }, order.pin === c.id ? "Открепить" : "Закрепить у меня"),
                 h("button", { class: "link", onClick: () => { setReplyTo(c); setText(`${c.author.first_name}, `); } }, "\u041E\u0442\u0432\u0435\u0442\u0438\u0442\u044C"),
                 h("button", { class: "link", title: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u043D\u0430 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044E", onClick: () => navigator.clipboard.writeText(`${location.origin}/p/${p.id}`).catch(setError) }, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
                 h("button", { class: "chip", "aria-label": "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", "aria-pressed": !!c.my_reaction, onClick: () => reactComment(c, c.my_reaction || "like") }, c.my_reaction ? h(ReactionIcon, { r: c.my_reaction, custom: [] }) : h(Heart, null)),
@@ -1151,17 +1201,20 @@ export function Comments({ post: p, onCount, onReport }) {
                 c.replies_count)),
             expanded[c.id] && h("ul", { class: "replies" }, expanded[c.id].map(one)))));
     return (h("section", { class: "comments", "aria-label": "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438" },
-        roots.error ? h(ErrorLine, { error: roots.error }) : !roots.data ? h(Loading, null) : h("ul", null, roots.data.items.map(one)),
+        p.discussion && !!roots.data?.items.length && order.controls(!!roots.data.next_cursor),
+        p.discussion && roots.data && !roots.data.items.length && !roots.error && h("p", { class: "muted" }, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043F\u0435\u0440\u0432\u044B\u043C."),
+        roots.error ? h(ErrorLine, { error: roots.error }) : !roots.data ? h(Loading, null) : h("ul", null, order.sorted(roots.data.items).map(one)),
         roots.data?.next_cursor && h("button", { class: "link", onClick: async () => { try {
                 const old = roots.data;
                 const page = await get(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);
-                roots.set({ ...page, items: [...old.items, ...page.items] });
+                roots.set({ ...page, items: [...old.items, ...page.items.filter(c => !old.items.some(x => x.id === c.id))] });
             }
             catch (e) {
                 setError(e);
             } } }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0435 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438"),
-        h(CommentExtras, { value: draft, onChange: setDraft, disabled: sending }),
-        h("form", { class: "comment-form", onSubmit: send },
+        h(CommentExtras, { value: draft, onChange: setDraft, disabled: sending || attaching }),
+        attaching && h("small", { role: "status" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F\u2026"),
+        h("form", { class: "comment-form", onSubmit: send, ...fileDrop(attachComment, sending || attaching) },
             replyTo && h("p", { class: "muted" },
                 "\u041E\u0442\u0432\u0435\u0442 \u0434\u043B\u044F ",
                 replyTo.author.first_name,
@@ -1169,7 +1222,7 @@ export function Comments({ post: p, onCount, onReport }) {
                 h("button", { type: "button", class: "link", onClick: () => setReplyTo(null) }, "\u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
             h("label", { class: "sr-only", for: `c-${p.id}` }, "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439"),
             h("input", { id: `c-${p.id}`, value: text, maxLength: 2000, placeholder: "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", onInput: (e) => setText(e.target.value) }),
-            h("button", { class: "primary", disabled: sending || (!text.trim() && !draft.sticker && !draft.personal && !draft.photos.length && !draft.tracks.length && !draft.videos.length && !draft.documents.length) }, sending ? "Отправляем…" : "Отправить")),
+            h("button", { class: "primary", disabled: sending || attaching || (!text.trim() && !draft.sticker && !draft.personal && !draft.photos.length && !draft.tracks.length && !draft.videos.length && !draft.documents.length) }, sending ? "Отправляем…" : "Отправить")),
         h(ErrorLine, { error: error })));
 }
 // Лента с подгрузкой по курсору.

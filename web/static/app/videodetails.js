@@ -2,10 +2,12 @@ import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, del } from "./api.js";
 import { Comments, ReactionUsers } from "./posts.js";
-import { Avatar, ErrorLine, RichText, Time, UserLink, useLoad } from "./ui.js";
+import { Avatar, ErrorLine, Time, UserLink, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
+import { ChapterList, FollowSource } from "./videojourney.js";
+import { VideoText } from "./videodiscussion.js";
 import { Icon } from "./shellparts.js";
-export function VideoDetails({ id, saved, saving, onSave }) {
+export function VideoDetails({ id, saved, saving, onSave, player, length }) {
     const data = useLoad(() => get(`/videos/${id}/experience`), [id]);
     const [expanded, setExpanded] = useState(false), [menu, setMenu] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(null), [note, setNote] = useState("");
     const root = useRef(null);
@@ -14,6 +16,15 @@ export function VideoDetails({ id, saved, saving, onSave }) {
     if (!data.data)
         return h(ErrorLine, { page: "video", error: data.error, retry: data.reload });
     const { video, publication: p } = data.data;
+    const discussion = player && length ? { length, seek: (time) => {
+            const el = player();
+            if (!el)
+                return;
+            el.currentTime = time;
+            el.scrollIntoView({ block: "nearest" });
+            void el.play().catch(() => setNote("Нажмите воспроизведение для просмотра с выбранной позиции."));
+        } } : undefined;
+    const description = video.description || p?.text || "";
     async function like() { if (!p || busy)
         return; setBusy(true); setError(null); try {
         const result = p.my_reaction ? await del(`/posts/${p.id}/reactions`) : await post(`/posts/${p.id}/reactions`, { reaction: "like" });
@@ -25,7 +36,7 @@ export function VideoDetails({ id, saved, saving, onSave }) {
     finally {
         setBusy(false);
     } }
-    async function share() { const url = new URL(`/videos?video=${id}`, location.origin).href; try {
+    async function share(at) { const url = new URL(`/videos?video=${id}${at === undefined ? "" : "&t=" + Math.floor(at)}`, location.origin).href; try {
         await navigator.clipboard.writeText(url);
         setNote("Ссылка скопирована");
         setMenu(false);
@@ -45,7 +56,8 @@ export function VideoDetails({ id, saved, saving, onSave }) {
                 h("div", null,
                     p.community ? h("a", { href: `/c/${p.community.slug}` },
                         h("strong", null, p.community.name)) : h(UserLink, { user: p.author }),
-                    h("a", { class: "muted", href: p.community ? `/c/${p.community.slug}` : `/u/${p.author.username}` }, "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0430\u0432\u0442\u043E\u0440\u0430"))),
+                    h("a", { class: "muted", href: p.community ? `/c/${p.community.slug}` : `/u/${p.author.username}` }, "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0430\u0432\u0442\u043E\u0440\u0430")),
+                h(FollowSource, { key: p.id, item: p })),
             h("div", { class: "video-watch-actions" },
                 p && h(Fragment, null,
                     h("button", { "aria-label": "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0432\u0438\u0434\u0435\u043E", "aria-pressed": !!p.my_reaction, disabled: busy, onClick: () => void like() },
@@ -65,10 +77,12 @@ export function VideoDetails({ id, saved, saving, onSave }) {
                     menu && h("div", { class: "video-watch-popover" },
                         h("button", { disabled: saving || saved === undefined, onClick: () => { onSave(); setMenu(false); } }, saved ? "Убрать из «Смотреть позже»" : "Смотреть позже"),
                         h("button", { onClick: () => void share() }, "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443"),
+                        player && h("button", { onClick: () => void share(player()?.currentTime) }, "\u0421\u0441\u044B\u043B\u043A\u0430 \u0441 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u043C\u043E\u043C\u0435\u043D\u0442\u0430"),
                         p && h(ReportButton, { target: { type: "post", id: p.id } }))))),
+        discussion && player && h(ChapterList, { text: description + "\n" + (p?.text ?? ""), video: discussion, player: player }),
         (video.description || p?.text) && h("div", { class: "video-watch-description" },
             h("div", { class: expanded ? "" : "video-description-collapsed" },
-                h(RichText, { text: video.description || p?.text || "" })),
+                h(VideoText, { text: description, video: discussion })),
             h("button", { class: "link", "aria-expanded": expanded, onClick: () => setExpanded(!expanded) }, expanded ? "Свернуть" : "Развернуть")),
         h(ErrorLine, { error: error }),
         h("p", { role: "status" }, note),
@@ -76,5 +90,5 @@ export function VideoDetails({ id, saved, saving, onSave }) {
             h("h3", null,
                 p.comments_count,
                 " \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432"),
-            h(Comments, { post: p, onCount: n => data.set({ ...data.data, publication: { ...p, comments_count: n } }) })));
+            h(Comments, { post: { ...p, discussion }, onCount: n => data.set({ ...data.data, publication: { ...p, comments_count: n } }) })));
 }

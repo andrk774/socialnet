@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { attachmentAccept } from "./attachment-files.js";
 import { useChatDraft } from "./chatdraft.js";
 import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
@@ -699,7 +700,10 @@ export function ChatPage({ id }) {
                     t.title)))),
             emoji && h("div", { class: "chat-emoji", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438" }, ["😀", "😂", "😊", "😍", "😮", "😢", "😡", "👍", "❤️", "🔥", "🎉", "🙏"].map(x => h("button", { onClick: () => { setText(t => t + x); setEmoji(false); } }, x))),
             sticker && h(DraftAttachment, { title: sticker.title, image: sticker.url, remove: () => setSticker(null) }),
-            h("form", { class: "chat-form", onSubmit: send },
+            h("form", { class: "chat-form", onSubmit: send, ...fileDrop(selected => {
+                    if (!sending.current)
+                        void files.add(selected, "document", [sticker, track, voice, video].filter(Boolean).length).catch(setError);
+                }, !!editing || submitting) },
                 (editing || reply) && h("div", { class: "message-context" },
                     h("strong", null, editing ? "Редактируемое сообщение" : t("chat.replying")),
                     h("p", null, (editing || reply)?.body || t("chat.attachment")),

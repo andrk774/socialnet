@@ -363,6 +363,7 @@ function App() {
   if (lp === "/forgot-password" && state !== "in") return <ForgotPasswordPage />;
   if (state === "loading") return <SessionScreen />;
   if (state==="error" && failure && lp!=="/offline") return <main class="content"><MangoStatus kind={failure} retry={()=>setAttempt(n=>n+1)}/></main>;
+  if (lp === "/assistant" && (state === "error" || (state === "out" && !navigator.onLine))) return <main class="content offline-only"><AIChatPage offlineOnly /></main>;
   if (state === "error") return <><SessionScreen error retry={() => setAttempt(n => n + 1)}/>{lp === "/offline" && <OfflinePage />}</>;
   // без сети войти нельзя, но сохранённые маршруты доступны
   if (state === "out" && (!navigator.onLine || location.pathname === "/offline")) return <main class="content offline-only"><OfflinePage /><p><a href="/">Войти</a></p></main>;

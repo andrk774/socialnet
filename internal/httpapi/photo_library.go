@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -85,19 +87,55 @@ func (s *Server) profilePhotos(ctx context.Context, owner int64) ([]store.Librar
 	return out, nil
 }
 
+// A bounded per-server cache holds only digests for immutable photo IDs.
+// Reopen first so a missing or changed object never hides another photo.
+type photoHashKey struct {
+	ID       string
+	Size     int64
+	Modified time.Time
+}
+type photoHashCache struct {
+	mu   sync.Mutex
+	sums map[photoHashKey][sha256.Size]byte
+}
+
+func (c *photoHashCache) lookup(key photoHashKey) ([sha256.Size]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	sum, ok := c.sums[key]
+	return sum, ok
+}
+func (c *photoHashCache) remember(key photoHashKey, sum [sha256.Size]byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sums == nil || len(c.sums) >= 2048 {
+		c.sums = make(map[photoHashKey][sha256.Size]byte)
+	}
+	c.sums[key] = sum
+}
+
 func (s *Server) photoDigest(p store.LibraryPhoto) ([sha256.Size]byte, bool) {
 	var digest [sha256.Size]byte
-	file, _, err := s.files.Open(p.ID, "full")
+	file, modified, err := s.files.Open(p.ID, "full")
 	if err != nil {
 		return digest, false
 	}
 	defer func() { _ = file.Close() }()
+	key := photoHashKey{p.ID, p.SizeBytes, modified}
+	if !modified.IsZero() {
+		if prev, ok := s.photoHashes.lookup(key); ok {
+			return prev, true
+		}
+	}
 	h := sha256.New()
 	n, err := io.Copy(h, file)
 	if err != nil || n != p.SizeBytes {
 		return digest, false
 	}
 	h.Sum(digest[:0])
+	if !modified.IsZero() {
+		s.photoHashes.remember(key, digest)
+	}
 	return digest, true
 }
 

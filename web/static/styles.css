@@ -2731,3 +2731,11 @@ button.tv-code{width:100%;display:flex;align-items:center;gap:12px;white-space:n
   .sn-error-popup .sn-error-card button {width:44px;flex-basis:44px;height:44px}
   .sn-access .sn-error-card {gap:8px;padding:10px}
 }
+
+[data-sn-drop] { outline: 2px dashed var(--accent, #2878ce); outline-offset: -3px; background-color: color-mix(in srgb, var(--accent, #2878ce) 8%, var(--surface,Canvas)); }
+:where(dialog[open]:not([class*="viewer"]):not([class*="fullscreen"])) { max-inline-size: min(94vw, 42rem); max-block-size: 90dvh; border-radius: 16px; overscroll-behavior: contain; }
+:where(dialog)::backdrop { background: rgb(13 25 40 / .52); }
+@media (prefers-reduced-motion: no-preference) {
+  :where(dialog[open]:not([class*="viewer"]):not([class*="fullscreen"])) { animation: sn-dialog-in .15s ease-out; }
+  @keyframes sn-dialog-in { from { opacity: 0; translate: 0 5px; } }
+}

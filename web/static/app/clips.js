@@ -4,9 +4,12 @@ import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, post, put } from "./api.js";
-import { Avatar, ErrorLine, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
+import { Avatar, ErrorLine, RichText, Time, UserLink, duration } from "./ui.js";
 import { Icon } from "./shellparts.js";
 import { Comments } from "./posts.js";
+import { FollowSource } from "./videojourney.js";
+import { FeedPreferences, reasonText } from "./feedprefs.js";
+import { me } from "./session.js";
 import { navigate, usePath } from "./router.js";
 const modes = [["all", "Для вас"], ["subscriptions", "Подписки"], ["mine", "Мои клипы"], ["search", "Поиск клипов"]];
 const count = (n) => new Intl.NumberFormat("ru", { notation: "compact", maximumFractionDigits: 1 }).format(n);
@@ -15,6 +18,7 @@ export function ClipsPage() {
     const requested = params.get("mode") ?? "all", mode = modes.some(([id]) => id === requested) ? requested : "all";
     const search = params.get("q") ?? "", [draft, setDraft] = useState(search);
     useEffect(() => setDraft(search), [search]);
+    const [revision, refresh] = useState(0);
     const navigation = h("nav", { class: "clips-tabs", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043A\u043B\u0438\u043F\u043E\u0432" }, modes.map(([id, label]) => h("a", { href: `/clips?mode=${id}`, "aria-current": mode === id ? "page" : undefined }, label)));
     return h("section", { class: "clips-page", "aria-label": "\u041A\u043B\u0438\u043F\u044B" },
         h("header", { class: "clips-header" },
@@ -29,14 +33,33 @@ export function ClipsPage() {
             h(Icon, { name: "search" }),
             h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043A\u043B\u0438\u043F\u043E\u0432", placeholder: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043A\u043B\u0438\u043F\u0430 \u0438\u043B\u0438 \u0442\u0435\u043A\u0441\u0442 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438", maxLength: 64, value: draft, onInput: e => setDraft(e.currentTarget.value) }),
             h("button", { type: "submit" }, "\u041D\u0430\u0439\u0442\u0438")),
-        h(ClipsFeed, { key: `${mode}:${search}`, mode: mode, search: search, navigation: navigation }));
+        h(ClipsFeed, { key: `${mode}:${search}:${revision}`, refresh: () => refresh(v => v + 1), mode: mode, search: search, navigation: navigation }));
 }
-function ClipsFeed({ mode, search, navigation }) {
+// Preserve the clip endpoint's visibility, duration filters and cursor. Only
+// re-order matching items within the page using the personalised video ranking.
+async function clipPage(mode, search, cursor) {
+    const before = cursor === undefined ? "" : `&before=${cursor}`;
+    const request = get(`/clips?limit=10&mode=${mode === "search" ? "all" : mode}&q=${encodeURIComponent(search)}${before}`);
+    if (mode !== "all" || search)
+        return request;
+    const [page, ranked] = await Promise.all([request, get("/video-feed?mode=recommended&limit=24" + before).catch(() => null)]);
+    if (!ranked?.items?.length)
+        return page;
+    const rank = new Map(ranked.items.map((p, i) => [p.id, { i, reason: p.recommendation_reason }]));
+    const items = page.items.map(p => ({ ...p, recommendation_reason: rank.get(p.id)?.reason }));
+    items.sort((a, b) => (rank.get(a.id)?.i ?? Infinity) - (rank.get(b.id)?.i ?? Infinity));
+    return { ...page, items };
+}
+function ClipsFeed({ mode, search, navigation, refresh }) {
     const [items, setItems] = useState([]), [cursor, setCursor] = useState(undefined);
     const [busy, setBusy] = useState(false), [error, setError] = useState(null), [muted, setMuted] = useState(true), [active, setActive] = useState("");
     const [report, setReport] = useState(null), [discussion, setDiscussion] = useState(false), [menu, setMenu] = useState(false);
     const [actionBusy, setActionBusy] = useState(false), [notice, setNotice] = useState(""), [skipped, setSkipped] = useState([]);
     const [narrow, setNarrow] = useState(() => matchMedia("(max-width:980px)").matches);
+    const settings = useRef(null), drag = useRef(null);
+    const [tuning, setTuning] = useState(false);
+    useEffect(() => { if (tuning)
+        settings.current?.showModal(); }, [tuning]);
     const root = useRef(null), loading = useRef(false), alive = useRef(true), commentsDialog = useRef(null), menuRef = useRef(null);
     const clips = items.filter(p => !skipped.includes(p.id)).flatMap(p => p.videos.map(v => ({ p, v, key: `${p.id}:${v.id}` })));
     const current = clips.find(c => c.key === active) ?? clips[0], index = clips.findIndex(c => c.key === active);
@@ -47,7 +70,7 @@ function ClipsFeed({ mode, search, navigation }) {
         setBusy(true);
         setError(null);
         try {
-            const page = await get(`/clips?limit=10&mode=${mode === "search" ? "all" : mode}&q=${encodeURIComponent(search)}${cursor === undefined ? "" : `&before=${cursor}`}`);
+            const page = await clipPage(mode, search, cursor);
             if (!alive.current)
                 return;
             setItems(old => [...old, ...page.items.filter(p => !old.some(o => o.id === p.id))]);
@@ -151,11 +174,25 @@ function ClipsFeed({ mode, search, navigation }) {
         if (!(e instanceof DOMException && e.name === "AbortError"))
             setError(e);
     } }
-    function showComments() { if (narrow)
-        setDiscussion(true);
-    else
-        document.querySelector(".clips-discussion .comment-form input")?.focus({ preventScroll: true }); }
-    const discussionBody = current && h(Comments, { key: current.p.id, post: current.p, onCount: n => update({ ...current.p, comments_count: n }), onReport: c => setReport({ type: "comment", id: c.id, text: c.text, author: c.author }) });
+    function seek(t) {
+        const v = root.current?.querySelectorAll("[data-clip] video")[Math.max(0, index)];
+        if (!v)
+            return;
+        v.currentTime = t;
+        setDiscussion(false);
+        if (!narrow)
+            void v.play().catch(() => setNotice("Для просмотра нажмите воспроизведение"));
+    }
+    function showComments() {
+        if (narrow) {
+            setDiscussion(true);
+            return;
+        }
+        const input = document.querySelector(".clips-discussion .comment-form input");
+        input?.focus({ preventScroll: true });
+        input?.scrollIntoView({ block: "nearest" });
+    }
+    const discussionBody = current && h(Comments, { key: current.p.id, post: { ...current.p, discussion: { length: current.v.duration_sec, seek } }, onCount: n => update({ ...current.p, comments_count: n }), onReport: c => setReport({ type: "comment", id: c.id, text: c.text, author: c.author }) });
     return h(Fragment, null,
         h("div", { class: "clips-workspace" },
             h("div", { class: "clips-viewer" },
@@ -164,11 +201,12 @@ function ClipsFeed({ mode, search, navigation }) {
                         e.preventDefault();
                         step(e.key === "ArrowDown" ? 1 : -1);
                     } } },
-                    clips.map(({ p, v, key }) => h(Clip, { key: key, clipKey: key, item: p, video: v, active: active === key && !report && !(narrow && discussion), muted: muted })),
+                    clips.map(({ p, v, key }) => h(Clip, { key: key, clipKey: key, item: p, video: v, active: active === key && !report && !tuning && !(narrow && discussion), muted: muted })),
                     h("div", { class: "clips-end", role: "status" },
                         h(Icon, { name: "clips" }),
                         h("strong", null, busy ? "Загружаем клипы…" : !clips.length ? mode === "mine" ? "Ваши клипы будут здесь" : mode === "subscriptions" ? "Пока нет клипов от подписок" : search ? "Клипы не найдены" : "Пока нет клипов" : "Вы посмотрели доступные клипы"),
-                        !busy && !clips.length && h("p", null, mode === "mine" ? "Загрузите видео до 3 минут и опубликуйте его в записи." : "Попробуйте другую вкладку или загляните позже."),
+                        !busy && !clips.length && h("p", null, mode === "mine" ? "Загрузите видео до 3 минут и опубликуйте его в записи." : "Откройте «Для вас» или подпишитесь на авторов и сообщества."),
+                        !busy && !clips.length && mode === "subscriptions" && h("a", { href: "/clips?mode=all" }, "\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
                         h(ErrorLine, { error: error }),
                         !busy && cursor !== null && h("button", { onClick: () => void more() }, error ? "Повторить" : "Загрузить ещё"))),
                 current && h("aside", { class: "clip-actions", "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u043A\u043B\u0438\u043F\u043E\u043C" },
@@ -201,6 +239,12 @@ function ClipsFeed({ mode, search, navigation }) {
                                 h("a", { href: `/p/${current.p.id}` },
                                     h(Icon, { name: "feed" }),
                                     "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044E"),
+                                h("button", { onClick: () => navigate(`/videos?video=${current.v.id}`) },
+                                    h(Icon, { name: "video" }),
+                                    "\u0422\u0435\u043A\u0441\u0442 \u0438 \u0418\u0418-\u043F\u0435\u0440\u0435\u0441\u043A\u0430\u0437"),
+                                mode === "all" && h("button", { onClick: () => { setTuning(true); setMenu(false); } },
+                                    h(Icon, { name: "settings" }),
+                                    "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
                                 h("button", { class: "danger", onClick: () => { setReport({ type: "post", id: current.p.id, text: current.p.text || current.v.title, author: current.p.author }); setMenu(false); } },
                                     h(Icon, { name: "shield" }),
                                     "\u041F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C\u0441\u044F")))),
@@ -229,29 +273,29 @@ function ClipsFeed({ mode, search, navigation }) {
             h("button", { "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => setNotice("") },
                 h(Icon, { name: "close" }))),
         !!clips.length && h(ErrorLine, { error: error }),
+        h("dialog", { class: "clips-settings", ref: settings, "aria-label": "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438 \u043A\u043B\u0438\u043F\u043E\u0432", onClose: () => setTuning(false) },
+            h("header", null,
+                h("h2", null, "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438 \u043A\u043B\u0438\u043F\u043E\u0432"),
+                h("button", { "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438", onClick: () => settings.current?.close() },
+                    h(Icon, { name: "close" }))),
+            h("p", { class: "muted" }, "\u0414\u043B\u044F \u043F\u043E\u0434\u0431\u043E\u0440\u0430 \u0432\u0438\u0434\u0435\u043E \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B, \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438, \u0438\u0441\u0442\u043E\u0440\u0438\u044F \u0438 \u00AB\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u043F\u043E\u0437\u0436\u0435\u00BB. \u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043E\u0431\u0449\u0438\u0435 \u0441 \u043B\u0435\u043D\u0442\u043E\u0439."),
+            tuning && current && h(FeedPreferences, { source: current.p, onSaved: refresh })),
         h("dialog", { class: "clips-comments-dialog", ref: commentsDialog, "aria-label": "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u043A \u043A\u043B\u0438\u043F\u0443", onClose: () => setDiscussion(false), onClick: e => { if (e.target === e.currentTarget)
                 setDiscussion(false); } },
-            h("header", null,
-                h("h2", null, "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438"),
+            h("header", { onPointerDown: e => { if (e.target.closest("button"))
+                    return; drag.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }, onPointerMove: e => { if (drag.current !== null && commentsDialog.current)
+                    commentsDialog.current.style.transform = `translateY(${Math.max(0, e.clientY - drag.current)}px)`; }, onPointerCancel: () => { drag.current = null; commentsDialog.current?.style.removeProperty("transform"); }, onPointerUp: e => { if (drag.current !== null && e.clientY - drag.current > 76)
+                    setDiscussion(false); drag.current = null; commentsDialog.current?.style.removeProperty("transform"); } },
+                h("h2", null,
+                    "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u00B7 ",
+                    count(current?.p.comments_count ?? 0)),
                 h("button", { "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438", onClick: () => setDiscussion(false) },
                     h(Icon, { name: "close" }))),
             narrow && discussion && discussionBody),
         report && h(ClipReport, { target: report, close: () => setReport(null) }));
 }
 function ClipAuthor({ item, video }) {
-    const [expanded, setExpanded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(null);
-    const community = useLoad(() => item.community ? get(`/communities/${item.community.id}`) : Promise.resolve(null), [item.community?.id]);
-    async function join() { if (!item.community || busy)
-        return; setBusy(true); try {
-        await post(`/communities/${item.community.id}/join`);
-        community.reload();
-    }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        setBusy(false);
-    } }
+    const [expanded, setExpanded] = useState(false);
     return h("section", { class: "clip-author-panel" },
         h("div", { class: "clip-author-line" },
             h("a", { href: item.community ? `/c/${item.community.slug}` : `/u/${item.author.username}` },
@@ -259,8 +303,10 @@ function ClipAuthor({ item, video }) {
             h("div", null,
                 item.community ? h("a", { href: `/c/${item.community.slug}` },
                     h("strong", null, item.community.name)) : h(UserLink, { user: item.author }),
-                h("span", { class: "muted" }, item.community && community.data ? `${count(community.data.members_count)} участников` : `@${item.author.username}`)),
-            item.community && community.data && !community.data.my_role && community.data.visibility === "open" && h("button", { disabled: busy, onClick: () => void join() }, "\u041F\u043E\u0434\u043F\u0438\u0441\u0430\u0442\u044C\u0441\u044F")),
+                h("span", { class: "muted" },
+                    "@",
+                    item.community?.slug ?? item.author.username)),
+            h(FollowSource, { item: item })),
         h("div", { class: `clip-description ${expanded ? "expanded" : ""}` },
             h(RichText, { text: item.text || video.title })),
         (item.text || video.title).length > 100 && h("button", { class: "link", onClick: () => setExpanded(v => !v) }, expanded ? "Свернуть" : "Ещё"),
@@ -270,7 +316,7 @@ function ClipAuthor({ item, video }) {
             h("span", null,
                 count(video.views ?? 0),
                 " \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432")),
-        h(ErrorLine, { error: error || community.error }));
+        item.recommendation_reason && h("small", { class: "clip-reason" }, reasonText(item.recommendation_reason)));
 }
 function Clip({ item, video, active, muted, clipKey }) {
     const ref = useRef(null), viewed = useRef(false), reported = useRef(0);
@@ -346,6 +392,8 @@ function Clip({ item, video, active, muted, clipKey }) {
     }, [active]);
     const nativeHLS = !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
     const src = nativeHLS && video.hls_url ? video.hls_url : video.mp4_url;
+    const own = item.author.id === me()?.id;
+    const attached = item.tracks?.[0];
     function toggle() { const v = ref.current; if (!v || !active)
         return; if (v.paused)
         void v.play().catch(() => setNote("Не удалось воспроизвести видео"));
@@ -373,9 +421,14 @@ function Clip({ item, video, active, muted, clipKey }) {
                 h(Avatar, { user: item.author, size: 32 }),
                 h("strong", null, item.community?.name ?? fullName(item.author))),
             h("p", null, item.text || video.title),
-            h("span", { class: "clip-sound-label" },
+            h("div", { class: "clip-sound-label" },
                 h(Icon, { name: "music" }),
-                "\u0417\u0432\u0443\u043A \u043A\u043B\u0438\u043F\u0430"),
+                own && video.mp4_url && h("a", { href: `/videos?tab=mine&remix=${video.id}` }, "\u0420\u0435\u043C\u0438\u043A\u0441 \u0438 \u0437\u0432\u0443\u043A"),
+                attached && h("a", { href: `/videos?tab=mine&track=${attached.id}`, title: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C \u0442\u0440\u0435\u043A \u0438\u0437 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438" },
+                    attached.artist,
+                    " \u00B7 ",
+                    attached.title),
+                !attached && !(own && video.mp4_url) && h("span", null, "\u0417\u0432\u0443\u043A \u043A\u043B\u0438\u043F\u0430")),
             (note || !src) && h("p", { class: "clip-playback-note", role: "status" },
                 note || "Видео ещё не готово для этого браузера",
                 " ",

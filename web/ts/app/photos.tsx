@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { SharedAlbums } from "./shared-albums.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -68,7 +69,7 @@ export function PhotosPage() {
     try {const a=await post<Album>("/photo-albums",{title});setTitle("");creator.current?.close();setTab("photos");setAlbum(a.id);setSelected([]);reload();}catch(e){setError(e);}finally{setBusy(false);}
   }
   const years=[...new Set(visible.map(p=>new Date(p.created_at).getFullYear()))];
-  return <section class="photo-library">
+  return <section class="photo-library" {...fileDrop(files, busy || selecting || tab==="archive")}>
     <header class="library-panel"><h1>Мои фотографии</h1><a class="geo-entry" href="/search/geo"><Icon name="map"/> Поиск на карте</a><div class="library-toolbar">
       <nav class="library-tabs" aria-label="Фотографии"><button aria-pressed={tab==="photos"} onClick={()=>switchTab("photos")}>Фото</button><button aria-pressed={tab==="albums"} onClick={()=>switchTab("albums")}>Альбомы</button>{tab==="archive"&&<button aria-pressed="true">Архив</button>}</nav>
       <div class="library-actions photo-actions"><button class="primary" disabled={busy} onClick={()=>input.current?.click()}><Icon name="photo"/>Загрузить фото</button>

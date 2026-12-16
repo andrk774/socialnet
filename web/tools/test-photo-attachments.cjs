@@ -83,6 +83,24 @@ async function check(browser,width){
  const popup=q('.sn-error-popup');await popup.waitFor();
  assert.match(await popup.innerText(),/Проверьте формат/);
  assert.doesNotMatch(await popup.innerText(),/supported:/);
+ const dispatch=async(kind,file)=>q('.composer textarea').evaluate((el,[kind,file])=>{
+   const dt=new DataTransfer();
+   if(file)dt.items.add(new File(['x'],'capture.png',{type:'image/png'}));
+   else dt.setData('text/plain','body');
+   const event=kind==='paste'?new ClipboardEvent(kind,{bubbles:true,cancelable:true,clipboardData:dt}):new DragEvent(kind,{bubbles:true,cancelable:true,dataTransfer:dt});
+   el.dispatchEvent(event);return event.defaultPrevented;
+ },[kind,file]);
+ assert.equal(await dispatch('paste',false),false);
+ assert.equal(await dispatch('paste',true),true);
+ await q('.sn-photo-pending img').waitFor();
+ await q('.sn-photo-pending').waitFor({state:'detached'});
+ assert.equal(await dispatch('dragover',true),true);
+ assert.equal(await page.locator('[data-sn-drop]').count(),1);
+ assert.equal(await dispatch('drop',true),true);
+ await q('.sn-photo-pending img').waitFor();
+ await q('.sn-photo-pending').waitFor({state:'detached'});
+ assert.equal(await page.locator('[data-sn-drop]').count(),0);
+ assert.equal(await page.locator('.composer-photos li').count(),2);
  assert.deepEqual(errors,[]);
  await page.close();
  console.log('PASS',width,'mixed post, preview refresh, hidden album, comment, private photo, localized error');

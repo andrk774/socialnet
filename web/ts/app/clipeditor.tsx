@@ -1,30 +1,52 @@
 import {h} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {get,post,PostVideo} from "./api.js";
+import {mixSound,supportsSoundMix} from "./clipaudio.js";
+import {usePath} from "./router.js";
 import type {Track} from "./music.js";
 import {useLoad,Loading,ErrorLine,duration} from "./ui.js";
 
-type Source=PostVideo&{status:string};
+type Source=PostVideo&{status:string;owner_id:number};
 const layouts=[["soundtrack","Музыка из каталога"],["duet","Дуэт рядом"],["reaction","Видеореакция"]];
 export function ClipEditor({userId}:{userId:number}){
- const [open,show]=useState(false);
- return <details class="clip-workshop" onToggle={e=>show(e.currentTarget.open)}>
+ const params=new URLSearchParams(usePath().split("?")[1]??"");
+ const id=(key:string)=>/^[a-f0-9-]{36}$/i.test(params.get(key)??"")?params.get(key)!:"";
+ const remix=id("remix"),track=id("track");
+ const [open,show]=useState(!!(remix||track));
+ return <details class="clip-workshop" open={open} onToggle={e=>show(e.currentTarget.open)}>
  <summary>Создать клип · Музыка, дуэт или видеореакция</summary>
- {open&&<MixForm userId={userId}/>}</details>
+ {open&&<MixForm userId={userId} remix={remix} initialTrack={track}/>}</details>
 }
-function MixForm({userId}:{userId:number}){
- const sources=useLoad(()=>Promise.all([get<{items:Source[]}>(`/users/${userId}/videos`),get<{items:Track[]}>("/music/catalog")]),[userId]);
- const [layout,choose]=useState("soundtrack"),[base,select]=useState(""),[second,pair]=useState(""),[track,song]=useState("");
+function MixForm({userId,remix,initialTrack}:{userId:number;remix:string;initialTrack:string}){
+ const sources=useLoad(async()=>{
+   const [library,catalog,extra]=await Promise.all([
+     get<{items:Source[]}>(`/users/${userId}/videos?limit=50`),
+     get<{items:Track[]}>("/music/catalog"),
+     initialTrack?get<Track>(`/tracks/${initialTrack}`).catch(()=>null):null
+   ]);
+   if(remix&&!library.items.some(item=>item.id===remix)){
+     const clip=await get<Source>(`/videos/${remix}`).catch(()=>null);
+     if(clip?.owner_id===userId)library.items.unshift(clip);
+   }
+   return {library,catalog,extra};
+ },[userId,initialTrack,remix]);
+ const [layout,choose]=useState(remix?"duet":"soundtrack"),[base,select]=useState(""),[second,pair]=useState(remix),[track,song]=useState(initialTrack);
  const [start,begin]=useState(0),[end,until]=useState(10),[offset,seek]=useState(0);
  const [busy,wait]=useState(false),[error,fail]=useState<unknown>(null),[saved,done]=useState("");
  const main=useRef<HTMLVideoElement>(null),other=useRef<HTMLVideoElement>(null),audio=useRef<HTMLAudioElement>(null);
- const videos=sources.data?.[0].items.filter(v=>v.status==="ready"&&!!v.mp4_url&&v.duration_sec>0)??[];
- const tracks=sources.data?.[1].items??[];
- const a=videos.find(v=>v.id===base),b=layout==="soundtrack"?null:videos.find(v=>v.id===second),music=tracks.find(t=>t.id===track);
- const length=end-start,max=Math.min(180,(a?.duration_sec??0)-start,b?.duration_sec??180,(music?.duration_sec??180)-offset);
+ const videos=sources.data?.library.items.filter(v=>v.status==="ready"&&!!v.mp4_url&&v.duration_sec>0)??[];
+ const catalog=sources.data?.catalog.items??[],extra=sources.data?.extra;
+ const tracks=extra?.id&&!catalog.some(t=>t.id===extra.id)?[extra,...catalog]:catalog;
+ const local=layout==="original";
+ const [download,setDownload]=useState(""),[warning,setWarning]=useState("");
+ const recording=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{if(download)URL.revokeObjectURL(download)},[download]);
+ useEffect(()=>()=>{recording.current?.abort()},[]);
+ const a=videos.find(v=>v.id===base),b=layout==="soundtrack"?null:videos.find(v=>v.id===second),music=local?null:tracks.find(t=>t.id===track);
+ const length=end-start,max=Math.min(180,(a?.duration_sec??0)-start,b?.duration_sec??180,music?music.duration_sec-offset:180);
  const ready=a&&length>0&&length<=max&&(layout==="soundtrack"?!!music:!!b);
  function stop(){main.current?.pause();other.current?.pause();audio.current?.pause()}
- useEffect(()=>{stop();fail(null);done("")},[layout,base,second,track,start,end,offset]);
+ useEffect(()=>{stop();fail(null);done("");setWarning("");setDownload("")},[layout,base,second,track,start,end,offset]);
  async function preview(){
   const el=main.current;
   if(!el||!ready)return;
@@ -40,7 +62,19 @@ function MixForm({userId}:{userId:number}){
   if(!ready||busy)return;
   stop();fail(null);wait(true);
   try{
-   const result=await post<{id:string}>(`/videos/${base}/edit-media`,{action:"compose",layout,start,end,second_video:b?.id??"",track,music_start:music?offset:0});
+   if(local){
+     if(!main.current||!other.current)return;
+     const controller=new AbortController();
+     recording.current=controller;
+     setWarning("");
+     try{
+       const blob=await mixSound(main.current,other.current,start,end,controller.signal);
+       if(!controller.signal.aborted)setDownload(URL.createObjectURL(blob));
+     }catch(e){if(!controller.signal.aborted)setWarning(e instanceof Error?e.message:"Не удалось записать клип")}
+     finally{recording.current=null}
+     return;
+   }
+   const result=await post<{id:string}>(`/videos/${base}/edit-media`,{action:"compose",layout,start,end,second_video:b?.id??"",track:music?.id??"",music_start:music?offset:0});
    done(result.id);
   }catch(e){fail(e)}finally{wait(false)}
  }
@@ -48,28 +82,33 @@ function MixForm({userId}:{userId:number}){
  if(!sources.data)return <Loading/>;
  return <form onSubmit={e=>{e.preventDefault();void create()}}>
  <p>Выберите готовые ролики из своей видеотеки. Вторая запись начнётся с нуля. Трек из каталога заменит исходный звук.</p>
+ {remix&&!videos.some(v=>v.id===remix)&&<p role="status">Исходный клип недоступен для монтажа в вашей видеотеке. Выберите другой.</p>}
+ {initialTrack&&!tracks.some(t=>t.id===initialTrack)&&<p role="status">Исходный трек недоступен. Выберите другой.</p>}
  <button type="button" class="ghost" disabled={busy} onClick={sources.reload}>Обновить список</button>
  {!videos.length?<p>Сначала загрузите видео ниже и дождитесь обработки.</p>:<fieldset disabled={busy}>
- <label>Монтаж<select value={layout} onChange={e=>choose(e.currentTarget.value)}>{layouts.map(([id,label])=><option value={id}>{label}</option>)}</select></label>
- <label>Основное видео<select required value={base} onChange={e=>{const id=e.currentTarget.value;select(id);pair("");begin(0);until(Math.min(10,videos.find(v=>v.id===id)?.duration_sec??10))}}>
+ <label>Монтаж<select value={layout} onChange={e=>choose(e.currentTarget.value)}>{supportsSoundMix()&&<option value="original">Звук из своего клипа</option>}{layouts.map(([id,label])=><option value={id}>{label}</option>)}</select></label>
+ <label>Основное видео<select required value={base} onChange={e=>{const id=e.currentTarget.value;select(id);if(second===id)pair("");begin(0);until(Math.min(10,videos.find(v=>v.id===id)?.duration_sec??10,b?.duration_sec??180,music?.duration_sec??180))}}>
  <option value="">Выберите ролик</option>{videos.map(v=><option value={v.id}>{v.title} · {duration(v.duration_sec)}</option>)}</select></label>
- {layout!=="soundtrack"&&<label>Второе видео<select required value={second} onChange={e=>pair(e.currentTarget.value)}>
+ {layout!=="soundtrack"&&<label>{local?"Клип со звуком":"Второе видео"}<select required value={second} onChange={e=>pair(e.currentTarget.value)}>
  <option value="">Выберите второй ролик</option>{videos.filter(v=>v.id!==base).map(v=><option value={v.id}>{v.title} · {duration(v.duration_sec)}</option>)}</select></label>}
- <label>Музыка<select required={layout==="soundtrack"} value={track} onChange={e=>{song(e.currentTarget.value);seek(0)}}>
- <option value="">{layout==="soundtrack"?"Выберите трек":"Звук двух роликов"}</option>{tracks.map(t=><option value={t.id}>{t.artist} · {t.title} · {duration(t.duration_sec)}</option>)}</select></label>
+ {!local&&<label>Музыка<select required={layout==="soundtrack"} value={track} onChange={e=>{song(e.currentTarget.value);seek(0)}}>
+ <option value="">{layout==="soundtrack"?"Выберите трек":"Звук двух роликов"}</option>{tracks.map(t=><option value={t.id}>{t.artist} · {t.title} · {duration(t.duration_sec)}</option>)}</select></label>}
  <div class="row"><label>Начало, с<input required type="number" min="0" step=".1" max={a?.duration_sec} value={start} onInput={e=>begin(+e.currentTarget.value)}/></label>
  <label>Конец, с<input required type="number" min=".1" step=".1" max={a?.duration_sec} value={end} onInput={e=>until(+e.currentTarget.value)}/></label>
  {music&&<label>Трек с позиции, с<input required type="number" min="0" step=".1" max={Math.min(1800,music.duration_sec)} value={offset} onInput={e=>seek(+e.currentTarget.value)}/></label>}</div>
  {a&&<div class={"clip-composition "+layout}>
- <video playsInline muted={!!music} ref={main} preload="none" src={a.mp4_url} poster={a.poster_url} onTimeUpdate={e=>{if(e.currentTarget.currentTime>=end)stop()}} onEnded={stop}/>
+ <video playsInline muted={!!music||local} ref={main} preload="none" src={a.mp4_url} poster={a.poster_url} onTimeUpdate={e=>{if(!recording.current&&e.currentTarget.currentTime>=end)stop()}} onEnded={()=>{if(!recording.current)stop()}}/>
  {b&&<video playsInline muted={!!music} ref={other} preload="none" src={b.mp4_url} poster={b.poster_url}/>}
  {music&&<audio ref={audio} preload="none" src={music.url}/>}</div>}
  {a&&(length<=0||length>max)&&<p role="status">Выберите отрезок от 0,1 до {Math.max(0,max).toFixed(1)} с. Предел клипа — 180 секунд.</p>}
- <p class="muted">Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки.</p>
+ <p class="muted">{local?"Второй клип заменит звук первого. Во время записи держите вкладку открытой. Файл WebM останется на устройстве. Его можно загрузить в видеотеку ниже.":"Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки."}</p>
  <div class="row"><button class="ghost" type="button" disabled={!ready} onClick={()=>void preview()}>Просмотр</button>
  <button class="ghost" type="button" onClick={stop}>Стоп</button>
- <button class="primary" disabled={!ready||!!saved}>{busy?"Монтируем…":"Создать клип"}</button></div>
+ <button class="primary" disabled={!ready||!!saved}>{busy?"Монтируем…":local?"Записать ремикс":"Создать клип"}</button></div>
  </fieldset>}
+ {busy&&local&&<button class="ghost" type="button" onClick={()=>{recording.current?.abort();stop()}}>Отменить запись</button>}
+ {warning&&<p role="alert">{warning}</p>}
+ {download&&<a class="primary" href={download} download="remix.webm">Скачать ремикс</a>}
  {saved&&<p role="status">Клип отправлен на обработку. <a href={`/videos?tab=mine&video=${saved}`}>Открыть после обработки</a></p>}
  <ErrorLine error={error}/></form>;
 }

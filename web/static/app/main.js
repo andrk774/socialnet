@@ -484,6 +484,9 @@ function App() {
     if (state === "error" && failure && lp !== "/offline")
         return h("main", { class: "content" },
             h(MangoStatus, { kind: failure, retry: () => setAttempt(n => n + 1) }));
+    if (lp === "/assistant" && (state === "error" || (state === "out" && !navigator.onLine)))
+        return h("main", { class: "content offline-only" },
+            h(AIChatPage, { offlineOnly: true }));
     if (state === "error")
         return h(Fragment, null,
             h(SessionScreen, { error: true, retry: () => setAttempt(n => n + 1) }),

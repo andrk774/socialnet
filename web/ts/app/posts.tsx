@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import {VideoFailure} from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
@@ -20,6 +21,7 @@ import { RouteCard, km } from "./routes.js";
 import { Avatar, Empty, ErrorLine, showActionError, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
 import { Icon } from "./shellparts.js";
+import {VideoDiscussion,VideoText,useDiscussionOrder} from "./videodiscussion.js";
 import { CommentExtras, CommentMedia, emptyDraft } from "./commenttools.js";
 import { LivePostCard, LivePostPicker, livePostId } from "./livepost.js";
 
@@ -225,7 +227,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
   const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
   const liveId = livePostId(text, location.origin);
   return (
-    <form class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
+    <form {...fileDrop(addFiles, busy || uploadingDocs)} class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
       <div class="composer-input-row">{compact && me() && <Avatar user={me()!} size={40} />}
       <label class="sr-only" for="composer-text">Текст записи</label>
       <textarea id="composer-text" disabled={busy} placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
@@ -323,7 +325,10 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       {place && <div class="geo-attached"><LocationLink place={place}/><button type="button" class="link" onClick={()=>setPlace(null)}>Убрать место</button></div>}
       {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
       {showCloudBox&&cloudBox&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)}>
-        <CloudBoxPicker base={cloudBox} draft={text} limit={10000} disabled={busy} apply={value=>{setText(value);setShowCloudBox(false)}}/>
+        <CloudBoxPicker onPhoto={image=>{
+          if(busy || photos.length + pending.current.length >= 10) return false;
+          void addPhotos([image]);setShowCloudBox(false);return true;
+        }} base={cloudBox} draft={text} limit={10000} disabled={busy} apply={value=>{setText(value);setShowCloudBox(false)}}/>
       </ChatDialog>}
       <div class="composer-bar">
         <div class="composer-tools">
@@ -748,11 +753,31 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   );
 }
 
-export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: (n: number) => void; onReport?: (c: Comment) => void }) {
-  const roots = useLoad(() => get<Page<Comment>>(`/posts/${p.id}/comments?limit=50`), [p.id]);
+export function Comments({ post: p, onCount, onReport }: { post: Post & {discussion?:VideoDiscussion}; onCount: (n: number) => void; onReport?: (c: Comment) => void }) {
+  const order=useDiscussionOrder(me()?.id,p.id,!!p.discussion);
+  const roots=useLoad(order.load,[p.id]);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [text, setText] = useState("");
   const [draft,setDraft]=useState(emptyDraft);
+  const [attaching,setAttaching]=useState(false);
+  async function attachComment(selected:File[]) {
+    if (attaching || sending) return;
+    const left=10-draft.photos.length-draft.documents.length-draft.videos.length-draft.tracks.length-Number(!!draft.personal);
+    if(selected.length>left){setError(new ApiError(400,"attachment_limit",wallText("upload.limit")));return;}
+    setAttaching(true);setError(null);
+    try {
+      for(const f of selected) {
+        if(isPhotoFile(f)){
+          const photo=await uploadAttachment<Photo>("photo",f);
+          setDraft(d=>({...d,photos:[...d.photos,photo]}));
+        } else {
+          const doc=await uploadAttachment<Doc>("document",f);
+          setDraft(d=>({...d,documents:[...d.documents,doc]}));
+        }
+      }
+    }catch(e){showActionError(e,setError,"Не удалось загрузить вложение");}
+    finally{setAttaching(false);}
+  }
   const [sending,setSending]=useState(false);
   const [error, setError] = useState<unknown>(null);
   const [expanded, setExpanded] = useState<Record<number, Comment[]>>({});
@@ -764,7 +789,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 
   async function send(e: Event) {
     e.preventDefault();
-    if(sending)return;
+    if(sending||attaching)return;
     setSending(true);
     setError(null);
     try {
@@ -780,7 +805,9 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
   }
 
   async function remove(c: Comment) {
-    await del(`/comments/${c.id}`);
+    try{await del(`/comments/${c.id}`)}catch(e){setError(e);return}
+    if(c.id===order.pin)order.toggle(c.id);
+    onCount(Math.max(0,p.comments_count-1));
     roots.reload();
     if (c.parent_id) setExpanded((x) => ({ ...x, [c.parent_id!]: (x[c.parent_id!] ?? []).filter((r) => r.id !== c.id) }));
   }
@@ -791,10 +818,12 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
       <Avatar user={c.author} size={28} />
       <div>
         <UserLink user={c.author} />{c.reply_to && <span class="muted"> ответ {c.reply_to.first_name}</span>}
-        <p><RichText text={c.text} /></p>
+        {order.pin===c.id&&<small class="video-pin-note">Закреплено у меня</small>}
+        <p><VideoText text={c.text} video={p.discussion}/></p>
         <CommentMedia c={c}/>
         <div class="comment-meta">
           <Time iso={c.created_at} />
+          {p.discussion&&!c.parent_id&&<button class="link" aria-pressed={order.pin===c.id} onClick={()=>order.toggle(c.id)}>{order.pin===c.id?"Открепить":"Закрепить у меня"}</button>}
           <button class="link" onClick={() => { setReplyTo(c); setText(`${c.author.first_name}, `); }}>Ответить</button>
           <button class="link" title="Скопировать ссылку на публикацию" onClick={()=>navigator.clipboard.writeText(`${location.origin}/p/${p.id}`).catch(setError)}>Поделиться</button>
           <button class="chip" aria-label="Нравится комментарий" aria-pressed={!!c.my_reaction} onClick={()=>reactComment(c,c.my_reaction||"like")}>{c.my_reaction?<ReactionIcon r={c.my_reaction} custom={[]}/>:<Heart/>}</button>
@@ -813,14 +842,17 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 
   return (
     <section class="comments" aria-label="Комментарии">
-      {roots.error ? <ErrorLine error={roots.error} /> : !roots.data ? <Loading /> : <ul>{roots.data.items.map(one)}</ul>}
-      {roots.data?.next_cursor&&<button class="link" onClick={async()=>{try{const old=roots.data!;const page=await get<Page<Comment>>(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);roots.set({...page,items:[...old.items,...page.items]});}catch(e){setError(e)}}}>Показать следующие комментарии</button>}
-      <CommentExtras value={draft} onChange={setDraft} disabled={sending}/>
-      <form class="comment-form" onSubmit={send}>
+      {p.discussion&&!!roots.data?.items.length&&order.controls(!!roots.data.next_cursor)}
+      {p.discussion&&roots.data&&!roots.data.items.length&&!roots.error&&<p class="muted">Пока нет комментариев. Напишите первым.</p>}
+      {roots.error ? <ErrorLine error={roots.error} /> : !roots.data ? <Loading /> : <ul>{order.sorted(roots.data.items).map(one)}</ul>}
+      {roots.data?.next_cursor&&<button class="link" onClick={async()=>{try{const old=roots.data!;const page=await get<Page<Comment>>(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);roots.set({...page,items:[...old.items,...page.items.filter(c=>!old.items.some(x=>x.id===c.id))]});}catch(e){setError(e)}}}>Показать следующие комментарии</button>}
+      <CommentExtras value={draft} onChange={setDraft} disabled={sending||attaching}/>
+      {attaching&&<small role="status">Загружаем вложения…</small>}
+      <form class="comment-form" onSubmit={send} {...fileDrop(attachComment, sending||attaching)}>
         {replyTo && <p class="muted">Ответ для {replyTo.author.first_name} <button type="button" class="link" onClick={() => setReplyTo(null)}>отменить</button></p>}
         <label class="sr-only" for={`c-${p.id}`}>Комментарий</label>
         <input id={`c-${p.id}`} value={text} maxLength={2000} placeholder="Написать комментарий" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
-        <button class="primary" disabled={sending||(!text.trim()&&!draft.sticker&&!draft.personal&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
+        <button class="primary" disabled={sending||attaching||(!text.trim()&&!draft.sticker&&!draft.personal&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
       </form>
       <ErrorLine error={error} />
     </section>

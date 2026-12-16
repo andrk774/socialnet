@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { documentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -63,7 +64,7 @@ export function DocumentsPage() {
         setError(e);
     } }
     return h("div", { class: "files-layout" },
-        h("section", { class: "library-panel files-main" },
+        h("section", { class: "library-panel files-main", ...fileDrop(add, busy) },
             h("header", { class: "files-heading" },
                 h("h1", null,
                     "\u0424\u0430\u0439\u043B\u044B ",

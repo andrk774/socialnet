@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { attachmentAccept } from "./attachment-files.js";
 import { useChatDraft } from "./chatdraft.js";
 import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
@@ -462,7 +463,9 @@ export function ChatPage({ id }: { id: number }) {
       {musicChoices.length>0&&<ChatDialog title="Прикрепить музыку" close={()=>setMusicChoices([])}><div class="chat-choice-list">{musicChoices.map(t=><button onClick={()=>{setTrack(t);setMusicChoices([]);}}><Icon name="music"/>{t.title}</button>)}</div></ChatDialog>}
       {emoji&&<div class="chat-emoji" aria-label="Эмодзи">{["😀","😂","😊","😍","😮","😢","😡","👍","❤️","🔥","🎉","🙏"].map(x=><button onClick={()=>{setText(t=>t+x);setEmoji(false);}}>{x}</button>)}</div>}
       {sticker&&<DraftAttachment title={sticker.title} image={sticker.url} remove={()=>setSticker(null)}/>}
-      <form class="chat-form" onSubmit={send}>
+      <form class="chat-form" onSubmit={send} {...fileDrop(selected=>{
+        if(!sending.current)void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);
+      },!!editing||submitting)}>
         {(editing||reply)&&<div class="message-context"><strong>{editing?"Редактируемое сообщение":t("chat.replying")}</strong><p>{(editing||reply)?.body||t("chat.attachment")}</p><button type="button" aria-label="Отменить" onClick={()=>editing?cancelEdit():setReply(null)}><Icon name="close"/></button></div>}
         <input ref={docInput} type="file" accept={attachmentAccept} multiple hidden disabled={submitting} aria-label="Выбрать файлы" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>
         <input ref={photoInput} type="file" multiple accept="image/png,image/jpeg,image/gif" hidden disabled={submitting} aria-label="Выбрать фотографии" onChange={e=>{const selected=Array.from(e.currentTarget.files||[]);e.currentTarget.value="";if(sending.current)return;void files.add(selected,"photo",[sticker,track,voice,video].filter(Boolean).length).catch(setError);}}/>

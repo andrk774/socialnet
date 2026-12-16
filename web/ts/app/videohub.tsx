@@ -2,7 +2,7 @@ import {h,Fragment} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {get,post,put,del,Page,Post,PostVideo} from "./api.js";
 import {Avatar,Empty,ErrorLine,Loading,duration} from "./ui.js";
-import {Video} from "./posts.js";
+import {JourneyPlayer} from "./videojourney.js";
 import {ClipEditor} from "./clipeditor.js";
 import {VideoDetails} from "./videodetails.js";
 import {VideosPage} from "./uploads.js";
@@ -20,9 +20,9 @@ export function VideoHub({userId}:{userId:number}) {
  useEffect(()=>{let alive=true;setSelected(null);setError(null);if(!direct){dialog.current?.close();return}
  if(!/^[0-9a-f-]{36}$/i.test(direct)){setError(new Error("Некорректная ссылка на видео"));return}
  void get<PostVideo&{status?:string}>(`/videos/${direct}`).then(v=>{if(!alive)return;if(v.status&&v.status!=="ready"){setError(new Error("Видео ещё не готово к просмотру"));return}setSelected(v)},e=>{if(alive)setError(e)});return()=>{alive=false}},[direct]);
- function open(v:PostVideo){const next=new URLSearchParams(params);next.set("video",v.id);navigate(`/videos?${next}`)}
- function closed(){setSelected(null);if(direct){const next=new URLSearchParams(params);next.delete("video");navigate(`/videos${next.size?"?"+next:""}`)}}
- useEffect(()=>{if(!selected)return;let alive=true;dialog.current?.showModal();void get<{saved:boolean}>(`/videos/${selected.id}/saved`).then(data=>{if(alive)setSaved(old=>({...old,[selected.id]:data.saved}))},e=>{if(alive)setError(e)});return()=>{alive=false}},[selected]);
+ function open(v:PostVideo){const next=new URLSearchParams(params);next.delete("t");next.set("video",v.id);navigate(`/videos?${next}`)}
+ function closed(){setSelected(null);if(direct){const next=new URLSearchParams(params);next.delete("video");next.delete("t");navigate(`/videos${next.size?"?"+next:""}`)}}
+ useEffect(()=>{if(!selected)return;let alive=true;dialog.current?.showModal();dialog.current?.scrollTo(0,0);void get<{saved:boolean}>(`/videos/${selected.id}/saved`).then(data=>{if(alive)setSaved(old=>({...old,[selected.id]:data.saved}))},e=>{if(alive)setError(e)});return()=>{alive=false}},[selected]);
  async function save(v:PostVideo){if(saving)return;setSaving(true);setError(null);try{const remove=saved[v.id];if(remove===undefined)return;if(remove)await del(`/videos/${v.id}/saved`);else await put(`/videos/${v.id}/saved`,{});setSaved(old=>({...old,[v.id]:!remove}));setRevision(old=>old+1)}catch(e){setError(e)}finally{setSaving(false)}}
  return <section class="video-hub"><header class="hub-heading"><div><span class="eyebrow">СМОТРИТЕ И ОТКРЫВАЙТЕ</span><h1>Видео</h1><p class="muted">Публикации авторов, ваши подписки и любимые видео</p></div><a class="primary" href="/videos?tab=mine"><Icon name="upload"/>Мои видео</a></header>
  <nav class="hub-tabs" aria-label="Разделы видео">{[["all","Главная"],["recommended","Для вас"],["subscriptions","Подписки"],["saved","Смотреть позже"],["history","История"],["mine","Мои видео"]].map(([id,label])=><button class={tab===id?"active":""} aria-pressed={tab===id} onClick={()=>navigate(`/videos?tab=${id}`)}>{label}</button>)}</nav>
@@ -36,7 +36,7 @@ export function VideoHub({userId}:{userId:number}) {
  </details>}
  <VideoFeed key={`${revision}:${tab}:${search}:${topic}:${params.get("author")??""}`} mode={tab} search={search} topic={topic} author={params.get("author")??""} open={open}/>
  </>}
- <dialog class="video-viewer hub-viewer" ref={dialog} aria-label="Просмотр видео" onClose={closed} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}><button class="music-dialog-close" aria-label="Закрыть видео" onClick={()=>dialog.current?.close()}>×</button>{selected&&<><Video key={selected.id} src={selected.hls_url} mp4={selected.mp4_url} poster={selected.poster_url} title={selected.title} onPlay={()=>{void post(`/videos/${selected.id}/view`).catch(setError)}}/><VideoDetails key={selected.id} id={selected.id} saved={saved[selected.id]} saving={saving} onSave={()=>void save(selected)}/><ErrorLine error={error}/></>}</dialog>
+ <dialog class="video-viewer hub-viewer" ref={dialog} aria-label="Просмотр видео" onClose={closed} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}><button class="music-dialog-close" aria-label="Закрыть видео" onClick={()=>dialog.current?.close()}>×</button>{selected&&<><JourneyPlayer key={selected.id} selected={selected} start={Number(params.get("t"))} open={open} onView={()=>{void post(`/videos/${selected.id}/view`).catch(setError)}}/><VideoDetails key={selected.id} player={()=>dialog.current?.querySelector<HTMLVideoElement>(".video-journey .video-stage video")??null} length={selected.duration_sec} id={selected.id} saved={saved[selected.id]} saving={saving} onSave={()=>void save(selected)}/><ErrorLine error={error}/></>}</dialog>
  </section>;
 }
 function VideoFeed({mode,search,topic,author,open}:{mode:string;search:string;topic:string;author:string;open:(v:PostVideo)=>void}){
@@ -56,9 +56,16 @@ function VideoFeed({mode,search,topic,author,open}:{mode:string;search:string;to
   }catch(e){if(alive.current)setFeedbackError(e)}
   finally{if(alive.current)setUpdating(false)}
  }
+ const [filter,setFilter]=useState("");
+ const source=(p:Post)=>p.community?"c"+p.community.id:"u"+p.author.id;
+ const authors=new Map(items.map(p=>[source(p),p.community?.name??[p.author.first_name,p.author.last_name].join(" ")]));
  const seen=new Set<string>();
  return <><ErrorLine page={!items.length && error?"video":undefined} error={error||feedbackError}/>
- <div class="video-grid hub-video-grid">{items.flatMap(p=>hidden.includes(p.id)?
+ {mode==="subscriptions"&&authors.size>0&&<nav aria-label="Видео по подпискам" class="video-creators">
+  <button class="chip" aria-pressed={!filter} onClick={()=>setFilter("")}>Все подписки</button>
+  {Array.from(authors,([id,name])=><button key={id} class="chip" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{name}</button>)}
+ </nav>}
+ <div class="video-grid hub-video-grid">{items.filter(p=>!filter||source(p)===filter).flatMap(p=>hidden.includes(p.id)?
   [<article key={p.id} class="video-card video-recommendation-undo" role="status">
    <p>Публикация скрыта из рекомендаций ленты и видео.</p>
    <button class="link" disabled={updating} onClick={()=>void hide(p.id,false)}>Отменить</button>

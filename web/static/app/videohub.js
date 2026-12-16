@@ -2,7 +2,7 @@ import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del } from "./api.js";
 import { Avatar, Empty, ErrorLine, Loading, duration } from "./ui.js";
-import { Video } from "./posts.js";
+import { JourneyPlayer } from "./videojourney.js";
 import { ClipEditor } from "./clipeditor.js";
 import { VideoDetails } from "./videodetails.js";
 import { VideosPage } from "./uploads.js";
@@ -37,14 +37,15 @@ export function VideoHub({ userId }) {
             setError(e); });
         return () => { alive = false; };
     }, [direct]);
-    function open(v) { const next = new URLSearchParams(params); next.set("video", v.id); navigate(`/videos?${next}`); }
+    function open(v) { const next = new URLSearchParams(params); next.delete("t"); next.set("video", v.id); navigate(`/videos?${next}`); }
     function closed() { setSelected(null); if (direct) {
         const next = new URLSearchParams(params);
         next.delete("video");
+        next.delete("t");
         navigate(`/videos${next.size ? "?" + next : ""}`);
     } }
     useEffect(() => { if (!selected)
-        return; let alive = true; dialog.current?.showModal(); void get(`/videos/${selected.id}/saved`).then(data => { if (alive)
+        return; let alive = true; dialog.current?.showModal(); dialog.current?.scrollTo(0, 0); void get(`/videos/${selected.id}/saved`).then(data => { if (alive)
         setSaved(old => ({ ...old, [selected.id]: data.saved })); }, e => { if (alive)
         setError(e); }); return () => { alive = false; }; }, [selected]);
     async function save(v) { if (saving)
@@ -93,8 +94,8 @@ export function VideoHub({ userId }) {
                 dialog.current?.close(); } },
             h("button", { class: "music-dialog-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0432\u0438\u0434\u0435\u043E", onClick: () => dialog.current?.close() }, "\u00D7"),
             selected && h(Fragment, null,
-                h(Video, { key: selected.id, src: selected.hls_url, mp4: selected.mp4_url, poster: selected.poster_url, title: selected.title, onPlay: () => { void post(`/videos/${selected.id}/view`).catch(setError); } }),
-                h(VideoDetails, { key: selected.id, id: selected.id, saved: saved[selected.id], saving: saving, onSave: () => void save(selected) }),
+                h(JourneyPlayer, { key: selected.id, selected: selected, start: Number(params.get("t")), open: open, onView: () => { void post(`/videos/${selected.id}/view`).catch(setError); } }),
+                h(VideoDetails, { key: selected.id, player: () => dialog.current?.querySelector(".video-journey .video-stage video") ?? null, length: selected.duration_sec, id: selected.id, saved: saved[selected.id], saving: saving, onSave: () => void save(selected) }),
                 h(ErrorLine, { error: error }))));
 }
 function VideoFeed({ mode, search, topic, author, open }) {
@@ -143,10 +144,16 @@ function VideoFeed({ mode, search, topic, author, open }) {
                 setUpdating(false);
         }
     }
+    const [filter, setFilter] = useState("");
+    const source = (p) => p.community ? "c" + p.community.id : "u" + p.author.id;
+    const authors = new Map(items.map(p => [source(p), p.community?.name ?? [p.author.first_name, p.author.last_name].join(" ")]));
     const seen = new Set();
     return h(Fragment, null,
         h(ErrorLine, { page: !items.length && error ? "video" : undefined, error: error || feedbackError }),
-        h("div", { class: "video-grid hub-video-grid" }, items.flatMap(p => hidden.includes(p.id) ?
+        mode === "subscriptions" && authors.size > 0 && h("nav", { "aria-label": "\u0412\u0438\u0434\u0435\u043E \u043F\u043E \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0430\u043C", class: "video-creators" },
+            h("button", { class: "chip", "aria-pressed": !filter, onClick: () => setFilter("") }, "\u0412\u0441\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438"),
+            Array.from(authors, ([id, name]) => h("button", { key: id, class: "chip", "aria-pressed": filter === id, onClick: () => setFilter(id) }, name))),
+        h("div", { class: "video-grid hub-video-grid" }, items.filter(p => !filter || source(p) === filter).flatMap(p => hidden.includes(p.id) ?
             [h("article", { key: p.id, class: "video-card video-recommendation-undo", role: "status" },
                     h("p", null, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439 \u043B\u0435\u043D\u0442\u044B \u0438 \u0432\u0438\u0434\u0435\u043E."),
                     h("button", { class: "link", disabled: updating, onClick: () => void hide(p.id, false) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C"))] : p.videos.filter(v => { if (seen.has(v.id))

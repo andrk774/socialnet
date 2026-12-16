@@ -29,14 +29,15 @@ import (
 )
 
 type Server struct {
-	ragIndex rag.Index
-	links    *linksafety.Checker
-	cfg      config.Config
-	store    *store.Store
-	tokens   *auth.TokenIssuer
-	lyrics   *lyrics.Client
-	hub      *realtime.Hub
-	log      *slog.Logger
+	photoHashes photoHashCache
+	ragIndex    rag.Index
+	links       *linksafety.Checker
+	cfg         config.Config
+	store       *store.Store
+	tokens      *auth.TokenIssuer
+	lyrics      *lyrics.Client
+	hub         *realtime.Hub
+	log         *slog.Logger
 
 	msgLimiter    limiter // лимит сообщений на пользователя (антиспам)
 	uploadLimiter limiter

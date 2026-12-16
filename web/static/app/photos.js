@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { SharedAlbums } from "./shared-albums.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -137,7 +138,7 @@ export function PhotosPage() {
         }
     }
     const years = [...new Set(visible.map(p => new Date(p.created_at).getFullYear()))];
-    return h("section", { class: "photo-library" },
+    return h("section", { class: "photo-library", ...fileDrop(files, busy || selecting || tab === "archive") },
         h("header", { class: "library-panel" },
             h("h1", null, "\u041C\u043E\u0438 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438"),
             h("a", { class: "geo-entry", href: "/search/geo" },

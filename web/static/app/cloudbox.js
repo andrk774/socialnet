@@ -1,5 +1,5 @@
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useState, useEffect, useRef } from "../vendor/preact/hooks.js";
 import { get } from "./api.js";
 import { useLoad } from "./ui.js";
 import { useLocale } from "./i18n.js";
@@ -42,13 +42,46 @@ export function cloudBoxShare(base, value) {
         return null;
     }
 }
-export function CloudBoxPicker({ base, draft, limit, apply, disabled }) {
+export function CloudBoxPicker({ base, draft, limit, apply, disabled, onPhoto }) {
     const en = useLocale() === "en";
     const [value, setValue] = useState("");
+    const popup = useRef(null);
+    const [notice, setNotice] = useState("");
+    function pick() {
+        setNotice("");
+        popup.current = window.open(new URL("/#/gallery?picker=socialnet", base.href).href, "_blank");
+        if (!popup.current)
+            setNotice(en ? "Allow pop-ups for CloudBox." : "Разрешите всплывающие окна для CloudBox.");
+    }
+    useEffect(() => {
+        if (!onPhoto)
+            return;
+        function receive(e) {
+            if (!popup.current || e.source !== popup.current || e.origin !== base.origin || e.data?.type !== "mango:cloudbox-photo")
+                return;
+            const image = e.data.file;
+            if (!(image instanceof File) || image.type !== "image/jpeg" || !image.size || image.size > 8 * 1024 * 1024) {
+                setNotice(en ? "Select a JPEG up to 8 MiB." : "Выберите JPEG до 8 МиБ.");
+                return;
+            }
+            const source = popup.current;
+            if (disabled || !onPhoto?.(image)) {
+                setNotice(en ? "Check the attachment limit and retry." : "Проверьте лимит вложений и повторите попытку.");
+                return;
+            }
+            popup.current = null;
+            source.postMessage({ type: "mango:cloudbox-accepted" }, e.origin);
+        }
+        window.addEventListener("message", receive);
+        return () => window.removeEventListener("message", receive);
+    }, [onPhoto, base.origin, disabled, en]);
     const url = cloudBoxShare(base, value);
     const next = (draft ? draft + "\n" : "") + (url ?? "");
     const tooLong = next.length > limit;
     return h("section", { class: "cloudbox-picker" },
+        onPhoto && h("button", { type: "button", disabled: disabled, onClick: pick }, en ? "Select a photo from CloudBox" : "Выбрать фото из CloudBox"),
+        onPhoto && h("small", { class: "muted" }, en ? "If the windows are isolated, download a JPEG copy and drop it into your post." : "Если браузер разделяет окна, скачайте копию JPEG и перетащите её в запись."),
+        notice && h("small", { role: "alert" }, notice),
         h("a", { href: base.href, target: "_blank", rel: "noopener noreferrer", class: "link" },
             en ? "Open CloudBox" : "Открыть CloudBox",
             " \u2197"),

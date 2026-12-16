@@ -3,9 +3,12 @@ import { Credit } from "./studio.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, Page, Post, PostVideo, post, put } from "./api.js";
-import { Avatar, ErrorLine, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
+import { Avatar, ErrorLine, RichText, Time, UserLink, duration } from "./ui.js";
 import { Icon } from "./shellparts.js";
 import { Comments } from "./posts.js";
+import {FollowSource} from "./videojourney.js";
+import {FeedPreferences,reasonText} from "./feedprefs.js";
+import {me} from "./session.js";
 import { navigate, usePath } from "./router.js";
 
 const modes = [["all", "Для вас"], ["subscriptions", "Подписки"], ["mine", "Мои клипы"], ["search", "Поиск клипов"]];
@@ -17,21 +20,39 @@ export function ClipsPage() {
   const requested=params.get("mode")??"all", mode=modes.some(([id])=>id===requested)?requested:"all";
   const search=params.get("q")??"", [draft,setDraft]=useState(search);
   useEffect(()=>setDraft(search),[search]);
+  const [revision,refresh]=useState(0);
   const navigation=<nav class="clips-tabs" aria-label="Разделы клипов">{modes.map(([id,label])=><a href={`/clips?mode=${id}`} aria-current={mode===id?"page":undefined}>{label}</a>)}</nav>;
   return <section class="clips-page" aria-label="Клипы">
     <header class="clips-header"><div><span class="clips-eyebrow">КОРОТКО О ГЛАВНОМ</span><h1>Клипы</h1></div><a class="clips-publish" href="/videos?tab=mine"><Icon name="plus"/>Опубликовать</a></header>
     <div class="clips-mobile-nav">{navigation}</div>
     {mode==="search"&&<form class="clips-search" onSubmit={e=>{e.preventDefault();navigate(`/clips?mode=search&q=${encodeURIComponent(draft.trim())}`)}}><Icon name="search"/><input type="search" aria-label="Поиск клипов" placeholder="Название клипа или текст публикации" maxLength={64} value={draft} onInput={e=>setDraft(e.currentTarget.value)}/><button type="submit">Найти</button></form>}
-    <ClipsFeed key={`${mode}:${search}`} mode={mode} search={search} navigation={navigation}/>
+    <ClipsFeed key={`${mode}:${search}:${revision}`} refresh={()=>refresh(v=>v+1)} mode={mode} search={search} navigation={navigation}/>
   </section>;
 }
 
-function ClipsFeed({mode,search,navigation}:{mode:string;search:string;navigation:h.JSX.Element}) {
+// Preserve the clip endpoint's visibility, duration filters and cursor. Only
+// re-order matching items within the page using the personalised video ranking.
+async function clipPage(mode:string,search:string,cursor:number|undefined){
+  const before=cursor===undefined?"":`&before=${cursor}`;
+  const request=get<Page<Post>>(`/clips?limit=10&mode=${mode==="search"?"all":mode}&q=${encodeURIComponent(search)}${before}`);
+  if(mode!=="all"||search)return request;
+  const [page,ranked]=await Promise.all([request,get<Page<Post>>("/video-feed?mode=recommended&limit=24"+before).catch(()=>null)]);
+  if(!ranked?.items?.length)return page;
+  const rank=new Map(ranked.items.map((p,i)=>[p.id,{i,reason:p.recommendation_reason}]));
+  const items=page.items.map(p=>({...p,recommendation_reason:rank.get(p.id)?.reason}));
+  items.sort((a,b)=>(rank.get(a.id)?.i??Infinity)-(rank.get(b.id)?.i??Infinity));
+  return {...page,items};
+}
+
+function ClipsFeed({mode,search,navigation,refresh}:{refresh:()=>void;mode:string;search:string;navigation:h.JSX.Element}) {
   const [items,setItems]=useState<Post[]>([]),[cursor,setCursor]=useState<number|null|undefined>(undefined);
   const [busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[muted,setMuted]=useState(true),[active,setActive]=useState("");
   const [report,setReport]=useState<Report|null>(null),[discussion,setDiscussion]=useState(false),[menu,setMenu]=useState(false);
   const [actionBusy,setActionBusy]=useState(false),[notice,setNotice]=useState(""),[skipped,setSkipped]=useState<number[]>([]);
   const [narrow,setNarrow]=useState(()=>matchMedia("(max-width:980px)").matches);
+  const settings=useRef<HTMLDialogElement>(null),drag=useRef<number|null>(null);
+  const [tuning,setTuning]=useState(false);
+  useEffect(()=>{if(tuning)settings.current?.showModal()},[tuning]);
   const root=useRef<HTMLDivElement>(null), loading=useRef(false), alive=useRef(true), commentsDialog=useRef<HTMLDialogElement>(null), menuRef=useRef<HTMLDivElement>(null);
   const clips=items.filter(p=>!skipped.includes(p.id)).flatMap(p=>p.videos.map(v=>({p,v,key:`${p.id}:${v.id}`})));
   const current=clips.find(c=>c.key===active)??clips[0], index=clips.findIndex(c=>c.key===active);
@@ -39,7 +60,7 @@ function ClipsFeed({mode,search,navigation}:{mode:string;search:string;navigatio
     if(loading.current||cursor===null)return;
     loading.current=true;setBusy(true);setError(null);
     try {
-      const page=await get<Page<Post>>(`/clips?limit=10&mode=${mode==="search"?"all":mode}&q=${encodeURIComponent(search)}${cursor===undefined?"":`&before=${cursor}`}`);
+      const page=await clipPage(mode,search,cursor);
       if(!alive.current)return;
       setItems(old=>[...old,...page.items.filter(p=>!old.some(o=>o.id===p.id))]);setCursor(page.next_cursor);
     }catch(e){if(alive.current)setError(e);}finally{loading.current=false;if(alive.current)setBusy(false);}
@@ -75,13 +96,23 @@ function ClipsFeed({mode,search,navigation}:{mode:string;search:string;navigatio
     try{if(p.bookmarked)await del(`/bookmarks/post/${p.id}`);else await put(`/bookmarks/post/${p.id}`,{});update({...p,bookmarked:!p.bookmarked});setNotice(p.bookmarked?"Убрано из закладок":"Клип сохранён в закладки");setMenu(false);}catch(e){setError(e);}finally{setActionBusy(false);}
   }
   async function share(){if(!current)return;try{const url=`${location.origin}/p/${current.p.id}`;if(navigator.share)await navigator.share({title:current.v.title||"Клип",url});else{await navigator.clipboard.writeText(url);setNotice("Ссылка скопирована");}}catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setError(e);}}
-  function showComments(){if(narrow)setDiscussion(true);else document.querySelector<HTMLInputElement>(".clips-discussion .comment-form input")?.focus({preventScroll:true});}
-  const discussionBody=current&&<Comments key={current.p.id} post={current.p} onCount={n=>update({...current.p,comments_count:n})} onReport={c=>setReport({type:"comment",id:c.id,text:c.text,author:c.author})}/>;
+  function seek(t:number){
+    const v=root.current?.querySelectorAll<HTMLVideoElement>("[data-clip] video")[Math.max(0,index)];
+    if(!v)return;
+    v.currentTime=t;setDiscussion(false);
+    if(!narrow)void v.play().catch(()=>setNotice("Для просмотра нажмите воспроизведение"));
+  }
+  function showComments(){
+    if(narrow){setDiscussion(true);return}
+    const input=document.querySelector<HTMLInputElement>(".clips-discussion .comment-form input");
+    input?.focus({preventScroll:true});input?.scrollIntoView({block:"nearest"});
+  }
+  const discussionBody=current&&<Comments key={current.p.id} post={{...current.p,discussion:{length:current.v.duration_sec,seek}}} onCount={n=>update({...current.p,comments_count:n})} onReport={c=>setReport({type:"comment",id:c.id,text:c.text,author:c.author})}/>;
   return <>
     <div class="clips-workspace"><div class="clips-viewer">
       <div class="clips-feed" ref={root} tabIndex={0} aria-label="Вертикальная лента клипов" onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();step(e.key==="ArrowDown"?1:-1);}}}>
-        {clips.map(({p,v,key})=><Clip key={key} clipKey={key} item={p} video={v} active={active===key&&!report&&!(narrow&&discussion)} muted={muted}/>)}
-        <div class="clips-end" role="status"><Icon name="clips"/><strong>{busy?"Загружаем клипы…":!clips.length?mode==="mine"?"Ваши клипы будут здесь":mode==="subscriptions"?"Пока нет клипов от подписок":search?"Клипы не найдены":"Пока нет клипов":"Вы посмотрели доступные клипы"}</strong>{!busy&&!clips.length&&<p>{mode==="mine"?"Загрузите видео до 3 минут и опубликуйте его в записи.":"Попробуйте другую вкладку или загляните позже."}</p>}<ErrorLine error={error}/>{!busy&&cursor!==null&&<button onClick={()=>void more()}>{error?"Повторить":"Загрузить ещё"}</button>}</div>
+        {clips.map(({p,v,key})=><Clip key={key} clipKey={key} item={p} video={v} active={active===key&&!report&&!tuning&&!(narrow&&discussion)} muted={muted}/>)}
+        <div class="clips-end" role="status"><Icon name="clips"/><strong>{busy?"Загружаем клипы…":!clips.length?mode==="mine"?"Ваши клипы будут здесь":mode==="subscriptions"?"Пока нет клипов от подписок":search?"Клипы не найдены":"Пока нет клипов":"Вы посмотрели доступные клипы"}</strong>{!busy&&!clips.length&&<p>{mode==="mine"?"Загрузите видео до 3 минут и опубликуйте его в записи.":"Откройте «Для вас» или подпишитесь на авторов и сообщества."}</p>}{!busy&&!clips.length&&mode==="subscriptions"&&<a href="/clips?mode=all">Смотреть рекомендации</a>}<ErrorLine error={error}/>{!busy&&cursor!==null&&<button onClick={()=>void more()}>{error?"Повторить":"Загрузить ещё"}</button>}</div>
       </div>
       {current&&<aside class="clip-actions" aria-label="Действия с клипом">
         <button class="clip-sound" title={muted?"Включить звук":"Выключить звук"} aria-label={muted?"Включить звук":"Выключить звук"} onClick={()=>setMuted(v=>!v)}><Icon name={muted?"muted":"volume"}/></button>
@@ -90,22 +121,30 @@ function ClipsFeed({mode,search,navigation}:{mode:string;search:string;navigatio
           <button title="Комментарии" aria-label="Комментарии к клипу" onClick={showComments}><span><Icon name="message"/></span><small>{count(current.p.comments_count)}</small></button>
           <button title="Поделиться" aria-label="Поделиться клипом" onClick={()=>void share()}><span><Icon name="share"/></span></button>
           <button title="Пропустить в этой ленте" aria-label="Не интересно" onClick={()=>{setSkipped(old=>[...old,current.p.id]);setNotice("Клип скрыт до обновления страницы");}}><span><Icon name="dislike"/></span></button>
-          <div class="clip-menu" ref={menuRef}><button title="Ещё" aria-label="Ещё действия с клипом" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><span><Icon name="more"/></span></button>{menu&&<div class="clip-menu-panel"><TvOutput key={current.key} element={()=>root.current?.querySelectorAll<HTMLVideoElement>("[data-clip] video")[Math.max(0,index)]}/><button disabled={actionBusy} onClick={()=>void bookmark()}><Icon name="bookmark"/>{current.p.bookmarked?"Убрать из закладок":"Сохранить в закладки"}</button><a href={`/p/${current.p.id}`}><Icon name="feed"/>Открыть публикацию</a><button class="danger" onClick={()=>{setReport({type:"post",id:current.p.id,text:current.p.text||current.v.title,author:current.p.author});setMenu(false);}}><Icon name="shield"/>Пожаловаться</button></div>}</div>
+          <div class="clip-menu" ref={menuRef}><button title="Ещё" aria-label="Ещё действия с клипом" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><span><Icon name="more"/></span></button>{menu&&<div class="clip-menu-panel"><TvOutput key={current.key} element={()=>root.current?.querySelectorAll<HTMLVideoElement>("[data-clip] video")[Math.max(0,index)]}/><button disabled={actionBusy} onClick={()=>void bookmark()}><Icon name="bookmark"/>{current.p.bookmarked?"Убрать из закладок":"Сохранить в закладки"}</button><a href={`/p/${current.p.id}`}><Icon name="feed"/>Открыть публикацию</a><button onClick={()=>navigate(`/videos?video=${current.v.id}`)}><Icon name="video"/>Текст и ИИ-пересказ</button>{mode==="all"&&<button onClick={()=>{setTuning(true);setMenu(false)}}><Icon name="settings"/>Настроить рекомендации</button>}<button class="danger" onClick={()=>{setReport({type:"post",id:current.p.id,text:current.p.text||current.v.title,author:current.p.author});setMenu(false);}}><Icon name="shield"/>Пожаловаться</button></div>}</div>
         </div>
         <nav class="clips-navigation" aria-label="Листать клипы"><button aria-label="Предыдущий клип" disabled={index<=0} onClick={()=>step(-1)}><Icon name="arrowup"/></button><button aria-label="Следующий клип" disabled={index>=clips.length-1} onClick={()=>step(1)}><Icon name="arrowdown"/></button></nav>
       </aside>}
     </div><aside class="clips-side"><div class="clips-side-nav"><div><strong>Ваш мир в клипах</strong><Icon name="clips"/></div>{navigation}</div>{current&&<><ClipAuthor key={current.p.id} item={current.p} video={current.v}/>{!narrow&&<section class="clips-discussion"><header><h2>Комментарии <span>{count(current.p.comments_count)}</span></h2></header>{discussionBody}</section>}</>}</aside></div>
     {notice&&<div class="clips-notice" role="status">{notice}{skipped.length>0&&<button class="link" onClick={()=>{setSkipped([]);setNotice("");}}>Вернуть скрытые</button>}<button aria-label="Закрыть уведомление" onClick={()=>setNotice("")}><Icon name="close"/></button></div>}{!!clips.length&&<ErrorLine error={error}/>}
-    <dialog class="clips-comments-dialog" ref={commentsDialog} aria-label="Комментарии к клипу" onClose={()=>setDiscussion(false)} onClick={e=>{if(e.target===e.currentTarget)setDiscussion(false);}}><header><h2>Комментарии</h2><button aria-label="Закрыть комментарии" onClick={()=>setDiscussion(false)}><Icon name="close"/></button></header>{narrow&&discussion&&discussionBody}</dialog>
+    <dialog class="clips-settings" ref={settings} aria-label="Рекомендации клипов" onClose={()=>setTuning(false)}>
+      <header><h2>Рекомендации клипов</h2><button aria-label="Закрыть настройки" onClick={()=>settings.current?.close()}><Icon name="close"/></button></header>
+      <p class="muted">Для подбора видео учитываются интересы, подписки, история и «Смотреть позже». Настройки общие с лентой.</p>
+      {tuning&&current&&<FeedPreferences source={current.p} onSaved={refresh}/>}
+    </dialog>
+    <dialog class="clips-comments-dialog" ref={commentsDialog} aria-label="Комментарии к клипу" onClose={()=>setDiscussion(false)} onClick={e=>{if(e.target===e.currentTarget)setDiscussion(false);}}><header
+      onPointerDown={e=>{if((e.target as HTMLElement).closest("button"))return;drag.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId)}}
+      onPointerMove={e=>{if(drag.current!==null&&commentsDialog.current)commentsDialog.current.style.transform=`translateY(${Math.max(0,e.clientY-drag.current)}px)`}}
+      onPointerCancel={()=>{drag.current=null;commentsDialog.current?.style.removeProperty("transform")}}
+      onPointerUp={e=>{if(drag.current!==null&&e.clientY-drag.current>76)setDiscussion(false);drag.current=null;commentsDialog.current?.style.removeProperty("transform")}}>
+      <h2>Комментарии · {count(current?.p.comments_count??0)}</h2><button aria-label="Закрыть комментарии" onClick={()=>setDiscussion(false)}><Icon name="close"/></button></header>{narrow&&discussion&&discussionBody}</dialog>
     {report&&<ClipReport target={report} close={()=>setReport(null)}/>}
   </>;
 }
 
 function ClipAuthor({item,video}:{item:Post;video:PostVideo}) {
-  const [expanded,setExpanded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
-  const community=useLoad(()=>item.community?get<{my_role:string;members_count:number;visibility:string}>(`/communities/${item.community.id}`):Promise.resolve(null),[item.community?.id]);
-  async function join(){if(!item.community||busy)return;setBusy(true);try{await post(`/communities/${item.community.id}/join`);community.reload();}catch(e){setError(e);}finally{setBusy(false);}}
-  return <section class="clip-author-panel"><div class="clip-author-line"><a href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={40}/></a><div>{item.community?<a href={`/c/${item.community.slug}`}><strong>{item.community.name}</strong></a>:<UserLink user={item.author}/>}<span class="muted">{item.community&&community.data?`${count(community.data.members_count)} участников`:`@${item.author.username}`}</span></div>{item.community&&community.data&&!community.data.my_role&&community.data.visibility==="open"&&<button disabled={busy} onClick={()=>void join()}>Подписаться</button>}</div><div class={`clip-description ${expanded?"expanded":""}`}><RichText text={item.text||video.title}/></div>{(item.text||video.title).length>100&&<button class="link" onClick={()=>setExpanded(v=>!v)}>{expanded?"Свернуть":"Ещё"}</button>}<div class="clip-meta"><Time iso={item.created_at}/><span>{duration(video.duration_sec)}</span><span>{count(video.views??0)} просмотров</span></div><ErrorLine error={error||community.error}/></section>;
+  const [expanded,setExpanded]=useState(false);
+  return <section class="clip-author-panel"><div class="clip-author-line"><a href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={40}/></a><div>{item.community?<a href={`/c/${item.community.slug}`}><strong>{item.community.name}</strong></a>:<UserLink user={item.author}/>}<span class="muted">@{item.community?.slug??item.author.username}</span></div><FollowSource item={item}/></div><div class={`clip-description ${expanded?"expanded":""}`}><RichText text={item.text||video.title}/></div>{(item.text||video.title).length>100&&<button class="link" onClick={()=>setExpanded(v=>!v)}>{expanded?"Свернуть":"Ещё"}</button>}<div class="clip-meta"><Time iso={item.created_at}/><span>{duration(video.duration_sec)}</span><span>{count(video.views??0)} просмотров</span></div>{item.recommendation_reason&&<small class="clip-reason">{reasonText(item.recommendation_reason)}</small>}</section>;
 }
 
 function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;active:boolean;muted:boolean;clipKey:string}) {
@@ -136,10 +175,16 @@ function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;activ
   },[active]);
   const nativeHLS=!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
   const src=nativeHLS&&video.hls_url?video.hls_url:video.mp4_url;
+  const own=item.author.id===me()?.id;
+  const attached=item.tracks?.[0];
   function toggle(){const v=ref.current;if(!v||!active)return;if(v.paused)void v.play().catch(()=>setNote("Не удалось воспроизвести видео"));else v.pause();}
   return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>{setPaused(true);if(ref.current)measure(ref.current,true);}} onLoadedMetadata={()=>{if(ref.current&&Number.isFinite(ref.current.duration))setTotal(ref.current.duration);}} onTimeUpdate={()=>{if(ref.current){setProgress(ref.current.currentTime);measure(ref.current);}}} onError={()=>setNote("Видео недоступно. Попробуйте открыть публикацию.")}/>
     <button class={`clip-play ${paused?"is-paused":""}`} aria-label={paused?"Воспроизвести клип":"Приостановить клип"} onClick={toggle}><span><Icon name={paused?"play":"pause"}/></span></button>
-    <div class="clip-caption"><Credit item={item} compact/><a class="clip-mobile-author" href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={32}/><strong>{item.community?.name??fullName(item.author)}</strong></a><p>{item.text||video.title}</p><span class="clip-sound-label"><Icon name="music"/>Звук клипа</span>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
+    <div class="clip-caption"><Credit item={item} compact/><a class="clip-mobile-author" href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={32}/><strong>{item.community?.name??fullName(item.author)}</strong></a><p>{item.text||video.title}</p><div class="clip-sound-label"><Icon name="music"/>
+      {own&&video.mp4_url&&<a href={`/videos?tab=mine&remix=${video.id}`}>Ремикс и звук</a>}
+      {attached&&<a href={`/videos?tab=mine&track=${attached.id}`} title="Использовать трек из публикации">{attached.artist} · {attached.title}</a>}
+      {!attached&&!(own&&video.mp4_url)&&<span>Звук клипа</span>}
+    </div>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
     <div class="clip-timeline"><input type="range" min="0" max={total||1} step="0.1" value={Math.min(progress,total||1)} aria-label="Позиция в клипе" onInput={e=>{const v=ref.current;if(v&&Number.isFinite(v.duration)){v.currentTime=Number(e.currentTarget.value);setProgress(v.currentTime);}}}/><span>{duration(Math.floor(progress))} / {duration(Math.floor(total))}</span></div>
   </article>;
 }
