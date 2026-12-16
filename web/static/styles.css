@@ -2062,12 +2062,61 @@ dialog.call-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;bor
 .comment-sticker-panel .comment-sticker {max-width:100%;padding:5px;text-align:center}
 @media(max-width:370px){.comment-sticker-panel .comment-sticker strong {font-size:12px}}
 
-.topbar .search #history-indicator {
-  display:none; position:absolute; inset:calc(100% + 4px) 0 auto;
-  background:var(--paper); color:var(--ink); padding:.6rem .75rem;
-  border-radius:.6rem; font-size:.8125rem; box-shadow:0 3px 12px #0003; z-index:5;
+/* Header search and suggestions */
+.topbar .quick-search {position:relative;min-width:0}
+.quick-search input {padding-right:36px}
+.quick-search input::-webkit-search-cancel-button {display:none}
+.quick-search button {background:transparent;border:0;color:var(--malachite);padding:0}
+.quick-search .qs-clear {
+  position:absolute;right:0;top:0;height:100%;width:36px;display:grid;place-items:center;
+  font-size:24px;line-height:1;color:var(--ink-2);border-radius:8px
 }
-.topbar .search:focus-within #history-indicator {display:block}
+.qs-panel {
+  position:absolute;top:calc(100% + 7px);left:0;z-index:30;
+  width:min(430px,calc(100vw - 20px));max-height:calc(100vh - 85px);max-height:min(740px,calc(100dvh - 85px));
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:0 19px;background:var(--surface);color:var(--ink);font-size:16px;line-height:1.32;
+  border:1px solid var(--line);border-radius:0 0 13px 13px;box-shadow:0 8px 24px #152d501c
+}
+.qs-panel section {padding:15px 0 10px}
+.qs-panel section+section,.qs-panel #history-indicator {border-top:1px solid var(--line)}
+.qs-panel strong {display:block;font-weight:600;margin-bottom:9px}
+.qs-heading,.quick-search .qs-all {display:flex;align-items:center;justify-content:space-between}
+.qs-heading {margin-bottom:10px}
+.qs-heading strong {margin:0}
+.qs-heading button {font-size:14px;min-height:30px}
+.quick-search .qs-all {width:100%;text-align:left;border-bottom:1px solid var(--line);min-height:52px}
+.qs-all span {color:var(--ink-2);font-size:26px}
+.qs-recent {display:flex;gap:14px;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px 2px 6px}
+.qs-recent button {flex:0 0 70px;min-width:0;align-self:flex-start;color:var(--ink);font-size:14px;border-radius:15px}
+.qs-recent button span:last-child {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.qs-tile,.qs-initial {display:grid;place-items:center;user-select:none;font-weight:600}
+.qs-tile {width:68px;height:68px;border-radius:17px;color:white;font-size:26px;margin:0 auto 6px}
+.qs-hue-0 {background:linear-gradient(140deg,#438bda,#3059bd)}
+.qs-hue-1 {background:linear-gradient(140deg,#3da4a0,#117a7e)}
+.qs-hue-2 {background:linear-gradient(140deg,#cc679e,#ac3465)}
+.qs-hue-3 {background:linear-gradient(140deg,#9582e0,#634eaf)}
+.qs-row,.qs-row a {display:flex;align-items:center;min-width:0}
+.qs-row {margin:0 -8px;padding:0 2px 0 8px;border-radius:10px}
+.qs-row a {flex:1;gap:13px;color:var(--ink);text-decoration:none;padding:8px 0}
+.qs-row a>span:last-child,.qs-row small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qs-row small {margin-top:2px;color:var(--ink-2);font-size:14px}
+.qs-initial,.qs-row .avatar {flex:none;border-radius:50%;width:46px;height:46px;object-fit:cover}
+.qs-initial {background:var(--tint);color:var(--malachite);font-size:20px}
+.qs-action {display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:50%}
+.qs-note {font-size:14px;color:var(--ink-2);padding:14px 0}
+.qs-note:empty {display:none}
+.qs-panel #history-indicator {display:block;color:var(--ink-2);font-size:13px;padding:13px 0}
+.qs-row:hover,.qs-row:focus-within {background:var(--paper)}
+.quick-search button:enabled:hover,.qs-panel #history-indicator:hover {color:var(--malachite-2)}
+.quick-search .qs-action:enabled:hover {background:var(--tint)}
+@media(max-width:760px) {
+  .qs-panel {position:fixed;inset:56px 8px auto;width:auto;max-height:calc(100vh - 135px);max-height:calc(100dvh - 135px);padding:0 14px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .qs-panel {animation:qs-open .14s ease-out}
+  @keyframes qs-open {from {opacity:0;transform:translateY(-4px)}}
+}
 
 /* Creator analytics and supporter area */
 .sn-studio {display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}

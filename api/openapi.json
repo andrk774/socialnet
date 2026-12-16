@@ -47998,6 +47998,32 @@
    }
   },
   "/api/v1/search/history": {
+   "delete": {
+    "tags": [
+     "search"
+    ],
+    "summary": "Очистить мою историю поиска с сохранением настройки",
+    "operationId": "delete_api_v1_search_history",
+    "responses": {
+     "204": {
+      "description": "Успешно"
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   },
    "get": {
     "tags": [
      "search"

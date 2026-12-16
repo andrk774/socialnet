@@ -1,10 +1,10 @@
 import { useTVLink } from "./tvremote.js";
 import { useScreenSamples } from "./audience.js";
 import { loadNetwork, useNetwork, NetworkHome, blocked } from "./network.js";
-import { rememberSearch } from "./searchhistory.js";
+import { QuickSearch } from "./quicksearch.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
-import { tr, translate, useLocale, loadLocale } from "./i18n.js";
+import { tr, useLocale, loadLocale } from "./i18n.js";
 import { MangoStatus, MangoToast, screenFor } from "./mango-ui.js";
 import { SessionScreen } from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
@@ -70,7 +70,7 @@ import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accoun
 import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
-import { match, navigate, query, usePath } from "./router.js";
+import { match, query, usePath } from "./router.js";
 import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
@@ -269,7 +269,6 @@ function Shell() {
     }, [user?.id, user?.consent_required]);
     const [notice, setNotice] = useState(0);
     const [unread, setUnread] = useState(0);
-    const [q, setQ] = useState("");
     const [more, setMore] = useState(false);
     const musicActive = ["/music", "/music/artist"].includes(path.split("?")[0]);
     const [player, setPlayer] = useState(null);
@@ -317,11 +316,7 @@ function Shell() {
                 h("a", { href: "/", class: "wordmark", "aria-label": design.name + " — лента" },
                     h("span", { class: "brand-mark" + ([...design.mark].length > 1 ? " brand-pair" : ""), "aria-hidden": "true" }, design.mark),
                     h("span", { class: "network-name" }, design.name)),
-                h("form", { class: "search", role: "search", onSubmit: (e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); } },
-                    h("label", { class: "sr-only", for: "q" }, "\u041F\u043E\u0438\u0441\u043A"),
-                    h(Icon, { name: "search" }),
-                    h("input", { id: "q", "aria-describedby": user.search_history_enabled ? "history-indicator" : undefined, type: "search", placeholder: "\u041B\u044E\u0434\u0438, \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438, \u043C\u0443\u0437\u044B\u043A\u0430 \u0438 \u0432\u0438\u0434\u0435\u043E", value: q, onInput: (e) => setQ(e.target.value) }),
-                    user.search_history_enabled && h("a", { id: "history-indicator", href: "/search?history=1" }, translate("history.indicator"))),
+                h(QuickSearch, { key: user.id, user: user, path: path }),
                 h("div", { class: "topbar-actions" },
                     h(NotificationMenu, { unread: unread, onRead: countUnread }),
                     h("a", { href: "/music", class: "header-action", "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443" },

@@ -82,3 +82,35 @@ func (s *Server) searchHiking(w http.ResponseWriter, r *http.Request, typ, q str
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// Use the existing visibility filters, but avoid searching media and posts on each keypress.
+func (s *Server) quickSearch(w http.ResponseWriter, r *http.Request, viewer int64, query string) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	ctx := r.Context()
+	people, err := s.store.SearchUsers(ctx, viewer, query, 3)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	type hit struct {
+		store.UserCard
+		Status string `json:"status"`
+	}
+	users := make([]hit, 0, len(people))
+	for _, person := range people {
+		rel, err := s.store.Relationship(ctx, viewer, person.ID)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if !rel.Blocked() {
+			users = append(users, hit{person, relStatus(viewer == person.ID, rel)})
+		}
+	}
+	groups, err := s.store.SearchCommunities(ctx, viewer, query, 3)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"users": users, "communities": nonNil(groups)})
+}

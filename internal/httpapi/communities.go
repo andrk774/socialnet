@@ -401,6 +401,8 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	limit := pageParams(r).Limit
 	me := userIDFrom(r.Context())
 	switch r.URL.Query().Get("type") {
+	case "quick":
+		s.quickSearch(w, r, me, q)
 	case "", "users":
 		items, err := s.store.SearchUsers(r.Context(), me, q, limit)
 		if err != nil {
@@ -425,7 +427,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	case "hikes", "articles", "routes", "posts", "videos", "clips", "all":
 		s.searchHiking(w, r, r.URL.Query().Get("type"), q, limit)
 	default:
-		writeError(w, http.StatusBadRequest, "bad_request", "type must be all, users, communities, tracks, hikes, articles or routes")
+		writeError(w, http.StatusBadRequest, "bad_request", "type must be all, quick, users, communities, tracks, hikes, articles or routes")
 	}
 }
 

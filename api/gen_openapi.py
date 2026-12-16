@@ -426,7 +426,7 @@ r("POST", A + "/auth/qr/poll", "auth", "Вход по QR-коду: опрос; 2
 r("GET", A + "/qr-login/{id}", "auth", "Вход по QR-коду: телефону — какое устройство просит вход", resp=obj(id=str_, user_agent=str_, **{"ip?": str_}, created_at=dt, expires_at=dt))
 r("POST", A + "/qr-login/{id}/approve", "auth", "Подтвердить вход на другом устройстве (только из сеанса)", code=204)
 r("POST", A + "/qr-login/{id}/reject", "auth", "Отклонить вход на другом устройстве", code=204)
-r("GET", A + "/search", "search", "Поиск: ?q=…&type=users|communities|tracks|hikes|articles|routes — {items}; type=all — по 5 из каждого раздела: {hikes, routes, articles, users, communities}", resp={"type": "object"})
+r("GET", A + "/search", "search", "Поиск: ?q=…&type=users|communities|tracks|hikes|articles|routes — {items}; type=quick — до 3 людей со статусом дружбы и 3 сообществ. type=all — по 5 из каждого раздела: {hikes, routes, articles, users, communities}", resp={"type": "object"})
 # --- кошелёк ---
 r("GET", A + "/wallet", "wallet", "Баланс и история", resp=obj(balance=int_, debt=int_, transactions=lst(S("Tx"))))
 r("POST", A + "/wallet/transfer", "wallet", "Перевод", obj(to_user_id=int_, **money), S("TxResult"), 201)
@@ -900,6 +900,7 @@ r("GET","/audio-covers/{file}","music","Обложка трека",resp="binary"
 schemas["Self"]["properties"]["permissions"] = arr(str_)
 schemas["Self"]["properties"]["search_history_enabled"] = {**bool_,"description":"Общий веб-поиск. Включён для новых аккаунтов с миграции 0134. Отключение удаляет историю."}
 history = obj(items=arr(obj(query=str_,created_at=dt)))
+r("DELETE", A+"/search/history", "search", "Очистить мою историю поиска с сохранением настройки", code=204)
 r("GET", A+"/search/history", "search", "Мои последние 100 запросов общего поиска за 30 дней", resp=history)
 r("PUT", A+"/search/history", "search", "Включить историю общего поиска или отключить с удалением всех записей", obj(enabled=bool_), code=204)
 r("POST", A+"/search/history", "search", "Сохранить отправленный запрос (2–64 символа) при включённой истории", obj(query={"type":"string","minLength":2,"maxLength":64}),code=204)

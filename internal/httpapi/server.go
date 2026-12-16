@@ -850,6 +850,7 @@ func (s *Server) Router() http.Handler {
 				// поиск и жалобы
 				r.Get("/search", s.handleSearch)
 				r.Get("/search/history", s.handleSearchHistory)
+				r.Delete("/search/history", s.handleSearchHistory)
 				r.Put("/search/history", s.handleSearchHistory)
 				r.Post("/search/history", s.handleSearchHistory)
 				r.Get("/search/geo", s.handleGeoSearch)

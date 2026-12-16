@@ -21,6 +21,14 @@ func TestSearchHistoryConsent(t *testing.T) {
 		t.Fatal("new account should have history enabled")
 	}
 	submit("first search", 204)
+	other.req("POST", endpoint, map[string]any{"query": "second search"}, 204)
+	owner.req("DELETE", endpoint, nil, 204)
+	count(0)
+	if len(items(other.req("GET", endpoint, nil, 200))) != 1 {
+		t.Fatal("clearing history affected another account")
+	}
+	other.req("DELETE", endpoint, nil, 204)
+	submit("can still save", 204)
 	count(1)
 	owner.req("PUT", endpoint, map[string]any{"enabled": false}, 204)
 	if owner.req("GET", p("/users/me"), nil, 200)["search_history_enabled"] != false {
@@ -112,5 +120,26 @@ func TestStaffSearchHistory(t *testing.T) {
 	s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	if _, ok := staff.req("GET", base+"/search", nil, 500)["items"]; ok {
 		t.Fatal("results released despite failed audit")
+	}
+}
+
+func TestQuickSearch(t *testing.T) {
+	ts := setup(t, 1000)
+	viewer, target := register(t, ts, "quick_viewer"), register(t, ts, "quick_target")
+	check := func(want string) {
+		t.Helper()
+		res := viewer.req("GET", p("/search?type=quick&q=quick_target"), nil, 200)
+		users := res["users"].([]any)
+		if len(users) != 1 || users[0].(map[string]any)["status"] != want || res["communities"] == nil {
+			t.Fatalf("quick results %v", res)
+		}
+	}
+	check("none")
+	viewer.req("POST", p("/users/%d/friend", target.ID), nil, 200)
+	check("request_sent")
+	target.req("POST", p("/users/%d/friend", viewer.ID), nil, 200)
+	check("friends")
+	if len(items(viewer.req("GET", p("/search/history"), nil, 200))) != 0 {
+		t.Fatal("autocomplete stored an unsubmitted query")
 	}
 }

@@ -1,10 +1,10 @@
 import {useTVLink} from "./tvremote.js";
 import { useScreenSamples } from "./audience.js";
 import {loadNetwork, useNetwork, NetworkHome, blocked} from "./network.js";
-import { rememberSearch } from "./searchhistory.js";
+import { QuickSearch } from "./quicksearch.js";
 import { RouteTeam } from "./route-team.js";
 import { Calendar } from "./calendar.js";
-import { tr, translate, useLocale, loadLocale } from "./i18n.js";
+import { tr, useLocale, loadLocale } from "./i18n.js";
 import { MangoStatus, MangoToast, screenFor, ScreenKind } from "./mango-ui.js";
 import {SessionScreen} from "./session-screen.js";
 import { FriendsPage } from "./friends.js";
@@ -71,7 +71,7 @@ import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accoun
 import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
-import { match, navigate, query, usePath } from "./router.js";
+import { match, query, usePath } from "./router.js";
 import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
@@ -193,7 +193,6 @@ function Shell() {
   }, [user?.id, user?.consent_required]);
   const [notice,setNotice]=useState(0);
   const [unread, setUnread] = useState(0);
-  const [q, setQ] = useState("");
   const [more, setMore] = useState(false);
   const musicActive=["/music","/music/artist"].includes(path.split("?")[0]);
 
@@ -236,11 +235,7 @@ function Shell() {
       <MangoToast count={notice}/>
       <header class="topbar"><div class="topbar-in">
         <a href="/" class="wordmark" aria-label={design.name+" — лента"}><span class={"brand-mark"+([...design.mark].length>1?" brand-pair":"")} aria-hidden="true">{design.mark}</span><span class="network-name">{design.name}</span></a>
-        <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); rememberSearch(q); navigate(`/search?q=${encodeURIComponent(q)}`); }}>
-          <label class="sr-only" for="q">Поиск</label>
-          <Icon name="search" /><input id="q" aria-describedby={user.search_history_enabled ? "history-indicator" : undefined} type="search" placeholder="Люди, публикации, музыка и видео" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-          {user.search_history_enabled && <a id="history-indicator" href="/search?history=1">{translate("history.indicator")}</a>}
-        </form>
+        <QuickSearch key={user.id} user={user} path={path}/>
         <div class="topbar-actions"><NotificationMenu unread={unread} onRead={countUnread}/><a href="/music" class="header-action" aria-label="Открыть музыку"><Icon name="music" /></a></div>
         <MiniPlayer player={player}/>
         <AccountMenu user={user} />

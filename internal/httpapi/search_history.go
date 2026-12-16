@@ -30,6 +30,13 @@ func (s *Server) handleSearchHistory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"items": items})
+	case http.MethodDelete:
+		// Clear only the current account's entries. Keep the opt-in preference.
+		if _, err := pool.Exec(ctx, "DELETE FROM search_history WHERE user_id=$1", uid); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPut:
 		var req struct {
 			Enabled *bool `json:"enabled"`
