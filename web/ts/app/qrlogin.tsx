@@ -1,7 +1,7 @@
 import {tr,translate,useLocale} from "./i18n.js";
 // Вход по QR-коду: на новом устройстве — код и ожидание, на телефоне, где
 // вы уже вошли, — подтверждение с описанием устройства.
-import { h } from "../vendor/preact/index.js";
+import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, QRLoginStart, get, post, qrLoginPoll, qrLoginStart } from "./api.js";
 import { navigate, query } from "./router.js";
@@ -18,6 +18,7 @@ export function QRLoginBox({ onCancel }: { onCancel: () => void }) {
 
   useEffect(() => {
     let stop = false;
+    let timer: number | undefined;
     setStart(null); setState("wait"); setError(null);
     qrLoginStart().then((s) => {
       if (stop) return;
@@ -33,30 +34,33 @@ export function QRLoginBox({ onCancel }: { onCancel: () => void }) {
           if (e instanceof ApiError && e.code === "qr_expired") { setState("expired"); return; }
           if (!(e instanceof ApiError && e.status === 429)) { setError(e); return; }
         }
-        setTimeout(tick, 2000);
+        if (!stop) timer = window.setTimeout(tick, 2000);
       };
       tick();
     }, setError);
-    return () => { stop = true; };
+    return () => { stop = true; clearTimeout(timer); };
   }, [round]);
 
   const src = start ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(start.qr_svg) : "";
   return (
     <section class="qr-login" aria-live="polite">
-      <h2>{tr("Вход по QR-коду")}</h2>
-      {state === "wait" && <ol class="muted">
-        <li>{tr("Откройте камеру на телефоне, где вы уже вошли в socialnet.")}</li>
-        <li>{tr("Наведите на код и откройте ссылку.")}</li>
-        <li>{tr("Проверьте устройство и нажмите «Подтвердить вход».")}</li>
-      </ol>}
-      {state === "wait" && (start ? <img src={src} width={220} height={220} alt={tr("QR-код для входа")} /> : <Loading />)}
-      {state === "wait" && start && <p class="muted">{translate("auth.qrExpiry",{seconds:left})}</p>}
+      {state === "wait" && !error && (start ? <img class="sn-code" src={src} width={220} height={220} alt={tr("QR-код для входа")} /> : <Loading />)}
+      <h1>{tr("Вход по QR-коду")}</h1>
+      {state === "wait" && !error && <>
+        <p class="muted">{tr("Наведите камеру телефона на QR-код")}</p>
+        {start && <small>{translate("auth.qrExpiry",{seconds:left})}</small>}
+        <details><summary>{tr("Как войти по QR-коду")}</summary><ol>
+          <li>{tr("Откройте камеру телефона, где вы уже вошли в SocialNet.")}</li>
+          <li>{tr("Наведите на код и откройте ссылку.")}</li>
+          <li>{tr("Проверьте устройство и нажмите «Подтвердить вход».")}</li>
+        </ol></details>
+      </>}
       {state === "expired" && <p>{tr("Код устарел.")}</p>}
       {state === "rejected" && <p>{tr("Вход отклонён на телефоне.")}</p>}
       <ErrorLine error={error} />
       <div class="row">
-        {state !== "wait" && <button class="primary" onClick={() => setRound(round + 1)}>{tr("Новый код")}</button>}
-        <button class="ghost" onClick={onCancel}>{tr("Вход по паролю")}</button>
+        {(state !== "wait" || !!error) && <button class="primary" onClick={() => setRound(round + 1)}>{tr("Новый код")}</button>}
+        <button class="ghost" onClick={onCancel}>{tr("Войти другим способом")}</button>
       </div>
     </section>
   );

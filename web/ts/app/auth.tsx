@@ -1,11 +1,11 @@
 import {useNetwork} from "./network.js";
 import { tr, translate, useLocale } from "./i18n.js";
 import { LanguagePicker } from "./localization.js";
-import { h } from "../vendor/preact/index.js";
+import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useId, useState } from "../vendor/preact/hooks.js";
 import { ApiError, login, register, verify2FA } from "./api.js";
 import { ConsentChecks, noConsents } from "./legal.js";
-import { ErrorLine } from "./ui.js";
+import { ErrorLine, ErrorNotice } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
 
 export type Registration = Parameters<typeof register>[0];
@@ -57,8 +57,8 @@ export function RegistrationForm({onSubmit, busy, error}: {
       <fieldset disabled={busy}>
         <legend class="sr-only">{tr("Регистрация")}</legend>
         <div class="row">
-          <label>{tr("Имя")}<input name="first_name" autoComplete="given-name" required maxLength={64} /></label>
-          <label>{tr("Фамилия")}<input name="last_name" autoComplete="family-name" maxLength={64} /></label>
+          <label>{tr("Имя")}<input placeholder={tr("Имя")} name="first_name" autoComplete="given-name" required maxLength={64} /></label>
+          <label>{tr("Фамилия")}<input placeholder={tr("Фамилия")} name="last_name" autoComplete="family-name" maxLength={64} /></label>
         </div>
         <label>
           <span id={hint + "-label"}>{tr("Имя пользователя")}</span>
@@ -71,11 +71,11 @@ export function RegistrationForm({onSubmit, busy, error}: {
             {translate(problem || "auth.username.hint")}
           </small>
         </label>
-        <label>{tr("Почта")}<input name="email" type="email" autoComplete="email" required /></label>
-        <label>{tr("Пароль")}<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required /></label>
+        <label>{tr("Почта")}<input name="email" placeholder="name@example.com" type="email" autoComplete="email" required /></label>
+        <PasswordField fresh />
         <ConsentChecks value={consents} onChange={setConsents} />
       </fieldset>
-      {conflict ? error !== dismissed && <p class="error" role="alert">{conflict}</p> : <ErrorLine error={error} />}
+      {conflict ? error !== dismissed && <ErrorNotice message={conflict} close={()=>setDismissed(error)}/> : <ErrorLine error={error} />}
       <button class="primary wide" disabled={busy || !ready}>{tr("Создать аккаунт")}</button>
     </form>
   );
@@ -88,6 +88,7 @@ export function AuthPage() {
   useEffect(()=>{fetch("/api/v1/auth/providers",{credentials:"same-origin"}).then(r=>{if(!r.ok)throw new Error("Не удалось получить способы входа");return r.json();}).then(setIdentity).catch(setError);},[]);
   const [mode, setMode] = useState<"login" | "register">(()=>new URLSearchParams(location.search).get("mode")==="register"?"register":"login");
   const [mfa, setMfa] = useState<string | null>(null);
+  const [remember,setRemember] = useState(true);
   const [qr, setQr] = useState(false);
   const [f, setF] = useState({ email: "", password: "", code: "" });
   const [error, setError] = useState<unknown>(null);
@@ -98,47 +99,99 @@ export function AuthPage() {
     if (busy) return;
     setBusy(true); setError(null);
     try {
-      if (mfa) await verify2FA(mfa, f.code.trim());
+      if (mfa) await verify2FA(mfa, f.code.trim(), remember);
       else if (registration) await register(registration);
-      else { const r = await login(f.email, f.password); if (r.mfa_token) setMfa(r.mfa_token); }
+      else { const r = await login(f.email.trim(), f.password, remember); if (r.mfa_token) {setMfa(r.mfa_token); setF({...f,password:""});} }
     } catch (err) { setError(err); } finally { setBusy(false); }
   }
 
+  const brand = design.name.toLowerCase() === "socialnet" ? "SocialNet" : design.name;
+  const registering = mode === "register";
+  function changeView(next:"login"|"register"|"qr") {
+    if (busy) return;
+    setMfa(null); setError(null); setQr(next === "qr");
+    setMode(next === "register" ? "register" : "login");
+    setF({email:f.email, password:"", code:""});
+    const url = new URL(location.href);
+    if (next === "register") url.searchParams.set("mode", "register");
+    else url.searchParams.delete("mode");
+    history.replaceState(history.state, "", url);
+  }
+
   return (
-    <main class="auth auth-landing" id="main" tabIndex={-1}><section class="auth-entry">
-      <LanguagePicker/><div class="auth-brand">{design.name}<span>{design.tagline||tr("На связи с важным")}</span></div>
-      <h1 class="auth-headline">{tr("Ваши люди.")}<br />{tr("Ваши истории.")}</h1>
-      <p class="auth-lead">{tr("Общайтесь, делитесь моментами и находите то, что вам близко.")}</p>
-      {!identity && <div class="auth-pending" role="status" aria-live="polite"><span class="auth-loading-mark" aria-hidden="true"/><p>{tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")}</p><ErrorLine error={error}/>{error && <button class="ghost" onClick={()=>location.reload()}>{tr("Повторить")}</button>}</div>}
-      {identity?.local && (qr ? <QRLoginBox onCancel={() => setQr(false)} /> : mode === "register" ? (
-        <RegistrationForm onSubmit={submit} busy={busy} error={error} />
-      ) : <form class="auth-form" onSubmit={e => { e.preventDefault(); void submit(); }}>
-        {mfa ? (
-          <label>{tr("Код из приложения или резервный код")}
-            <input {...field("code")} inputMode="numeric" autoComplete="one-time-code" autoFocus required />
-          </label>
-        ) : (
-          <fieldset>
-            <legend class="sr-only">{tr("Вход")}</legend>
-            <label>{tr("Почта")}<input {...field("email")} type="email" autoComplete="email" required /></label>
-            <label>{tr("Пароль")}<input {...field("password")} type="password" autoComplete="current-password" minLength={8} maxLength={128} required /></label>
-          </fieldset>
-        )}
-        <ErrorLine error={error} />
-        <button class="primary wide" disabled={busy}>{tr(mfa ? "Подтвердить" : "Войти")}</button>
-      </form>)}
-      {identity?.providers.map(p=><a class="primary wide" data-external style={p.id==="mango"?"display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none":""} href={p.url}>{p.label}</a>)}
-      {identity?.local && !mfa && !qr && (
-        <p class="auth-switch">
-          {tr(mode === "login" ? "Ещё нет аккаунта?" : "Уже есть аккаунт?")}{" "}
-          <button class="link" disabled={busy} onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
-            {tr(mode === "login" ? "Зарегистрироваться" : "Войти")}
-          </button>
-        </p>
-      )}
-      {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><button class="link" onClick={() => setQr(true)}>{tr("Вход по QR-коду с телефона")}</button></p>}
-      {identity?.local && mode === "login" && !mfa && !qr && <p class="auth-switch"><a href="/forgot-password">{tr("Забыли пароль?")}</a></p>}
-      <p class="legal-links muted"><a href="/legal/terms">{tr("Соглашение")}</a> · <a href="/legal/privacy">{tr("Персональные данные")}</a> · <a href="/legal-info">Все правила</a> · <a href="/help">Помощь</a></p>
-    </section><aside class="auth-art" aria-hidden="true"><img class="auth-people" src="/static/login-people.png" alt="" width="1254" height="1254" fetchPriority="high" /><p>{tr("Всё начинается")}<br />{tr("с общения.")}</p></aside></main>
+    <main class="sn-entry" id="main" tabIndex={-1}>
+      <header class="sn-entry-bar">
+        <a class="sn-wordmark" href="/"><span class="sn-logo" aria-hidden="true">{design.mark}</span>{brand}</a>
+        <LanguagePicker/>
+      </header>
+      <div class="sn-entry-stage">
+        <section class={"sn-access" + (registering ? " sn-signup" : "")} aria-busy={busy}>
+          {!qr && <div class="sn-title">
+            <span class="sn-logo" aria-hidden="true">{design.mark}</span>
+            <h1>{mfa ? tr("Подтвердите вход") : registering ? tr("Регистрация") : translate("auth.screen.signInTo",{name:brand})}</h1>
+          </div>}
+          {!identity && <div class="auth-pending" role="status" aria-live="polite"><span class="auth-loading-mark" aria-hidden="true"/><p>{tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")}</p><ErrorLine error={error}/>{error && <button class="ghost" onClick={()=>location.reload()}>{tr("Повторить")}</button>}</div>}
+          {identity?.local && <>
+            {qr ? <QRLoginBox onCancel={() => changeView("login")}/> : registering ? (
+              <RegistrationForm onSubmit={submit} busy={busy} error={error} />
+            ) : <form class="auth-form" onSubmit={e => {
+              e.preventDefault();
+              if (!mfa && !f.email.trim()) {
+                const input = e.currentTarget.querySelector<HTMLInputElement>("[name=identifier]");
+                input?.setCustomValidity(tr("Введите почту или логин")); input?.reportValidity(); return;
+              }
+              void submit();
+            }}>
+              <fieldset disabled={busy}>
+                <legend class="sr-only">{tr("Вход")}</legend>
+                {mfa ? <label>{tr("Код из приложения или резервный код")}
+                  <input {...field("code")} autoComplete="one-time-code" autoFocus required />
+                </label> : <>
+                  <input {...field("email")} name="identifier" aria-label={tr("Почта или логин")}
+                    placeholder={tr("Почта или логин")} autoComplete="username" autoCapitalize="none"
+                    spellcheck={false} required onInput={e=>{e.currentTarget.setCustomValidity("");field("email").onInput(e);}} />
+                  <PasswordField {...field("password")} />
+                  <div class="sn-options">
+                    <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.currentTarget.checked)}/>{tr("Сохранить вход")}</label>
+                    <a href="/forgot-password">{tr("Забыли пароль?")}</a>
+                  </div>
+                  {!remember && <small class="muted">{tr("Снимите галочку на чужом устройстве. Тогда вход сохранится только на время сеанса браузера.")}</small>}
+                </>}
+              </fieldset>
+              <ErrorLine error={error} />
+              <button class="primary wide" disabled={busy}>{tr(mfa ? "Подтвердить" : "Войти")}</button>
+            </form>}
+            {mfa ? <button class="sn-alt" disabled={busy} onClick={()=>changeView("login")}>{tr("Назад")}</button>
+              : registering ? <p class="sn-return">{tr("Уже есть аккаунт?")} <button class="link" disabled={busy} onClick={()=>changeView("login")}>{tr("Войти")}</button></p>
+              : <button class="sn-alt" disabled={busy} onClick={()=>changeView("register")}>{tr("Создать аккаунт")}</button>}
+          </>}
+          {identity && !mfa && !qr && <>
+            {identity.local && (!registering || identity.providers.length>0) && <div class="sn-or">{tr("или с помощью")}</div>}
+            {identity.local && !registering && <button class="sn-alt" disabled={busy} onClick={()=>changeView("qr")}>
+              <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="8" height="8" rx="2"/><rect x="14" y="2" width="8" height="8" rx="2"/><rect x="2" y="14" width="8" height="8" rx="2"/><path d="M14 13v5h4v4m0-9v2h4m0 3v5m-8-3v3"/></svg>
+              {tr("QR-код")}
+            </button>}
+            {identity.providers.map(p=><a key={p.id} class="sn-alt" data-external href={p.url}>{p.id==="mango" && <span class="sn-mango" aria-hidden="true">M</span>}{p.label}</a>)}
+          </>}
+          {!registering && !qr && !mfa && <p class="sn-terms">{tr("Нажимая «Войти», вы принимаете")} <a href="/legal/terms">{tr("пользовательское соглашение")}</a> {tr("и")} <a href="/legal/privacy">{tr("политику конфиденциальности")}</a></p>}
+        </section>
+        <a class="sn-help" href="/help">{tr("Помощь")}</a>
+      </div>
+    </main>
   );
+}
+
+function PasswordField({fresh=false,value,onInput}:{fresh?:boolean;value?:string;onInput?:(e:Event)=>void}) {
+  const [show,setShow]=useState(false);
+  return <div class="sn-password">
+    <label>
+      <span class={fresh?"":"sr-only"}>{tr("Пароль")}</span>
+      <input name="password" type={show?"text":"password"} value={value} onInput={onInput}
+        placeholder={tr(fresh?"От 8 символов":"Пароль")} autoComplete={fresh?"new-password":"current-password"}
+        minLength={8} maxLength={128} required />
+    </label>
+    <button type="button" aria-label={tr(show?"Скрыть пароль":"Показать пароль")} onClick={()=>setShow(!show)}>
+      <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>{show&&<path d="M3 3l18 18"/>}</svg>
+    </button>
+  </div>;
 }

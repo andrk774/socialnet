@@ -1,11 +1,11 @@
 import { useNetwork } from "./network.js";
 import { tr, translate, useLocale } from "./i18n.js";
 import { LanguagePicker } from "./localization.js";
-import { h } from "../vendor/preact/index.js";
+import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useId, useState } from "../vendor/preact/hooks.js";
 import { ApiError, login, register, verify2FA } from "./api.js";
 import { ConsentChecks, noConsents } from "./legal.js";
-import { ErrorLine } from "./ui.js";
+import { ErrorLine, ErrorNotice } from "./ui.js";
 import { QRLoginBox } from "./qrlogin.js";
 // Accept pasted profile handles. Never transliterate look-alike letters or join two words.
 function cleanUsername(raw) {
@@ -59,10 +59,10 @@ export function RegistrationForm({ onSubmit, busy, error }) {
             h("div", { class: "row" },
                 h("label", null,
                     tr("Имя"),
-                    h("input", { name: "first_name", autoComplete: "given-name", required: true, maxLength: 64 })),
+                    h("input", { placeholder: tr("Имя"), name: "first_name", autoComplete: "given-name", required: true, maxLength: 64 })),
                 h("label", null,
                     tr("Фамилия"),
-                    h("input", { name: "last_name", autoComplete: "family-name", maxLength: 64 }))),
+                    h("input", { placeholder: tr("Фамилия"), name: "last_name", autoComplete: "family-name", maxLength: 64 }))),
             h("label", null,
                 h("span", { id: hint + "-label" }, tr("Имя пользователя")),
                 h("input", { name: "username", autoComplete: "username", autoCapitalize: "none", autoCorrect: "off", spellcheck: false, placeholder: translate("auth.username.example"), required: true, "aria-labelledby": hint + "-label", "aria-describedby": hint, "aria-invalid": !!problem, onInput: e => { if (problem)
@@ -70,12 +70,10 @@ export function RegistrationForm({ onSubmit, busy, error }) {
                 h("small", { id: hint, class: problem ? "error" : "muted", "aria-live": "polite" }, translate(problem || "auth.username.hint"))),
             h("label", null,
                 tr("Почта"),
-                h("input", { name: "email", type: "email", autoComplete: "email", required: true })),
-            h("label", null,
-                tr("Пароль"),
-                h("input", { name: "password", type: "password", autoComplete: "new-password", minLength: 8, maxLength: 128, required: true })),
+                h("input", { name: "email", placeholder: "name@example.com", type: "email", autoComplete: "email", required: true })),
+            h(PasswordField, { fresh: true }),
             h(ConsentChecks, { value: consents, onChange: setConsents })),
-        conflict ? error !== dismissed && h("p", { class: "error", role: "alert" }, conflict) : h(ErrorLine, { error: error }),
+        conflict ? error !== dismissed && h(ErrorNotice, { message: conflict, close: () => setDismissed(error) }) : h(ErrorLine, { error: error }),
         h("button", { class: "primary wide", disabled: busy || !ready }, tr("Создать аккаунт"))));
 }
 export function AuthPage() {
@@ -86,6 +84,7 @@ export function AuthPage() {
         throw new Error("Не удалось получить способы входа"); return r.json(); }).then(setIdentity).catch(setError); }, []);
     const [mode, setMode] = useState(() => new URLSearchParams(location.search).get("mode") === "register" ? "register" : "login");
     const [mfa, setMfa] = useState(null);
+    const [remember, setRemember] = useState(true);
     const [qr, setQr] = useState(false);
     const [f, setF] = useState({ email: "", password: "", code: "" });
     const [error, setError] = useState(null);
@@ -98,13 +97,15 @@ export function AuthPage() {
         setError(null);
         try {
             if (mfa)
-                await verify2FA(mfa, f.code.trim());
+                await verify2FA(mfa, f.code.trim(), remember);
             else if (registration)
                 await register(registration);
             else {
-                const r = await login(f.email, f.password);
-                if (r.mfa_token)
+                const r = await login(f.email.trim(), f.password, remember);
+                if (r.mfa_token) {
                     setMfa(r.mfa_token);
+                    setF({ ...f, password: "" });
+                }
             }
         }
         catch (err) {
@@ -114,56 +115,102 @@ export function AuthPage() {
             setBusy(false);
         }
     }
-    return (h("main", { class: "auth auth-landing", id: "main", tabIndex: -1 },
-        h("section", { class: "auth-entry" },
-            h(LanguagePicker, null),
-            h("div", { class: "auth-brand" },
-                design.name,
-                h("span", null, design.tagline || tr("На связи с важным"))),
-            h("h1", { class: "auth-headline" },
-                tr("Ваши люди."),
-                h("br", null),
-                tr("Ваши истории.")),
-            h("p", { class: "auth-lead" }, tr("Общайтесь, делитесь моментами и находите то, что вам близко.")),
-            !identity && h("div", { class: "auth-pending", role: "status", "aria-live": "polite" },
-                h("span", { class: "auth-loading-mark", "aria-hidden": "true" }),
-                h("p", null, tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")),
-                h(ErrorLine, { error: error }),
-                error && h("button", { class: "ghost", onClick: () => location.reload() }, tr("Повторить"))),
-            identity?.local && (qr ? h(QRLoginBox, { onCancel: () => setQr(false) }) : mode === "register" ? (h(RegistrationForm, { onSubmit: submit, busy: busy, error: error })) : h("form", { class: "auth-form", onSubmit: e => { e.preventDefault(); void submit(); } },
-                mfa ? (h("label", null,
-                    tr("Код из приложения или резервный код"),
-                    h("input", { ...field("code"), inputMode: "numeric", autoComplete: "one-time-code", autoFocus: true, required: true }))) : (h("fieldset", null,
-                    h("legend", { class: "sr-only" }, tr("Вход")),
-                    h("label", null,
-                        tr("Почта"),
-                        h("input", { ...field("email"), type: "email", autoComplete: "email", required: true })),
-                    h("label", null,
-                        tr("Пароль"),
-                        h("input", { ...field("password"), type: "password", autoComplete: "current-password", minLength: 8, maxLength: 128, required: true })))),
-                h(ErrorLine, { error: error }),
-                h("button", { class: "primary wide", disabled: busy }, tr(mfa ? "Подтвердить" : "Войти")))),
-            identity?.providers.map(p => h("a", { class: "primary wide", "data-external": true, style: p.id === "mango" ? "display:block;background:#ffdf29;color:#171717;text-align:center;border-radius:12px;margin-top:12px;padding:14px;text-decoration:none" : "", href: p.url }, p.label)),
-            identity?.local && !mfa && !qr && (h("p", { class: "auth-switch" },
-                tr(mode === "login" ? "Ещё нет аккаунта?" : "Уже есть аккаунт?"),
-                " ",
-                h("button", { class: "link", disabled: busy, onClick: () => { setMode(mode === "login" ? "register" : "login"); setError(null); } }, tr(mode === "login" ? "Зарегистрироваться" : "Войти")))),
-            identity?.local && mode === "login" && !mfa && !qr && h("p", { class: "auth-switch" },
-                h("button", { class: "link", onClick: () => setQr(true) }, tr("Вход по QR-коду с телефона"))),
-            identity?.local && mode === "login" && !mfa && !qr && h("p", { class: "auth-switch" },
-                h("a", { href: "/forgot-password" }, tr("Забыли пароль?"))),
-            h("p", { class: "legal-links muted" },
-                h("a", { href: "/legal/terms" }, tr("Соглашение")),
-                " \u00B7 ",
-                h("a", { href: "/legal/privacy" }, tr("Персональные данные")),
-                " \u00B7 ",
-                h("a", { href: "/legal-info" }, "\u0412\u0441\u0435 \u043F\u0440\u0430\u0432\u0438\u043B\u0430"),
-                " \u00B7 ",
-                h("a", { href: "/help" }, "\u041F\u043E\u043C\u043E\u0449\u044C"))),
-        h("aside", { class: "auth-art", "aria-hidden": "true" },
-            h("img", { class: "auth-people", src: "/static/login-people.png", alt: "", width: "1254", height: "1254", fetchPriority: "high" }),
-            h("p", null,
-                tr("Всё начинается"),
-                h("br", null),
-                tr("с общения.")))));
+    const brand = design.name.toLowerCase() === "socialnet" ? "SocialNet" : design.name;
+    const registering = mode === "register";
+    function changeView(next) {
+        if (busy)
+            return;
+        setMfa(null);
+        setError(null);
+        setQr(next === "qr");
+        setMode(next === "register" ? "register" : "login");
+        setF({ email: f.email, password: "", code: "" });
+        const url = new URL(location.href);
+        if (next === "register")
+            url.searchParams.set("mode", "register");
+        else
+            url.searchParams.delete("mode");
+        history.replaceState(history.state, "", url);
+    }
+    return (h("main", { class: "sn-entry", id: "main", tabIndex: -1 },
+        h("header", { class: "sn-entry-bar" },
+            h("a", { class: "sn-wordmark", href: "/" },
+                h("span", { class: "sn-logo", "aria-hidden": "true" }, design.mark),
+                brand),
+            h(LanguagePicker, null)),
+        h("div", { class: "sn-entry-stage" },
+            h("section", { class: "sn-access" + (registering ? " sn-signup" : ""), "aria-busy": busy },
+                !qr && h("div", { class: "sn-title" },
+                    h("span", { class: "sn-logo", "aria-hidden": "true" }, design.mark),
+                    h("h1", null, mfa ? tr("Подтвердите вход") : registering ? tr("Регистрация") : translate("auth.screen.signInTo", { name: brand }))),
+                !identity && h("div", { class: "auth-pending", role: "status", "aria-live": "polite" },
+                    h("span", { class: "auth-loading-mark", "aria-hidden": "true" }),
+                    h("p", null, tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")),
+                    h(ErrorLine, { error: error }),
+                    error && h("button", { class: "ghost", onClick: () => location.reload() }, tr("Повторить"))),
+                identity?.local && h(Fragment, null,
+                    qr ? h(QRLoginBox, { onCancel: () => changeView("login") }) : registering ? (h(RegistrationForm, { onSubmit: submit, busy: busy, error: error })) : h("form", { class: "auth-form", onSubmit: e => {
+                            e.preventDefault();
+                            if (!mfa && !f.email.trim()) {
+                                const input = e.currentTarget.querySelector("[name=identifier]");
+                                input?.setCustomValidity(tr("Введите почту или логин"));
+                                input?.reportValidity();
+                                return;
+                            }
+                            void submit();
+                        } },
+                        h("fieldset", { disabled: busy },
+                            h("legend", { class: "sr-only" }, tr("Вход")),
+                            mfa ? h("label", null,
+                                tr("Код из приложения или резервный код"),
+                                h("input", { ...field("code"), autoComplete: "one-time-code", autoFocus: true, required: true })) : h(Fragment, null,
+                                h("input", { ...field("email"), name: "identifier", "aria-label": tr("Почта или логин"), placeholder: tr("Почта или логин"), autoComplete: "username", autoCapitalize: "none", spellcheck: false, required: true, onInput: e => { e.currentTarget.setCustomValidity(""); field("email").onInput(e); } }),
+                                h(PasswordField, { ...field("password") }),
+                                h("div", { class: "sn-options" },
+                                    h("label", null,
+                                        h("input", { type: "checkbox", checked: remember, onChange: e => setRemember(e.currentTarget.checked) }),
+                                        tr("Сохранить вход")),
+                                    h("a", { href: "/forgot-password" }, tr("Забыли пароль?"))),
+                                !remember && h("small", { class: "muted" }, tr("Снимите галочку на чужом устройстве. Тогда вход сохранится только на время сеанса браузера.")))),
+                        h(ErrorLine, { error: error }),
+                        h("button", { class: "primary wide", disabled: busy }, tr(mfa ? "Подтвердить" : "Войти"))),
+                    mfa ? h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("login") }, tr("Назад"))
+                        : registering ? h("p", { class: "sn-return" },
+                            tr("Уже есть аккаунт?"),
+                            " ",
+                            h("button", { class: "link", disabled: busy, onClick: () => changeView("login") }, tr("Войти")))
+                            : h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("register") }, tr("Создать аккаунт"))),
+                identity && !mfa && !qr && h(Fragment, null,
+                    identity.local && (!registering || identity.providers.length > 0) && h("div", { class: "sn-or" }, tr("или с помощью")),
+                    identity.local && !registering && h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("qr") },
+                        h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2" },
+                            h("rect", { x: "2", y: "2", width: "8", height: "8", rx: "2" }),
+                            h("rect", { x: "14", y: "2", width: "8", height: "8", rx: "2" }),
+                            h("rect", { x: "2", y: "14", width: "8", height: "8", rx: "2" }),
+                            h("path", { d: "M14 13v5h4v4m0-9v2h4m0 3v5m-8-3v3" })),
+                        tr("QR-код")),
+                    identity.providers.map(p => h("a", { key: p.id, class: "sn-alt", "data-external": true, href: p.url },
+                        p.id === "mango" && h("span", { class: "sn-mango", "aria-hidden": "true" }, "M"),
+                        p.label))),
+                !registering && !qr && !mfa && h("p", { class: "sn-terms" },
+                    tr("Нажимая «Войти», вы принимаете"),
+                    " ",
+                    h("a", { href: "/legal/terms" }, tr("пользовательское соглашение")),
+                    " ",
+                    tr("и"),
+                    " ",
+                    h("a", { href: "/legal/privacy" }, tr("политику конфиденциальности")))),
+            h("a", { class: "sn-help", href: "/help" }, tr("Помощь")))));
+}
+function PasswordField({ fresh = false, value, onInput }) {
+    const [show, setShow] = useState(false);
+    return h("div", { class: "sn-password" },
+        h("label", null,
+            h("span", { class: fresh ? "" : "sr-only" }, tr("Пароль")),
+            h("input", { name: "password", type: show ? "text" : "password", value: value, onInput: onInput, placeholder: tr(fresh ? "От 8 символов" : "Пароль"), autoComplete: fresh ? "new-password" : "current-password", minLength: 8, maxLength: 128, required: true })),
+        h("button", { type: "button", "aria-label": tr(show ? "Скрыть пароль" : "Показать пароль"), onClick: () => setShow(!show) },
+            h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", stroke: "currentColor", fill: "none", "stroke-width": "1.8", "stroke-linecap": "round", "aria-hidden": "true" },
+                h("path", { d: "M2 12Q12 -4 22 12Q12 28 2 12Z" }),
+                h("circle", { cx: "12", cy: "12", r: "3" }),
+                show && h("path", { d: "M3 3l18 18" }))));
 }

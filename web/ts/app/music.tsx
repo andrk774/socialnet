@@ -174,7 +174,9 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     if (el.paused) void el.play().catch(() => setError(new Error("Нажмите воспроизведение в плеере.")));
     else el.pause();
   };
-  useEffect(()=>{connectPlayback({toggle:toggleTrack,seek:(time)=>{if(audio.current)audio.current.currentTime=time;}});return()=>connectPlayback(null);},[queue,position]);
+  useEffect(()=>{connectPlayback({toggle:toggleTrack,mix:mixFromTrack,playlistChanged:playlists.reload,
+    next:(track)=>{if(!playing)play([track]);else{setShuffle(false);setQueue(q=>[...q.slice(0,position+1),track,...q.slice(position+1)]);}},
+    seek:(time)=>{if(audio.current)audio.current.currentTime=time;}});return()=>connectPlayback(null);},[queue,position]);
   useEffect(()=>{publishPlayback(playing?{id:String(playing.id),paused,elapsed,length}:null);},[playing?.id,paused,elapsed,length]);
   useEffect(()=>()=>publishPlayback(null),[]);
   useEffect(()=>{onPlayerChange?.(playing?{title:playing.title,artist:playing.artist,paused,previousEnabled:position>0,nextEnabled:position+1<queue.length||repeat==="queue",previous:()=>choosePosition(Math.max(0,position-1)),toggle:()=>toggleTrack(queue,position),next:nextTrack}:null);},[queue,position,paused,shuffle,repeat,onPlayerChange]);
@@ -216,8 +218,8 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       for (const group of [related, others]) for (let i=group.length-1;i>0;i--) {
         const j=Math.floor(Math.random()*(i+1)); [group[i],group[j]]=[group[j],group[i]];
       }
-      setShuffle(false); setRepeat("off"); play([track,...related,...others]);
-    } catch (e) { setError(e); } finally { setBusy(false); }
+      setShuffle(false); setRepeat("off"); play([track,...related,...others]);return true;
+    } catch (e) { setError(e);return false; } finally { setBusy(false); }
   }
   const openPlaylist = (id: number) => act(async () => { setSelected(await get<Playlist>(`/playlists/${id}`)); setTab("playlists"); setQuery(""); });
   const available = selected && tab === "playlists" ? selected.tracks ?? [] : tracks;

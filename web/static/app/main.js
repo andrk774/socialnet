@@ -72,7 +72,7 @@ import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, query, usePath } from "./router.js";
 import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
-import { ErrorLine, Loading } from "./ui.js";
+import { ErrorLine, ErrorToasts, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { GeoSearchPage } from "./geosearch.js";
 import { SearchPage } from "./search.js";
@@ -311,6 +311,7 @@ function Shell() {
     return (h("div", { class: "shell" },
         h(CallManager, null),
         h(MangoToast, { count: notice }),
+        h(ErrorToasts, { key: user.id }),
         h("header", { class: "topbar" },
             h("div", { class: "topbar-in" },
                 h("a", { href: "/", class: "wordmark", "aria-label": design.name + " — лента" },

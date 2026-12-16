@@ -1,7 +1,7 @@
 import { tr, translate, useLocale } from "./i18n.js";
 // Вход по QR-коду: на новом устройстве — код и ожидание, на телефоне, где
 // вы уже вошли, — подтверждение с описанием устройства.
-import { h } from "../vendor/preact/index.js";
+import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post, qrLoginPoll, qrLoginStart } from "./api.js";
 import { navigate, query } from "./router.js";
@@ -16,6 +16,7 @@ export function QRLoginBox({ onCancel }) {
     const [round, setRound] = useState(0);
     useEffect(() => {
         let stop = false;
+        let timer;
         setStart(null);
         setState("wait");
         setError(null);
@@ -46,27 +47,32 @@ export function QRLoginBox({ onCancel }) {
                         return;
                     }
                 }
-                setTimeout(tick, 2000);
+                if (!stop)
+                    timer = window.setTimeout(tick, 2000);
             };
             tick();
         }, setError);
-        return () => { stop = true; };
+        return () => { stop = true; clearTimeout(timer); };
     }, [round]);
     const src = start ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(start.qr_svg) : "";
     return (h("section", { class: "qr-login", "aria-live": "polite" },
-        h("h2", null, tr("Вход по QR-коду")),
-        state === "wait" && h("ol", { class: "muted" },
-            h("li", null, tr("Откройте камеру на телефоне, где вы уже вошли в socialnet.")),
-            h("li", null, tr("Наведите на код и откройте ссылку.")),
-            h("li", null, tr("Проверьте устройство и нажмите «Подтвердить вход»."))),
-        state === "wait" && (start ? h("img", { src: src, width: 220, height: 220, alt: tr("QR-код для входа") }) : h(Loading, null)),
-        state === "wait" && start && h("p", { class: "muted" }, translate("auth.qrExpiry", { seconds: left })),
+        state === "wait" && !error && (start ? h("img", { class: "sn-code", src: src, width: 220, height: 220, alt: tr("QR-код для входа") }) : h(Loading, null)),
+        h("h1", null, tr("Вход по QR-коду")),
+        state === "wait" && !error && h(Fragment, null,
+            h("p", { class: "muted" }, tr("Наведите камеру телефона на QR-код")),
+            start && h("small", null, translate("auth.qrExpiry", { seconds: left })),
+            h("details", null,
+                h("summary", null, tr("Как войти по QR-коду")),
+                h("ol", null,
+                    h("li", null, tr("Откройте камеру телефона, где вы уже вошли в SocialNet.")),
+                    h("li", null, tr("Наведите на код и откройте ссылку.")),
+                    h("li", null, tr("Проверьте устройство и нажмите «Подтвердить вход»."))))),
         state === "expired" && h("p", null, tr("Код устарел.")),
         state === "rejected" && h("p", null, tr("Вход отклонён на телефоне.")),
         h(ErrorLine, { error: error }),
         h("div", { class: "row" },
-            state !== "wait" && h("button", { class: "primary", onClick: () => setRound(round + 1) }, tr("Новый код")),
-            h("button", { class: "ghost", onClick: onCancel }, tr("Вход по паролю")))));
+            (state !== "wait" || !!error) && h("button", { class: "primary", onClick: () => setRound(round + 1) }, tr("Новый код")),
+            h("button", { class: "ghost", onClick: onCancel }, tr("Войти другим способом")))));
 }
 // describeUA — коротко: браузер и система, без разбора всех вариантов.
 export function describeUA(ua) {

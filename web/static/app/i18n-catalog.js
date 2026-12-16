@@ -156,9 +156,21 @@ export const catalog = {
         "ru": "Сначала проверьте текущую версию перевода.",
         "en": "Review the current translation before publishing."
     },
+    "ui.dismiss_error": {
+        "ru": "Скрыть ошибку",
+        "en": "Dismiss error"
+    },
+    "ui.photo_upload_failed": {
+        "ru": "Не удалось загрузить фото",
+        "en": "Could not upload photo"
+    },
+    "ui.file_upload_failed": {
+        "ru": "Не удалось загрузить файл",
+        "en": "Could not upload file"
+    },
     "errors.invalid_credentials": {
-        "ru": "Неверная почта или пароль.",
-        "en": "Incorrect email or password."
+        "ru": "Проверьте почту или логин и пароль.",
+        "en": "Check your email or username and password."
     },
     "errors.forbidden": {
         "ru": "Недостаточно прав.",
@@ -3335,5 +3347,73 @@ export const catalog = {
     "history.audit": {
         "ru": "Доступ на 30 минут. Основание и каждый просмотр попадут в журнал. Доступны только запросы общего поиска, сохранённые с согласия пользователя.",
         "en": "Access lasts 30 minutes. The reason and every view are logged. Only global searches saved with the user’s consent are available."
+    },
+    "auth.screen.identifier": {
+        "ru": "Почта или логин",
+        "en": "Email or username"
+    },
+    "auth.screen.signInTo": {
+        "ru": "Вход в {name}",
+        "en": "Sign in to {name}"
+    },
+    "auth.screen.alternative": {
+        "ru": "или с помощью",
+        "en": "or continue with"
+    },
+    "auth.screen.remember": {
+        "ru": "Сохранить вход",
+        "en": "Keep me signed in"
+    },
+    "auth.screen.rememberHint": {
+        "ru": "Снимите галочку на чужом устройстве. Тогда вход сохранится только на время сеанса браузера.",
+        "en": "On a shared device, uncheck to sign in only for this browser session."
+    },
+    "auth.screen.hide": {
+        "ru": "Скрыть пароль",
+        "en": "Hide password"
+    },
+    "auth.screen.show": {
+        "ru": "Показать пароль",
+        "en": "Show password"
+    },
+    "auth.screen.newPass": {
+        "ru": "От 8 символов",
+        "en": "At least 8 characters"
+    },
+    "auth.screen.other": {
+        "ru": "Войти другим способом",
+        "en": "Sign in another way"
+    },
+    "auth.screen.qrTitle": {
+        "ru": "QR-код",
+        "en": "QR code"
+    },
+    "auth.screen.how": {
+        "ru": "Как войти по QR-коду",
+        "en": "How to sign in with a QR code"
+    },
+    "auth.screen.scan": {
+        "ru": "Наведите камеру телефона на QR-код",
+        "en": "Point your phone camera at the QR code"
+    },
+    "auth.screen.phone": {
+        "ru": "Откройте камеру телефона, где вы уже вошли в SocialNet.",
+        "en": "Open the camera on a phone signed in to SocialNet."
+    },
+    "auth.screen.confirm": {
+        "ru": "Подтвердите вход",
+        "en": "Confirm sign-in"
+    },
+    "auth.screen.retry": {
+        "ru": "Введите почту или логин",
+        "en": "Enter your email or username"
+    },
+    "auth.screen.notice": {
+        "ru": "Нажимая «Войти», вы принимаете",
+        "en": "By signing in, you accept the"
+    },
+    "auth.screen.privacy": {
+        "ru": "политику конфиденциальности",
+        "en": "privacy policy"
     }
 };

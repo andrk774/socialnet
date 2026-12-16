@@ -311,8 +311,18 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         else
             el.pause();
     };
-    useEffect(() => { connectPlayback({ toggle: toggleTrack, seek: (time) => { if (audio.current)
-            audio.current.currentTime = time; } }); return () => connectPlayback(null); }, [queue, position]);
+    useEffect(() => {
+        connectPlayback({ toggle: toggleTrack, mix: mixFromTrack, playlistChanged: playlists.reload,
+            next: (track) => { if (!playing)
+                play([track]);
+            else {
+                setShuffle(false);
+                setQueue(q => [...q.slice(0, position + 1), track, ...q.slice(position + 1)]);
+            } },
+            seek: (time) => { if (audio.current)
+                audio.current.currentTime = time; } });
+        return () => connectPlayback(null);
+    }, [queue, position]);
     useEffect(() => { publishPlayback(playing ? { id: String(playing.id), paused, elapsed, length } : null); }, [playing?.id, paused, elapsed, length]);
     useEffect(() => () => publishPlayback(null), []);
     useEffect(() => { onPlayerChange?.(playing ? { title: playing.title, artist: playing.artist, paused, previousEnabled: position > 0, nextEnabled: position + 1 < queue.length || repeat === "queue", previous: () => choosePosition(Math.max(0, position - 1)), toggle: () => toggleTrack(queue, position), next: nextTrack } : null); }, [queue, position, paused, shuffle, repeat, onPlayerChange]);
@@ -398,9 +408,11 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             setShuffle(false);
             setRepeat("off");
             play([track, ...related, ...others]);
+            return true;
         }
         catch (e) {
             setError(e);
+            return false;
         }
         finally {
             setBusy(false);

@@ -13,10 +13,10 @@ import { VideoSheet, transcript } from "./videopanel.js";
 import { VideoControls, Glyph } from "./videocontrols.js";
 import { VideoSummary } from "./videosummary.js";
 import { useEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
-import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
+import { ApiError, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
 import { RouteCard, km } from "./routes.js";
-import { Avatar, Empty, ErrorLine, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
+import { Avatar, Empty, ErrorLine, showActionError, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
 import { Icon } from "./shellparts.js";
 import { CommentExtras, CommentMedia, emptyDraft } from "./commenttools.js";
@@ -84,6 +84,24 @@ function PostEditor({ communityId, onPosted, compact = false }) {
     const [livePicker, setLivePicker] = useState(false);
     const [text, setText] = useState("");
     const [photos, setPhotos] = useState([]);
+    const pending = useRef([]);
+    const [previews, setPreviews] = useState([]);
+    const sendingPhotos = useRef(false);
+    useLayoutEffect(() => () => {
+        for (const p of pending.current) {
+            p.controller.abort();
+            URL.revokeObjectURL(p.url);
+        }
+        pending.current = [];
+    }, []);
+    function removePreview(p) {
+        if (!pending.current.includes(p))
+            return;
+        p.controller.abort();
+        URL.revokeObjectURL(p.url);
+        pending.current = pending.current.filter(x => x !== p);
+        setPreviews(pending.current);
+    }
     const [docs, setDocs] = useState([]);
     const [routes, setRoutes] = useState([]);
     const [hideEnds, setHideEnds] = useState("200");
@@ -126,17 +144,42 @@ function PostEditor({ communityId, onPosted, compact = false }) {
     const gpxFile = useRef(null);
     const friends = useLoad(() => (audience === "list" ? get(`/users/${me().id}/friends?limit=50`) : Promise.resolve(null)), [audience]);
     async function addPhotos(files) {
-        if (!files)
+        if (!files || busy)
+            return;
+        const room = Math.max(0, 10 - photos.length - pending.current.length);
+        const next = Array.from(files).slice(0, room).map(file => ({
+            file, url: URL.createObjectURL(file), controller: new AbortController()
+        }));
+        if (file.current)
+            file.current.value = "";
+        if (!next.length)
             return;
         setError(null);
-        for (const f of Array.from(files).slice(0, 10 - photos.length)) {
-            try {
-                const p = await upload("/media", f);
-                setPhotos((xs) => [...xs, p]);
+        pending.current = [...pending.current, ...next];
+        setPreviews(pending.current);
+        if (sendingPhotos.current)
+            return;
+        sendingPhotos.current = true;
+        try {
+            while (pending.current.length) {
+                const item = pending.current[0];
+                const signal = item.controller.signal;
+                try {
+                    const saved = await upload("/media", item.file, {}, signal);
+                    if (!signal.aborted)
+                        setPhotos(xs => [...xs, saved]);
+                }
+                catch (e) {
+                    if (!signal.aborted)
+                        showActionError(e, setError, "Не удалось загрузить фото");
+                }
+                finally {
+                    removePreview(item);
+                }
             }
-            catch (e) {
-                setError(e);
-            }
+        }
+        finally {
+            sendingPhotos.current = false;
         }
     }
     async function addDocs(files) {
@@ -149,7 +192,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                 setDocs((xs) => [...xs, d]);
             }
             catch (e) {
-                setError(e);
+                showActionError(e, setError, "Не удалось загрузить файл");
             }
         }
     }
@@ -169,6 +212,8 @@ function PostEditor({ communityId, onPosted, compact = false }) {
     }
     async function submit(e) {
         e.preventDefault();
+        if (busy || pending.current.length)
+            return;
         setBusy(true);
         setError(null);
         setNote("");
@@ -210,7 +255,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                 onPosted(r);
         }
         catch (err) {
-            setError(err);
+            showActionError(err, setError);
         }
         finally {
             draft.resume();
@@ -234,9 +279,14 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             h("input", { type: "checkbox", checked: trial, onChange: e => setTrial(e.currentTarget.checked) }),
             " \u041F\u0440\u043E\u0431\u043D\u044B\u0439 \u043F\u043E\u043A\u0430\u0437 \u043D\u0430 24 \u0447\u0430\u0441\u0430. \u0412 \u043B\u0435\u043D\u0442\u0435 \u043A\u043B\u0438\u043F \u0443\u0432\u0438\u0434\u0438\u0442 \u043D\u043E\u0432\u0430\u044F \u0430\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F. \u041F\u043E \u043F\u0440\u044F\u043C\u043E\u0439 \u0441\u0441\u044B\u043B\u043A\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0432\u0441\u0435\u043C. \u0417\u0430\u0442\u0435\u043C \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0443 \u043F\u043E\u0434\u043F\u0438\u0441\u0447\u0438\u043A\u043E\u0432. \u041D\u0443\u0436\u0435\u043D \u0441\u0432\u043E\u0439 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0439 \u043A\u043B\u0438\u043F \u0434\u043E 3 \u043C\u0438\u043D\u0443\u0442."),
         videoPicker && h(PostVideoPicker, { selected: videos, close: () => setVideoPicker(false), choose: v => { setVideos([...videos, v]); setVideoPicker(false); } }),
-        photos.length > 0 && (h("ul", { class: "composer-photos" }, photos.map((p) => (h("li", { key: p.id },
-            h("img", { src: p.thumb_url, alt: "" }),
-            h("button", { type: "button", class: "icon-btn", "aria-label": "\u0423\u0431\u0440\u0430\u0442\u044C \u0444\u043E\u0442\u043E", onClick: () => setPhotos(photos.filter((x) => x !== p)) }, "\u00D7")))))),
+        (photos.length > 0 || previews.length > 0) && (h("ul", { class: "composer-photos" },
+            photos.map((p) => (h("li", { key: p.id },
+                h("img", { src: p.thumb_url, alt: "" }),
+                h("button", { type: "button", class: "icon-btn", "aria-label": "\u0423\u0431\u0440\u0430\u0442\u044C \u0444\u043E\u0442\u043E", onClick: () => setPhotos(xs => xs.filter(x => x !== p)) }, "\u00D7")))),
+            previews.map(p => h("li", { key: p.url, class: "sn-photo-pending" },
+                h("img", { src: p.url, alt: p.file.name }),
+                h("span", { role: "status" }, "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u2026"),
+                h("button", { type: "button", class: "icon-btn", "aria-label": "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u0444\u043E\u0442\u043E", onClick: () => removePreview(p) }, "\u00D7"))))),
         docs.length > 0 && (h("ul", { class: "doc-list" }, docs.map((d) => (h("li", { key: d.id, class: "doc" },
             h("span", { class: "doc-ext", "aria-hidden": "true" }, d.ext),
             h("span", { class: "doc-name" },
@@ -288,12 +338,12 @@ function PostEditor({ communityId, onPosted, compact = false }) {
         note && h("p", { class: "note", role: "status" }, note),
         draft.status && h("p", { class: "post-draft-hint", role: "status" },
             draft.status,
-            draft.needsLoad && h("button", { type: "button", class: "link", disabled: busy, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0432\u0435\u0440\u0441\u0438\u044E \u0438\u0437 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430")),
+            draft.needsLoad && h("button", { type: "button", class: "link", disabled: busy || previews.length > 0, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0432\u0435\u0440\u0441\u0438\u044E \u0438\u0437 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430")),
         livePicker && h(LivePostPicker, { close: () => setLivePicker(false), choose: id => { setText(value => `${value.trim()}${value.trim() ? "\n" : ""}${location.origin}/live/${id}`); setLivePicker(false); } }),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: photos[0]?.url }),
         h("div", { class: "row composer-advanced", hidden: !advanced },
-            h("button", { type: "button", class: "ghost", disabled: busy || draft.needsLoad, onClick: draft.save }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
-            h("button", { type: "button", class: "ghost", disabled: busy, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
+            h("button", { type: "button", class: "ghost", disabled: busy || previews.length > 0 || draft.needsLoad, onClick: draft.save }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
+            h("button", { type: "button", class: "ghost", disabled: busy || previews.length > 0, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
         place && h("div", { class: "geo-attached" },
             h(LocationLink, { place: place }),
             h("button", { type: "button", class: "link", onClick: () => setPlace(null) }, "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E")),
@@ -310,7 +360,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                 h("input", { ref: file, type: "file", accept: "image/jpeg,image/png,image/gif", multiple: true, hidden: true, onChange: (e) => addPhotos(e.target.files) }),
                 h("input", { ref: docFile, type: "file", multiple: true, hidden: true, onChange: (e) => addDocs(e.target.files) }),
                 h("input", { ref: gpxFile, type: "file", accept: ".gpx,application/gpx+xml", hidden: true, "data-kind": "gpx", onChange: (e) => addRoute(e.target.files) }),
-                h("button", { title: "\u0424\u043E\u0442\u043E", "aria-label": "\u0424\u043E\u0442\u043E", type: "button", class: "ghost composer-attachment", onClick: () => file.current?.click(), disabled: photos.length >= 10 },
+                h("button", { title: "\u0424\u043E\u0442\u043E", "aria-label": "\u0424\u043E\u0442\u043E", type: "button", class: "ghost composer-attachment", onClick: () => file.current?.click(), disabled: busy || photos.length + previews.length >= 10 },
                     h(Icon, { name: "photo" }),
                     compact && h("span", null, "\u0424\u043E\u0442\u043E")),
                 compact && h("button", { type: "button", class: "ghost composer-attachment", disabled: videos.length >= 10, onClick: () => setVideoPicker(true) },
@@ -340,7 +390,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                 !communityId && advanced && (h("span", { class: "composer-select", title: audienceLabel[audience] },
                     h(Icon, { name: "people" }),
                     h("select", { "aria-label": "\u041A\u0442\u043E \u0443\u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: audience, onChange: (e) => setAudience(e.target.value) }, Object.keys(audienceLabel).map((a) => h("option", { key: a, value: a }, audienceLabel[a])))))),
-            h("button", { type: "submit", class: "primary", disabled: busy || empty || (audience === "list" && picked.length === 0 && !communityId) }, busy ? "Публикуем…" : when ? "Запланировать" : "Опубликовать"))));
+            h("button", { type: "submit", class: "primary", disabled: busy || previews.length > 0 || empty || (audience === "list" && picked.length === 0 && !communityId) }, busy ? "Публикуем…" : when ? "Запланировать" : "Опубликовать"))));
 }
 function PostVideoPicker({ selected, choose, close }) {
     const dialog = useRef(null);
@@ -444,15 +494,14 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
     const [photoIndex, setPhotoIndex] = useState(null);
     const mine = me()?.id === p.author.id;
     const [error, setError] = useState(null);
-    // любое действие с записью: ошибка показывается под записью, а состояние
-    // меняется только после ответа сервера — интерфейс не врёт о несохранённом
+    // Состояние записи меняется только после ответа сервера.
     const act = async (fn) => {
         setError(null);
         try {
             await fn();
         }
         catch (e) {
-            setError(e);
+            showActionError(e, setError);
         }
     };
     const [custom, setCustom] = useState([]);
@@ -481,7 +530,7 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
     const changeAudience = (a, select) => act(async () => {
         select.value = p.audience; // пока сервер не подтвердил, показываем сохранённое значение
         if (a === "list") {
-            alert("Выбрать отдельных друзей можно при создании записи.");
+            setError(new ApiError(400, "audience_edit", "Выбрать отдельных друзей можно при создании записи."));
             return;
         }
         setP(await patch(`/posts/${p.id}`, { audience: a }));
@@ -685,7 +734,9 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
             }
         } },
         h("div", { class: "photo-viewer-layout" },
-            h("button", { class: "photo-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440", onClick: close, autoFocus: true }, "\u00D7"),
+            h("button", { type: "button", class: "photo-close sn-view-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440", onClick: close, autoFocus: true },
+                h("svg", { width: "22", height: "22", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
+                    h("path", { d: "M5 5L19 19M5 19L19 5" }))),
             h("div", { class: "photo-stage" },
                 h("div", { class: "photo-image-wrap" },
                     h("img", { key: p.photos[index].id, src: p.photos[index].url, alt: `Фотография ${index + 1} из ${p.photos.length}` }),

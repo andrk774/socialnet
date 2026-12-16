@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
  try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}
 });
 (async()=>{
- await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,channel:'chrome'});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'})});
  try{
  const page=await browser.newPage({viewport:{width:1200,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{
   navigator.mediaDevices.getUserMedia=async()=>destination.stream;
   window.RTCPeerConnection=class {
    iceGatheringState='complete';connectionState='new';localDescription=null;
-   addTrack(){}async createAnswer(){return {type:'answer',sdp:'v=0'};}async setRemoteDescription(d){this.remoteDescription=d;}
+   addTrack(){}async createAnswer(){return {type:'answer',sdp:'v=0\r\na=candidate:1 1 udp 1 127.0.0.1 4242 typ host\r\n'};}async setRemoteDescription(d){this.remoteDescription=d;}
    async setLocalDescription(d){this.localDescription=d;setTimeout(()=>{this.connectionState='connected';this.onconnectionstatechange?.();this.ontrack?.({streams:[destination.stream]});},20);}
    close(){this.connectionState='closed';}
   };

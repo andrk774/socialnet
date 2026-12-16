@@ -4,7 +4,7 @@ import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
-import { ErrorLine, Loading, useLoad } from "./ui.js";
+import { ErrorLine, Loading, useLoad, duration } from "./ui.js";
 import { MediaUpload } from "./uploads.js";
 export const stickers = [["hello", "👋", "Привет!"], ["thanks", "🌟", "Спасибо!"], ["hug", "🤗", "Обнимаю"], ["wow", "🚀", "Вот это да!"], ["yes", "🐱", "Всё получится!"], ["sad", "🌧️", "Грустно"]];
 export const emptyDraft = () => ({ photos: [], tracks: [], videos: [], documents: [], sticker: "" });
@@ -37,6 +37,9 @@ export function CommentMedia({ c }) {
 export function CommentExtras({ value, onChange, disabled = false }) {
     const [kind, setKind] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [query, setQuery] = useState(""), [album, setAlbum] = useState("");
     const dialog = useRef(null);
+    const [preview, setPreview] = useState("");
+    useEffect(() => () => { if (preview)
+        URL.revokeObjectURL(preview); }, [preview]);
     const total = value.photos.length + value.tracks.length + value.videos.length + value.documents.length + (value.personal ? 1 : 0);
     const urls = { photos: "/photos?limit=50", tracks: `/users/${me()?.id}/music?limit=50`, videos: `/users/${me()?.id}/videos?limit=50`, documents: "/documents?limit=50" };
     const library = useLoad(async () => { if (!kind || kind === "stickers")
@@ -68,6 +71,8 @@ export function CommentExtras({ value, onChange, disabled = false }) {
         return; setBusy(true); setError(null); try {
         if (total >= 10)
             throw new Error("Можно прикрепить до 10 вложений");
+        if (kind === "photos")
+            setPreview(URL.createObjectURL(file));
         const item = await upload(kind === "photos" ? "/media" : "/documents", file);
         select(item);
         library.reload();
@@ -76,6 +81,7 @@ export function CommentExtras({ value, onChange, disabled = false }) {
         setError(e);
     }
     finally {
+        setPreview("");
         setBusy(false);
     } }
     return h("div", { class: "comment-extras" },
@@ -120,10 +126,19 @@ export function CommentExtras({ value, onChange, disabled = false }) {
                 kind === "videos" && h("p", { class: "muted" },
                     tr("Выбрать можно обработанные видео."),
                     h("button", { type: "button", class: "link", onClick: library.reload }, tr("Обновить список"))),
-                !library.data ? h(Loading, null) : h("div", { class: "comment-library" },
-                    library.data.items.filter(x => (!("status" in x) || x.status === "ready") && (!album || x.album_id === Number(album)) && (!query || ("title" in x ? x.title : "").toLocaleLowerCase().includes(query.toLocaleLowerCase()))).map(x => h("button", { type: "button", key: x.id, disabled: total >= 10 || busy || (kind !== null && value[kind].some(y => y.id === x.id)), onClick: () => select(x) },
+                preview && h("div", { class: "sn-inline-preview", role: "status" },
+                    h("img", { src: preview, width: "72", height: "72", alt: "" }),
+                    "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0444\u043E\u0442\u043E\u2026"),
+                !library.data ? h(Loading, null) : h("div", { class: kind === "tracks" ? "comment-library sn-audio-list" : "comment-library" },
+                    library.data.items.filter(x => (!("status" in x) || x.status === "ready") && (!album || x.album_id === Number(album)) && (!query || [("title" in x ? x.title : ""), ("artist" in x ? x.artist : "")].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))).map(x => h("button", { type: "button", key: x.id, disabled: total >= 10 || busy || (kind !== null && value[kind].some(y => y.id === x.id)), onClick: () => select(x) }, kind === "tracks" && "artist" in x ? h(Fragment, null,
+                        x.cover_thumb_url || x.cover_url ? h("img", { src: x.cover_thumb_url || x.cover_url, loading: "lazy", alt: "" }) : h("span", { class: "sn-note" }, "\u266B"),
+                        h("span", { class: "sn-audio-label" },
+                            h("strong", null, x.title),
+                            h("small", null, x.artist)),
+                        h("small", null, duration(x.duration_sec)),
+                        h("span", { "aria-hidden": "true" }, value.tracks.some(y => y.id === x.id) ? "✓" : "＋")) : h(Fragment, null,
                         "thumb_url" in x ? h("img", { src: x.thumb_url, alt: tr("Фотография") }) : "poster_url" in x ? h("img", { src: x.poster_url, alt: "" }) : null,
-                        h("span", null, "title" in x ? x.title : tr("Фотография")))),
+                        h("span", null, "title" in x ? x.title : tr("Фотография"))))),
                     !library.data.items.length && h("p", null, tr("В этой библиотеке пока ничего нет. Загрузите файл с устройства."))),
                 library.data?.next_cursor && h("button", { type: "button", disabled: busy, onClick: more }, tr("Показать ещё")),
                 h("p", { class: "muted" }, translate("comments.selected", { count: total }))),

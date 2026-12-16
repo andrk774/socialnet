@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, get, post, fullName } from "./api.js";
 import { me } from "./session.js";
 import { on } from "./realtime.js";
-import { Avatar, ErrorLine, Loading, Time, useLoad } from "./ui.js";
+import { Avatar, ErrorLine, ErrorNotice, Loading, Time, useLoad } from "./ui.js";
 // Only these deliberately written messages bypass the generic network fallback.
 class CallError extends Error {
 }
@@ -29,13 +29,55 @@ function StreamAudio({ stream }) {
         h("audio", { ref: ref, autoPlay: true, "aria-hidden": "true" }),
         blocked && h("button", { class: "ghost", onClick: () => { void ref.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true)); } }, "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0437\u0432\u0443\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430"));
 }
-async function gather(pc) {
-    if (pc.iceGatheringState === "complete")
+// Personal calls exchange a single SDP, without trickle ICE. Wait for complete
+// gathering where possible, but a slow ICE server must not discard usable routes.
+export async function gather(pc) {
+    const candidates = () => pc.localDescription?.sdp.match(/^a=candidate:.+ typ (?:host|relay|srflx|prflx)\b.*$/gm) ?? [];
+    const ready = () => {
+        if (pc.signalingState === "closed" || pc.connectionState === "closed")
+            throw new CallError("Вызов отменён.");
+        if (!candidates().length)
+            throw new CallError("Не удалось найти путь для звонка. Проверьте подключение к интернету и повторите вызов.");
+    };
+    if (pc.iceGatheringState === "complete") {
+        ready();
         return;
-    await new Promise((resolve, reject) => { const done = () => { clearTimeout(timer); pc.removeEventListener("icegatheringstatechange", change); }; const change = () => { if (pc.iceGatheringState === "complete") {
-        done();
-        resolve();
-    } }; const timer = setTimeout(() => { done(); reject(new CallError("Не удалось подготовить соединение. Проверьте сеть и TURN-сервер.")); }, 15000); pc.addEventListener("icegatheringstatechange", change); change(); });
+    }
+    await new Promise((resolve, reject) => {
+        let grace;
+        const done = () => {
+            clearTimeout(deadline);
+            clearTimeout(grace);
+            pc.removeEventListener("icegatheringstatechange", change);
+            pc.removeEventListener("icecandidate", candidate);
+            pc.removeEventListener("signalingstatechange", change);
+            try {
+                ready();
+                resolve();
+            }
+            catch (e) {
+                reject(e);
+            }
+        };
+        const change = () => {
+            if (pc.iceGatheringState === "complete" || pc.signalingState === "closed") {
+                done();
+                return;
+            }
+            // Once a relay is available allow other media sections to catch up.
+            if (grace === undefined && candidates().some(c => c.includes(" typ relay")))
+                grace = window.setTimeout(done, 1200);
+        };
+        const candidate = (event) => { if (event.candidate === null)
+            done();
+        else
+            change(); };
+        const deadline = window.setTimeout(done, 15000);
+        pc.addEventListener("icegatheringstatechange", change);
+        pc.addEventListener("icecandidate", candidate);
+        pc.addEventListener("signalingstatechange", change);
+        change();
+    });
 }
 export function CallManager() {
     const [call, setCall] = useState(null), [local, setLocal] = useState(null), [remote, setRemote] = useState(null);
@@ -264,7 +306,7 @@ export function CallManager() {
                 h(Avatar, { user: call.peer, size: 96 })),
             h("h2", null, call ? fullName(call.peer) : busy ? "Подготовка звонка" : "Звонок завершён"),
             h("p", { role: "status" }, busy ? "Подготовка микрофона и соединения…" : incoming ? "Входящий " + (call?.video ? "видеозвонок" : "аудиозвонок") : connection === "connected" ? "Соединение установлено" : connection === "disconnected" ? "Восстанавливаем соединение…" : call?.status === "active" ? "Соединяем…" : call ? "Ожидание ответа…" : "Микрофон и камера выключены"),
-            error instanceof CallError ? h("p", { class: "error", role: "alert" }, error.message) : h(ErrorLine, { error: error }),
+            error instanceof CallError ? h(ErrorNotice, { message: error.message }) : h(ErrorLine, { error: error }),
             signalError && h("p", { class: "call-network-notice", role: "status" }, "\u041D\u0435 \u0443\u0434\u0430\u0451\u0442\u0441\u044F \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0441\u0442\u0430\u0442\u0443\u0441 \u0437\u0432\u043E\u043D\u043A\u0430. \u041F\u043E\u0432\u0442\u043E\u0440\u044F\u0435\u043C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043A \u0441\u0435\u0440\u0432\u0435\u0440\u0443\u2026"),
             call?.video && !incoming ? h("div", { class: "call-streams" },
                 h(StreamVideo, { stream: remote }),

@@ -193,16 +193,16 @@ export const del = <T = unknown>(path: string) => api<T>("DELETE", path);
 export const patch = <T = unknown>(path: string, body?: unknown) => api<T>("PATCH", path, body);
 export const put = <T = unknown>(path: string, body?: unknown) => api<T>("PUT", path, body);
 
-export async function login(email: string, password: string): Promise<{ mfa_token?: string }> {
-  const r = await api<{ access_token?: string; mfa_required?: boolean; mfa_token?: string }>("POST", "/auth/login", { email, password });
+export async function login(email: string, password: string, remember = true): Promise<{ mfa_token?: string }> {
+  const r = await api<{ access_token?: string; mfa_required?: boolean; mfa_token?: string }>("POST", remember ? "/auth/login" : "/auth/login?session=browser", { email, password });
   if (r.mfa_required) return { mfa_token: r.mfa_token };
   acceptLogin(r.access_token!);
   return {};
 }
 
-export async function verify2FA(mfa_token: string, code: string) {
+export async function verify2FA(mfa_token: string, code: string, remember = true) {
   const backup = code.includes("-") || code.length > 8;
-  const r = await api<{ access_token: string }>("POST", "/auth/2fa/verify", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
+  const r = await api<{ access_token: string }>("POST", remember ? "/auth/2fa/verify" : "/auth/2fa/verify?session=browser", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
   acceptLogin(r.access_token);
 }
 
@@ -233,12 +233,12 @@ export async function logout() {
   }
 }
 
-export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
+export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
   const fd = new FormData();
   if (path === "/media" && !fields.purpose) fd.append("purpose", "photo");
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   fd.append("file", file);
-  return api<T>("POST", path, fd);
+  return api<T>("POST", path, fd, true, signal);
 }
 
 export const fullName = (u: UserCard) => [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username;

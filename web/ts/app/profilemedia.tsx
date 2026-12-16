@@ -1,4 +1,5 @@
-import {usePlayback,togglePlayback,seekPlayback} from "./playback.js";
+import {me} from "./session.js";
+import {usePlayback,togglePlayback,seekPlayback,startProfileMix,queueNext,notifyPlaylistChange} from "./playback.js";
 import type {Track} from "./music.js";
 import {h,Fragment} from '../vendor/preact/index.js';
 import {useState,useRef,useEffect} from '../vendor/preact/hooks.js';
@@ -8,15 +9,76 @@ import {Icon} from './shellparts.js';
 import {Video} from './posts.js';
 import {LibraryViewer,DetailedPhoto} from './libraryviewer.js';
 const tabs=[['music','music','Музыка'],['photos','photo','Фото'],['videos','video','Видео'],['albums','photo','Альбомы'],['clips','video','Клипы'],['articles','file','Статьи']];
-interface Item {id:string|number;title?:string;artist?:string;url?:string;thumb_url?:string;cover_url?:string;hls_url?:string;mp4_url?:string;poster_url?:string;status?:string;duration_sec?:number;width?:number;height?:number;count?:number}
+interface Item {id:string|number;title?:string;artist?:string;url?:string;thumb_url?:string;cover_url?:string;cover_thumb_url?:string;cover_large_url?:string;in_my_music?:boolean;hls_url?:string;mp4_url?:string;poster_url?:string;status?:string;duration_sec?:number;width?:number;height?:number;count?:number}
 function ProfileTrack({item,items}:{item:Item;items:Item[]}) {
  const playback=usePlayback();
  const current=playback?.id===String(item.id);
  const playing=current&&!playback.paused;
  const elapsed=current?playback.elapsed:0;
  const length=current?(playback.length||item.duration_sec||0):(item.duration_sec||0);
- function toggle(){const tracks:Track[]=items.filter(x=>!!x.url).map(x=>({id:String(x.id),title:x.title||'',artist:x.artist||'',duration_sec:x.duration_sec||0,url:x.url!,cover_url:x.cover_url,in_my_music:true}));const index=tracks.findIndex(x=>x.id===String(item.id));if(index>=0)togglePlayback(tracks,index);}
- return <div class="profile-track"><button class="profile-track-play" disabled={!item.url} aria-label={`${playing?'Пауза':'Слушать'}: ${item.title}`} onClick={toggle}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={playing?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4v16l14-8z'}/></svg></button><div class="profile-track-info"><strong>{item.title}</strong><span class="muted">{item.artist||'Неизвестный исполнитель'}</span></div><span class="profile-track-duration">{duration(length)}</span>{current&&<div class="profile-track-progress"><span>{duration(elapsed)}</span><input aria-label="Позиция трека" type="range" min="0" max={length||1} step="1" value={elapsed} onInput={e=>seekPlayback(Number(e.currentTarget.value))}/></div>}</div>
+ const [broken,setBroken]=useState(false);
+ const cover=item.cover_thumb_url||item.cover_url||item.thumb_url||item.cover_large_url;
+ useEffect(()=>setBroken(false),[cover]);
+ const modal=useRef<HTMLDialogElement>(null);
+ const [choose,setChoose]=useState(false),[busy,setBusy]=useState(false);
+ const [playlists,setPlaylists]=useState<{id:number;title:string}[]>([]);
+ const [error,setError]=useState<unknown>(null),[notice,setNotice]=useState("");
+ const tracks:Track[]=items.filter(x=>!!x.url).map(x=>({id:String(x.id),title:x.title||'',artist:x.artist||'',duration_sec:x.duration_sec||0,url:x.url!,cover_url:x.cover_url||x.cover_thumb_url,cover_thumb_url:x.cover_thumb_url,in_my_music:x.in_my_music??true}));
+ const index=tracks.findIndex(x=>x.id===String(item.id));
+ const track=tracks[index];
+ const disabled=busy||!track;
+ function open(list:boolean){
+  setError(null); setNotice(""); setChoose(list);
+  if(!modal.current?.open)modal.current?.showModal();
+  if(!list)return;
+  const user=me();
+  if(!user)return;
+  setPlaylists([]);setBusy(true);
+  get<{items:{id:number;title:string}[]}>(`/users/${user.id}/playlists`).then(r=>setPlaylists(r.items||[]),setError).finally(()=>setBusy(false));
+ }
+ async function add(id:number){
+  if(busy||!track)return;
+  setBusy(true);setError(null);
+  try{
+   await post(`/playlists/${id}/tracks`,{track_id:track.id});
+   notifyPlaylistChange();modal.current?.close();setNotice("Добавлено в плейлист");
+  }catch(e){setError(e)}finally{setBusy(false)}
+ }
+ async function mix(){
+  if(disabled)return;
+  setBusy(true);setNotice("");
+  try{if(!await startProfileMix(track))setNotice("Не удалось включить микс. Повторите попытку.");}
+  finally{setBusy(false)}
+ }
+ return <div class={"profile-track"+(current?" is-current":"")}>
+   <button class="profile-track-play" disabled={!track} aria-label={`${playing?'Пауза':'Слушать'}: ${item.title}`} onClick={()=>togglePlayback(tracks,index)}>
+    {cover&&!broken&&<img loading="lazy" src={cover} alt="" onError={()=>setBroken(true)}/>}
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={playing?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4v16l14-8z'}/></svg>
+   </button>
+   <div class="profile-track-info"><strong title={item.title}>{item.title}</strong><span class="muted" title={item.artist}>{item.artist||'Неизвестный исполнитель'}</span></div>
+   <span class="profile-track-duration">{duration(length)}</span>
+   <div class="sn-track-tools">
+    <button disabled={disabled} title="Добавить в плейлист" aria-label={`Добавить в плейлист: ${item.title}`} onClick={()=>open(true)}><Icon name="plus"/></button>
+    <button disabled={disabled} title="Микс по треку" aria-label={`Микс по треку: ${item.title}`} onClick={()=>void mix()}><Icon name="music"/></button>
+    <button disabled={disabled} title="Ещё" aria-label={`Действия: ${item.title}`} onClick={()=>open(false)}>•••</button>
+   </div>
+   {current&&<div class="profile-track-progress"><span>{duration(elapsed)}</span><input aria-label="Позиция трека" type="range" min="0" max={length||1} step="1" value={elapsed} onInput={e=>seekPlayback(Number(e.currentTarget.value))}/></div>}
+   {notice&&<small role="status" class="sn-track-status">{notice}</small>}
+   <dialog ref={modal} class="music-dialog" aria-label={choose?"Добавить в плейлист":"Действия с треком"}>
+     <button class="music-dialog-close" aria-label="Закрыть окно" onClick={()=>modal.current?.close()}>×</button>
+     <h2>{choose?"Добавить в плейлист":item.title}</h2>
+     <p>{choose?item.title:item.artist}</p>
+     <ErrorLine error={error}/>
+     {choose ? busy ? <p role="status">Подождите…</p> : playlists.length ? playlists.map(list=>
+       <button key={list.id} class="playlist-choice" onClick={()=>void add(list.id)}>{list.title}</button>) :
+       !error&&<a href="/music" onClick={()=>modal.current?.close()}>Открыть музыку и создать плейлист</a> :
+       <>
+        <button class="playlist-choice" onClick={()=>{queueNext(track);modal.current?.close();}}>Воспроизвести следующим</button>
+        <button class="playlist-choice" onClick={()=>open(true)}>Добавить в плейлист</button>
+        <button class="playlist-choice" onClick={()=>{modal.current?.close();void mix();}}>Микс по треку</button>
+       </>}
+   </dialog>
+ </div>
 }
 function ProfileVideo({item}:{item:Item}) {
  const dialog=useRef<HTMLDialogElement>(null);
@@ -48,5 +110,5 @@ function MediaContent({id,tab,cache}:{id:number;tab:string;cache:MediaCache}){
  if(!load.data)return error?<div><ErrorLine error={error}/><button class="ghost" onClick={load.reload}>Повторить загрузку</button></div>:<div class="profile-media-loading" role="status" aria-label="Загружаем материалы"><span/><span/><span/></div>;
  const items=load.data.items.filter(x=>tab==='clips'?x.status==='ready'&&!!x.width&&!!x.height&&x.height>x.width&&(x.duration_sec??Infinity)<=60:tab==='videos'?x.status==='ready':true).slice(0,6);
  const link=tab==='music'?'/music':tab==='photos'?'/photos':tab==='albums'?'/photos?tab=albums':tab==='articles'?'/articles/new':'/videos';
- return <div class="profile-media-body"><ErrorLine error={error}/><button type="button" class="ghost profile-media-refresh" disabled={busy} onClick={load.reload}>{busy?"Обновляем…":"Обновить"}</button>{tab==='clips'&&<p class="muted">Вертикальные видео длительностью до минуты</p>}{!items.length?<div class="profile-media-empty"><p class="muted">{tab==='articles'?'Вы ещё не добавили статью':'Здесь пока нет материалов'}</p><a class="button ghost" href={link}>{tab==='articles'?'Создать статью':tab==='albums'?'Создать альбом':tab==='music'?'Добавить музыку':tab==='photos'?'Загрузить фото':'Загрузить видео'}</a></div>:<><div class={`profile-media-items ${tab}`}>{items.map(x=><article key={x.id}>{tab==='music'?<ProfileTrack item={x} items={items}/>:tab==='photos'?<button class="profile-photo-card" onClick={()=>setCurrent(String(x.id))}><img src={x.thumb_url||x.url} alt="Фотография"/></button>:tab==='albums'?<a href="/photos?tab=albums">{x.cover_url&&<img src={x.cover_url} alt=""/>}<strong>{x.title}</strong><p class="muted">{x.count??0} фото</p></a>:tab==='articles'?<a href={`/articles/${x.id}`}><strong>{x.title}</strong></a>:<ProfileVideo item={x}/>}</article>)}</div><a class="profile-media-all" href={tab==='articles'?'/articles':link}>Показать всё</a></>}{tab==='photos'&&current&&items.some(x=>String(x.id)===current)&&<LibraryViewer photo={items.find(x=>String(x.id)===current) as DetailedPhoto} index={items.findIndex(x=>String(x.id)===current)} total={items.length} album="Мои фотографии" onStep={n=>setCurrent(String(items[(items.findIndex(x=>String(x.id)===current)+n+items.length)%items.length].id))} onClose={()=>setCurrent(null)} onChanged={load.reload}/>}</div>
+ return <div class="profile-media-body"><ErrorLine error={error}/><button type="button" class={"ghost profile-media-refresh"+(tab==="music"?" sn-refresh":"")} disabled={busy} onClick={load.reload}>{tab==="music"?<span title="Обновить" aria-label={busy?"Обновляем…":"Обновить"}>↻</span>:busy?"Обновляем…":"Обновить"}</button>{tab==='clips'&&<p class="muted">Вертикальные видео длительностью до минуты</p>}{!items.length?<div class="profile-media-empty"><p class="muted">{tab==='articles'?'Вы ещё не добавили статью':'Здесь пока нет материалов'}</p><a class="button ghost" href={link}>{tab==='articles'?'Создать статью':tab==='albums'?'Создать альбом':tab==='music'?'Добавить музыку':tab==='photos'?'Загрузить фото':'Загрузить видео'}</a></div>:<><div class={`profile-media-items ${tab}`}>{items.map(x=><article key={x.id}>{tab==='music'?<ProfileTrack item={x} items={items}/>:tab==='photos'?<button class="profile-photo-card" onClick={()=>setCurrent(String(x.id))}><img src={x.thumb_url||x.url} alt="Фотография"/></button>:tab==='albums'?<a href="/photos?tab=albums">{x.cover_url&&<img src={x.cover_url} alt=""/>}<strong>{x.title}</strong><p class="muted">{x.count??0} фото</p></a>:tab==='articles'?<a href={`/articles/${x.id}`}><strong>{x.title}</strong></a>:<ProfileVideo item={x}/>}</article>)}</div><a class="profile-media-all" href={tab==='articles'?'/articles':link}>Показать всё</a></>}{tab==='photos'&&current&&items.some(x=>String(x.id)===current)&&<LibraryViewer photo={items.find(x=>String(x.id)===current) as DetailedPhoto} index={items.findIndex(x=>String(x.id)===current)} total={items.length} album="Мои фотографии" onStep={n=>setCurrent(String(items[(items.findIndex(x=>String(x.id)===current)+n+items.length)%items.length].id))} onClose={()=>setCurrent(null)} onChanged={load.reload}/>}</div>
 }

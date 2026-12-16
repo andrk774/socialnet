@@ -73,7 +73,7 @@ import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, query, usePath } from "./router.js";
 import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
-import { ErrorLine, Loading } from "./ui.js";
+import { ErrorLine, ErrorToasts, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { GeoSearchPage } from "./geosearch.js";
 import { SearchPage } from "./search.js";
@@ -233,6 +233,7 @@ function Shell() {
     <div class="shell">
       <CallManager />
       <MangoToast count={notice}/>
+      <ErrorToasts key={user.id}/>
       <header class="topbar"><div class="topbar-in">
         <a href="/" class="wordmark" aria-label={design.name+" — лента"}><span class={"brand-mark"+([...design.mark].length>1?" brand-pair":"")} aria-hidden="true">{design.mark}</span><span class="network-name">{design.name}</span></a>
         <QuickSearch key={user.id} user={user} path={path}/>

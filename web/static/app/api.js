@@ -183,16 +183,16 @@ export const post = (path, body) => api("POST", path, body);
 export const del = (path) => api("DELETE", path);
 export const patch = (path, body) => api("PATCH", path, body);
 export const put = (path, body) => api("PUT", path, body);
-export async function login(email, password) {
-    const r = await api("POST", "/auth/login", { email, password });
+export async function login(email, password, remember = true) {
+    const r = await api("POST", remember ? "/auth/login" : "/auth/login?session=browser", { email, password });
     if (r.mfa_required)
         return { mfa_token: r.mfa_token };
     acceptLogin(r.access_token);
     return {};
 }
-export async function verify2FA(mfa_token, code) {
+export async function verify2FA(mfa_token, code, remember = true) {
     const backup = code.includes("-") || code.length > 8;
-    const r = await api("POST", "/auth/2fa/verify", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
+    const r = await api("POST", remember ? "/auth/2fa/verify" : "/auth/2fa/verify?session=browser", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
     acceptLogin(r.access_token);
 }
 export async function register(fields) {
@@ -237,14 +237,14 @@ export async function logout() {
             window.location.assign(redirect);
     }
 }
-export async function upload(path, file, fields = {}) {
+export async function upload(path, file, fields = {}, signal) {
     const fd = new FormData();
     if (path === "/media" && !fields.purpose)
         fd.append("purpose", "photo");
     for (const [k, v] of Object.entries(fields))
         fd.append(k, v);
     fd.append("file", file);
-    return api("POST", path, fd);
+    return api("POST", path, fd, true, signal);
 }
 export const fullName = (u) => [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username;
 // fetchBlob — бинарный ответ с авторизацией (голосовые сообщения).

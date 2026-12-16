@@ -101,7 +101,7 @@ index 8160074..ddfcbba 100644
  import { VideoSummary } from "./videosummary.js";
 -import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 +import { useEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
- import { api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
+ import { ApiError, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
  import { me } from "./session.js";
 @@ -323,5 +324,5 @@ export function Composer({ communityId, onPosted, compact = false }) {
          h("div", { class: "composer-bar" },

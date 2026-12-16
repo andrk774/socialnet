@@ -74,7 +74,7 @@ export function errorText(e: unknown): string {
 }
 
 const messages: Record<string, string> = {
-  invalid_credentials: "Неверная почта или пароль.",
+  invalid_credentials: "Проверьте почту или логин и пароль.",
   rate_limited: "Слишком много попыток. Подождите минуту.",
   email_taken: "Эта почта уже зарегистрирована.",
   username_taken: "Это имя пользователя уже занято.",
@@ -87,6 +87,65 @@ const messages: Record<string, string> = {
   already_claimed: "Бонус уже получен сегодня. Возвращайтесь завтра.",
 };
 
+export function ErrorNotice({message, title, close}:{message:string; title?:string; close?:()=>void}) {
+  return <div class="error sn-error-card" role="alert">
+    <span class="sn-error-symbol" aria-hidden="true">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16v.1"/>
+      </svg>
+    </span>
+    <div class="sn-error-body">{title && <strong>{title}</strong>}<span>{message}</span></div>
+    {close && <button type="button" aria-label={tr("Скрыть ошибку")} onClick={close}>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="m6 6 12 12M6 18 18 6"/>
+      </svg>
+    </button>}
+  </div>;
+}
+
+type ActionError = {id:number; title:string; message:string};
+let nextError = 0;
+const actionErrorEvent = "sn-action-error";
+
+// Native dialogs use the browser's top layer. Keep errors inside them.
+export function showActionError(error:unknown, fallback:(e:unknown)=>void, title="") {
+  const detail:ActionError = {id:++nextError, title:tr(title), message:errorText(error)};
+  if (document.querySelector("dialog[open]") ||
+      window.dispatchEvent(new CustomEvent(actionErrorEvent,{detail,cancelable:true}))) fallback(error);
+}
+
+function PopupError({item,remove}:{item:ActionError;remove:(id:number)=>void}) {
+  const [hover,setHover] = useState(false);
+  const [focus,setFocus] = useState(false);
+  useEffect(()=>{
+    if (hover || focus) return;
+    const timer = setTimeout(()=>remove(item.id),Math.max(8000,item.message.length*70));
+    return ()=>clearTimeout(timer);
+  },[item,hover,focus]);
+  return <div class="sn-error-popup" onMouseEnter={()=>setHover(true)} onMouseLeave={()=>setHover(false)}
+    onFocusIn={()=>setFocus(true)} onFocusOut={()=>setFocus(false)}
+    onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();remove(item.id);}}}>
+    <ErrorNotice {...item} close={()=>remove(item.id)}/>
+  </div>;
+}
+
+export function ErrorToasts() {
+  const [items,setItems] = useState<ActionError[]>([]);
+  useEffect(()=>{
+    function add(e:Event) {
+      e.preventDefault();
+      const next = (e as CustomEvent<ActionError>).detail;
+      setItems(old=>[next,...old.filter(x=>x.message!==next.message || x.title!==next.title)].slice(0,3));
+    }
+    window.addEventListener(actionErrorEvent,add);
+    return ()=>window.removeEventListener(actionErrorEvent,add);
+  },[]);
+  const remove = (id:number)=>setItems(old=>old.filter(x=>x.id!==id));
+  return items.length ? <div class="sn-error-stack">
+    {items.map(item=><PopupError key={item.id} item={item} remove={remove}/>)}
+  </div> : null;
+}
+
 export function ErrorLine({ error, page, retry }: { error: unknown; page?:"post"|"music"|"video"|"page"; retry?:()=>void }) {
   useLocale();
   if(error instanceof VideoFailure) return <MangoStatus kind="video" compact retry={error.retry} detail={error.message}/>;
@@ -94,7 +153,7 @@ export function ErrorLine({ error, page, retry }: { error: unknown; page?:"post"
     const kind=screenFor(error instanceof ApiError ? error.status : 0,navigator.onLine,page==="page"?undefined:page);
     if(kind!==null)return <MangoStatus kind={kind} retry={retry}/>;
   }
-  return error ? <p class="error" role="alert">{errorText(error)}</p> : null;
+  return error ? <ErrorNotice message={errorText(error)}/> : null;
 }
 
 // useLoad: загрузка данных с повтором по reload().

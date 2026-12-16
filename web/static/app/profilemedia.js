@@ -1,4 +1,5 @@
-import { usePlayback, togglePlayback, seekPlayback } from "./playback.js";
+import { me } from "./session.js";
+import { usePlayback, togglePlayback, seekPlayback, startProfileMix, queueNext, notifyPlaylistChange } from "./playback.js";
 import { h, Fragment } from '../vendor/preact/index.js';
 import { useState, useRef, useEffect } from '../vendor/preact/hooks.js';
 import { get, post } from './api.js';
@@ -13,19 +14,93 @@ function ProfileTrack({ item, items }) {
     const playing = current && !playback.paused;
     const elapsed = current ? playback.elapsed : 0;
     const length = current ? (playback.length || item.duration_sec || 0) : (item.duration_sec || 0);
-    function toggle() { const tracks = items.filter(x => !!x.url).map(x => ({ id: String(x.id), title: x.title || '', artist: x.artist || '', duration_sec: x.duration_sec || 0, url: x.url, cover_url: x.cover_url, in_my_music: true })); const index = tracks.findIndex(x => x.id === String(item.id)); if (index >= 0)
-        togglePlayback(tracks, index); }
-    return h("div", { class: "profile-track" },
-        h("button", { class: "profile-track-play", disabled: !item.url, "aria-label": `${playing ? 'Пауза' : 'Слушать'}: ${item.title}`, onClick: toggle },
+    const [broken, setBroken] = useState(false);
+    const cover = item.cover_thumb_url || item.cover_url || item.thumb_url || item.cover_large_url;
+    useEffect(() => setBroken(false), [cover]);
+    const modal = useRef(null);
+    const [choose, setChoose] = useState(false), [busy, setBusy] = useState(false);
+    const [playlists, setPlaylists] = useState([]);
+    const [error, setError] = useState(null), [notice, setNotice] = useState("");
+    const tracks = items.filter(x => !!x.url).map(x => ({ id: String(x.id), title: x.title || '', artist: x.artist || '', duration_sec: x.duration_sec || 0, url: x.url, cover_url: x.cover_url || x.cover_thumb_url, cover_thumb_url: x.cover_thumb_url, in_my_music: x.in_my_music ?? true }));
+    const index = tracks.findIndex(x => x.id === String(item.id));
+    const track = tracks[index];
+    const disabled = busy || !track;
+    function open(list) {
+        setError(null);
+        setNotice("");
+        setChoose(list);
+        if (!modal.current?.open)
+            modal.current?.showModal();
+        if (!list)
+            return;
+        const user = me();
+        if (!user)
+            return;
+        setPlaylists([]);
+        setBusy(true);
+        get(`/users/${user.id}/playlists`).then(r => setPlaylists(r.items || []), setError).finally(() => setBusy(false));
+    }
+    async function add(id) {
+        if (busy || !track)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            await post(`/playlists/${id}/tracks`, { track_id: track.id });
+            notifyPlaylistChange();
+            modal.current?.close();
+            setNotice("Добавлено в плейлист");
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    async function mix() {
+        if (disabled)
+            return;
+        setBusy(true);
+        setNotice("");
+        try {
+            if (!await startProfileMix(track))
+                setNotice("Не удалось включить микс. Повторите попытку.");
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    return h("div", { class: "profile-track" + (current ? " is-current" : "") },
+        h("button", { class: "profile-track-play", disabled: !track, "aria-label": `${playing ? 'Пауза' : 'Слушать'}: ${item.title}`, onClick: () => togglePlayback(tracks, index) },
+            cover && !broken && h("img", { loading: "lazy", src: cover, alt: "", onError: () => setBroken(true) }),
             h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" },
                 h("path", { d: playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l14-8z' }))),
         h("div", { class: "profile-track-info" },
-            h("strong", null, item.title),
-            h("span", { class: "muted" }, item.artist || 'Неизвестный исполнитель')),
+            h("strong", { title: item.title }, item.title),
+            h("span", { class: "muted", title: item.artist }, item.artist || 'Неизвестный исполнитель')),
         h("span", { class: "profile-track-duration" }, duration(length)),
+        h("div", { class: "sn-track-tools" },
+            h("button", { disabled: disabled, title: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442", "aria-label": `Добавить в плейлист: ${item.title}`, onClick: () => open(true) },
+                h(Icon, { name: "plus" })),
+            h("button", { disabled: disabled, title: "\u041C\u0438\u043A\u0441 \u043F\u043E \u0442\u0440\u0435\u043A\u0443", "aria-label": `Микс по треку: ${item.title}`, onClick: () => void mix() },
+                h(Icon, { name: "music" })),
+            h("button", { disabled: disabled, title: "\u0415\u0449\u0451", "aria-label": `Действия: ${item.title}`, onClick: () => open(false) }, "\u2022\u2022\u2022")),
         current && h("div", { class: "profile-track-progress" },
             h("span", null, duration(elapsed)),
-            h("input", { "aria-label": "\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0442\u0440\u0435\u043A\u0430", type: "range", min: "0", max: length || 1, step: "1", value: elapsed, onInput: e => seekPlayback(Number(e.currentTarget.value)) })));
+            h("input", { "aria-label": "\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u0442\u0440\u0435\u043A\u0430", type: "range", min: "0", max: length || 1, step: "1", value: elapsed, onInput: e => seekPlayback(Number(e.currentTarget.value)) })),
+        notice && h("small", { role: "status", class: "sn-track-status" }, notice),
+        h("dialog", { ref: modal, class: "music-dialog", "aria-label": choose ? "Добавить в плейлист" : "Действия с треком" },
+            h("button", { class: "music-dialog-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043E\u043A\u043D\u043E", onClick: () => modal.current?.close() }, "\u00D7"),
+            h("h2", null, choose ? "Добавить в плейлист" : item.title),
+            h("p", null, choose ? item.title : item.artist),
+            h(ErrorLine, { error: error }),
+            choose ? busy ? h("p", { role: "status" }, "\u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435\u2026") : playlists.length ? playlists.map(list => h("button", { key: list.id, class: "playlist-choice", onClick: () => void add(list.id) }, list.title)) :
+                !error && h("a", { href: "/music", onClick: () => modal.current?.close() }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043C\u0443\u0437\u044B\u043A\u0443 \u0438 \u0441\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442") :
+                h(Fragment, null,
+                    h("button", { class: "playlist-choice", onClick: () => { queueNext(track); modal.current?.close(); } }, "\u0412\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0441\u0442\u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u043C"),
+                    h("button", { class: "playlist-choice", onClick: () => open(true) }, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442"),
+                    h("button", { class: "playlist-choice", onClick: () => { modal.current?.close(); void mix(); } }, "\u041C\u0438\u043A\u0441 \u043F\u043E \u0442\u0440\u0435\u043A\u0443"))));
 }
 function ProfileVideo({ item }) {
     const dialog = useRef(null);
@@ -101,7 +176,7 @@ function MediaContent({ id, tab, cache }) {
     const link = tab === 'music' ? '/music' : tab === 'photos' ? '/photos' : tab === 'albums' ? '/photos?tab=albums' : tab === 'articles' ? '/articles/new' : '/videos';
     return h("div", { class: "profile-media-body" },
         h(ErrorLine, { error: error }),
-        h("button", { type: "button", class: "ghost profile-media-refresh", disabled: busy, onClick: load.reload }, busy ? "Обновляем…" : "Обновить"),
+        h("button", { type: "button", class: "ghost profile-media-refresh" + (tab === "music" ? " sn-refresh" : ""), disabled: busy, onClick: load.reload }, tab === "music" ? h("span", { title: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C", "aria-label": busy ? "Обновляем…" : "Обновить" }, "\u21BB") : busy ? "Обновляем…" : "Обновить"),
         tab === 'clips' && h("p", { class: "muted" }, "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u0432\u0438\u0434\u0435\u043E \u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C\u044E \u0434\u043E \u043C\u0438\u043D\u0443\u0442\u044B"),
         !items.length ? h("div", { class: "profile-media-empty" },
             h("p", { class: "muted" }, tab === 'articles' ? 'Вы ещё не добавили статью' : 'Здесь пока нет материалов'),
