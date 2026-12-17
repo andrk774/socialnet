@@ -28,12 +28,21 @@ import com.socialnet.mobile.theme.appearancePreference
         "Музыка" -> Icons.Outlined.MusicNote
         else -> SocialNavigationIcons.get("Menu", active)
     }
-    val size by androidx.compose.animation.core.animateDpAsState(if (active) 31.dp else 27.dp, label = "Раздел")
+    val size by androidx.compose.animation.core.animateDpAsState(if (active) 26.dp else 24.dp, label = "Раздел")
     BadgedBox(badge = {
         if (label == "Чаты" && unread > 0) Badge(containerColor = Color(0xFFFF3347), contentColor = Color.White) {
             Text(if (unread > 99) "99+" else unread.toString())
         }
     }) { Icon(icon, null, Modifier.size(size)) }
+}
+
+@Composable
+private fun DestinationLabel(label: String, active: Boolean) {
+    val caption = if (label == "Уведомления") "Новые" else label
+    Text(caption, maxLines = 1, softWrap = false,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null)
 }
 
 @Composable internal fun SocialBottomBar(selected: String, unread: Int, onSelect: (String) -> Unit) {
@@ -44,9 +53,11 @@ import com.socialnet.mobile.theme.appearancePreference
                 NavigationBarItem(
                     selected = selected == label, onClick = { onSelect(label) },
                     modifier = Modifier.semantics { contentDescription = label },
+                    label = { DestinationLabel(label, selected == label) },
                     colors = NavigationBarItemDefaults.colors(
                         indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                     icon = { TabIcon(label, selected == label, unread) },
@@ -63,6 +74,7 @@ import com.socialnet.mobile.theme.appearancePreference
                 selected = selected == label, onClick = { onSelect(label) },
                 modifier = Modifier.semantics { contentDescription = label },
                 icon = { TabIcon(label, selected == label, unread) },
+                label = { DestinationLabel(label, selected == label) },
             )
         }
     }

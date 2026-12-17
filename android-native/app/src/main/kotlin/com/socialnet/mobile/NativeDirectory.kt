@@ -19,7 +19,7 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun NativeDirectory(api:SocialnetApi,section:String,onOpen:(String)->Unit){
+@Composable fun NativeDirectory(api:SocialnetApi,section:String,onCall:(JSONObject)->Unit,onOpen:(String)->Unit){
  val widgetContext=androidx.compose.ui.platform.LocalContext.current.applicationContext
  var query by remember(section){mutableStateOf("")}
  var kind by remember(section){mutableStateOf("users")}
@@ -74,7 +74,7 @@ import org.json.JSONObject
   Row(verticalAlignment=Alignment.CenterVertically){
    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
    if(section=="search"){FilterChip(kind=="users",{kind="users"},label={Text("Люди")});Spacer(Modifier.width(8.dp));FilterChip(kind=="communities",{kind="communities"},label={Text("Сообщества")})}
-   else if(section=="friends"){FilterChip(!allPeople,{allPeople=false},label={Text("Мои друзья")});FilterChip(allPeople,{allPeople=true},label={Text("Найти людей")})}
+   else if(section=="friends"){FilterChip(!allPeople,{allPeople=false},label={Text(if(!allPeople&&!busy)"Все друзья · ${rows.size}" else "Все друзья")});FilterChip(allPeople,{allPeople=true},label={Text("Найти друзей")})}
    else if(section=="communities"){FilterChip(!managed,{managed=false},label={Text("Все")});Spacer(Modifier.width(8.dp));FilterChip(managed,{managed=true},label={Text("Управляемые")})}
    }
    IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(if(isPeople)people.active else alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -88,7 +88,27 @@ import org.json.JSONObject
   LazyColumn{items(shown,key={it.optLong("id")}){x->
    val community=section=="communities"||(section=="search"&&kind=="communities")
    Surface(onClick={onOpen(if(community)"c/"+x.optString("slug") else "u/"+x.optString("username"))}){
-    Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+    if(section=="friends"&&!allPeople){
+     val friend=x.toContact()
+     Row(Modifier.fillMaxWidth().padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+      SocialAvatar(api,friend.avatar,friend.name,56.dp)
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f)){
+       Text(friend.name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+       if(friend.username.isNotBlank()&&!Regex("id_[0-9a-f]{20,}",RegexOption.IGNORE_CASE).matches(friend.username))
+        Text("@${friend.username}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+       Row {
+        IconButton(onClick={onOpen("im/u/${friend.id}")}){
+         Icon(Icons.Outlined.ChatBubbleOutline,"Написать сообщение · ${friend.name}",tint=MaterialTheme.colorScheme.primary)
+        }
+        IconButton(onClick={onCall(x)}){
+         Icon(Icons.Outlined.Call,"Позвонить · ${friend.name}",tint=MaterialTheme.colorScheme.primary)
+        }
+       }
+      }
+      Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+    }else Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
      SocialAvatar(api,x.optString("avatar_url"),title(x),52.dp)
      Column(Modifier.weight(1f)){Text(title(x),style=MaterialTheme.typography.titleMedium);Text(if(community)"${x.optInt("members_count")} участников" else "@${x.optString("username")}",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }
