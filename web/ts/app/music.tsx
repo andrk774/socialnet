@@ -4,7 +4,7 @@ import { MusicList } from "./musiclist.js";
 import { MusicDeck, RepeatMode } from "./musicdeck.js";
 import {musicFragment} from "./musicfragment.js";
 import {Wave,waveBatch} from "./musicrecommendations.js";
-import { MusicDiscovery } from "./musicdiscovery.js";
+import { MusicDiscovery, YearInMusic } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import {connectPlayback,publishPlayback} from "./playback.js";
 import { ListenControls } from "./listen.js";
@@ -24,7 +24,63 @@ import { VKMusicImport } from "./browsermusicimport.js";
 
 export interface Track { id: string; title: string; artist: string; duration_sec: number; url: string; cover_url?: string; cover_large_url?: string; cover_thumb_url?: string; cover_original_url?: string; cover_width?: number; cover_height?: number; in_my_music: boolean }
 interface Playlist { id: number; title: string; track_count: number; tracks?: Track[] }
-type Tab = "home" | "mine" | "playlists" | "offline" | "radio" | "overview" | "updates";
+const mainTabs = [
+  ["home", "Главная"], ["mine", "Моя музыка"], ["playlists", "Плейлисты"],
+] as const;
+const extraTabs = [
+  ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
+  ["offline", "Офлайн", "download"], ["year", "Мой год в музыке", "calendar"],
+] as const;
+type Tab = typeof mainTabs[number][0] | typeof extraTabs[number][0];
+
+function MusicTabs({tab, select}: {tab: Tab; select: (id: Tab) => void}) {
+  const more = useRef<HTMLDetailsElement>(null);
+  const current = extraTabs.find(([id]) => id === tab);
+  function close() {
+    if (more.current) more.current.open = false;
+  }
+  function returnFocus() {
+    close();
+    more.current?.querySelector("summary")?.focus();
+  }
+  useEffect(() => {
+    const outside = (e: Event) => {
+      if (more.current?.open && !more.current.contains(e.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    window.addEventListener("sn-navigate", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      window.removeEventListener("sn-navigate", close);
+    };
+  }, []);
+  return <nav aria-label="Разделы музыки">
+    {mainTabs.map(([id, label]) =>
+      <button key={id} type="button" class={tab === id ? "music-tab active" : "music-tab"}
+        aria-pressed={tab === id} onClick={() => select(id)}>{label}</button>)}
+    <details class="music-more" ref={more} onKeyDown={e => {
+      if (e.key === "Escape" && more.current?.open) {
+        e.preventDefault();
+        e.stopPropagation();
+        returnFocus();
+      }
+    }}>
+      <summary class={current ? "music-tab active" : "music-tab"}
+        aria-label={current ? "Ещё разделы музыки · " + current[1] : "Ещё"}>
+        {tab === "year" ? "Итоги" : current?.[1] ?? "Ещё"}<Icon name="chevron"/>
+      </summary>
+      <div class="music-more-list">
+        {extraTabs.map(([id, label, icon]) =>
+          <button key={id} class="music-more-item" type="button" aria-pressed={tab === id}
+            onClick={() => { returnFocus(); select(id); }}>
+            <Icon name={icon}/>{label}
+          </button>)}
+      </div>
+    </details>
+  </nav>;
+}
 
 export function MusicPage({ userId, active=true, onPlayerChange }: { userId: number; active?:boolean; onPlayerChange?:(state:MiniPlayerState|null)=>void }) {
   const [tab, setTab] = useState<Tab>("home");
@@ -267,7 +323,14 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     {artistPage?<><ErrorLine error={error??playlists.error}/><MusicArtist key={artistName} name={artistName} play={play} rows={rows}/></>:<>
     <div class="music-panel music-top">
 
-      <div class="music-navigation"><nav aria-label="Разделы музыки">{([["offline", "\u041e\u0444\u043b\u0430\u0439\u043d"], ["radio", "Радио"], ["overview", "Обзор"], ["updates", "Обновления"], ["home", "Главная"], ["mine", "Моя музыка"], ["playlists", "Плейлисты"]] as [Tab, string][]).map(([id, name]) => <button class={tab === id ? "music-tab active" : "music-tab"} aria-pressed={tab === id} onClick={() => { if(id === "offline") audio.current?.pause(); setTab(id); setSelected(null); setQuery(""); }}>{name}</button>)}</nav>
+      <div class="music-navigation">
+        <MusicTabs tab={tab} select={id => {
+          if (id === "offline") audio.current?.pause();
+          setTab(id);
+          setSelected(null);
+          setQuery("");
+          setSearch("");
+        }}/>
         <div class="music-tools">{!playing&&<button type="button" class="icon-btn" title="Перенос из других сервисов" aria-label="Перенос из других сервисов" aria-haspopup="dialog" aria-controls="music-transfer-dialog" onClick={openTransfer}><Icon name="download"/></button>}<button class="icon-btn" title="Загрузить аудиозапись" aria-label="Загрузить аудиозапись" onClick={() => uploadDialog.current?.showModal()}><Icon name="upload" /></button><button class="icon-btn" title="Создать плейлист" aria-label="Создать плейлист" onClick={() => { setDialogError(null); createDialog.current?.showModal(); }}><Icon name="plus" /></button></div>
       </div>
       <label class="music-search"><Icon name="search" /><input type="search" placeholder="Поиск музыки" aria-label="Поиск музыки" value={query} onInput={(e) => setQuery(e.currentTarget.value)} /></label>
@@ -275,7 +338,8 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     </div>
     {tab !== "offline" && (error ? <ErrorLine error={error}/> : <ErrorLine page="music" retry={()=>{results.reload();playlists.reload()}} error={results.error ?? playlists.error}/>)}
     {sharedLinkError&&<MangoStatus kind="music" detail={sharedLinkError}/>}
-    {active && !query && ["home","radio","overview","updates"].includes(tab) && <MusicDiscovery current={playing} onHidden={updateHidden} startWave={startWave} waving={!!wave} key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
+    {active && !query && tab === "year" && <YearInMusic/>}
+    {active && !query && ["home","radio","updates"].includes(tab) && <MusicDiscovery current={playing} onHidden={updateHidden} startWave={startWave} waving={!!wave} key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
     {(tab === "home" || tab === "mine") && !query && <MusicFriends mine={tracks} userId={userId} rows={rows}/>}
     {tab === "mine" && !query && recent.length>0 && <div class="music-panel music-history"><div class="music-section-head"><h2>Недавно прослушанные</h2><button class="link" onClick={()=>{setRecent([]);try{localStorage.removeItem(`sn-listening-${userId}`);}catch{}}}>Очистить историю</button></div>{rows(recent)}</div>}
     {tab === "offline" ? <OfflineMusic userId={userId}/> : search.length >= 2 ? <div class="music-panel"><h2>Результаты поиска</h2>{!results.data ? <Loading /> : visible.length ? rows(visible) : <Empty>Ничего не найдено.</Empty>}</div> : <>

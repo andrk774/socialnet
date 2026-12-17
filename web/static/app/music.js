@@ -4,7 +4,7 @@ import { MusicList } from "./musiclist.js";
 import { MusicDeck } from "./musicdeck.js";
 import { musicFragment } from "./musicfragment.js";
 import { waveBatch } from "./musicrecommendations.js";
-import { MusicDiscovery } from "./musicdiscovery.js";
+import { MusicDiscovery, YearInMusic } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import { connectPlayback, publishPlayback } from "./playback.js";
 import { ListenControls } from "./listen.js";
@@ -19,6 +19,54 @@ import { navigate, usePath } from "./router.js";
 import { MusicDownloads, OfflineMusic } from "./offlinemusic.js";
 import { MusicImport } from "./musicimport.js";
 import { VKMusicImport } from "./browsermusicimport.js";
+const mainTabs = [
+    ["home", "Главная"], ["mine", "Моя музыка"], ["playlists", "Плейлисты"],
+];
+const extraTabs = [
+    ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
+    ["offline", "Офлайн", "download"], ["year", "Мой год в музыке", "calendar"],
+];
+function MusicTabs({ tab, select }) {
+    const more = useRef(null);
+    const current = extraTabs.find(([id]) => id === tab);
+    function close() {
+        if (more.current)
+            more.current.open = false;
+    }
+    function returnFocus() {
+        close();
+        more.current?.querySelector("summary")?.focus();
+    }
+    useEffect(() => {
+        const outside = (e) => {
+            if (more.current?.open && !more.current.contains(e.target))
+                close();
+        };
+        document.addEventListener("pointerdown", outside);
+        document.addEventListener("focusin", outside);
+        window.addEventListener("sn-navigate", close);
+        return () => {
+            document.removeEventListener("pointerdown", outside);
+            document.removeEventListener("focusin", outside);
+            window.removeEventListener("sn-navigate", close);
+        };
+    }, []);
+    return h("nav", { "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043C\u0443\u0437\u044B\u043A\u0438" },
+        mainTabs.map(([id, label]) => h("button", { key: id, type: "button", class: tab === id ? "music-tab active" : "music-tab", "aria-pressed": tab === id, onClick: () => select(id) }, label)),
+        h("details", { class: "music-more", ref: more, onKeyDown: e => {
+                if (e.key === "Escape" && more.current?.open) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    returnFocus();
+                }
+            } },
+            h("summary", { class: current ? "music-tab active" : "music-tab", "aria-label": current ? "Ещё разделы музыки · " + current[1] : "Ещё" },
+                tab === "year" ? "Итоги" : current?.[1] ?? "Ещё",
+                h(Icon, { name: "chevron" })),
+            h("div", { class: "music-more-list" }, extraTabs.map(([id, label, icon]) => h("button", { key: id, class: "music-more-item", type: "button", "aria-pressed": tab === id, onClick: () => { returnFocus(); select(id); } },
+                h(Icon, { name: icon }),
+                label)))));
+}
 export function MusicPage({ userId, active = true, onPlayerChange }) {
     const [tab, setTab] = useState("home");
     useEffect(() => {
@@ -514,8 +562,14 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             h(MusicArtist, { key: artistName, name: artistName, play: play, rows: rows })) : h(Fragment, null,
             h("div", { class: "music-panel music-top" },
                 h("div", { class: "music-navigation" },
-                    h("nav", { "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043C\u0443\u0437\u044B\u043A\u0438" }, [["offline", "\u041e\u0444\u043b\u0430\u0439\u043d"], ["radio", "Радио"], ["overview", "Обзор"], ["updates", "Обновления"], ["home", "Главная"], ["mine", "Моя музыка"], ["playlists", "Плейлисты"]].map(([id, name]) => h("button", { class: tab === id ? "music-tab active" : "music-tab", "aria-pressed": tab === id, onClick: () => { if (id === "offline")
-                            audio.current?.pause(); setTab(id); setSelected(null); setQuery(""); } }, name))),
+                    h(MusicTabs, { tab: tab, select: id => {
+                            if (id === "offline")
+                                audio.current?.pause();
+                            setTab(id);
+                            setSelected(null);
+                            setQuery("");
+                            setSearch("");
+                        } }),
                     h("div", { class: "music-tools" },
                         !playing && h("button", { type: "button", class: "icon-btn", title: "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432", "aria-label": "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432", "aria-haspopup": "dialog", "aria-controls": "music-transfer-dialog", onClick: openTransfer },
                             h(Icon, { name: "download" })),
@@ -533,7 +587,8 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                     h("button", { class: "mix-settings", onClick: () => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); } }, "\u2637 \u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C"))),
             tab !== "offline" && (error ? h(ErrorLine, { error: error }) : h(ErrorLine, { page: "music", retry: () => { results.reload(); playlists.reload(); }, error: results.error ?? playlists.error })),
             sharedLinkError && h(MangoStatus, { kind: "music", detail: sharedLinkError }),
-            active && !query && ["home", "radio", "overview", "updates"].includes(tab) && h(MusicDiscovery, { current: playing, onHidden: updateHidden, startWave: startWave, waving: !!wave, key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
+            active && !query && tab === "year" && h(YearInMusic, null),
+            active && !query && ["home", "radio", "updates"].includes(tab) && h(MusicDiscovery, { current: playing, onHidden: updateHidden, startWave: startWave, waving: !!wave, key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
             (tab === "home" || tab === "mine") && !query && h(MusicFriends, { mine: tracks, userId: userId, rows: rows }),
             tab === "mine" && !query && recent.length > 0 && h("div", { class: "music-panel music-history" },
                 h("div", { class: "music-section-head" },

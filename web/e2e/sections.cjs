@@ -64,6 +64,46 @@ for(const width of [1280,390,320]){
  await page.keyboard.press('Escape');await page.locator('.more-sheet').waitFor({state:'detached'});
  }
 }
+await page.goto(origin+'/music');
+const music=page.locator('.music-navigation nav'), more=music.locator('summary');
+await music.waitFor();
+assert.deepEqual(await music.locator(':scope > button').allTextContents(),['Главная','Моя музыка','Плейлисты']);
+assert.equal(await more.innerText(),'Ещё');
+await music.getByRole('button',{name:'Моя музыка',exact:true}).click();
+await page.locator('.music-section-head h2').filter({hasText:'Моя музыка'}).waitFor();
+await music.getByRole('button',{name:'Плейлисты',exact:true}).click();
+await page.locator('.music-section-head h2').filter({hasText:'Мои плейлисты'}).waitFor();
+await more.focus();
+await page.keyboard.press('Enter');
+await page.keyboard.press('Tab');
+await page.keyboard.press('Escape');
+assert.equal(await more.evaluate(e=>!e.parentElement.open&&document.activeElement===e),true);
+for(const width of [1280,760,425,390,320]){
+ await page.setViewportSize({width,height:820});
+ await page.evaluate(dark=>document.documentElement.dataset.theme=dark?'dark':'light',width===390);
+ await music.getByRole('button',{name:'Главная',exact:true}).click();
+ await page.getByRole('heading',{name:'Собрано для вас'}).waitFor();
+ await more.click();
+ const list=music.locator('.music-more-list');
+ await list.waitFor();
+ if(dir)await page.screenshot({path:dir+'/music'+width+'.png'});
+ assert.ok(await list.evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return r.left>=0&&r.right<=innerWidth&&el.scrollWidth<=el.clientWidth+1;
+ }), 'music menu '+width);
+ assert.ok(await music.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'music tabs '+width);
+ await page.locator('.music-top').click({position:{x:5,y:6}});
+ await list.waitFor({state:'hidden'});
+ for(const [label,heading] of [['Радио','Радио по вашей музыке'],['Обновления','Новые записи подписок'],['Мой год в музыке','Мой год в музыке'],['Офлайн','Музыка офлайн']]){
+   await more.click();
+   await list.getByRole('button',{name:label,exact:true}).click();
+   await list.waitFor({state:'hidden'});
+   await page.getByRole('heading',{name:heading}).first().waitFor();
+   if(label==='Обновления')await page.getByRole('heading',{name:'Моя афиша'}).waitFor();
+   assert.ok(await music.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'selected '+label+' '+width);
+ }
+}
+console.log('PASS: music navigation, year, radio, updates, offline, Escape and outside click');
 assert.deepEqual(errors,[]);console.log('PASS: SocialNet desktop/mobile navigation and sections');
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

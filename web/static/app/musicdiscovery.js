@@ -53,7 +53,7 @@ function SelectionDialog({ selection, play, rows, onClose }) {
                 "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0432\u0441\u0451")),
         h("div", { class: "music-selection-body" }, rows(selection.items)));
 }
-function YearInMusic() {
+export function YearInMusic() {
     const now = new Date().getUTCFullYear();
     const [year, select] = useState(now);
     const summary = useLoad(() => get("/music/year?year=" + year), [year]);
@@ -209,25 +209,25 @@ export function MusicDiscovery({ userId, mine, recent, tab, play, rows, startWav
             prefs.data && catalog.data && h(MusicPrompt, { key: userId, tracks: visible, tags: tags, open: open }),
             h("p", { class: "muted" }, "\u041F\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F\u043C \u0442\u0440\u0435\u043A\u043E\u0432 \u0438 \u0432\u0430\u0448\u0438\u043C \u0436\u0430\u043D\u0440\u0430\u043C."),
             h("div", { class: "discovery-cards" }, moods.map(m => card(m.title, visible.filter(t => m.pattern.test(t.title + " " + (tags[t.id] ?? ""))).slice(0, 30), "Подборка по настроению")))),
-        (tab === "updates" || tab === "overview") && h(Concerts, null),
-        (tab === "home" || tab === "overview") && h("section", { class: "music-panel" },
+        tab === "updates" && h(Concerts, null),
+        tab === "home" && h("section", { class: "music-panel" },
             h("h2", null, "\u0421\u043E\u0431\u0440\u0430\u043D\u043E \u0434\u043B\u044F \u0432\u0430\u0441"),
             h("p", null, "\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u043C \u0432\u0430\u0448\u0443 \u043C\u0443\u0437\u044B\u043A\u0443, \u0438\u0441\u0442\u043E\u0440\u0438\u044E \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u044F, \u0436\u0430\u043D\u0440\u044B \u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438. \u0412\u044B\u0431\u0438\u0440\u0430\u0435\u043C \u0438\u0437 500 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 \u0437\u0430\u0433\u0440\u0443\u0437\u043E\u043A."),
             h("div", { class: "discovery-cards" },
                 card("Для вас", rec.forYou, "С учётом ваших прослушиваний"),
                 card("Открытия", rec.discover, "Вне библиотеки и недавней истории"),
                 card("Плейлист дня", rec.daily, day))),
-        (tab === "home" || tab === "updates" || tab === "overview") && h("section", { class: "music-panel" },
+        (tab === "home" || tab === "updates") && h("section", { class: "music-panel" },
             h("h2", null, tab === "updates" ? "Новые записи подписок" : "Новое в каталоге"),
             h("p", null, "\u041D\u0435\u0434\u0430\u0432\u043D\u043E \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043D\u044B\u0435 \u0432 socialnet \u0437\u0430\u043F\u0438\u0441\u0438; \u0434\u0430\u0442\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u043C\u043E\u0436\u0435\u0442 \u043E\u0442\u043B\u0438\u0447\u0430\u0442\u044C\u0441\u044F \u043E\u0442 \u0434\u0430\u0442\u044B \u0432\u044B\u043F\u0443\u0441\u043A\u0430."),
             tab === "updates" ? (prefs.data?.subscriptions.length ? (updates.length ? rows(updates) : h(Empty, null, "\u0412 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u0445 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u0432\u0430\u0448\u0438\u0445 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u0435\u0439.")) : h(Empty, null, "\u041F\u043E\u0434\u043F\u0438\u0448\u0438\u0442\u0435\u0441\u044C \u043D\u0430 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044F \u043D\u0430 \u0435\u0433\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435, \u0447\u0442\u043E\u0431\u044B \u0432\u0438\u0434\u0435\u0442\u044C \u043D\u043E\u0432\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u0437\u0434\u0435\u0441\u044C.")) : items.length ? rows(items.slice(0, 8)) : h(Empty, null, "\u0412 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0435 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439.")),
-        (tab === "home" || tab === "radio" || tab === "overview") && h("section", { class: "music-panel" },
+        (tab === "home" || tab === "radio") && h("section", { class: "music-panel" },
             h("h2", null, tab === "radio" ? "Радио по вашей музыке" : "Микс по артистам"),
             tab === "radio" && h("p", null, "\u041C\u0443\u0437\u044B\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u0438\u0437 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430 socialnet."),
             h("div", { class: "discovery-cards" }, artists.map(artist => { const list = visible.filter(t => t.artist === artist); return h("div", { key: artist },
                 card(artist, list, "Микс по артисту"),
                 list[0]?.cover_url && h("img", { class: "discovery-cover", src: list[0].cover_url, alt: "", loading: "lazy" })); }))),
-        (tab === "home" || tab === "radio" || tab === "overview") && h("section", { class: "music-panel" },
+        (tab === "home" || tab === "radio") && h("section", { class: "music-panel" },
             h("h2", null, "\u0416\u0430\u043D\u0440\u044B"),
             h("p", null, "\u041D\u0430\u0437\u043D\u0430\u0447\u044C\u0442\u0435 \u0436\u0430\u043D\u0440\u044B \u0441\u0432\u043E\u0438\u043C \u0442\u0440\u0435\u043A\u0430\u043C \u2014 \u043E\u043D\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0432 \u043F\u043E\u0434\u0431\u043E\u0440\u043A\u0430\u0445. \u0416\u0430\u043D\u0440\u044B \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442\u0441\u044F \u0432 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0435 \u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u043D\u0430 \u0434\u0440\u0443\u0433\u0438\u0445 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430\u0445."),
             h("div", { class: "discovery-cards" }, genres.map(g => card(g, visible.filter(t => tags[t.id] === g), "Подборка по жанру"))),
@@ -240,7 +240,6 @@ export function MusicDiscovery({ userId, mine, recent, tab, play, rows, startWav
                     h("select", { value: tags[t.id] || "", disabled: prefBusy || !prefs.data, onChange: e => void preference(t.id, { genre: e.currentTarget.value }) },
                         h("option", { value: "" }, "\u041D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D"),
                         genres.map(g => h("option", { value: g }, g))))))),
-        tab === "overview" && h(YearInMusic, null),
         h("section", { class: "music-panel" },
             h("details", null,
                 h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
