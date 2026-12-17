@@ -38,10 +38,10 @@ export function MusicPrompt({tracks,tags,open}:{tracks:Track[];tags:Record<strin
 
 const key=(user:number,list:number)=>"sn-playlist-cover:"+user+":"+list;
 const valid=(id:string|null):id is string=>!!id&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
-export function PlaylistArt({user,list}:{user:number;list:number}){
+export function PlaylistArt({user,list,cover}:{user:number;list:number;cover?:string}){
  let id:string|null=null;
  try{id=localStorage.getItem(key(user,list))}catch{}
- return <span class="playlist-art">{valid(id)?<img style="width:100%;height:100%;object-fit:cover;border-radius:inherit" src={"/media/"+id+"/thumb?acl=2"} alt=""/>:"♫"}</span>;
+ return <span class="playlist-art">{valid(id)?<img style="width:100%;height:100%;object-fit:cover;border-radius:inherit" src={"/media/"+id+"/thumb?acl=2"} alt=""/>:cover?<img src={cover} loading="lazy" alt=""/>:"♫"}</span>;
 }
 export function CoverPrompt({user,list}:{user:number;list:number}){
  const ai=useTools();

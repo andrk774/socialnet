@@ -12,7 +12,7 @@ export function ClipEditor({userId}:{userId:number}){
  const params=new URLSearchParams(usePath().split("?")[1]??"");
  const id=(key:string)=>/^[a-f0-9-]{36}$/i.test(params.get(key)??"")?params.get(key)!:"";
  const remix=id("remix"),track=id("track");
- const [open,show]=useState(!!(remix||track));
+ const [open,show]=useState(!!(remix||track)||params.get("create")==="clip");
  return <details class="clip-workshop" open={open} onToggle={e=>show(e.currentTarget.open)}>
  <summary>Создать клип · Музыка, дуэт или видеореакция</summary>
  {open&&<MixForm userId={userId} remix={remix} initialTrack={track}/>}</details>

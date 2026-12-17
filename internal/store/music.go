@@ -24,6 +24,7 @@ type Track struct {
 	URL              string    `json:"url"`
 	UploaderID       int64     `json:"uploader_id"`
 	InMyMusic        bool      `json:"in_my_music"`
+	Explicit         bool      `json:"explicit,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 	Removed          bool      `json:"-"`
 	seq              int64
@@ -80,7 +81,7 @@ const trackSelect = `
 	SELECT t.id::text, t.title, t.artist, t.duration_sec, t.uploader_id, t.created_at, t.removed_at IS NOT NULL,
 	       EXISTS (SELECT 1 FROM user_tracks m WHERE m.user_id = $1 AND m.track_id = t.id), t.has_cover, t.cover_version, t.cover_width, t.cover_height`
 
-func (s *Store) queryTracks(ctx context.Context, withSeq bool, sql string, args ...any) ([]Track, error) {
+func (s *Store) queryTracks(ctx context.Context, library bool, sql string, args ...any) ([]Track, error) {
 	rows, err := s.pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -90,8 +91,8 @@ func (s *Store) queryTracks(ctx context.Context, withSeq bool, sql string, args 
 	for rows.Next() {
 		var t Track
 		dest := []any{&t.ID, &t.Title, &t.Artist, &t.DurationSec, &t.UploaderID, &t.CreatedAt, &t.Removed, &t.InMyMusic, &t.HasCover, &t.CoverVersion, &t.CoverWidth, &t.CoverHeight}
-		if withSeq {
-			dest = append(dest, &t.seq)
+		if library {
+			dest = append(dest, &t.seq, &t.Explicit)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err
@@ -125,8 +126,9 @@ func (s *Store) Track(ctx context.Context, viewer int64, id string) (*Track, err
 
 // MyMusic — «Моя музыка», последние добавленные сверху. Курсор — seq.
 func (s *Store) MyMusic(ctx context.Context, viewer, owner, before int64, limit int) ([]Track, int64, error) {
-	list, err := s.queryTracks(ctx, true, trackSelect+`, ut.seq
+	list, err := s.queryTracks(ctx, true, trackSelect+`, ut.seq, COALESCE(r.explicit, false)
 		FROM user_tracks ut JOIN tracks t ON t.id = ut.track_id
+		LEFT JOIN track_releases r ON r.track_id = t.id
 		WHERE ut.user_id = $2 AND ut.seq < $3 AND t.removed_at IS NULL
 		ORDER BY ut.seq DESC LIMIT $4`, viewer, owner, before, limit)
 	var cursor int64
@@ -225,6 +227,7 @@ type Playlist struct {
 	OwnerID    int64     `json:"owner_id"`
 	Title      string    `json:"title"`
 	TrackCount int       `json:"track_count"`
+	CoverURL   string    `json:"cover_url,omitempty"`
 	Tracks     []Track   `json:"tracks,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
@@ -259,7 +262,11 @@ func (s *Store) Playlists(ctx context.Context, owner int64) ([]Playlist, error) 
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, owner_id, title, created_at,
 		       (SELECT count(*) FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
-		        WHERE pt.playlist_id = p.id AND t.removed_at IS NULL)
+		        WHERE pt.playlist_id = p.id AND t.removed_at IS NULL),
+          COALESCE((SELECT '/audio-covers/' || t.id::text || '.jpg?v=' || COALESCE(t.cover_version,'') || '&size=thumb'
+                    FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
+                    WHERE pt.playlist_id=p.id AND t.has_cover AND t.removed_at IS NULL
+                    ORDER BY pt.position LIMIT 1),'')
 		FROM playlists p WHERE owner_id = $1 ORDER BY id DESC LIMIT 200`, owner)
 	if err != nil {
 		return nil, err
@@ -268,7 +275,7 @@ func (s *Store) Playlists(ctx context.Context, owner int64) ([]Playlist, error) 
 	out := []Playlist{}
 	for rows.Next() {
 		var p Playlist
-		if err := rows.Scan(&p.ID, &p.OwnerID, &p.Title, &p.CreatedAt, &p.TrackCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.OwnerID, &p.Title, &p.CreatedAt, &p.TrackCount, &p.CoverURL); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

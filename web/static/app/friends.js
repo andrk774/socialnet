@@ -12,7 +12,7 @@ export function FriendsPage({ userId }) {
     return h(FriendsHub, { key: target, target: target, self: target === userId });
 }
 function FriendsHub({ target, self }) {
-    const [tab, setTab] = useState("friends"), [counts, setCounts] = useState({});
+    const [tab, setTab] = useState(query("tab") === "online" ? "online" : "friends"), [counts, setCounts] = useState({});
     const [filter, setFilter] = useState(""), [group, setGroup] = useState(""), [filters, setFilters] = useState(false);
     const [revision, refresh] = useState(0);
     const list = tab === "friends" || tab === "online";

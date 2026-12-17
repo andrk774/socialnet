@@ -48,13 +48,13 @@ export function MusicPrompt({ tracks, tags, open }) {
 }
 const key = (user, list) => "sn-playlist-cover:" + user + ":" + list;
 const valid = (id) => !!id && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
-export function PlaylistArt({ user, list }) {
+export function PlaylistArt({ user, list, cover }) {
     let id = null;
     try {
         id = localStorage.getItem(key(user, list));
     }
     catch { }
-    return h("span", { class: "playlist-art" }, valid(id) ? h("img", { style: "width:100%;height:100%;object-fit:cover;border-radius:inherit", src: "/media/" + id + "/thumb?acl=2", alt: "" }) : "♫");
+    return h("span", { class: "playlist-art" }, valid(id) ? h("img", { style: "width:100%;height:100%;object-fit:cover;border-radius:inherit", src: "/media/" + id + "/thumb?acl=2", alt: "" }) : cover ? h("img", { src: cover, loading: "lazy", alt: "" }) : "♫");
 }
 export function CoverPrompt({ user, list }) {
     const ai = useTools();

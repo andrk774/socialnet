@@ -112,13 +112,57 @@ func (s *Store) scanCards(ctx context.Context, sql string, args ...any) ([]UserC
 
 // Friends — взаимные подписки. Пагинация по id (after).
 func (s *Store) Friends(ctx context.Context, userID, after int64, limit int) ([]UserCard, error) {
-	return s.scanCards(ctx, `
-		SELECT `+cardCols+`
+	return s.scanCards(ctx, "SELECT "+cardCols+friendsFrom+" AND u.id > $2 ORDER BY u.id LIMIT $3", userID, after, limit)
+}
+
+const friendsFrom = `
 		FROM follows f1
 		JOIN follows f2 ON f2.follower_id = f1.followee_id AND f2.followee_id = f1.follower_id
 		JOIN users u ON u.id = f1.followee_id
-		WHERE f1.follower_id = $1 AND u.id > $2 AND u.banned_at IS NULL
-		ORDER BY u.id LIMIT $3`, userID, after, limit)
+		WHERE f1.follower_id = $1 AND u.banned_at IS NULL`
+
+type FriendSummary struct {
+	Items       []UserCard `json:"items"`
+	Total       int        `json:"total"`
+	Online      []UserCard `json:"online"`
+	OnlineTotal int        `json:"online_total"`
+}
+
+// FriendPreview keeps the profile response small even for large friend lists.
+// The caller applies the same presence policy as the friends page.
+func (s *Store) FriendPreview(ctx context.Context, id int64, online func(PresenceRow) bool) (FriendSummary, error) {
+	res := FriendSummary{Items: []UserCard{}, Online: []UserCard{}}
+	rows, err := s.pool.Query(ctx, "SELECT "+cardCols+`,u.last_seen_at,u.online_visibility,
+		EXISTS (SELECT 1 FROM blocks WHERE blocker_id = $1 AND blocked_id = u.id),
+		EXISTS (SELECT 1 FROM blocks WHERE blocker_id = u.id AND blocked_id = $1)`+friendsFrom+" ORDER BY u.id", id)
+	if err != nil {
+		return res, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c UserCard
+		var avatar *string
+		var p PresenceRow
+		if err := rows.Scan(&c.ID, &c.Username, &c.FirstName, &c.LastName, &avatar, &p.LastSeen, &p.Visibility, &p.Rel.IBlocked, &p.Rel.BlockedMe); err != nil {
+			return res, err
+		}
+		p.UserID, p.Rel.IFollow, p.Rel.FollowsMe = c.ID, true, true
+		visible := online(p)
+		if res.Total < 4 || (visible && res.OnlineTotal < 4) {
+			c.AvatarURL = MediaURL(avatar, "thumb")
+		}
+		if res.Total < 4 {
+			res.Items = append(res.Items, c)
+		}
+		res.Total++
+		if visible {
+			if res.OnlineTotal < 4 {
+				res.Online = append(res.Online, c)
+			}
+			res.OnlineTotal++
+		}
+	}
+	return res, rows.Err()
 }
 
 // IncomingRequests — на меня подписаны, а я нет.

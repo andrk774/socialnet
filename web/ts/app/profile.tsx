@@ -7,7 +7,8 @@ import { ProfileCover, ProfileMotion } from "./profilecover.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { UserCard, api, fullName, get, post } from "./api.js";
-import { PostList, Composer } from "./posts.js";
+import { ProfileSidebar, ProfileWall } from "./profilecolumns.js";
+import { PostList } from "./posts.js";
 import { navigate } from "./router.js";
 import { Avatar, ErrorLine, Loading, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
@@ -69,8 +70,10 @@ export function ProfilePage({ username }: { username: string }) {
         )}
       </header>
       <ErrorLine error={error||showcase.error} />
-      {!u.closed && <ProfileSupport key={u.id} person={u} self={rel === "self"} />}
+      {!u.closed && rel!=="self" && <ProfileSupport key={u.id} person={u} self={false} />}
       {rel==="self"&&view&&<ShowcaseActions id={u.id} plus={!!u.plus} view={view} reload={showcase.reload}/>}
+      <div class={rel==="self"?"profile-columns":""}>
+      <div class={rel==="self"?"profile-primary":""}>
       {(view?.settings.blocks??["about","media","reviews"]).map(block=>{
         switch(block){
           case "about": return u.about&&<p class="about">{u.about}</p>;
@@ -82,9 +85,11 @@ export function ProfilePage({ username }: { username: string }) {
         }
       })}
       {u.closed ? <p class="empty">Профиль закрыт. Записи видят только друзья.</p> : (
-        <PostList path={`/users/${u.id}/posts`} empty={rel === "self" ? "Здесь появятся ваши записи." : "Записей пока нет."}
-          header={(add) => (rel === "self" ? <Composer onPosted={add} /> : null)} />
+        rel==="self"?<ProfileWall key={u.id} id={u.id}/>:<PostList path={`/users/${u.id}/posts`} empty="Записей пока нет."/>
       )}
+      </div>
+      {rel==="self"&&!u.closed&&<ProfileSidebar key={u.id} id={u.id}/>}
+      </div>
     </div>
   );
 }

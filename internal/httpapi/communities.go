@@ -365,7 +365,20 @@ func (s *Server) handleMyCommunities(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list(items, p.Limit, func(c store.Community) int64 { return c.ID }))
+	page := list(items, p.Limit, func(c store.Community) int64 { return c.ID })
+	if r.URL.Query().Get("with_total") == "1" {
+		var total int64
+		if err := s.store.Pool().QueryRow(r.Context(), "SELECT count(*) FROM community_members m JOIN communities c ON c.id=m.community_id WHERE m.user_id=$1 AND c.hidden_at IS NULL", userIDFrom(r.Context())).Scan(&total); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			listResponse[store.Community]
+			Total int64 `json:"total"`
+		}{page, total})
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 // ---------- поиск ----------

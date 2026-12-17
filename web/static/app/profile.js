@@ -7,7 +7,8 @@ import { ProfileCover, ProfileMotion } from "./profilecover.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { api, fullName, get, post } from "./api.js";
-import { PostList, Composer } from "./posts.js";
+import { ProfileSidebar, ProfileWall } from "./profilecolumns.js";
+import { PostList } from "./posts.js";
 import { navigate } from "./router.js";
 import { Avatar, ErrorLine, Loading, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
@@ -74,20 +75,23 @@ export function ProfilePage({ username }) {
                 u.relationship.can_write && h("button", { class: "ghost", onClick: () => startCall(u) }, "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C"),
                 h(ReportButton, { target: { type: "user", id: u.id }, cls: "ghost" })))),
         h(ErrorLine, { error: error || showcase.error }),
-        !u.closed && h(ProfileSupport, { key: u.id, person: u, self: rel === "self" }),
+        !u.closed && rel !== "self" && h(ProfileSupport, { key: u.id, person: u, self: false }),
         rel === "self" && view && h(ShowcaseActions, { id: u.id, plus: !!u.plus, view: view, reload: showcase.reload }),
-        (view?.settings.blocks ?? ["about", "media", "reviews"]).map(block => {
-            switch (block) {
-                case "about": return u.about && h("p", { class: "about" }, u.about);
-                case "media": return rel === "self" && h(ProfileMedia, { key: u.id, id: u.id });
-                case "reviews": return !u.closed && h(OrganizerReviews, { userId: u.id });
-                case "badges": return view && h(ProfileBadges, { view: view });
-                case "interests": return view?.common?.length ? h("p", { class: "showcase-common" },
-                    "\u041E\u0431\u0449\u0438\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u00B7 ",
-                    view.common.join(" · ")) : null;
-                default: return null;
-            }
-        }),
-        u.closed ? h("p", { class: "empty" }, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \u0437\u0430\u043A\u0440\u044B\u0442. \u0417\u0430\u043F\u0438\u0441\u0438 \u0432\u0438\u0434\u044F\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u0440\u0443\u0437\u044C\u044F.") : (h(PostList, { path: `/users/${u.id}/posts`, empty: rel === "self" ? "Здесь появятся ваши записи." : "Записей пока нет.", header: (add) => (rel === "self" ? h(Composer, { onPosted: add }) : null) }))));
+        h("div", { class: rel === "self" ? "profile-columns" : "" },
+            h("div", { class: rel === "self" ? "profile-primary" : "" },
+                (view?.settings.blocks ?? ["about", "media", "reviews"]).map(block => {
+                    switch (block) {
+                        case "about": return u.about && h("p", { class: "about" }, u.about);
+                        case "media": return rel === "self" && h(ProfileMedia, { key: u.id, id: u.id });
+                        case "reviews": return !u.closed && h(OrganizerReviews, { userId: u.id });
+                        case "badges": return view && h(ProfileBadges, { view: view });
+                        case "interests": return view?.common?.length ? h("p", { class: "showcase-common" },
+                            "\u041E\u0431\u0449\u0438\u0435 \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u00B7 ",
+                            view.common.join(" · ")) : null;
+                        default: return null;
+                    }
+                }),
+                u.closed ? h("p", { class: "empty" }, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \u0437\u0430\u043A\u0440\u044B\u0442. \u0417\u0430\u043F\u0438\u0441\u0438 \u0432\u0438\u0434\u044F\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u0440\u0443\u0437\u044C\u044F.") : (rel === "self" ? h(ProfileWall, { key: u.id, id: u.id }) : h(PostList, { path: `/users/${u.id}/posts`, empty: "\u0417\u0430\u043F\u0438\u0441\u0435\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442." }))),
+            rel === "self" && !u.closed && h(ProfileSidebar, { key: u.id, id: u.id }))));
 }
 import { AccountBadge } from "./account-labels.js";

@@ -504,7 +504,7 @@ function PollView({ postId, initial }) {
             voted && !poll.closed && h("button", { class: "link", onClick: retract }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0433\u043E\u043B\u043E\u0441")),
         h(ErrorLine, { error: error })));
 }
-export function PostView({ initial, onDelete, onHide, onTune }) {
+export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
     const exposure = useRef(null);
     useEffect(() => { const el = exposure.current; if (!el || !window.IntersectionObserver)
         return; const observer = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) {
@@ -597,13 +597,15 @@ export function PostView({ initial, onDelete, onHide, onTune }) {
                 h("button", { class: "icon-btn", "aria-label": wallText("post.actions"), "aria-expanded": extras, onClick: () => { setPicking(null); setExtras(!extras); } }, "\u2022\u2022\u2022"))),
         picking === "head" && h("div", { class: "post-palette" }, picker),
         extras && h("div", { class: "post-extras" },
+            profileTools,
+            profileTools !== undefined && mine && !p.location && h("button", { type: "button", class: "chip", onClick: () => { setExtras(false); setPlacePicker(true); } }, "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E"),
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": wallText("post.audience"), value: p.audience, onChange: (e) => changeAudience(e.currentTarget.value, e.currentTarget) }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
             mine ? h("button", { class: "chip", onClick: remove }, wallText("post.remove")) : h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
             h("span", { class: "muted" },
                 wallText("post.views"),
                 " \u00B7 ",
                 p.views ?? 0)),
-        (p.location || mine) && h("div", { class: "geo-attached" },
+        (p.location || (mine && profileTools === undefined)) && h("div", { class: "geo-attached" },
             p.location && h(LocationLink, { place: p.location }),
             " ",
             mine && h("button", { type: "button", class: "link", onClick: () => setPlacePicker(true) }, p.location ? "Изменить место" : "Указать место")),
@@ -1299,7 +1301,7 @@ export function Comments({ post: p, onCount, onReport }) {
         h(ErrorLine, { error: error })));
 }
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header, appendRef }) {
+export function PostList({ path, empty, header, appendRef, profileWall }) {
     useWallLocale();
     const [tuning, setTuning] = useState(null);
     const [pinned, setPinned] = useState(null);
@@ -1389,7 +1391,8 @@ export function PostList({ path, empty, header, appendRef }) {
     if (items === null && !busy && !error)
         load();
     const ordered = items && pinned ? [pinned, ...items.filter(x => x.id !== pinned.id)] : items;
-    const renderPost = (p) => h(PostView, { key: p.id, initial: p, onTune: recommendations ? setTuning : undefined, onHide: recommendations ? hide : undefined, onDelete: () => {
+    const pinControl = (p) => h("button", { disabled: busy, class: profileWall ? "chip" : "link", onClick: () => void pinPost(p.id) }, wallText(pinned?.id === p.id ? "wall.remove" : "wall.pin"));
+    const renderPost = (p) => h(PostView, { key: p.id, initial: p, profileTools: profileWall ? (canPin ? pinControl(p) : null) : undefined, onTune: recommendations ? setTuning : undefined, onHide: recommendations ? hide : undefined, onDelete: () => {
             if (pinned?.id === p.id)
                 setPinned(null);
             setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
@@ -1417,7 +1420,7 @@ export function PostList({ path, empty, header, appendRef }) {
                 pinned?.id === p.id && h("strong", null,
                     "\uD83D\uDCCC ",
                     wallText("wall.pinned")),
-                canPin && h("button", { disabled: busy, class: "link", onClick: () => void pinPost(p.id) }, wallText(pinned?.id === p.id ? "wall.remove" : "wall.pin")),
+                canPin && !profileWall && pinControl(p),
                 renderPost(p)) : renderPost(p)),
         cursor && h("button", { class: "ghost more", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")));
 }

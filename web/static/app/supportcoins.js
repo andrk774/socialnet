@@ -58,7 +58,7 @@ function Donate({ to, done }) {
             h("button", { class: "primary", disabled: busy }, busy ? "Переводим…" : "Перевести монеты")),
         h(ErrorLine, { error: error || wallet.error }));
 }
-function Gifts({ recipient, before = 0 }) {
+export function Gifts({ recipient, before = 0 }) {
     const [more, setMore] = useState(false);
     const list = useLoad(() => get(`/users/${recipient}/gifts?before=${before}&limit=8`), []);
     if (list.error)

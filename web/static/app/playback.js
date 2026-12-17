@@ -10,3 +10,4 @@ export function usePlayback() { const [value, setValue] = useState(state); useEf
 export function startProfileMix(track) { return controls?.mix(track) ?? Promise.resolve(false); }
 export function queueNext(track) { controls?.next(track); }
 export function notifyPlaylistChange() { controls?.playlistChanged(); }
+export function notifyLibraryRemoval(id) { controls?.libraryRemoved(id); }

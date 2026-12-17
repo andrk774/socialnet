@@ -361,6 +361,10 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     };
     useEffect(() => {
         connectPlayback({ toggle: toggleTrack, mix: mixFromTrack, playlistChanged: playlists.reload,
+            libraryRemoved: id => {
+                setTracks(old => old.filter(t => t.id !== id));
+                setQueue(old => old.map(t => t.id === id ? { ...t, in_my_music: false } : t));
+            },
             next: (track) => { if (!playing)
                 play([track]);
             else {
@@ -467,6 +471,31 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         }
     }
     const openPlaylist = (id) => act(async () => { setSelected(await get(`/playlists/${id}`)); setTab("playlists"); setQuery(""); });
+    useEffect(() => {
+        if (!active || path.split("?")[0] !== "/music")
+            return;
+        const section = sharedParams.get("section");
+        const playlist = sharedParams.get("playlist");
+        if (section === "year" || section === "mine") {
+            setTab(section);
+            setSelected(null);
+            setQuery("");
+            setSearch("");
+        }
+        else if (playlist && /^[1-9]\d*$/.test(playlist)) {
+            const abort = new AbortController();
+            setQuery("");
+            setSearch("");
+            setSelected(null);
+            setTab("playlists");
+            setError(null);
+            get(`/playlists/${playlist}`, abort.signal).then(p => { if (!abort.signal.aborted)
+                setSelected(p); }, e => { if (!abort.signal.aborted)
+                setError(e); });
+            return () => abort.abort();
+        }
+        return undefined;
+    }, [active, path]);
     const available = selected && tab === "playlists" ? selected.tracks ?? [] : tracks;
     const visible = search.length >= 2 ? results.data?.items ?? [] : available;
     const rows = (items) => h("ol", { class: "tracks music-tracks" }, items.map((t, i) => h("li", { key: t.id },

@@ -9,7 +9,7 @@ export function ClipEditor({ userId }) {
     const params = new URLSearchParams(usePath().split("?")[1] ?? "");
     const id = (key) => /^[a-f0-9-]{36}$/i.test(params.get(key) ?? "") ? params.get(key) : "";
     const remix = id("remix"), track = id("track");
-    const [open, show] = useState(!!(remix || track));
+    const [open, show] = useState(!!(remix || track) || params.get("create") === "clip");
     return h("details", { class: "clip-workshop", open: open, onToggle: e => show(e.currentTarget.open) },
         h("summary", null, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u043B\u0438\u043F \u00B7 \u041C\u0443\u0437\u044B\u043A\u0430, \u0434\u0443\u044D\u0442 \u0438\u043B\u0438 \u0432\u0438\u0434\u0435\u043E\u0440\u0435\u0430\u043A\u0446\u0438\u044F"),
         open && h(MixForm, { userId: userId, remix: remix, initialTrack: track }));

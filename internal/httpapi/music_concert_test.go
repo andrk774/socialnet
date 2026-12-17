@@ -98,6 +98,10 @@ func TestTrackRelease(t *testing.T) {
 			t.Fatal(code)
 		}
 	}
+	library, _, err := s.store.MyMusic(t.Context(), a.ID, a.ID, 1<<62, 6)
+	if err != nil || len(library) != 2 || !library[0].Explicit || !library[1].Explicit {
+		t.Fatalf("library explicit flags: %+v, %v", library, err)
+	}
 	if code, _ := c.do("PUT", path(ids[0]), b.Token, map[string]any{"album": "Чужой"}); code != 403 {
 		t.Fatal(code)
 	}

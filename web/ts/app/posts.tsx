@@ -447,7 +447,7 @@ function PollView({ postId, initial }: { postId: number; initial: Poll }) {
   );
 }
 
-export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post; onTune?:(p:Post)=>void; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
+export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { initial: Post; profileTools?:h.JSX.Element|null; onTune?:(p:Post)=>void; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
   const exposure=useRef<HTMLElement>(null);
   useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
@@ -526,6 +526,8 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
       </header>
       {picking==="head" && <div class="post-palette">{picker}</div>}
       {extras && <div class="post-extras">
+        {profileTools}
+        {profileTools!==undefined && mine && !p.location && <button type="button" class="chip" onClick={()=>{setExtras(false);setPlacePicker(true)}}>Указать место</button>}
         {mine && !p.community && (
           <select class="chip-select" aria-label={wallText("post.audience")} value={p.audience} onChange={(e) => changeAudience(e.currentTarget.value as Audience,e.currentTarget)}>
             {(Object.keys(audienceLabel) as Audience[]).filter((a) => a !== "list" || p.audience === "list").map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
@@ -534,7 +536,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
         {mine ? <button class="chip" onClick={remove}>{wallText("post.remove")}</button> : <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
         <span class="muted">{wallText("post.views")} · {p.views??0}</span>
       </div>}
-      {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
+      {(p.location || (mine && profileTools===undefined)) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
       {(p.recommendation_reason || (onHide && !mine)) && <p class="muted post-text">{p.recommendation_reason && <span>{reasonText(p.recommendation_reason)}</span>} {onHide && !mine && <button class="link" onClick={() => act(() => onHide(p))}>{wallText("post.hide")}</button>} {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
       <Credit item={p} key={p.id}/>
@@ -912,7 +914,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
 }
 
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header, appendRef }: { appendRef?:{current:((p:Post)=>void)|undefined}; path: string; empty: string; header?: (add: (p: Post) => void, isEmpty:boolean) => h.JSX.Element | null }) {
+export function PostList({ path, empty, header, appendRef, profileWall }: { profileWall?:boolean; appendRef?:{current:((p:Post)=>void)|undefined}; path: string; empty: string; header?: (add: (p: Post) => void, isEmpty:boolean) => h.JSX.Element | null }) {
   useWallLocale();
   const [tuning,setTuning]=useState<Post|null>(null);
   const [pinned,setPinned]=useState<Post|null>(null);
@@ -961,7 +963,8 @@ export function PostList({ path, empty, header, appendRef }: { appendRef?:{curre
   if (items === null && !busy && !error) load();
 
   const ordered=items&&pinned?[pinned,...items.filter(x=>x.id!==pinned.id)]:items;
-  const renderPost=(p:Post)=><PostView key={p.id} initial={p} onTune={recommendations?setTuning:undefined} onHide={recommendations?hide:undefined} onDelete={()=>{
+  const pinControl=(p:Post)=><button disabled={busy} class={profileWall?"chip":"link"} onClick={()=>void pinPost(p.id)}>{wallText(pinned?.id===p.id?"wall.remove":"wall.pin")}</button>;
+  const renderPost=(p:Post)=><PostView key={p.id} initial={p} profileTools={profileWall?(canPin?pinControl(p):null):undefined} onTune={recommendations?setTuning:undefined} onHide={recommendations?hide:undefined} onDelete={()=>{
     if(pinned?.id===p.id)setPinned(null);
     setItems(xs=>xs?.filter(x=>x.id!==p.id)??[]);
   }}/>;
@@ -982,7 +985,7 @@ export function PostList({ path, empty, header, appendRef }: { appendRef?:{curre
       {ordered===null?<Loading/>:ordered.length===0?<Empty>{empty}</Empty>:
         ordered.map(p=>canPin||pinned?.id===p.id?<section key={p.id}>
           {pinned?.id===p.id&&<strong>📌 {wallText("wall.pinned")}</strong>}
-          {canPin&&<button disabled={busy} class="link" onClick={()=>void pinPost(p.id)}>{wallText(pinned?.id===p.id?"wall.remove":"wall.pin")}</button>}
+          {canPin&&!profileWall&&pinControl(p)}
           {renderPost(p)}
         </section>:renderPost(p))}
       {cursor && <button class="ghost more" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}

@@ -231,6 +231,10 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     else el.pause();
   };
   useEffect(()=>{connectPlayback({toggle:toggleTrack,mix:mixFromTrack,playlistChanged:playlists.reload,
+    libraryRemoved:id=>{
+      setTracks(old=>old.filter(t=>t.id!==id));
+      setQueue(old=>old.map(t=>t.id===id?{...t,in_my_music:false}:t));
+    },
     next:(track)=>{if(!playing)play([track]);else{setShuffle(false);setQueue(q=>[...q.slice(0,position+1),track,...q.slice(position+1)]);}},
     seek:(time)=>{if(audio.current)audio.current.currentTime=time;}});return()=>connectPlayback(null);},[queue,position]);
   useEffect(()=>{publishPlayback(playing?{id:String(playing.id),paused,elapsed,length}:null);},[playing?.id,paused,elapsed,length]);
@@ -278,6 +282,20 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     } catch (e) { setError(e);return false; } finally { setBusy(false); }
   }
   const openPlaylist = (id: number) => act(async () => { setSelected(await get<Playlist>(`/playlists/${id}`)); setTab("playlists"); setQuery(""); });
+  useEffect(()=>{
+    if(!active||path.split("?")[0]!=="/music")return;
+    const section=sharedParams.get("section");
+    const playlist=sharedParams.get("playlist");
+    if(section==="year"||section==="mine"){
+      setTab(section);setSelected(null);setQuery("");setSearch("");
+    }else if(playlist&&/^[1-9]\d*$/.test(playlist)){
+      const abort=new AbortController();
+      setQuery("");setSearch("");setSelected(null);setTab("playlists");setError(null);
+      get<Playlist>(`/playlists/${playlist}`,abort.signal).then(p=>{if(!abort.signal.aborted)setSelected(p)},e=>{if(!abort.signal.aborted)setError(e)});
+      return ()=>abort.abort();
+    }
+    return undefined;
+  },[active,path]);
   const available = selected && tab === "playlists" ? selected.tracks ?? [] : tracks;
   const visible = search.length >= 2 ? results.data?.items ?? [] : available;
   const rows = (items: Track[]) => <ol class="tracks music-tracks">{items.map((t, i) => <li key={t.id}>

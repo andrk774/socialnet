@@ -48,7 +48,7 @@ function Donate({ to, done }: { to: Recipient; done?: () => void }) {
 
 interface Gift { id: number; gift: { name: string }; message: string; sender: UserCard | null; created_at: string }
 
-function Gifts({ recipient, before = 0 }: { recipient: number; before?: number }) {
+export function Gifts({ recipient, before = 0 }: { recipient: number; before?: number }) {
   const [more, setMore] = useState(false);
   const list = useLoad(() => get<Page<Gift>>(`/users/${recipient}/gifts?before=${before}&limit=8`), []);
   if (list.error) return <ErrorLine error={list.error} />;
