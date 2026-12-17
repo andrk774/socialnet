@@ -1,3 +1,5 @@
+import { celebrate } from "./socialmotion.js";
+import { activeAnimations } from "./api.js";
 import { animateCart } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -168,7 +170,7 @@ export function MarketPage() {
                                 return;
                             void cart.act(async () => {
                                 await put('/market/cart', { product_id: x.id, quantity: quantity + 1 });
-                                animateCart(source, basket.current, self?.animations?.cart ?? "fly");
+                                animateCart(source, basket.current, activeAnimations(self).cart ?? "fly");
                             });
                         } }, cart.data?.items.some(p => p.id === x.id) ? 'Добавить ещё' : 'В корзину'))))))),
         tab === 'cart' && h(Fragment, null,
@@ -285,7 +287,8 @@ export function SpokenPage() {
                 h("p", null, s.description),
                 h("div", { class: "discover-actions" },
                     h("button", { class: "primary", onClick: () => setSelected(s.id) }, "\u042D\u043F\u0438\u0437\u043E\u0434\u044B"),
-                    h("button", { disabled: list.busy, onClick: () => list.act(() => post(`/spoken/${s.id}/subscribe`, { enabled: !s.subscribed })) }, s.subscribed ? 'Вы подписаны' : 'Подписаться'),
+                    h("button", { disabled: list.busy, onClick: () => list.act(async () => { await post(`/spoken/${s.id}/subscribe`, { enabled: !s.subscribed }); if (!s.subscribed)
+                            celebrate("subscriptions"); }) }, s.subscribed ? 'Вы подписаны' : 'Подписаться'),
                     s.owner_id === me?.id && h("button", { disabled: list.busy, onClick: () => list.act(() => put(`/spoken/${s.id}`, { ...s, published: !s.published })) }, s.published ? 'Скрыть' : 'Опубликовать')))))),
         selected && h(SpokenDetail, { key: selected, id: selected, close: () => setSelected(null) }));
 }

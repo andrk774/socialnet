@@ -13,6 +13,14 @@ const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+p.replace(/^\/static/,''));if(!file.startsWith(path.resolve(root)+path.sep)){res.writeHead(403).end();return}try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
 });
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const page=await browser.newPage({viewport:{width:1200,height:950}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.addInitScript(()=>{
+  window.coverTransitions=0;
+  const animate=Element.prototype.animate;
+  Element.prototype.animate=function(frames,options) {
+    if(options?.id==='sn-music' && this.matches('.deck-cover'))window.coverTransitions++;
+    return animate.call(this,frames,options);
+  };
+});
 const base='http://127.0.0.1:'+server.address().port;
 async function mount(){await page.goto(base);await page.evaluate(async()=>{const {h,render}=await import('/static/vendor/preact/index.js');const {setMe}=await import('/static/app/session.js');setMe({id:1,username:'qa',first_name:'QA',last_name:''});const {MusicPage}=await import('/static/app/music.js');render(h(MusicPage,{userId:1}),document.getElementById('mount'))})}
 try{
@@ -24,6 +32,7 @@ await page.getByRole('button',{name:'Слушать всё',exact:true}).click()
 await page.getByRole('button',{name:'Закрыть подборку',exact:true}).click();await page.locator('.music-selection').waitFor({state:'detached'});await page.getByRole('button',{name:'Пауза',exact:true}).click();
 await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1200,height:950});
 await mount();await page.getByRole('button',{name:'Моя музыка',exact:true}).click();await page.getByRole('button',{name:'Слушать: Тестовый звук — Свет над городом',exact:true}).click();await page.getByRole('button',{name:'Пауза',exact:true}).waitFor();await page.getByRole('button',{name:'Пауза',exact:true}).click();
+await page.waitForFunction(()=>window.coverTransitions>0);
 assert.equal(await page.getByRole('combobox',{name:'Анимация плеера'}).count(),0);
 assert.equal(await page.locator('.music-deck .music-visualizer').getAttribute('data-style'),'wave');
 await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();await page.getByRole('button',{name:'Анимация',exact:true}).click();

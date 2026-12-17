@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fetchBlob, get, post, upload } from "./api.js";
@@ -92,6 +93,7 @@ export function ChatGifts({recipient, username, close, onSent}: {recipient: numb
     payload.current ??= {gift_id: gift.id, message: text, anonymous, idempotency_key: key};
     try {
       const receipt = await post<{balance: number}>(`/users/${recipient}/gifts`, payload.current);
+      celebrate("gifts");
       setBalance(receipt.balance);
       onSent?.();
     } catch (e) { setError(e); }

@@ -1,3 +1,4 @@
+import { activeAnimations } from "./api.js";
 import { h } from "../vendor/preact/index.js";
 import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import type { MarkEffect } from "./api.js";
@@ -15,7 +16,7 @@ export function ActionMark({kind, item, active}: MarkProps) {
     const last = previous.current;
     const entered = last.kind === kind && last.item === item && !last.active && active;
     play(entered && !matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? me()?.animations?.[kind] ?? "classic" : "off");
+      ? activeAnimations(me())[kind] ?? "classic" : "off");
     previous.current = {item, active, kind};
   }, [item, active, kind]);
   return <MarkIcon kind={kind} active={active} effect={active ? effect : "off"} done={() => play("off")}/>;

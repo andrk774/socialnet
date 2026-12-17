@@ -2,6 +2,7 @@ import { SearchHistorySettings } from "./searchhistory.js";
 import {tr,translate,useLocale} from "./i18n.js";
 // /search?q= — общий поиск: походы, маршруты каталога, статьи, люди,
 // сообщества, музыка. «Всё» — по несколько из каждого раздела.
+import { SearchLens } from "./searchlens.js";
 import { h, Fragment, ComponentChildren } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { UserCard, fullName, get } from "./api.js";
@@ -44,7 +45,7 @@ export function SearchPage() {
       <div class="tabs" role="tablist">
         {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={type === k} class={type === k ? "tab on" : "tab"} onClick={() => setType(k)}>{tr(label)}</button>)}
       </div>
-      {q.trim().length < 2 ? <Empty>{tr("Введите хотя бы две буквы: имя, название, исполнителя или тему публикации.")}</Empty> :
+      {q.trim().length < 2 ? <><SearchLens/><Empty>{tr("Введите хотя бы две буквы: имя, название, исполнителя или тему публикации.")}</Empty></> :
         res.error ? <ErrorLine error={res.error} /> : !d ? <Loading /> : type !== "all" ? (
           d.items.length === 0 ? <Empty>{tr("Ничего не нашлось. Попробуйте другое написание.")}</Empty> :
             <ul class="plain-list">{d.items.map((x) => <Item key={x.id} kind={type} x={x} />)}</ul>

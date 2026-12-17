@@ -1,3 +1,4 @@
+import { useCommentMotion } from "./socialmotion.js";
 import { GalleryImage } from "./gallerymotion.js";
 import { ActionMark } from "./actionmarks.js";
 export { ActionMark };
@@ -1144,6 +1145,7 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         !manage && h(ErrorLine, { error: error })));
 }
 export function Comments({ post: p, onCount, onReport }) {
+    const motion = useCommentMotion(p.id);
     const order = useDiscussionOrder(me()?.id, p.id, !!p.discussion);
     const roots = useLoad(order.load, [p.id]);
     const [replyTo, setReplyTo] = useState(null);
@@ -1193,7 +1195,8 @@ export function Comments({ post: p, onCount, onReport }) {
         setSending(true);
         setError(null);
         try {
-            await post(`/posts/${p.id}/comments`, { text, photo_ids: [...draft.photos, ...(draft.personal ? [draft.personal] : [])].map(x => x.id), track_ids: draft.tracks.map(x => x.id), video_ids: draft.videos.map(x => x.id), document_ids: draft.documents.map(x => x.id), sticker: draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+            const created = await post(`/posts/${p.id}/comments`, { text, photo_ids: [...draft.photos, ...(draft.personal ? [draft.personal] : [])].map(x => x.id), track_ids: draft.tracks.map(x => x.id), video_ids: draft.videos.map(x => x.id), document_ids: draft.documents.map(x => x.id), sticker: draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+            motion.sent(created.id);
             setText("");
             setDraft(emptyDraft());
             const root = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
@@ -1243,7 +1246,7 @@ export function Comments({ post: p, onCount, onReport }) {
     catch (e) {
         setError(e);
     } };
-    const one = (c) => (h("li", { key: c.id, class: "comment", id: `comment-${c.id}` },
+    const one = (c) => (h("li", { key: c.id, class: "comment", ref: el => motion.row(c.id, el), id: `comment-${c.id}` },
         h(Avatar, { user: c.author, size: 28 }),
         h("div", null,
             h(UserLink, { user: c.author }),
@@ -1273,7 +1276,7 @@ export function Comments({ post: p, onCount, onReport }) {
     return (h("section", { class: "comments", "aria-label": "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438" },
         p.discussion && !!roots.data?.items.length && order.controls(!!roots.data.next_cursor),
         p.discussion && roots.data && !roots.data.items.length && !roots.error && h("p", { class: "muted" }, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043F\u0435\u0440\u0432\u044B\u043C."),
-        roots.error ? h(ErrorLine, { error: roots.error }) : !roots.data ? h(Loading, null) : h("ul", null, order.sorted(roots.data.items).map(one)),
+        roots.error ? h(ErrorLine, { error: roots.error }) : !roots.data ? h(Loading, null) : h("ul", { ref: motion.list }, order.sorted(roots.data.items).map(one)),
         roots.data?.next_cursor && h("button", { class: "link", onClick: async () => { try {
                 const old = roots.data;
                 const page = await get(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);

@@ -78,7 +78,7 @@
 @media(prefers-reduced-motion:no-preference) {
  .mango-console img { animation:mango-pop .52s ease-out }
  .mango-toast,.mango-done,.mango-console code,.account-menu[open] .account-panel,.more-sheet { animation:mango-in .22s ease-out }
- .tabbar [aria-current="page"] svg,.sidenav [aria-current="page"] svg,.tabbar .badge { animation:mango-pop .32s ease-out }
+
  .tabbar .tab,.sidenav a,.mango-theme:after,.mango-actions>* { transition:background-color .2s,background-position .22s,transform .2s }
  .photo-year .photo-grid { perspective:1000px }
  .photo-year .photo-grid button,.album-tile { transition:transform .23s,box-shadow .23s }
@@ -432,17 +432,17 @@ button.sn-dismiss:hover {color:var(--ink);background:var(--tint)}
 .trail-setting svg { flex: none; }
 .trail-setting[data-on=false] svg { filter: grayscale(1); opacity: .55; }
 .trail-setting[data-on=true] .trail-sample { filter: drop-shadow(0 0 3px #15cde9a6); }
-.settings-body .trail-setting button[role=switch] {
+.settings-body :is(.trail-setting,.motion-master) button[role=switch] {
   margin: 0 0 0 auto; padding: 0; border: 0; box-shadow: none; background: transparent;
   width: 46px; height: 44px; display: grid; place-items: center; flex: none; transform: none;
 }
-.trail-setting button span { width: 44px; padding: 3px; height: 26px; border-radius: 13px; background: var(--line); box-sizing: border-box; }
-.trail-setting button span::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #112c5a40; }
-.trail-setting [aria-checked=true] span { background: #2465c3; }
-.trail-setting [aria-checked=true] span::before { transform: translateX(18px); }
+:is(.trail-setting,.motion-master) button span { width: 44px; padding: 3px; height: 26px; border-radius: 13px; background: var(--line); box-sizing: border-box; }
+:is(.trail-setting,.motion-master) button span::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: white; box-shadow: 0 1px 4px #112c5a40; }
+:is(.trail-setting,.motion-master) [aria-checked=true] span { background: #2465c3; }
+:is(.trail-setting,.motion-master) [aria-checked=true] span::before { transform: translateX(18px); }
 @container (max-width: 350px) { .trail-setting svg { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .trail-setting button span::before, .trail-setting button span { transition: transform .22s ease-out, background-color .22s; }
+  :is(.trail-setting,.motion-master) button span::before, :is(.trail-setting,.motion-master) button span { transition: transform .22s ease-out, background-color .22s; }
   .trail-setting[data-on=true] .trail-sample { stroke-dasharray: 64; animation: sn-demo-trail .6s ease-out; }
   @keyframes sn-demo-trail { from { stroke-dashoffset: 64; } to { stroke-dashoffset: 0; } }
 }
@@ -579,4 +579,78 @@ img[data-swipe=true] {touch-action:pan-y pinch-zoom}
     animation:sn-file-ready .32s ease-out;
   }
   @keyframes sn-file-ready {from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}
+
+/* Account motion controls and contextual feedback */
+.motion-master,.social-effect { display:flex;align-items:center;gap:12px;min-width:0; }
+.motion-master { padding:12px 14px;background:var(--tint);border-radius:14px;margin:10px 0 14px; }
+.motion-master strong,.motion-master small {display:block;color:var(--ink)}
+.motion-master small {margin-top:3px;font-size:13px;line-height:1.4;color:var(--ink-2)}
+.motion-content h3 {font-size:16px;color:var(--ink);margin:22px 0 10px}
+.social-options {overflow:hidden;border-radius:16px;border:1px solid var(--line);background:var(--surface)}
+.social-effect {padding:9px 14px;--accent:var(--malachite-2)}
+.social-effect + .social-effect {border-top:1px solid var(--line)}
+:is(.social-effect,.sn-flourish span):is([data-kind=messages],[data-kind=receipts],[data-kind=friends]) {--accent:#3579d8}
+:is(.social-effect,.sn-flourish span):is([data-kind=notifications],[data-kind=coins]) {--accent:#c87b0c}
+:is(.social-effect,.sn-flourish span):is([data-kind=music],[data-kind=stories],[data-kind=gifts]) {--accent:#a562de}
+.settings-body .social-effect button.social-demo {
+  flex:none;width:44px;height:44px;padding:0;margin:0;border-radius:14px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--accent) 11%,var(--surface));color:var(--accent);box-shadow:none;border:0
+}
+.settings-body .social-effect .social-demo:disabled {color:var(--ink-2);background:var(--paper);opacity:.65}
+.social-demo span,.social-demo svg,.sn-flourish svg {display:block}
+.settings-body .social-effect label {font-size:15px;line-height:1.25;color:var(--ink);min-width:0;overflow-wrap:anywhere;margin:0;flex:1}
+.settings-body .social-effect select {
+  width:170px;max-width:48%;min-height:42px;margin:0;padding:7px 10px;border-radius:11px;
+  background-color:var(--paper);color:var(--ink);border:1px solid var(--line);font-size:14px;
+}
+@container (max-width:420px) {
+  .social-effect {display:grid;grid-template-columns:auto minmax(0,1fr);padding:12px;gap:5px 12px}
+  .social-effect .social-demo {grid-row:1/3}
+  .settings-body .social-effect select {grid-column:2;width:100%;max-width:100%;min-height:44px}
+  .settings-body .social-effect label {font-size:14px}
+}
+.sn-flourish {
+  position:fixed;inset:auto 0 calc(18vh + env(safe-area-inset-bottom)) 0;z-index:10000;
+  padding:12px;border:1px solid var(--line);border-radius:22px;background:var(--surface);margin:0 auto;
+  width:max-content;height:max-content;pointer-events:none;box-shadow:0 8px 28px #00133a33;overflow:visible;
+}
+.sn-flourish[hidden],.sn-flourish span[hidden] {display:none}
+.sn-flourish span:not([hidden]) {display:block;color:var(--accent,var(--malachite-2))}
+.sn-flourish svg {width:34px;height:34px}
+.sn-receipt {display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:5px}
+.sn-receipt svg {width:18px;height:16px}
+.shell[data-motion=off] :is(.theme-track,.mango-theme)::before,.shell[data-motion=off] .mango-theme::after,
+.shell[data-motion=off] :is(.tabbar .tab,.sidenav a,.motion-master button span,.motion-master button span::before) {transition:none}
+.comment-attachment-toolbar {gap:clamp(2px,1vw,7px)}
+.comment-attachment-toolbar button.chip {
+  display:inline-grid;place-items:center;padding:0;min-width:0;width:44px;height:44px;margin:0;
+  color:var(--ink-2);border-radius:50%;background:var(--paper);border:1px solid transparent;
+}
+.comment-attachment-toolbar button.chip .nav-icon {display:block;width:22px;height:22px;margin:0}
+.comment-attachment-toolbar button.chip:enabled:is(:hover,:focus-visible) {background:var(--tint);color:var(--malachite-2);border-color:currentColor}
+.chat-search-box {flex:none;padding:6px 12px;color:var(--ink-2)}
+.chat-search-box input {width:100%}
+.chat-search-box p {font-size:14px;text-align:center;margin:8px 0}
+.sn-search-lens {display:grid;justify-items:center;gap:5px;padding:10px 0;color:var(--ink-2);font-size:15px}
+.sn-search-lens svg {overflow:visible;transform-origin:50% 41%;filter:drop-shadow(0 2px 2px #10163025)}
+.sn-lens-paws {opacity:.63}
+@media(prefers-reduced-motion:no-preference) {
+  .sn-search-lens[data-style=scan] svg {animation:sn-scan 3.5s ease-in-out infinite}
+  .sn-search-lens[data-style=scan] .sn-lens-paws {animation:sn-trace 3.5s ease-in-out infinite}
+  .sn-search-lens[data-style=zoom] svg {animation:sn-magnify 2.2s ease-in-out infinite}
+  .sn-search-lens[data-style=swing] svg {animation:sn-lens-swing 2.8s ease-in-out infinite}
+}
+@keyframes sn-scan {
+  0%,100% {transform:translate(-27px,4px) rotate(-5deg) scale(1)}
+  28% {transform:translate(4px,-3px) rotate(36deg) scale(.87)}
+  52%,64% {transform:translate(25px,0) rotate(87deg) scale(.91)}
+  81% {transform:translate(-8px,-4px) rotate(19deg) scale(.82)}
+}
+@keyframes sn-trace {0%,15%,86%,100% {opacity:0} 40%,69% {opacity:.7}}
+@keyframes sn-magnify {50% {transform:scale(.76)}}
+@keyframes sn-lens-swing {50% {transform:rotate(86deg)}}
+@media(max-height:620px) {
+  .chat-search-box .sn-search-lens {grid-auto-flow:column;justify-content:center;align-items:center;gap:30px;padding:5px}
+  .chat-search-box .sn-search-lens svg {width:37px;height:42px}
 }

@@ -1,3 +1,4 @@
+import { animateTargets } from "./socialmotion.js";
 import {QueueGrip,animateRemoval,MangoStatus} from "./mango-ui.js";
 import {FragmentLink,MotionCover,presets} from "./musicextras.js";
 import {patch} from "./api.js";
@@ -20,6 +21,7 @@ function PlayerGlyph({name}:{name:keyof typeof playerPaths}){return <svg class={
 function Artwork({url,title}:{url?:string;title:string}){const [failed,setFailed]=useState(false);useEffect(()=>setFailed(false),[url]);return url&&!failed?<img key={url} src={url} alt={"Обложка: "+title} onError={()=>setFailed(true)}/>:<span class="deck-art-placeholder" aria-label="Нет обложки">♫</span>}
 type Props={userId:number;onPlaylist:()=>void;onArtist:()=>void;onMix:()=>void;track:Track;queue:Track[];position:number;audioRef:RefObject<HTMLAudioElement>;repeat:RepeatMode;shuffle:boolean;autoplay:boolean;resumeAt:number;onState:(s:EngineState)=>void;onHeard:(t:Track)=>void;onListen:(t:Track)=>void;next:()=>void;previous:()=>void;choose:(index:number)=>void;move:(index:number,offset:number)=>void;remove:(index:number)=>void;setRepeat:(v:RepeatMode)=>void;toggleShuffle:()=>void;retry:()=>Promise<void>;onTransfer:()=>void};
 export function MusicDeck(p:Props){
+ useEffect(()=>animateTargets("music",".deck-cover,.deck-large-cover,.deck-track-open"),[p.track.id]);
  const engine=useRef<MusicEngine|null>(null),latest=useRef(p);latest.current=p;
  const [state,setState]=useState<EngineState>({paused:true,elapsed:0,length:p.track.duration_sec,status:"paused",message:""});
  const [panel,setPanel]=useState<"queue"|"settings"|"full"|"more"|"animation"|"download"|"share"|"lyrics"|null>(null),[volume,setVolume]=useState(1),[crossfade,setCrossfade]=useState(0),[gains,setGains]=useState([0,0,0]),[eq,setEQ]=useState(false),[sleep,setSleep]=useState(0),[retrying,setRetrying]=useState(false);

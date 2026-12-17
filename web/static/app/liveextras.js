@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post } from "./api.js";
@@ -95,6 +96,7 @@ export function LiveSupport({ id, owner }) {
             sessionStorage.setItem(storageKey, JSON.stringify(attempt));
             setPending(attempt);
             const r = await post("/wallet/transfer", { to_user_id: owner, amount: attempt.amount, memo: `Поддержка эфира #${id}`, idempotency_key: attempt.key });
+            celebrate("coins");
             sessionStorage.removeItem(storageKey);
             if (mounted.current) {
                 setPending(null);

@@ -1,3 +1,4 @@
+import { Icon } from "./shellparts.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { CommentStickers } from "./commentstickers.js";
 import {tr,translate} from "./i18n.js";
@@ -21,6 +22,7 @@ export function CommentMedia({c}:{c:Comment}){const [error,setError]=useState<un
  </div>;}
 
 type Choice=(Photo|Doc|PostTrack|PostVideo)&{cover_thumb_url?:string;cover_url?:string;album_id?:number;status?:string};
+const attachmentIcons={photos:"photo",tracks:"music",videos:"video",documents:"file",stickers:"sticker"};
 type Kind="photos"|"tracks"|"videos"|"documents"|"stickers";
 export function CommentExtras({value,onChange,disabled=false}:{value:CommentDraft;onChange:(v:CommentDraft)=>void;disabled?:boolean}){
  const [kind,setKind]=useState<Kind|null>(null),[error,setError]=useState<unknown>(null),[busy,setBusy]=useState(false),[query,setQuery]=useState(""),[album,setAlbum]=useState("");
@@ -48,7 +50,7 @@ export function CommentExtras({value,onChange,disabled=false}:{value:CommentDraf
   }catch(e){setError(e)}finally{setPreview("");setBusy(false)}
  }
  return <div class="comment-extras">
- <div class="comment-attachment-toolbar" aria-label={tr("Вложения к комментарию")}>{([["photos",tr("Фото")],["tracks",tr("Музыка")],["videos",tr("Видео")],["documents",tr("Файл")],["stickers",tr("Стикеры")]] as [Kind,string][]).map(([id,label])=><button type="button" class="chip" disabled={disabled} onClick={()=>setKind(id)}>{label}</button>)}</div>
+ <div class="comment-attachment-toolbar" role="group" aria-label={tr("Вложения к комментарию")}>{([["photos",tr("Фото")],["tracks",tr("Музыка")],["videos",tr("Видео")],["documents",tr("Файл")],["stickers",tr("Стикеры")]] as [Kind,string][]).map(([id,label])=><button type="button" class="chip" key={id} aria-label={label} title={label} aria-haspopup="dialog" disabled={disabled} onClick={()=>setKind(id)}><Icon name={attachmentIcons[id]}/></button>)}</div>
  <div class="comment-draft">{(["photos","tracks","videos","documents"] as const).flatMap(k=>value[k].map(x=><span class="chip" key={x.id}>{"thumb_url" in x?<img src={x.thumb_url} alt={tr("Выбранное фото")}/>:"title" in x?x.title:k}<button type="button" disabled={disabled} aria-label={tr("Убрать вложение")} onClick={()=>onChange({...value,[k]:value[k].filter(y=>y.id!==x.id)})}>×</button></span>))}{value.personal&&<span class="chip"><img src={value.personal.thumb_url||value.personal.url} alt={tr("Предпросмотр стикера")}/><button type="button" disabled={disabled} aria-label={tr("Убрать стикер")} onClick={()=>onChange({...value,personal:undefined})}>×</button></span>}{value.sticker&&<span><Sticker id={value.sticker}/><button type="button" disabled={disabled} onClick={()=>onChange({...value,sticker:""})}>{tr("Убрать стикер")}</button></span>}</div>
  <dialog class="comment-attachment-dialog" ref={dialog} aria-label={tr("Вложения к комментарию")} onCancel={e=>{e.preventDefault();close();}}><header><h2>{kind==="stickers"?tr("Стикеры socialnet"):tr("Прикрепить к комментарию")}</h2><button type="button" disabled={busy} aria-label={tr("Закрыть вложения")} onClick={close}>×</button></header>
  <ErrorLine error={error||library.error}/>

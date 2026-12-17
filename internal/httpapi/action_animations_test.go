@@ -3,6 +3,7 @@ package httpapi
 import (
 	"os/exec"
 	"reflect"
+	"strconv"
 	"testing"
 )
 
@@ -13,11 +14,11 @@ func TestActionAnimations(t *testing.T) {
 	if code, _ := a.do("GET", path, "", nil); code != 401 {
 		t.Fatalf("anonymous GET: %d", code)
 	}
-	initial := map[string]any{"heart": "classic", "bookmark": "classic", "cursor_trail": false, "cursor_style": "glow", "page_loader": "ring", "download": "ring", "carousel": "slide", "cart": "fly", "revision": float64(0)}
+	initial := map[string]any{"heart": "classic", "bookmark": "classic", "cursor_trail": false, "cursor_style": "glow", "page_loader": "ring", "download": "ring", "carousel": "slide", "cart": "fly", "enabled": true, "messages": "lift", "receipts": "draw", "notifications": "swing", "friends": "pop", "subscriptions": "glow", "stories": "zoom", "music": "slide", "comments": "lift", "navigation": "glow", "gifts": "swing", "coins": "spin", "search": "scan", "revision": float64(0)}
 	if got := a.req("GET", p("/users/me"), nil, 200)["animations"]; !reflect.DeepEqual(got, initial) {
 		t.Fatalf("initial: %v", got)
 	}
-	for _, body := range []map[string]any{{}, {"heart": "rainbow"}, {"bookmark": "invalid", "heart": "off"}, {"heart": nil}, {"cursor_style": "dots"}, {"page_loader": "ribbons"}, {"download": "fast"}, {"carousel": "fly"}, {"cart": "fade"}} {
+	for _, body := range []map[string]any{{}, {"heart": "rainbow"}, {"bookmark": "invalid", "heart": "off"}, {"heart": nil}, {"cursor_style": "dots"}, {"page_loader": "ribbons"}, {"download": "fast"}, {"carousel": "fly"}, {"cart": "fade"}, {"messages": "fast"}, {"receipts": "fast"}, {"notifications": "fast"}, {"friends": "fast"}, {"subscriptions": "fast"}, {"stories": "fast"}, {"music": "fast"}, {"comments": "fast"}, {"navigation": "fast"}, {"gifts": "fast"}, {"coins": "fast"}, {"search": "fast"}} {
 		a.req("PATCH", path, body, 422)
 	}
 	a.req("PATCH", path, map[string]any{"user_id": b.ID, "bookmark": "off"}, 400)
@@ -52,8 +53,17 @@ func TestActionAnimations(t *testing.T) {
 	if extra["heart"] != "glow" || extra["bookmark"] != "off" || extra["cursor_trail"] != false {
 		t.Fatalf("previous preferences: %v", extra)
 	}
-	a.req("PATCH", path, map[string]any{"cursor_trail": true}, 200)
-	if got := a.req("GET", p("/users/me"), nil, 200)["animations"].(map[string]any); got["cursor_style"] != "ribbons" || got["page_loader"] != "wave" || got["carousel"] != "coverflow" || got["cart"] != "pulse" || got["download"] != "bar" || got["cursor_trail"] != true {
+	a.req("PATCH", path, map[string]any{"enabled": false, "messages": "pop", "coins": "off", "stories": "slide"}, 200)
+	a.req("PATCH", path, map[string]any{"navigation": "off", "subscriptions": "lift", "receipts": "glow"}, 200)
+	paused := a.req("PATCH", path, map[string]any{"cursor_trail": true}, 200)
+	if paused["enabled"] != false || paused["messages"] != "pop" || paused["navigation"] != "off" || paused["coins"] != "off" || paused["stories"] != "slide" || paused["receipts"] != "glow" {
+		t.Fatalf("preserve paused styles: %v", paused)
+	}
+	a.req("PATCH", path, map[string]any{"enabled": true}, 200)
+	if other := b.req("GET", path, nil, 200); !reflect.DeepEqual(other, initial) {
+		t.Fatal("shared effects across accounts")
+	}
+	if got := a.req("GET", p("/users/me"), nil, 200)["animations"].(map[string]any); got["enabled"] != true || got["subscriptions"] != "lift" || got["coins"] != "off" || got["cursor_style"] != "ribbons" || got["page_loader"] != "wave" || got["carousel"] != "coverflow" || got["cart"] != "pulse" || got["download"] != "bar" || got["cursor_trail"] != true {
 		t.Fatalf("legacy client: %v", got)
 	}
 }
@@ -62,9 +72,12 @@ func TestActionAnimationsBrowser(t *testing.T) {
 	if exec.Command("node", "-e", "require('playwright')").Run() != nil {
 		t.Skip("Playwright unavailable")
 	}
-	ts := setup(t, 1000)
-	register(t, ts, "alice")
-	cmd := exec.Command("node", "../../web/e2e/action-animations.cjs", ts.URL)
+	ts, srv, _ := setupFull(t, 1000)
+	a := register(t, ts, "alice")
+	b := register(t, ts, "bob")
+	verifyEmail(t, srv, a, b)
+	a.req("POST", p("/posts"), map[string]any{"text": "Проверка анимации"}, 201)
+	cmd := exec.Command("node", "../../web/e2e/action-animations.cjs", ts.URL, strconv.FormatInt(b.ID, 10))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("browser: %v\n%s", err, out)

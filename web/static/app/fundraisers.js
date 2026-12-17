@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 // Сборы сообществ: цель, срок, прогресс, пожертвования монетами.
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
@@ -26,6 +27,7 @@ function FundCard({ f, onChange, showCommunity }) {
         setError(null);
         try {
             await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key });
+            celebrate("coins");
             setKey(newKey());
             setThanks(true);
             onChange();

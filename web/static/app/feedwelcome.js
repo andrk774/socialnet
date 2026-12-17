@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, put, post } from "./api.js";
@@ -27,6 +28,7 @@ export function FeedWelcome({ onSaved, empty }) {
     async function join(id) { if (busy)
         return; setBusy(true); setError(null); try {
         await post(`/communities/${id}/join`);
+        celebrate("subscriptions");
         setJoined(old => [...old, id]);
         onSaved();
     }

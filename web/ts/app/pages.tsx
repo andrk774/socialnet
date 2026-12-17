@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { StudioGroup } from "./studio.js";
 import { CommunityAnswers } from "./community-answers.js";
 import { Calendar } from "./calendar.js";
@@ -158,7 +159,7 @@ export function CommunityPage({ slug }: { slug: string }) {
     try {
       if (com.my_role) { await post(`/communities/${com.id}/leave`); setMsg(""); }
       else {
-        const r = await post<{ status?: string } | null>(`/communities/${com.id}/join`);
+        const r = await post<{ status?: string } | null>(`/communities/${com.id}/join`);celebrate("subscriptions");
         setMsg(r && r.status === "requested" ? "Заявка отправлена. Администраторы рассмотрят её." : "");
       }
       c.reload();

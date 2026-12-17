@@ -1,3 +1,4 @@
+import { activeAnimations } from "./api.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { useLocale } from "./i18n.js";
@@ -20,7 +21,7 @@ export function TransferMeter({ percent, style }) {
         h("span", null, percent === null ? (en ? "Downloading…" : "Скачивание…") : percent + "%"));
 }
 export function MediaTransfer({ percent }) {
-    const style = useMe()?.animations?.download;
+    const style = activeAnimations(useMe()).download;
     return h("div", { class: "mango-transfer" },
         h(TransferMeter, { percent: percent, style: style }));
 }

@@ -1,3 +1,4 @@
+import { activeAnimations } from "./api.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import type { LoaderStyle, TransferNotice } from "./api.js";
@@ -23,7 +24,7 @@ export function TransferMeter({percent,style}:{percent:number|null;style?:Loader
 }
 
 export function MediaTransfer({percent}:{percent:number|null}) {
-  const style=useMe()?.animations?.download;
+  const style=activeAnimations(useMe()).download;
   return <div class="mango-transfer"><TransferMeter percent={percent} style={style}/></div>;
 }
 

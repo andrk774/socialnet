@@ -1,3 +1,4 @@
+import { celebrate, animateSocial } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Self, UserCard, del, fullName, get, post } from "./api.js";
@@ -97,6 +98,7 @@ export function QuickSearch({user,path}:{user:Self;path:string}) {
       setBusy(key);setMessage("");
       try{
         const r=await post<{status?:string}|null>(person?"/users/"+id+"/friend":"/communities/"+id+"/join");
+        celebrate(person?"friends":"subscriptions");
         const next=person?(r?.status==="friends"?"friends":"request_sent"):(r?.status==="requested"?"requested":"member");
         setActions(old=>({...old,[key]:next}));
         setMessage((next==="friends"?"Теперь в друзьях":next==="member"?"Вы вступили в сообщество":"Заявка отправлена")+" · "+name);
@@ -118,7 +120,7 @@ export function QuickSearch({user,path}:{user:Self;path:string}) {
     <label class="sr-only" for="q">Поиск</label><Icon name="search"/>
     <input ref={input} id="q" type="search" autocomplete="off" placeholder={tr("Поиск")} value={query}
       aria-expanded={open} aria-controls={open?"qs-results":undefined} aria-describedby={open&&enabled?"history-indicator":undefined}
-      onFocus={()=>setOpen(true)} onClick={()=>setOpen(true)} onInput={e=>{setQuery(e.currentTarget.value);setOpen(true)}}/>
+      onFocus={()=>{setOpen(true);animateSocial(form.current?.querySelector(":scope > .nav-icon")??null,"search");}} onClick={()=>setOpen(true)} onInput={e=>{setQuery(e.currentTarget.value);setOpen(true)}}/>
     {query && <button type="button" class="qs-clear" aria-label="Очистить запрос" onClick={()=>{setQuery("");input.current?.focus();setOpen(true)}}>×</button>}
     {open && <div id="qs-results" class="qs-panel" aria-label="Быстрый поиск">
       {valid && <button class="qs-all" data-result="" type="submit">Показать все результаты <span aria-hidden="true">›</span></button>}

@@ -1,3 +1,5 @@
+import { animateTargets, ActionFlourish, useSectionMotion } from "./socialmotion.js";
+import { activeAnimations } from "./api.js";
 import { DownloadTray } from "./loaders.js";
 import { useCursorTrail } from "./cursortrail.js";
 import {useTVLink} from "./tvremote.js";
@@ -195,7 +197,9 @@ function Shell() {
   const design=useNetwork();
   const path = usePath();
   const user = useMe();
-  useCursorTrail(user?.animations?.cursor_trail === true,user?.animations?.cursor_style);
+  const motion=activeAnimations(user);
+  useSectionMotion(path,motion.enabled);
+  useCursorTrail(motion.cursor_trail,motion.cursor_style);
   useTVLink(user && !user.consent_required ? user.id : undefined);
   useScreenSamples(user && !user.consent_required ? user.id : undefined);
   useEffect(() => {
@@ -248,7 +252,8 @@ function Shell() {
   const countUnread = () => get<{ unread: number }>("/notifications?limit=1").then((r) => setUnread(r.unread), () => {});
   useEffect(() => {
     countUnread();
-    const notification = on("notification", () => { setUnread((n) => n + 1); setNotice(n=>n+1); playNotificationSound(); });
+    const notification = on("notification", () => { setUnread((n) => n + 1); setNotice(n=>n+1); playNotificationSound();
+      animateTargets("notifications",'.notification-menu .header-action svg,nav a[href="/notifications"] svg'); });
     const message = on("message", (m) => { if (!m.silent && user && m.sender_id && m.sender_id !== user.id) playNotificationSound(); });
     return () => { notification(); message(); };
   }, [user?.id]);
@@ -266,7 +271,8 @@ function Shell() {
     </a>
   );
   return (
-    <div class="shell">
+    <div class="shell" data-motion={motion.enabled?"on":"off"}>
+      {motion.enabled && <ActionFlourish key={user.id}/>}
       <CallManager />
       <MangoToast count={notice}/>
       <ErrorToasts key={user.id}/>
@@ -316,7 +322,7 @@ function Shell() {
         {(path==="/"||path.startsWith("/?"))&&<NetworkHome design={design}/>}
         {blocked(design,path)?<section class="music-panel"><h1>Раздел отключён</h1><a href="/">Перейти в ленту</a></section>:routes(path, () => setUnread(0), user.id)}
       </main>
-      <DownloadTray key={user.id} style={user.animations?.download}/>
+      <DownloadTray key={user.id} style={motion.download}/>
       <QuickChats key={user.id} path={path}/>
       {(path === "/" || path.startsWith("/?")) && <FeedAside />}
       </div>

@@ -1,9 +1,10 @@
+import { animateSocial, SocialGlyph } from "./socialmotion.js";
 import { Loader } from "./loaders.js";
 import { animateCart, enterPhoto } from "./gallerymotion.js";
 import { previewTrail } from "./cursortrail.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { defaultAnimations, patch } from "./api.js";
+import { defaultAnimations, patch, socialOptions } from "./api.js";
 import { MarkIcon } from "./actionmarks.js";
 import { useLocale } from "./i18n.js";
 import { applyAnimations } from "./session.js";
@@ -124,6 +125,35 @@ function TrailChoices({ value, busy, choose }) {
             h("canvas", { ref: canvas, width: "568", height: "148", "aria-hidden": "true" })),
         h("div", { role: "group", "aria-label": language ? "Cursor trail style" : "Стиль следа курсора" }, Object.keys(trails).map(style => h("button", { type: "button", key: style, "data-trail": style, disabled: busy, "aria-pressed": value === style, onClick: () => { choose(style); replay(n => n + 1); } }, trails[style][language]))));
 }
+const socialLabels = {
+    messages: ["Отправка сообщений", "Sending messages"], receipts: ["Галочки прочтения", "Read receipts"],
+    notifications: ["Колокольчик", "Notification bell"], friends: ["Друзья", "Friend requests"],
+    subscriptions: ["Подписки", "Subscriptions"], stories: ["Истории", "Stories"],
+    search: ["Поиск", "Search"],
+    music: ["Смена трека и обложки", "Track and cover"], comments: ["Комментарии", "Comments"],
+    navigation: ["Разделы меню", "Menu sections"], gifts: ["Подарки", "Gifts"], coins: ["Переводы монет", "Coin transfers"]
+};
+const styleLabels = {
+    scan: ["Следопыт", "Follow the trail"],
+    lift: ["Подъём", "Rise"], pop: ["Пульс", "Pulse"], fade: ["Проявление", "Fade in"], draw: ["Прорисовка", "Draw"],
+    glow: ["Свечение", "Glow"], swing: ["Качание", "Swing"], zoom: ["Приближение", "Zoom"],
+    slide: ["Сдвиг", "Slide"], spin: ["Поворот", "Turn"], off: ["Без анимации", "No animation"]
+};
+function SocialRow({ kind, value, choose, busy }) {
+    const lang = useLocale() === "en" ? 1 : 0;
+    const title = socialLabels[kind][lang];
+    const icon = useRef(null);
+    return h("div", { class: "social-effect", "data-kind": kind },
+        h("button", { type: "button", class: "social-demo", "aria-label": (lang ? "Preview · " : "Посмотреть · ") + title, disabled: value === "off", onClick: () => animateSocial(icon.current, kind, value) },
+            h("span", { ref: icon },
+                h(SocialGlyph, { kind: kind }))),
+        h("label", { for: "motion-" + kind }, title),
+        h("select", { id: "motion-" + kind, value: value, disabled: busy, onChange: e => {
+                const style = e.currentTarget.value;
+                choose(style);
+                animateSocial(icon.current, kind, style);
+            } }, socialOptions[kind].map(style => h("option", { key: style, value: style }, styleLabels[style][lang]))));
+}
 export function AnimationSettings({ user }) {
     const en = useLocale() === "en";
     const [draft, edit] = useState({});
@@ -165,24 +195,33 @@ export function AnimationSettings({ user }) {
     }
     return h("div", { class: "animation-settings", "aria-labelledby": "effects-title", role: "region" },
         h("h2", { id: "effects-title" }, en ? "Animations" : "Анимации"),
-        h("p", { class: "motion-hint" }, en ? "Choose an effect, then tap its preview to replay." : "Выберите эффект. Чтобы повторить, нажмите на пример."),
-        h("p", { class: "motion-reduced" }, en ? "Your device has reduced motion enabled. You can still save effects." : "На устройстве включено уменьшение движения. Эффекты можно выбрать и сохранить."),
-        h("div", { class: "effect-grid" }, kinds.map(kind => h(EffectPicker, { key: kind, kind: kind, value: changes[kind] ?? saved[kind], busy: busy, choose: value => choose(kind, value) }))),
-        h("div", { class: "motion-panels" }, panels.map(kind => h(MotionPanel, { key: kind, kind: kind, values: values, busy: busy, choose: value => choose(kind, value) }))),
-        h("div", { class: "trail-setting", "data-on": String(trail) },
-            h("svg", { viewBox: "0 0 58 42", width: "54", height: "42", "aria-hidden": "true", fill: "none", "stroke-linecap": "round" },
-                h("defs", null,
-                    h("linearGradient", { id: "trail-colors" },
-                        h("stop", { "stop-color": "#b787ff" }),
-                        h("stop", { offset: "1", "stop-color": "#00cce9" }))),
-                h("path", { class: "trail-sample", d: "M3 29C13 31 18 11 27 22S42 22 45 13", stroke: "url(#trail-colors)", "stroke-width": "3" }),
-                h("path", { d: "M40 6l16 8-7 2-3 7Z", fill: "var(--ink)", stroke: "var(--surface)", "stroke-width": "1.6", "stroke-linejoin": "round" })),
+        h("div", { class: "motion-master" },
             h("div", null,
-                h("strong", { id: "trail-label" }, en ? "Cursor trail" : "След курсора"),
-                h("span", { id: "trail-note" }, en ? "On computers with a mouse or trackpad" : "На компьютере с мышью или трекпадом")),
-            h("button", { type: "button", role: "switch", "aria-checked": trail, "aria-labelledby": "trail-label", "aria-describedby": "trail-note", disabled: busy, onClick: () => choose("cursor_trail", !trail) },
+                h("strong", { id: "motion-master-label" }, en ? "All animations" : "Все анимации"),
+                h("small", { id: "motion-master-description" }, en ? "Switch off and keep your choices." : "При отключении выбранные эффекты сохранятся.")),
+            h("button", { type: "button", role: "switch", "aria-checked": values.enabled, "aria-labelledby": "motion-master-label", "aria-describedby": "motion-master-description", disabled: busy, onClick: () => choose("enabled", !values.enabled) },
                 h("span", { "aria-hidden": "true" }))),
-        trail && h(TrailChoices, { value: values.cursor_style, busy: busy, choose: style => choose("cursor_style", style) }),
+        values.enabled && h("div", { class: "motion-content" },
+            h("p", { class: "motion-hint" }, en ? "Choose an effect, then tap its preview to replay." : "Выберите эффект. Чтобы повторить, нажмите на пример."),
+            h("p", { class: "motion-reduced" }, en ? "Your device has reduced motion enabled. You can still save effects." : "На устройстве включено уменьшение движения. Эффекты можно выбрать и сохранить."),
+            h("div", { class: "effect-grid" }, kinds.map(kind => h(EffectPicker, { key: kind, kind: kind, value: changes[kind] ?? saved[kind], busy: busy, choose: value => choose(kind, value) }))),
+            h("div", { class: "motion-panels" }, panels.map(kind => h(MotionPanel, { key: kind, kind: kind, values: values, busy: busy, choose: value => choose(kind, value) }))),
+            h("div", { class: "trail-setting", "data-on": String(trail) },
+                h("svg", { viewBox: "0 0 58 42", width: "54", height: "42", "aria-hidden": "true", fill: "none", "stroke-linecap": "round" },
+                    h("defs", null,
+                        h("linearGradient", { id: "trail-colors" },
+                            h("stop", { "stop-color": "#b787ff" }),
+                            h("stop", { offset: "1", "stop-color": "#00cce9" }))),
+                    h("path", { class: "trail-sample", d: "M3 29C13 31 18 11 27 22S42 22 45 13", stroke: "url(#trail-colors)", "stroke-width": "3" }),
+                    h("path", { d: "M40 6l16 8-7 2-3 7Z", fill: "var(--ink)", stroke: "var(--surface)", "stroke-width": "1.6", "stroke-linejoin": "round" })),
+                h("div", null,
+                    h("strong", { id: "trail-label" }, en ? "Cursor trail" : "След курсора"),
+                    h("span", { id: "trail-note" }, en ? "On computers with a mouse or trackpad" : "На компьютере с мышью или трекпадом")),
+                h("button", { type: "button", role: "switch", "aria-checked": trail, "aria-labelledby": "trail-label", "aria-describedby": "trail-note", disabled: busy, onClick: () => choose("cursor_trail", !trail) },
+                    h("span", { "aria-hidden": "true" }))),
+            trail && h(TrailChoices, { value: values.cursor_style, busy: busy, choose: style => choose("cursor_style", style) }),
+            h("h3", null, en ? "Interactions and media" : "Общение и медиа"),
+            h("div", { class: "social-options" }, Object.keys(socialLabels).map(kind => h(SocialRow, { key: kind, kind: kind, value: values[kind], busy: busy, choose: style => choose(kind, style) })))),
         h("div", { class: "effect-footer" },
             h("span", { role: "status" }, status === "saved" ? (en ? "Saved to your account" : "Сохранено в аккаунте")
                 : (en ? "Applies on all your devices" : "Для всех ваших устройств")),

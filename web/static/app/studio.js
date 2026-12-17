@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useState, useRef } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
@@ -15,6 +16,8 @@ function useAction(done) {
         say("");
         try {
             await post(route, body);
+            if (route === "/wallet/transfer")
+                celebrate("coins");
             done();
             say(success);
         }

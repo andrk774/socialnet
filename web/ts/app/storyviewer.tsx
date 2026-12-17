@@ -1,3 +1,4 @@
+import { animateSocial } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { PostVideo, UserCard, fullName, post } from "./api.js";
@@ -10,6 +11,7 @@ export function StoryViewer({groups,group,index,choose,close}:{groups:StoryAutho
  const me=useMe();const ref=useRef<HTMLDialogElement>(null);const story=group.stories[index];const [elapsed,setElapsed]=useState(0);const [paused,setPaused]=useState(false);const [ready,setReady]=useState(false);const [reply,setReply]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState<unknown>(null);const [sent,setSent]=useState(false);const at=groups.findIndex(g=>g.author.id===group.author.id);
  const move=(n:number)=>{if(index+n>=0&&index+n<group.stories.length)choose(group,index+n);else if(groups[at+n])choose(groups[at+n],n>0?0:groups[at+n].stories.length-1);else if(n>0)close();};
  useEffect(()=>{ref.current?.showModal();const old=document.body.style.overflow;document.body.style.overflow="hidden";return()=>{document.body.style.overflow=old;};},[]);
+ useEffect(()=>{animateSocial(ref.current?.querySelector(".story-active")??null,"stories");},[story.id]);
  useEffect(()=>{setElapsed(0);setReady(false);setReply("");setSent(false);setError(null);setPaused(false);},[story.id]);
  useEffect(()=>{if(paused||busy||!ready||!story.photo||reply)return;const timer=setInterval(()=>setElapsed(n=>Math.min(7000,n+100)),100);return()=>clearInterval(timer);},[paused,busy,ready,story.id,reply]);
  useEffect(()=>{if(elapsed>=7000&&story.photo)move(1);},[elapsed]);

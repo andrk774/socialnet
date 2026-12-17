@@ -1,3 +1,5 @@
+import { SearchLens } from "./searchlens.js";
+import { animateSocial, SocialGlyph } from "./socialmotion.js";
 import { fileDrop } from "./file-drop.js";
 import { attachmentAccept } from "./attachment-files.js";
 import { useChatDraft } from "./chatdraft.js";
@@ -21,7 +23,7 @@ import { MessageForward } from "./message-forward.js";
 import { useMessageStars } from "./message-stars.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useLayoutEffect, useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fetchBlob, fullName, get, post, put, del, upload } from "./api.js";
 import { Icon, navIcon } from "./shellparts.js";
 import { DocList } from "./posts.js";
@@ -30,6 +32,21 @@ import { on, sendTyping } from "./realtime.js";
 import { navigate } from "./router.js";
 import { me } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
+// A first message opens a new route. Keep only its identifiers until the chat mounts.
+let firstSent = null;
+function MessageReceipt({ read }) {
+    const node = useRef(null);
+    const previous = useRef(read);
+    const en = useLocale() === "en";
+    const label = read ? (en ? "Read" : "Прочитано") : (en ? "Sent" : "Отправлено");
+    useLayoutEffect(() => {
+        if (read && !previous.current)
+            animateSocial(node.current, "receipts");
+        previous.current = read;
+    }, [read]);
+    return h("span", { class: "sn-receipt", ref: node, role: "img", "aria-label": label, title: label }, read ? h(SocialGlyph, { kind: "receipts" }) : h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
+        h("path", { d: "m5 12 4 4 10-10" })));
+}
 const title = (c) => (c.kind === "group" ? c.title || "Беседа" : c.peer ? fullName(c.peer) : "Диалог");
 function MessageField({ value, onInput }) {
     const field = useRef(null);
@@ -153,6 +170,7 @@ export function DirectPage({ userId }) {
         sending.current = true;
         try {
             const m = await post(`/users/${userId}/messages`, { body: text });
+            firstSent = { chat: m.conversation_id, message: m.id, owner: m.sender_id, until: Date.now() + 8000 };
             navigate(`/im/${m.conversation_id}`, true);
         }
         catch (err) {
@@ -381,6 +399,15 @@ export function ChatPage({ id }) {
     const [msgs, setMsgs] = useState(null);
     const reactions = useReactions(id, (msgs ?? []).filter(m => !m.deleted_at && m.kind === "text").map(m => m.id));
     const [conv, setConv] = useState(null);
+    const [sent, setSent] = useState(() => firstSent?.chat === id && firstSent.owner === me()?.id && firstSent.until > Date.now() ? firstSent.message : null);
+    useLayoutEffect(() => {
+        if (!sent || !msgs)
+            return;
+        if (firstSent?.message === sent)
+            firstSent = null;
+        animateSocial(document.querySelector("#message-" + sent + ".mine"), "messages");
+        setSent(null);
+    }, [sent, msgs]);
     const [nativeCall, setNativeCall] = useState(() => { const value = new URLSearchParams(location.search).get("call"); return value === "audio" || value === "video" ? value : null; });
     const text = editing ? editText : cloud.text;
     const setText = editing ? setEditText : cloud.setText;
@@ -405,7 +432,24 @@ export function ChatPage({ id }) {
     useEffect(() => {
         setMsgs(null);
         get(`/conversations/${id}/messages?limit=50`).then((r) => setMsgs(r.items.slice().reverse()), setError);
-        get(`/conversations?conversation_id=${id}`).then((r) => setConv(r.items.find((c) => c.id === id) ?? null), () => { });
+        // Merge server watermarks monotonically, including a read that races the initial fetch.
+        let recent;
+        const syncConversation = () => get(`/conversations?conversation_id=${id}`).then(r => {
+            const next = r.items.find(c => c.id === id);
+            if (!next)
+                return;
+            setConv(old => ({ ...next, peer_read_id: Math.max(next.peer_read_id ?? 0, old?.peer_read_id ?? 0, recent && next.peer?.id === recent.user_id ? recent.up_to : 0) }));
+        }, () => { });
+        void syncConversation();
+        const offReconnect = on("realtime_connected", syncConversation);
+        const offRead = on("read", (d) => {
+            if (d.conversation_id !== id || d.user_id === me()?.id || !Number.isSafeInteger(d.up_to))
+                return;
+            if (!recent || d.up_to > recent.up_to)
+                recent = d;
+            setConv(c => c?.kind === "direct" && c.peer?.id === d.user_id && (c.peer_read_id ?? 0) < d.up_to ?
+                { ...c, peer_read_id: d.up_to } : c);
+        });
         let t;
         const offMsg = on("message", (m) => {
             if (m.conversation_id !== id)
@@ -423,7 +467,7 @@ export function ChatPage({ id }) {
             clearTimeout(t);
             t = window.setTimeout(() => setTyping(false), 4000);
         });
-        return () => { offMsg(); offTyping(); clearTimeout(t); };
+        return () => { offReconnect(); offRead(); offMsg(); offTyping(); clearTimeout(t); };
     }, [id]);
     useEffect(() => {
         end.current?.scrollIntoView({ block: "end" });
@@ -463,6 +507,7 @@ export function ChatPage({ id }) {
             if (delivery.current?.payload !== payload)
                 delivery.current = { payload, id: crypto.randomUUID() };
             const m = await post(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id: delivery.current.id });
+            setSent(m.id);
             files.clear();
             delivery.current = null;
             setTrack(null);
@@ -521,7 +566,7 @@ export function ChatPage({ id }) {
                 h(AccountSubtitle, { id: conv?.peer?.id })),
             conv?.peer && h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C", onClick: () => startCall(conv.peer) },
                 h(Icon, { name: "phone" })),
-            h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", onClick: () => setShowSearch(!showSearch) },
+            h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", "aria-expanded": showSearch, onClick: () => setShowSearch(!showSearch) },
                 h(Icon, { name: "search" })),
             conv && h(ChatTools, { sync: canCompose ? cloud.sync : undefined, insertTemplate: canCompose ? insertTemplate : undefined, role: cloud.saved?.role, event: !!conv.event_id, encrypted: encrypted, changed: cloud.reload, translation: translator.panel, restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
         translator.banner,
@@ -532,7 +577,11 @@ export function ChatPage({ id }) {
                 title(conv)),
             h("button", { class: "primary", onClick: () => { const video = nativeCall === "video"; setNativeCall(null); history.replaceState(null, "", location.pathname); startCall(conv.peer, video); } }, "\u041D\u0430\u0447\u0430\u0442\u044C \u0437\u0432\u043E\u043D\u043E\u043A"),
             h("button", { class: "ghost", onClick: () => { setNativeCall(null); history.replaceState(null, "", location.pathname); } }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
-        showSearch && h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value) }),
+        showSearch && h("div", { class: "chat-search-box" },
+            h("input", { autoFocus: true, type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value), onKeyDown: e => { if (e.key === "Escape" && !search)
+                    setShowSearch(false); } }),
+            !search && h(SearchLens, { messages: true }),
+            !!search && msgs && !visibleMessages.length && h("p", { role: "status" }, "\u0421\u0440\u0435\u0434\u0438 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u0445 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439 \u043D\u0435\u0442")),
         reactions.failed && h("button", { class: "link", onClick: () => void reactions.refresh() }, t("chat.retryReactions")),
         stars.error && h("div", null,
             h(ErrorLine, { error: stars.error }),
@@ -611,6 +660,7 @@ export function ChatPage({ id }) {
                     h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
                         new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
                         m.edited_at && !m.deleted_at && " · изменено"),
+                    m.sender_id === self && !m.deleted_at && conv && h(MessageReceipt, { read: conv.kind === "direct" && !!conv.peer && (conv.peer_read_id ?? 0) >= m.id }),
                     m.sender_id !== self && !m.deleted_at && h(MessageReport, { key: m.id, id: m.id, encrypted: m.encrypted })),
                 !m.deleted_at && m.encrypted && m.sender_id === self && h("button", { class: "ghost", onClick: () => void remove(m) }, t("trash.delete")),
                 !m.deleted_at && !m.encrypted && h("div", { class: "message-actions" },

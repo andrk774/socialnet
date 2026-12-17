@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del, fullName } from "./api.js";
@@ -108,8 +109,10 @@ function FriendsList({ userId, self, tab, filter, group, onCount }) {
     async function act(id, action) { if (busy !== null)
         return; if (action === "remove" && !confirm("Удалить этого человека из друзей?"))
         return; setBusy(id); setError(null); try {
-        if (action === "accept")
+        if (action === "accept") {
             await post(`/users/${id}/friend`);
+            celebrate("friends");
+        }
         else if (action === "reject")
             await post(`/users/${id}/friend/reject`);
         else
@@ -201,6 +204,7 @@ function FriendSuggestions() {
             h("button", { class: "ghost", disabled: busy, onClick: async () => { if (busy)
                     return; setBusy(true); setError(null); try {
                     await post(`/users/${u.id}/friend`);
+                    celebrate("friends");
                     setItems(old => old?.filter(x => x.id !== u.id) || []);
                 }
                 catch (e) {

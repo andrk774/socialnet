@@ -1,3 +1,4 @@
+import { Icon } from "./shellparts.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { CommentStickers } from "./commentstickers.js";
 import { tr, translate } from "./i18n.js";
@@ -35,6 +36,7 @@ export function CommentMedia({ c }) {
             d.ext)),
         h(ErrorLine, { error: error }));
 }
+const attachmentIcons = { photos: "photo", tracks: "music", videos: "video", documents: "file", stickers: "sticker" };
 export function CommentExtras({ value, onChange, disabled = false }) {
     const [kind, setKind] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [query, setQuery] = useState(""), [album, setAlbum] = useState("");
     const dialog = useRef(null);
@@ -93,7 +95,8 @@ export function CommentExtras({ value, onChange, disabled = false }) {
         }
     }
     return h("div", { class: "comment-extras" },
-        h("div", { class: "comment-attachment-toolbar", "aria-label": tr("Вложения к комментарию") }, [["photos", tr("Фото")], ["tracks", tr("Музыка")], ["videos", tr("Видео")], ["documents", tr("Файл")], ["stickers", tr("Стикеры")]].map(([id, label]) => h("button", { type: "button", class: "chip", disabled: disabled, onClick: () => setKind(id) }, label))),
+        h("div", { class: "comment-attachment-toolbar", role: "group", "aria-label": tr("Вложения к комментарию") }, [["photos", tr("Фото")], ["tracks", tr("Музыка")], ["videos", tr("Видео")], ["documents", tr("Файл")], ["stickers", tr("Стикеры")]].map(([id, label]) => h("button", { type: "button", class: "chip", key: id, "aria-label": label, title: label, "aria-haspopup": "dialog", disabled: disabled, onClick: () => setKind(id) },
+            h(Icon, { name: attachmentIcons[id] })))),
         h("div", { class: "comment-draft" },
             ["photos", "tracks", "videos", "documents"].flatMap(k => value[k].map(x => h("span", { class: "chip", key: x.id },
                 "thumb_url" in x ? h("img", { src: x.thumb_url, alt: tr("Выбранное фото") }) : "title" in x ? x.title : k,

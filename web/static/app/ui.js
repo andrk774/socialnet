@@ -1,3 +1,4 @@
+import { activeAnimations } from "./api.js";
 import { Loader } from "./loaders.js";
 import { useMe } from "./session.js";
 import { MangoStatus, screenFor, VideoFailure } from "./mango-ui.js";
@@ -179,7 +180,7 @@ export function Empty({ children }) {
 }
 export function Loading() {
     return h("p", { class: "loading sn-page-loading", "aria-live": "polite" },
-        h(Loader, { style: useMe()?.animations?.page_loader }),
+        h(Loader, { style: activeAnimations(useMe()).page_loader }),
         tr("Загрузка…"));
 }
 export const duration = (s) => {

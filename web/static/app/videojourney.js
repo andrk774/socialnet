@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, fullName } from "./api.js";
@@ -26,10 +27,12 @@ export function FollowSource({ item }) {
         try {
             if (community) {
                 await post(`/communities/${community.id}/join`);
+                celebrate("subscriptions");
                 relation.reload();
             }
             else {
                 const result = await post(`/users/${author.id}/friend`);
+                celebrate("friends");
                 relation.set({ relationship: { status: result.status, i_blocked: false } });
             }
         }

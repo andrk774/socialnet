@@ -1,3 +1,5 @@
+import { SearchLens } from "./searchlens.js";
+import { animateSocial, SocialGlyph } from "./socialmotion.js";
 import { fileDrop } from "./file-drop.js";
 import { attachmentAccept } from "./attachment-files.js";
 import { useChatDraft } from "./chatdraft.js";
@@ -21,7 +23,7 @@ import { MessageForward } from "./message-forward.js";
 import { useMessageStars } from "./message-stars.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useLayoutEffect, useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, Conversation, Message, Page, UserCard, fetchBlob, fullName, get, post, put, del, upload } from "./api.js";
 import { Icon, navIcon } from "./shellparts.js";
 import { DocList } from "./posts.js";
@@ -30,6 +32,23 @@ import { on, sendTyping } from "./realtime.js";
 import { navigate } from "./router.js";
 import { me } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
+
+// A first message opens a new route. Keep only its identifiers until the chat mounts.
+let firstSent:{chat:number;message:number;owner:number;until:number}|null=null;
+
+function MessageReceipt({read}:{read:boolean}){
+  const node=useRef<HTMLSpanElement>(null);
+  const previous=useRef(read);
+  const en=useLocale()==="en";
+  const label=read?(en?"Read":"Прочитано"):(en?"Sent":"Отправлено");
+  useLayoutEffect(()=>{
+    if(read&&!previous.current)animateSocial(node.current,"receipts");
+    previous.current=read;
+  },[read]);
+  return <span class="sn-receipt" ref={node} role="img" aria-label={label} title={label}>
+    {read?<SocialGlyph kind="receipts"/>:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>}
+  </span>;
+}
 
 const title = (c: Conversation) => (c.kind === "group" ? c.title || "Беседа" : c.peer ? fullName(c.peer) : "Диалог");
 
@@ -139,6 +158,7 @@ export function DirectPage({ userId }: { userId: number }) {
     sending.current = true;
     try {
       const m = await post<Message>(`/users/${userId}/messages`, { body: text });
+      firstSent={chat:m.conversation_id,message:m.id,owner:m.sender_id,until:Date.now()+8000};
       navigate(`/im/${m.conversation_id}`, true);
     } catch (err) { setError(err); } finally { sending.current = false; }
   }
@@ -271,6 +291,14 @@ export function ChatPage({ id }: { id: number }) {
   const [msgs, setMsgs] = useState<Message[] | null>(null);
   const reactions=useReactions(id,(msgs??[]).filter(m=>!m.deleted_at&&m.kind==="text").map(m=>m.id));
   const [conv, setConv] = useState<Conversation | null>(null);
+  const [sent,setSent]=useState<number|null>(()=>
+    firstSent?.chat===id && firstSent.owner===me()?.id && firstSent.until>Date.now()?firstSent.message:null);
+  useLayoutEffect(()=>{
+    if(!sent || !msgs)return;
+    if(firstSent?.message===sent)firstSent=null;
+    animateSocial(document.querySelector("#message-"+sent+".mine"),"messages");
+    setSent(null);
+  },[sent,msgs]);
   const [nativeCall,setNativeCall]=useState(()=>{const value=new URLSearchParams(location.search).get("call");return value==="audio"||value==="video"?value:null;});
   const text=editing?editText:cloud.text;
   const setText=editing?setEditText:cloud.setText;
@@ -290,7 +318,22 @@ export function ChatPage({ id }: { id: number }) {
   useEffect(() => {
     setMsgs(null);
     get<Page<Message>>(`/conversations/${id}/messages?limit=50`).then((r) => setMsgs(r.items.slice().reverse()), setError);
-    get<{ items: Conversation[] }>(`/conversations?conversation_id=${id}`).then((r) => setConv(r.items.find((c) => c.id === id) ?? null), () => {});
+    // Merge server watermarks monotonically, including a read that races the initial fetch.
+    let recent:{user_id:number;up_to:number}|undefined;
+    const syncConversation=()=>get<{items:Conversation[]}>(`/conversations?conversation_id=${id}`).then(r=>{
+      const next=r.items.find(c=>c.id===id);
+      if(!next)return;
+      setConv(old=>({...next,peer_read_id:Math.max(next.peer_read_id??0, old?.peer_read_id??0,
+        recent && next.peer?.id===recent.user_id?recent.up_to:0)}));
+    },()=>{});
+    void syncConversation();
+    const offReconnect=on("realtime_connected",syncConversation);
+    const offRead=on("read",(d:{conversation_id:number;user_id:number;up_to:number})=>{
+      if(d.conversation_id!==id || d.user_id===me()?.id || !Number.isSafeInteger(d.up_to))return;
+      if(!recent || d.up_to>recent.up_to)recent=d;
+      setConv(c=>c?.kind==="direct" && c.peer?.id===d.user_id && (c.peer_read_id??0)<d.up_to?
+        {...c,peer_read_id:d.up_to}:c);
+    });
     let t: number | undefined;
     const offMsg = on("message", (m: Message) => {
       if (m.conversation_id !== id) return;
@@ -301,7 +344,7 @@ export function ChatPage({ id }: { id: number }) {
       if (d.conversation_id !== id) return;
       setTyping(true); clearTimeout(t); t = window.setTimeout(() => setTyping(false), 4000);
     });
-    return () => { offMsg(); offTyping(); clearTimeout(t); };
+    return () => { offReconnect(); offRead(); offMsg(); offTyping(); clearTimeout(t); };
   }, [id]);
 
   useEffect(() => {
@@ -332,6 +375,7 @@ export function ChatPage({ id }: { id: number }) {
       const payload=JSON.stringify({id,body,attachments,reply_to_id});
       if(delivery.current?.payload!==payload)delivery.current={payload,id:crypto.randomUUID()};
       const m = await post<Message>(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id:delivery.current.id });
+      setSent(m.id);
       files.clear();delivery.current=null;setTrack(null);setVoice(null);setVideo(null);
       setReply(null);
       cloud.clearSent(body); setSticker(null);
@@ -364,10 +408,13 @@ export function ChatPage({ id }: { id: number }) {
 
   return (
     <section class="chat">
-      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
+      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" aria-expanded={showSearch} onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
       {translator.banner}
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
-      {showSearch&&<input type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)}/>}
+      {showSearch&&<div class="chat-search-box"><input autoFocus type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)} onKeyDown={e=>{if(e.key==="Escape"&&!search)setShowSearch(false)}}/>
+        {!search && <SearchLens messages/>}
+        {!!search && msgs && !visibleMessages.length && <p role="status">Среди загруженных сообщений совпадений нет</p>}
+      </div>}
       {reactions.failed&&<button class="link" onClick={()=>void reactions.refresh()}>{t("chat.retryReactions")}</button>}
       {stars.error&&<div><ErrorLine error={stars.error}/><button class="link" onClick={()=>void stars.refresh()}>{t("stars.reload")}</button></div>}
       {legacyStars.length>0&&<p>{t("stars.local")}: {legacyStars.length}. <button disabled={!stars.ready||stars.migrating} onClick={()=>void stars.migrate(legacyStars)}>{stars.migrating?t("stars.moving"):t("stars.import")}</button></p>}
@@ -406,7 +453,9 @@ export function ChatPage({ id }: { id: number }) {
                 </div>
               ))}
               {!m.deleted_at&&<ReactionBar state={reactions} self={self} mid={m.id}/>}
-              <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>{m.sender_id!==self&&!m.deleted_at&&<MessageReport key={m.id} id={m.id} encrypted={m.encrypted}/>}</div>
+              <div class="message-meta"><span class="message-time" title={new Date(m.created_at).toLocaleString("ru-RU")}>{new Date(m.created_at).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}{m.edited_at&&!m.deleted_at&&" · изменено"}</span>
+                {m.sender_id===self&&!m.deleted_at&&conv&&<MessageReceipt read={conv.kind==="direct"&&!!conv.peer&&(conv.peer_read_id??0)>=m.id}/>}
+                {m.sender_id!==self&&!m.deleted_at&&<MessageReport key={m.id} id={m.id} encrypted={m.encrypted}/>}</div>
               {!m.deleted_at&&m.encrypted&&m.sender_id===self&&<button class="ghost" onClick={()=>void remove(m)}>{t("trash.delete")}</button>}
               {!m.deleted_at&&!m.encrypted&&<div class="message-actions"><button class="icon-btn" aria-label="Действия с сообщением" aria-expanded={menu===m.id} onClick={()=>setMenu(menu===m.id?null:m.id)}>•••</button>{menu===m.id&&<div class="message-menu">
                 <button disabled={submitting||readonly} onClick={()=>{setReply(m);setMenu(null);if(editing)cancelEdit();}}>↩ {t("chat.reply")}</button>

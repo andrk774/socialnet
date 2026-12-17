@@ -1,9 +1,10 @@
+import { animateSocial, SocialGlyph } from "./socialmotion.js";
 import { Loader } from "./loaders.js";
 import { animateCart, enterPhoto } from "./gallerymotion.js";
 import { previewTrail } from "./cursortrail.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { ActionAnimations, CursorStyle, defaultAnimations, MarkEffect, Self, patch } from "./api.js";
+import { ActionAnimations, CursorStyle, defaultAnimations, MarkEffect, Self, patch, SocialAction, SocialStyle, socialOptions } from "./api.js";
 import { MarkIcon, MarkKind } from "./actionmarks.js";
 import { useLocale } from "./i18n.js";
 import { applyAnimations } from "./session.js";
@@ -145,6 +146,42 @@ function TrailChoices({value,busy,choose}:{value:CursorStyle;busy:boolean;choose
   </div>;
 }
 
+const socialLabels:Record<SocialAction,[string,string]> = {
+  messages:["Отправка сообщений","Sending messages"], receipts:["Галочки прочтения","Read receipts"],
+  notifications:["Колокольчик","Notification bell"], friends:["Друзья","Friend requests"],
+  subscriptions:["Подписки","Subscriptions"], stories:["Истории","Stories"],
+  search:["Поиск","Search"],
+  music:["Смена трека и обложки","Track and cover"], comments:["Комментарии","Comments"],
+  navigation:["Разделы меню","Menu sections"], gifts:["Подарки","Gifts"], coins:["Переводы монет","Coin transfers"]
+};
+const styleLabels:Record<SocialStyle,[string,string]> = {
+  scan:["Следопыт","Follow the trail"],
+  lift:["Подъём","Rise"],pop:["Пульс","Pulse"],fade:["Проявление","Fade in"],draw:["Прорисовка","Draw"],
+  glow:["Свечение","Glow"],swing:["Качание","Swing"],zoom:["Приближение","Zoom"],
+  slide:["Сдвиг","Slide"],spin:["Поворот","Turn"],off:["Без анимации","No animation"]
+};
+function SocialRow({kind,value,choose,busy}:{
+  kind:SocialAction;value:SocialStyle;choose:(style:SocialStyle)=>void;busy:boolean;
+}){
+  const lang=useLocale()==="en"?1:0;
+  const title=socialLabels[kind][lang];
+  const icon=useRef<HTMLSpanElement>(null);
+  return <div class="social-effect" data-kind={kind}>
+    <button type="button" class="social-demo" aria-label={(lang?"Preview · ":"Посмотреть · ")+title}
+      disabled={value==="off"} onClick={()=>animateSocial(icon.current,kind,value)}>
+      <span ref={icon}><SocialGlyph kind={kind}/></span>
+    </button>
+    <label for={"motion-"+kind}>{title}</label>
+    <select id={"motion-"+kind} value={value} disabled={busy} onChange={e=>{
+      const style=e.currentTarget.value as SocialStyle;
+      choose(style);
+      animateSocial(icon.current,kind,style);
+    }}>
+      {socialOptions[kind].map(style=><option key={style} value={style}>{styleLabels[style][lang]}</option>)}
+    </select>
+  </div>;
+}
+
 export function AnimationSettings({user}:{user:Self}) {
   const en = useLocale()==="en";
   const [draft, edit] = useState<Choices>({});
@@ -183,6 +220,16 @@ export function AnimationSettings({user}:{user:Self}) {
 
   return <div class="animation-settings" aria-labelledby="effects-title" role="region">
     <h2 id="effects-title">{en?"Animations":"Анимации"}</h2>
+    <div class="motion-master">
+      <div><strong id="motion-master-label">{en?"All animations":"Все анимации"}</strong>
+        <small id="motion-master-description">{en?"Switch off and keep your choices.":"При отключении выбранные эффекты сохранятся."}</small>
+      </div>
+      <button type="button" role="switch" aria-checked={values.enabled} aria-labelledby="motion-master-label"
+        aria-describedby="motion-master-description" disabled={busy} onClick={()=>choose("enabled",!values.enabled)}>
+        <span aria-hidden="true"/>
+      </button>
+    </div>
+    {values.enabled && <div class="motion-content">
     <p class="motion-hint">{en?"Choose an effect, then tap its preview to replay.":"Выберите эффект. Чтобы повторить, нажмите на пример."}</p>
     <p class="motion-reduced">{en?"Your device has reduced motion enabled. You can still save effects.":"На устройстве включено уменьшение движения. Эффекты можно выбрать и сохранить."}</p>
     <div class="effect-grid">
@@ -209,6 +256,12 @@ export function AnimationSettings({user}:{user:Self}) {
       </button>
     </div>
     {trail && <TrailChoices value={values.cursor_style} busy={busy} choose={style=>choose("cursor_style",style)}/>}
+    <h3>{en?"Interactions and media":"Общение и медиа"}</h3>
+    <div class="social-options">
+      {(Object.keys(socialLabels) as SocialAction[]).map(kind=>
+        <SocialRow key={kind} kind={kind} value={values[kind]} busy={busy} choose={style=>choose(kind,style)}/>)}
+    </div>
+    </div>}
     <div class="effect-footer">
       <span role="status">{status==="saved" ? (en?"Saved to your account":"Сохранено в аккаунте")
         : (en?"Applies on all your devices":"Для всех ваших устройств")}</span>

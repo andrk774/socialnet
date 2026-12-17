@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError,get,put,del,withSessionDeadline } from "./api.js";
@@ -71,7 +72,7 @@ function ArtistDetails({name, play, rows}: ArtistProps) {
     <section class="artist-hero" aria-labelledby="artist-name">
       <div class="artist-hero-copy"><span class="artist-eyebrow">ИСПОЛНИТЕЛЬ</span><h1 id="artist-name" ref={heading} tabIndex={-1}>{name || "Исполнитель не указан"}</h1><p>Музыка, к которой хочется возвращаться</p>
         <div class="artist-actions"><button type="button" class="artist-listen" disabled={!tracks.length} onClick={()=>play(tracks)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Слушать<span>{tracks.length}{next!==null?"+":""}</span></button>
-        <button type="button" class="artist-follow" disabled={subscribed===null||subscribing||!tracks.length} onClick={async()=>{setSubscribing(true);setError(null);try{const path=`/music/artist/subscription?name=${encodeURIComponent(name)}`;if(subscribed)await del(path);else await put(path,{});setSubscribed(!subscribed)}catch(e){setError(e)}finally{setSubscribing(false)}}}>{subscribed?"Вы подписаны":"Подписаться"}</button></div><small class="artist-follow-note">Новые записи подписок — в разделе «Обновления».</small>
+        <button type="button" class="artist-follow" disabled={subscribed===null||subscribing||!tracks.length} onClick={async()=>{setSubscribing(true);setError(null);try{const path=`/music/artist/subscription?name=${encodeURIComponent(name)}`;if(subscribed)await del(path);else {await put(path,{});celebrate("subscriptions");}setSubscribed(!subscribed)}catch(e){setError(e)}finally{setSubscribing(false)}}}>{subscribed?"Вы подписаны":"Подписаться"}</button></div><small class="artist-follow-note">Новые записи подписок — в разделе «Обновления».</small>
       </div>
       <div class={`artist-artwork ${covers.length>1?"artist-artwork-grid":""}`} aria-label="Обложки треков">{covers.length?covers.map(url=><img key={url} src={url} alt="" loading="lazy" onError={e=>{e.currentTarget.style.visibility="hidden";}}/>):<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></svg>}</div>
     </section>

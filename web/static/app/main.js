@@ -1,3 +1,5 @@
+import { animateTargets, ActionFlourish, useSectionMotion } from "./socialmotion.js";
+import { activeAnimations } from "./api.js";
 import { DownloadTray } from "./loaders.js";
 import { useCursorTrail } from "./cursortrail.js";
 import { useTVLink } from "./tvremote.js";
@@ -269,7 +271,9 @@ function Shell() {
     const design = useNetwork();
     const path = usePath();
     const user = useMe();
-    useCursorTrail(user?.animations?.cursor_trail === true, user?.animations?.cursor_style);
+    const motion = activeAnimations(user);
+    useSectionMotion(path, motion.enabled);
+    useCursorTrail(motion.cursor_trail, motion.cursor_style);
     useTVLink(user && !user.consent_required ? user.id : undefined);
     useScreenSamples(user && !user.consent_required ? user.id : undefined);
     useEffect(() => {
@@ -330,7 +334,12 @@ function Shell() {
     const countUnread = () => get("/notifications?limit=1").then((r) => setUnread(r.unread), () => { });
     useEffect(() => {
         countUnread();
-        const notification = on("notification", () => { setUnread((n) => n + 1); setNotice(n => n + 1); playNotificationSound(); });
+        const notification = on("notification", () => {
+            setUnread((n) => n + 1);
+            setNotice(n => n + 1);
+            playNotificationSound();
+            animateTargets("notifications", '.notification-menu .header-action svg,nav a[href="/notifications"] svg');
+        });
         const message = on("message", (m) => { if (!m.silent && user && m.sender_id && m.sender_id !== user.id)
             playNotificationSound(); });
         return () => { notification(); message(); };
@@ -349,7 +358,8 @@ function Shell() {
         cls === "tab" ? h(DockIcon, { href: href }) : h(Icon, { name: navIcon(href) }),
         h("span", null, tr(label)),
         href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread > 99 ? "99+" : unread)));
-    return (h("div", { class: "shell" },
+    return (h("div", { class: "shell", "data-motion": motion.enabled ? "on" : "off" },
+        motion.enabled && h(ActionFlourish, { key: user.id }),
         h(CallManager, null),
         h(MangoToast, { count: notice }),
         h(ErrorToasts, { key: user.id }),
@@ -409,7 +419,7 @@ function Shell() {
                 blocked(design, path) ? h("section", { class: "music-panel" },
                     h("h1", null, "\u0420\u0430\u0437\u0434\u0435\u043B \u043E\u0442\u043A\u043B\u044E\u0447\u0451\u043D"),
                     h("a", { href: "/" }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u043B\u0435\u043D\u0442\u0443")) : routes(path, () => setUnread(0), user.id)),
-            h(DownloadTray, { key: user.id, style: user.animations?.download }),
+            h(DownloadTray, { key: user.id, style: motion.download }),
             h(QuickChats, { key: user.id, path: path }),
             (path === "/" || path.startsWith("/?")) && h(FeedAside, null))));
 }

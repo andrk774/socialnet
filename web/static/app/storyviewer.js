@@ -1,3 +1,4 @@
+import { animateSocial } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fullName, post } from "./api.js";
@@ -23,6 +24,7 @@ export function StoryViewer({ groups, group, index, choose, close }) {
     else if (n > 0)
         close(); };
     useEffect(() => { ref.current?.showModal(); const old = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = old; }; }, []);
+    useEffect(() => { animateSocial(ref.current?.querySelector(".story-active") ?? null, "stories"); }, [story.id]);
     useEffect(() => { setElapsed(0); setReady(false); setReply(""); setSent(false); setError(null); setPaused(false); }, [story.id]);
     useEffect(() => { if (paused || busy || !ready || !story.photo || reply)
         return; const timer = setInterval(() => setElapsed(n => Math.min(7000, n + 100)), 100); return () => clearInterval(timer); }, [paused, busy, ready, story.id, reply]);

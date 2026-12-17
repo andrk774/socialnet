@@ -1,3 +1,4 @@
+import { animateTargets } from "./socialmotion.js";
 import { QueueGrip, animateRemoval, MangoStatus } from "./mango-ui.js";
 import { FragmentLink, MotionCover, presets } from "./musicextras.js";
 import { patch } from "./api.js";
@@ -18,6 +19,7 @@ function PlayerGlyph({ name }) { return h("svg", { class: "deck-glyph deck-glyph
     h("path", { d: playerPaths[name] })); }
 function Artwork({ url, title }) { const [failed, setFailed] = useState(false); useEffect(() => setFailed(false), [url]); return url && !failed ? h("img", { key: url, src: url, alt: "Обложка: " + title, onError: () => setFailed(true) }) : h("span", { class: "deck-art-placeholder", "aria-label": "\u041D\u0435\u0442 \u043E\u0431\u043B\u043E\u0436\u043A\u0438" }, "\u266B"); }
 export function MusicDeck(p) {
+    useEffect(() => animateTargets("music", ".deck-cover,.deck-large-cover,.deck-track-open"), [p.track.id]);
     const engine = useRef(null), latest = useRef(p);
     latest.current = p;
     const [state, setState] = useState({ paused: true, elapsed: 0, length: p.track.duration_sec, status: "paused", message: "" });

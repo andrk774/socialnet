@@ -325,7 +325,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     }, [queue, position]);
     useEffect(() => { publishPlayback(playing ? { id: String(playing.id), paused, elapsed, length } : null); }, [playing?.id, paused, elapsed, length]);
     useEffect(() => () => publishPlayback(null), []);
-    useEffect(() => { onPlayerChange?.(playing ? { title: playing.title, artist: playing.artist, paused, previousEnabled: position > 0, nextEnabled: position + 1 < queue.length || repeat === "queue", previous: () => choosePosition(Math.max(0, position - 1)), toggle: () => toggleTrack(queue, position), next: nextTrack } : null); }, [queue, position, paused, shuffle, repeat, onPlayerChange]);
+    useEffect(() => { onPlayerChange?.(playing ? { id: playing.id, title: playing.title, artist: playing.artist, paused, previousEnabled: position > 0, nextEnabled: position + 1 < queue.length || repeat === "queue", previous: () => choosePosition(Math.max(0, position - 1)), toggle: () => toggleTrack(queue, position), next: nextTrack } : null); }, [queue, position, paused, shuffle, repeat, onPlayerChange]);
     useEffect(() => () => onPlayerChange?.(null), [onPlayerChange]);
     useEffect(() => { if (!active) {
         for (const ref of [uploadDialog, transferDialog, createDialog, mixDialog, addDialog])

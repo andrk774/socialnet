@@ -1,3 +1,4 @@
+import { activeAnimations } from "./api.js";
 // Текущий пользователь — общий для всех экранов.
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, withSessionDeadline } from "./api.js";
@@ -22,7 +23,7 @@ function rememberLoader(user) {
     if (!user.animations?.page_loader)
         return;
     try {
-        localStorage.setItem("sn-page-loader-" + user.id, user.animations.page_loader);
+        localStorage.setItem("sn-page-loader-" + user.id, activeAnimations(user).page_loader);
     }
     catch { }
 }

@@ -1,3 +1,4 @@
+import { celebrate, animateSocial } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, post } from "./api.js";
@@ -124,6 +125,7 @@ export function QuickSearch({ user, path }) {
                 setMessage("");
                 try {
                     const r = await post(person ? "/users/" + id + "/friend" : "/communities/" + id + "/join");
+                    celebrate(person ? "friends" : "subscriptions");
                     const next = person ? (r?.status === "friends" ? "friends" : "request_sent") : (r?.status === "requested" ? "requested" : "member");
                     setActions(old => ({ ...old, [key]: next }));
                     setMessage((next === "friends" ? "Теперь в друзьях" : next === "member" ? "Вы вступили в сообщество" : "Заявка отправлена") + " · " + name);
@@ -158,7 +160,7 @@ export function QuickSearch({ user, path }) {
         } },
         h("label", { class: "sr-only", for: "q" }, "\u041F\u043E\u0438\u0441\u043A"),
         h(Icon, { name: "search" }),
-        h("input", { ref: input, id: "q", type: "search", autocomplete: "off", placeholder: tr("Поиск"), value: query, "aria-expanded": open, "aria-controls": open ? "qs-results" : undefined, "aria-describedby": open && enabled ? "history-indicator" : undefined, onFocus: () => setOpen(true), onClick: () => setOpen(true), onInput: e => { setQuery(e.currentTarget.value); setOpen(true); } }),
+        h("input", { ref: input, id: "q", type: "search", autocomplete: "off", placeholder: tr("Поиск"), value: query, "aria-expanded": open, "aria-controls": open ? "qs-results" : undefined, "aria-describedby": open && enabled ? "history-indicator" : undefined, onFocus: () => { setOpen(true); animateSocial(form.current?.querySelector(":scope > .nav-icon") ?? null, "search"); }, onClick: () => setOpen(true), onInput: e => { setQuery(e.currentTarget.value); setOpen(true); } }),
         query && h("button", { type: "button", class: "qs-clear", "aria-label": "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0437\u0430\u043F\u0440\u043E\u0441", onClick: () => { setQuery(""); input.current?.focus(); setOpen(true); } }, "\u00D7"),
         open && h("div", { id: "qs-results", class: "qs-panel", "aria-label": "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u043F\u043E\u0438\u0441\u043A" },
             valid && h("button", { class: "qs-all", "data-result": "", type: "submit" },

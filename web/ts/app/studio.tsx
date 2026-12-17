@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useState,useRef} from "../vendor/preact/hooks.js";
 import {get,post,Post} from "./api.js";
@@ -16,7 +17,7 @@ function useAction(done:()=>void){
  async function send(body:object,success="Готово",route="/studio"){
   if(lock.current)return;
   lock.current=true;pending(true);fail(null);say("");
-  try{await post(route,body);done();say(success);}
+  try{await post(route,body);if(route==="/wallet/transfer")celebrate("coins");done();say(success);}
   catch(e){fail(e);}
   finally{lock.current=false;pending(false);}
  }

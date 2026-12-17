@@ -3219,6 +3219,117 @@
        "off"
       ]
      },
+     "enabled": {
+      "type": "boolean"
+     },
+     "messages": {
+      "type": "string",
+      "enum": [
+       "lift",
+       "pop",
+       "fade",
+       "off"
+      ]
+     },
+     "receipts": {
+      "type": "string",
+      "enum": [
+       "draw",
+       "glow",
+       "pop",
+       "off"
+      ]
+     },
+     "notifications": {
+      "type": "string",
+      "enum": [
+       "swing",
+       "pop",
+       "glow",
+       "off"
+      ]
+     },
+     "friends": {
+      "type": "string",
+      "enum": [
+       "pop",
+       "lift",
+       "glow",
+       "off"
+      ]
+     },
+     "subscriptions": {
+      "type": "string",
+      "enum": [
+       "glow",
+       "pop",
+       "lift",
+       "off"
+      ]
+     },
+     "stories": {
+      "type": "string",
+      "enum": [
+       "zoom",
+       "slide",
+       "fade",
+       "off"
+      ]
+     },
+     "music": {
+      "type": "string",
+      "enum": [
+       "slide",
+       "spin",
+       "fade",
+       "off"
+      ]
+     },
+     "comments": {
+      "type": "string",
+      "enum": [
+       "lift",
+       "fade",
+       "pop",
+       "off"
+      ]
+     },
+     "navigation": {
+      "type": "string",
+      "enum": [
+       "glow",
+       "slide",
+       "pop",
+       "off"
+      ]
+     },
+     "gifts": {
+      "type": "string",
+      "enum": [
+       "swing",
+       "lift",
+       "pop",
+       "off"
+      ]
+     },
+     "coins": {
+      "type": "string",
+      "enum": [
+       "spin",
+       "pop",
+       "glow",
+       "off"
+      ]
+     },
+     "search": {
+      "type": "string",
+      "enum": [
+       "scan",
+       "zoom",
+       "swing",
+       "off"
+      ]
+     },
      "revision": {
       "type": "integer",
       "format": "int64"
@@ -3233,6 +3344,19 @@
      "download",
      "carousel",
      "cart",
+     "enabled",
+     "messages",
+     "receipts",
+     "notifications",
+     "friends",
+     "subscriptions",
+     "stories",
+     "music",
+     "comments",
+     "navigation",
+     "gifts",
+     "coins",
+     "search",
      "revision"
     ]
    },
@@ -53797,6 +53921,117 @@
           "enum": [
            "fly",
            "pulse",
+           "off"
+          ]
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "messages": {
+          "type": "string",
+          "enum": [
+           "lift",
+           "pop",
+           "fade",
+           "off"
+          ]
+         },
+         "receipts": {
+          "type": "string",
+          "enum": [
+           "draw",
+           "glow",
+           "pop",
+           "off"
+          ]
+         },
+         "notifications": {
+          "type": "string",
+          "enum": [
+           "swing",
+           "pop",
+           "glow",
+           "off"
+          ]
+         },
+         "friends": {
+          "type": "string",
+          "enum": [
+           "pop",
+           "lift",
+           "glow",
+           "off"
+          ]
+         },
+         "subscriptions": {
+          "type": "string",
+          "enum": [
+           "glow",
+           "pop",
+           "lift",
+           "off"
+          ]
+         },
+         "stories": {
+          "type": "string",
+          "enum": [
+           "zoom",
+           "slide",
+           "fade",
+           "off"
+          ]
+         },
+         "music": {
+          "type": "string",
+          "enum": [
+           "slide",
+           "spin",
+           "fade",
+           "off"
+          ]
+         },
+         "comments": {
+          "type": "string",
+          "enum": [
+           "lift",
+           "fade",
+           "pop",
+           "off"
+          ]
+         },
+         "navigation": {
+          "type": "string",
+          "enum": [
+           "glow",
+           "slide",
+           "pop",
+           "off"
+          ]
+         },
+         "gifts": {
+          "type": "string",
+          "enum": [
+           "swing",
+           "lift",
+           "pop",
+           "off"
+          ]
+         },
+         "coins": {
+          "type": "string",
+          "enum": [
+           "spin",
+           "pop",
+           "glow",
+           "off"
+          ]
+         },
+         "search": {
+          "type": "string",
+          "enum": [
+           "scan",
+           "zoom",
+           "swing",
            "off"
           ]
          }

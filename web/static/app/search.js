@@ -2,6 +2,7 @@ import { SearchHistorySettings } from "./searchhistory.js";
 import { tr, translate, useLocale } from "./i18n.js";
 // /search?q= — общий поиск: походы, маршруты каталога, статьи, люди,
 // сообщества, музыка. «Всё» — по несколько из каждого раздела.
+import { SearchLens } from "./searchlens.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { fullName, get } from "./api.js";
@@ -80,7 +81,9 @@ export function SearchPage() {
         h("a", { class: "geo-entry", href: "/search/geo" }, tr("⌖ Фото и записи на карте")),
         h(SearchHistorySettings, null),
         h("div", { class: "tabs", role: "tablist" }, tabs.map(([k, label]) => h("button", { key: k, role: "tab", "aria-selected": type === k, class: type === k ? "tab on" : "tab", onClick: () => setType(k) }, tr(label)))),
-        q.trim().length < 2 ? h(Empty, null, tr("Введите хотя бы две буквы: имя, название, исполнителя или тему публикации.")) :
+        q.trim().length < 2 ? h(Fragment, null,
+            h(SearchLens, null),
+            h(Empty, null, tr("Введите хотя бы две буквы: имя, название, исполнителя или тему публикации."))) :
             res.error ? h(ErrorLine, { error: res.error }) : !d ? h(Loading, null) : type !== "all" ? (d.items.length === 0 ? h(Empty, null, tr("Ничего не нашлось. Попробуйте другое написание.")) :
                 h("ul", { class: "plain-list" }, d.items.map((x) => h(Item, { key: x.id, kind: type, x: x })))) : sections.every((k) => !d[k]?.length) ? h(Empty, null, tr("Ничего не нашлось. Попробуйте другое написание.")) : (h(Fragment, null, sections.filter((k) => d[k]?.length).map((k) => (h("section", { key: k, class: "search-section", "data-kind": k },
                 h("h2", null, tr(tabs.find(([t]) => t === k)[1])),

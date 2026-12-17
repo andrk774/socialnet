@@ -1,3 +1,4 @@
+import { activeAnimations } from "./api.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useRef } from "../vendor/preact/hooks.js";
 import { useMe } from "./session.js";
@@ -25,7 +26,7 @@ export function GalleryImage({ photos, index, label, zoom, failed, step }) {
         if (Math.abs(dx) > 48 && Math.abs(dx) > 1.6 * Math.abs(dy))
             step?.(dx < 0 ? 1 : -1);
     }
-    const style = useMe()?.animations?.carousel ?? "slide";
+    const style = activeAnimations(useMe()).carousel ?? "slide";
     const count = photos.length;
     const sides = style === "coverflow" && count >= 3 && !zoom;
     function show(img) {

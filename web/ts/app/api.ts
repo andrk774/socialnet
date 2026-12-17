@@ -9,13 +9,39 @@ export type CarouselStyle = "slide" | "coverflow" | "fade" | "off";
 export type CartStyle = "fly" | "pulse" | "off";
 export type CursorStyle = "glow" | "spark" | "bubbles" | "ribbons";
 export type LoaderStyle = "ring" | "bar" | "wave" | "dots" | "off";
-export interface ActionAnimations {
+export const socialOptions = {
+  messages: ["lift", "pop", "fade", "off"],
+  receipts: ["draw", "glow", "pop", "off"],
+  notifications: ["swing", "pop", "glow", "off"],
+  friends: ["pop", "lift", "glow", "off"],
+  subscriptions: ["glow", "pop", "lift", "off"],
+  stories: ["zoom", "slide", "fade", "off"],
+  music: ["slide", "spin", "fade", "off"],
+  comments: ["lift", "fade", "pop", "off"],
+  navigation: ["glow", "slide", "pop", "off"],
+  gifts: ["swing", "lift", "pop", "off"],
+  search: ["scan", "zoom", "swing", "off"],
+  coins: ["spin", "pop", "glow", "off"],
+} as const;
+export type SocialAction = keyof typeof socialOptions;
+export type SocialStyle = typeof socialOptions[SocialAction][number];
+type SocialPreferences = {[K in SocialAction]: typeof socialOptions[K][number]};
+export interface ActionAnimations extends SocialPreferences {
+  enabled:boolean;
   heart: MarkEffect; bookmark: MarkEffect; cursor_trail: boolean; cursor_style: CursorStyle;
   page_loader: LoaderStyle; download: LoaderStyle; carousel: CarouselStyle; cart: CartStyle; revision: number;
 }
 export const defaultAnimations: ActionAnimations = {
-  heart:"classic", bookmark:"classic", cursor_trail:false, cursor_style:"glow", page_loader:"ring", download:"ring", carousel:"slide", cart:"fly", revision:0
+  heart:"classic", bookmark:"classic", cursor_trail:false, cursor_style:"glow", page_loader:"ring", download:"ring", carousel:"slide", cart:"fly", revision:0,
+  enabled:true, messages:"lift", receipts:"draw", notifications:"swing", friends:"pop", subscriptions:"glow", stories:"zoom", music:"slide", comments:"lift", navigation:"glow", gifts:"swing", coins:"spin", search:"scan"
 };
+const pausedAnimations:ActionAnimations = {
+  ...defaultAnimations,enabled:false,heart:"off",bookmark:"off",download:"off",page_loader:"off",carousel:"off",cart:"off",
+  messages:"off", receipts:"off", notifications:"off", friends:"off", subscriptions:"off", stories:"off", music:"off", comments:"off", navigation:"off", gifts:"off", coins:"off", search:"off"
+};
+export function activeAnimations(user:Self|null|undefined):ActionAnimations {
+  return user?.animations?.enabled===false ? pausedAnimations : user?.animations ?? defaultAnimations;
+}
 export interface Self extends UserCard {
   animations?: ActionAnimations;
 	permissions?: string[];
@@ -71,7 +97,7 @@ export interface Attachment {
   artist?: string; duration_sec?: number; ext?: string; size?: number;
 }
 export interface Message { reply?:{id:number; author_id?:number; author?:string; snippet?:string; deleted:boolean}; id: number; conversation_id: number; sender_id: number; kind: "text" | "service"; body?: string; encrypted: boolean; attachments: Attachment[]; created_at: string; edited_at?:string; deleted_at?:string }
-export interface Conversation { id: number; kind: "direct" | "group"; title?: string; members_count?: number; event_id?: number; peer?: UserCard; last_message: Message; unread: number }
+export interface Conversation { peer_read_id?:number; id: number; kind: "direct" | "group"; title?: string; members_count?: number; event_id?: number; peer?: UserCard; last_message: Message; unread: number }
 export interface Page<T> { items: T[]; next_cursor: number | null }
 export interface ApiErrorBody { error: { code: string; message: string; fields?: Record<string, string> } }
 

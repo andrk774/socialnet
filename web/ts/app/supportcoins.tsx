@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useRef, useState } from "../vendor/preact/hooks.js";
 import { get, Page, post, UserCard } from "./api.js";
@@ -29,6 +30,7 @@ function Donate({ to, done }: { to: Recipient; done?: () => void }) {
         amount, idempotency_key: key,
         ...(to.community ? {memo: "Поддержка сообщества"} : {memo: "Поддержка автора", to_user_id: to.id}),
       });
+      celebrate("coins");
       setSent(`Спасибо! Перевод выполнен. Остаток — ${coins(result.balance)}.`);
       done?.();
     } catch (e) { setError(e); }

@@ -1,7 +1,29 @@
 import { entrySource } from "./entry-source.js";
-export const defaultAnimations = {
-    heart: "classic", bookmark: "classic", cursor_trail: false, cursor_style: "glow", page_loader: "ring", download: "ring", carousel: "slide", cart: "fly", revision: 0
+export const socialOptions = {
+    messages: ["lift", "pop", "fade", "off"],
+    receipts: ["draw", "glow", "pop", "off"],
+    notifications: ["swing", "pop", "glow", "off"],
+    friends: ["pop", "lift", "glow", "off"],
+    subscriptions: ["glow", "pop", "lift", "off"],
+    stories: ["zoom", "slide", "fade", "off"],
+    music: ["slide", "spin", "fade", "off"],
+    comments: ["lift", "fade", "pop", "off"],
+    navigation: ["glow", "slide", "pop", "off"],
+    gifts: ["swing", "lift", "pop", "off"],
+    search: ["scan", "zoom", "swing", "off"],
+    coins: ["spin", "pop", "glow", "off"],
 };
+export const defaultAnimations = {
+    heart: "classic", bookmark: "classic", cursor_trail: false, cursor_style: "glow", page_loader: "ring", download: "ring", carousel: "slide", cart: "fly", revision: 0,
+    enabled: true, messages: "lift", receipts: "draw", notifications: "swing", friends: "pop", subscriptions: "glow", stories: "zoom", music: "slide", comments: "lift", navigation: "glow", gifts: "swing", coins: "spin", search: "scan"
+};
+const pausedAnimations = {
+    ...defaultAnimations, enabled: false, heart: "off", bookmark: "off", download: "off", page_loader: "off", carousel: "off", cart: "off",
+    messages: "off", receipts: "off", notifications: "off", friends: "off", subscriptions: "off", stories: "off", music: "off", comments: "off", navigation: "off", gifts: "off", coins: "off", search: "off"
+};
+export function activeAnimations(user) {
+    return user?.animations?.enabled === false ? pausedAnimations : user?.animations ?? defaultAnimations;
+}
 export class ApiError extends Error {
     status;
     code;

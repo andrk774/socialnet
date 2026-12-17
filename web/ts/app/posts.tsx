@@ -1,3 +1,4 @@
+import { useCommentMotion } from "./socialmotion.js";
 import { GalleryImage } from "./gallerymotion.js";
 import { ActionMark } from "./actionmarks.js";
 export { ActionMark };
@@ -803,6 +804,7 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
 }
 
 export function Comments({ post: p, onCount, onReport }: { post: Post & {discussion?:VideoDiscussion}; onCount: (n: number) => void; onReport?: (c: Comment) => void }) {
+  const motion=useCommentMotion(p.id);
   const order=useDiscussionOrder(me()?.id,p.id,!!p.discussion);
   const roots=useLoad(order.load,[p.id]);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
@@ -842,7 +844,8 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
     setSending(true);
     setError(null);
     try {
-      await post(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+      const created=await post<{id:number}>(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+      motion.sent(created.id);
       setText("");
       setDraft(emptyDraft());
       const root = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
@@ -863,7 +866,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
 
   const reactComment=async(c:Comment,r:string)=>{try{if(r===c.my_reaction)await del(`/comments/${c.id}/reactions`);else await post(`/comments/${c.id}/reactions`,{reaction:r});roots.reload();if(c.parent_id){const root=roots.data?.items.find(x=>x.id===c.parent_id);if(root)await loadReplies(root)}}catch(e){setError(e)}};
   const one = (c: Comment) => (
-    <li key={c.id} class="comment" id={`comment-${c.id}`}>
+    <li key={c.id} class="comment" ref={el=>motion.row(c.id,el)} id={`comment-${c.id}`}>
       <Avatar user={c.author} size={28} />
       <div>
         <UserLink user={c.author} />{c.reply_to && <span class="muted"> ответ {c.reply_to.first_name}</span>}
@@ -893,7 +896,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
     <section class="comments" aria-label="Комментарии">
       {p.discussion&&!!roots.data?.items.length&&order.controls(!!roots.data.next_cursor)}
       {p.discussion&&roots.data&&!roots.data.items.length&&!roots.error&&<p class="muted">Пока нет комментариев. Напишите первым.</p>}
-      {roots.error ? <ErrorLine error={roots.error} /> : !roots.data ? <Loading /> : <ul>{order.sorted(roots.data.items).map(one)}</ul>}
+      {roots.error ? <ErrorLine error={roots.error} /> : !roots.data ? <Loading /> : <ul ref={motion.list}>{order.sorted(roots.data.items).map(one)}</ul>}
       {roots.data?.next_cursor&&<button class="link" onClick={async()=>{try{const old=roots.data!;const page=await get<Page<Comment>>(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);roots.set({...page,items:[...old.items,...page.items.filter(c=>!old.items.some(x=>x.id===c.id))]});}catch(e){setError(e)}}}>Показать следующие комментарии</button>}
       <CommentExtras value={draft} onChange={setDraft} disabled={sending||attaching}/>
       {attaching&&<small role="status">Загружаем вложения…</small>}

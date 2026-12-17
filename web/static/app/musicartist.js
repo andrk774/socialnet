@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, put, del, withSessionDeadline } from "./api.js";
@@ -106,8 +107,10 @@ function ArtistDetails({ name, play, rows }) {
                             const path = `/music/artist/subscription?name=${encodeURIComponent(name)}`;
                             if (subscribed)
                                 await del(path);
-                            else
+                            else {
                                 await put(path, {});
+                                celebrate("subscriptions");
+                            }
                             setSubscribed(!subscribed);
                         }
                         catch (e) {

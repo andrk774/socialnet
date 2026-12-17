@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { ProfileBadges, MusicStatus, ShowcaseActions } from "./profileshowcase.js";
 import { ProfileSupport } from "./supportcoins.js";
 import { ProfileMedia } from "./profilemedia.js";
@@ -35,8 +36,10 @@ export function ProfilePage({ username }) {
     async function friend() {
         setError(null);
         try {
-            if (rel === "none" || rel === "request_received")
+            if (rel === "none" || rel === "request_received") {
                 await post(`/users/${u.id}/friend`);
+                celebrate("friends");
+            }
             else
                 await api("DELETE", `/users/${u.id}/friend`);
             prof.reload();

@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 // Сборы сообществ: цель, срок, прогресс, пожертвования монетами.
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
@@ -31,7 +32,7 @@ function FundCard({ f, onChange, showCommunity }: { f: Fund; onChange: () => voi
     if (busy || !confirm(`Перевести ${coins(+amount)} сообществу «${f.community.name}» на сбор «${f.title}»?`)) return;
     setBusy(true);
     setError(null);
-    try { await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key }); setKey(newKey()); setThanks(true); onChange(); } catch (err) { setError(err); } finally { setBusy(false); }
+    try { await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key }); celebrate("coins"); setKey(newKey()); setThanks(true); onChange(); } catch (err) { setError(err); } finally { setBusy(false); }
   };
   return (
     <li class="fund">
