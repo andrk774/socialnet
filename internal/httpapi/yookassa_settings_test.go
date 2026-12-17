@@ -144,7 +144,7 @@ func TestYooKassaSettings(t *testing.T) {
 	fake.mu.Lock()
 	fake.down = false
 	fake.mu.Unlock()
-	if _, err := srv.store.CreatePayment(t.Context(), anna.ID, "coins_100", 100, 9900, "anna@example.com", 2, 11, 2); err == nil {
+	if _, err := srv.store.CreatePayment(t.Context(), anna.ID, "coins_100", 100, 9900, "anna@example.com", 2, 11, 2, ""); err == nil {
 		t.Fatal("stale checkout after pause")
 	}
 	anna.req("POST", p("/wallet/purchases"), map[string]string{"package_id": "coins_100"}, 503)

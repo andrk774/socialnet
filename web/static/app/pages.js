@@ -267,6 +267,7 @@ function EmojiManager({ communityId }) {
 }
 // ---------- кошелёк ----------
 import { productEvent } from "./productevents.js";
+import { startPurchase, trackPurchase, finishPurchase } from "./purchase-attempt.js";
 import { coins, rubles, PurchaseHistory, paymentLabel } from "./coins.js";
 const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Зачисление за заказ", refund: "Возврат платежа", debt: "Погашение долга" };
 export function WalletPage() {
@@ -275,6 +276,8 @@ export function WalletPage() {
     const packs = useLoad(() => get("/wallet/packages"), []);
     const [error, setError] = useState(null);
     const [status, setStatus] = useState("");
+    const owner = useMe()?.id;
+    const buying = useRef(false);
     const paymentId = query("payment");
     const [pending, setPending] = useState(false);
     const [refresh, setRefresh] = useState(0);
@@ -288,6 +291,8 @@ export function WalletPage() {
         get(`/wallet/purchases/${encodeURIComponent(paymentId)}`).then((p) => {
             if (!active)
                 return;
+            if (owner)
+                finishPurchase(owner, p.package_id, p.id, p.status);
             setStatus(paymentLabel(p));
             w.reload();
             purchases.reload();
@@ -296,15 +301,29 @@ export function WalletPage() {
             setError(e);
         } });
         return () => { active = false; };
-    }, [paymentId, refresh, packs.data?.enabled]);
+    }, [paymentId, refresh, packs.data?.enabled, owner]);
     async function buy(id) {
-        if (pending)
+        if (pending || buying.current || !owner)
             return;
+        buying.current = true;
         setPending(true);
-        productEvent("buy_click");
+        setStatus("");
         setError(null);
         try {
-            const p = await post("/wallet/purchases", { package_id: id });
+            const key = startPurchase(owner, id);
+            productEvent("buy_click");
+            const p = await post("/wallet/purchases", {
+                package_id: id, idempotency_key: key
+            });
+            trackPurchase(owner, id, key, p.id, p.status);
+            if (p.status !== "pending") {
+                setStatus(p.status === "created" ? "Заказ уже создаётся. Повторите проверку через несколько секунд." : paymentLabel(p));
+                w.reload();
+                purchases.reload();
+                return;
+            }
+            if (!p.confirmation_url)
+                throw new Error("Страница оплаты недоступна");
             const u = new URL(p.confirmation_url);
             if (u.protocol !== "https:")
                 throw new Error("Страница оплаты недоступна");
@@ -312,8 +331,11 @@ export function WalletPage() {
         }
         catch (e) {
             setError(e);
-            setPending(false);
             purchases.reload();
+        }
+        finally {
+            buying.current = false;
+            setPending(false);
         }
     }
     async function bonus() {

@@ -60,8 +60,17 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		PackageID string `json:"package_id"`
+		RequestID string `json:"idempotency_key"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	header := r.Header.Get("Idempotency-Key")
+	if req.RequestID == "" {
+		req.RequestID = header
+	}
+	if len(r.Header.Values("Idempotency-Key")) > 1 || (header != "" && req.RequestID != header) || (req.RequestID != "" && !validUUID(req.RequestID)) {
+		writeFieldErrors(w, 422, "validation_failed", "invalid input", map[string]string{"idempotency_key": "expected one UUID"})
 		return
 	}
 	pkg, ok := findPackage(req.PackageID)
@@ -85,7 +94,11 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "email_unverified", "verify your email to receive the receipt")
 		return
 	}
-	pay, err := s.store.CreatePayment(r.Context(), me, pkg.ID, pkg.Coins, pkg.Kopecks, user.Email, m.version, m.vat, m.tax)
+	pay, err := s.store.CreatePayment(r.Context(), me, pkg.ID, pkg.Coins, pkg.Kopecks, user.Email, m.version, m.vat, m.tax, req.RequestID)
+	if errors.Is(err, store.ErrIdempotencyReuse) {
+		writeError(w, 409, "idempotency_reuse", "Этот ключ уже использован для другого заказа.")
+		return
+	}
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, 409, "checkout_changed", "Настройки оплаты изменились. Обновите страницу.")
 		return
@@ -96,6 +109,18 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.internalError(w, r, err)
+		return
+	}
+
+	if pay.Replayed {
+		status := http.StatusOK
+		if pay.Status == "created" {
+			status = http.StatusAccepted
+		}
+		if pay.Status != "pending" {
+			pay.ConfirmationURL = nil
+		}
+		writeJSON(w, status, pay)
 		return
 	}
 
@@ -123,7 +148,10 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "payment_provider_error", "payment provider is unavailable, try again later")
 		return
 	}
-	if err := s.store.PaymentCreated(r.Context(), pay.ID, remote.ID, remote.Confirmation.ConfirmationURL); err != nil {
+	// A browser disconnect after provider acceptance must not lose the order link.
+	persist, cancelPersist := context.WithTimeout(context.WithoutCancel(r.Context()), 4*time.Second)
+	defer cancelPersist()
+	if err := s.store.PaymentCreated(persist, pay.ID, remote.ID, remote.Confirmation.ConfirmationURL); err != nil {
 		s.internalError(w, r, err)
 		return
 	}

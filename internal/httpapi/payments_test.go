@@ -326,3 +326,94 @@ func TestYooKassaRefunds(t *testing.T) {
 		t.Fatalf("history kinds: %v", kinds)
 	}
 }
+
+func TestPurchaseRetries(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	anna, bob := register(t, ts, "anna"), register(t, ts, "bob")
+	if _, err := srv.store.Pool().Exec(t.Context(), "UPDATE users SET email_verified_at=now()"); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeYooKassa{payments: map[string]*yookassa.Payment{}, byKey: map[string]string{}}
+	mock := httptest.NewServer(fake)
+	defer mock.Close()
+	srv.yookassa = yookassa.New(mock.URL, "shop", "secret")
+	srv.cfg.YooKassaVATCode = 11
+	srv.walletLimiter = newIPRateLimiter(200, 200)
+	url := p("/wallet/purchases")
+	const key = "00000000-395e-408f-95fc-86ee0f9e8600"
+	order := func(id string) map[string]string {
+		return map[string]string{"package_id": "coins_100", "idempotency_key": id}
+	}
+	anna.req("POST", url, order("not-a-uuid"), 422)
+	// All goroutines use the test server and a local fake provider.
+	parallel := func(n int, ids func(int) string) (map[int]int, map[string]int) {
+		counts, orders := map[int]int{}, map[string]int{}
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		start := make(chan struct{})
+		for i := range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				req, err := http.NewRequestWithContext(t.Context(), "POST", ts.URL+url, strings.NewReader(`{"package_id":"coins_100"}`))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				req.Header.Set("Authorization", "Bearer "+anna.Token)
+				req.Header.Set("Idempotency-Key", ids(i))
+				req.Header.Set("Content-Type", "application/json")
+				res, err := anna.http.Do(req)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer res.Body.Close()
+				var out map[string]any
+				if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+					t.Error(err)
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				counts[res.StatusCode]++
+				if id, ok := out["id"].(string); ok {
+					orders[id]++
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		return counts, orders
+	}
+	counts, orders := parallel(24, func(int) string { return key })
+	if counts[201] != 1 || counts[200]+counts[202] != 23 || len(orders) != 1 {
+		t.Fatalf("same request: %v %v", counts, orders)
+	}
+	saved := anna.req("POST", url, order(key), 200)
+	if orders[saved["id"].(string)] != 24 || saved["status"] != "pending" || saved["confirmation_url"] == nil {
+		t.Fatal("wrong replay")
+	}
+	anna.req("POST", url, map[string]string{"idempotency_key": key, "package_id": "coins_550"}, 409)
+	if bob.req("POST", url, order(key), 201)["id"] == saved["id"] {
+		t.Fatal("order shared across accounts")
+	}
+	counts, orders = parallel(12, func(i int) string { return fmt.Sprintf("%08d-395e-408f-95fc-86ee0f9e8600", i+1) })
+	if counts[201] != 4 || counts[429] != 8 || len(orders) != 4 {
+		t.Fatalf("limit: %v %v", counts, orders)
+	}
+	anna.req("POST", url, order(key), 200)
+	if _, err := srv.store.Pool().Exec(t.Context(), "UPDATE payments SET status='canceled' WHERE id=$1", saved["id"]); err != nil {
+		t.Fatal(err)
+	}
+	closed := anna.req("POST", url, order(key), 200)
+	if closed["status"] != "canceled" || closed["confirmation_url"] != nil {
+		t.Fatal("terminal replay has a payment link")
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.requests) != 6 || fake.n != 6 {
+		t.Fatalf("provider: got %d calls, want 6", len(fake.requests))
+	}
+}

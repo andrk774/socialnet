@@ -9,6 +9,7 @@ import (
 )
 
 type Payment struct {
+	Replayed          bool      `json:"-"`
 	ID                string    `json:"id"`
 	UserID            int64     `json:"-"`
 	ProviderPaymentID *string   `json:"-"`
@@ -38,7 +39,7 @@ const CheckoutLock int64 = 7148148
 
 // CreatePayment: не больше 5 незавершённых покупок за час — защита от
 // накрутки запросов к платёжному шлюзу.
-func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string, checkoutVersion, vat, tax int) (*Payment, error) {
+func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string, checkoutVersion, vat, tax int, requestID string) (*Payment, error) {
 	// Serialize the short order reservation with settings changes, never the provider call.
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -47,6 +48,25 @@ func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, CheckoutLock); err != nil {
 		return nil, err
+	}
+	// One short reservation per account. Count and insert share this lock
+	// even for legacy clients. Never hold it across the provider HTTP call.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('checkout:' || $1::bigint::text, 0))`, user); err != nil {
+		return nil, err
+	}
+	if requestID != "" {
+		saved, lookup := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+`
+            FROM payments WHERE user_id=$1 AND checkout_request_id=$2::uuid`, user, requestID))
+		if lookup == nil {
+			if saved.PackageID != pkg || saved.Coins != coins || saved.AmountKopecks != kopecks || saved.Currency != "RUB" {
+				return nil, ErrIdempotencyReuse
+			}
+			saved.Replayed = true
+			return saved, tx.Commit(ctx)
+		}
+		if !errors.Is(lookup, ErrNotFound) {
+			return nil, lookup
+		}
 	}
 	var active bool
 	if err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT enabled AND version=$1 FROM checkout_settings WHERE id),$1=0)`, checkoutVersion).Scan(&active); err != nil {
@@ -65,8 +85,8 @@ func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins
 		return nil, ErrLimit
 	}
 	p, err := scanPayment(tx.QueryRow(ctx, `
-		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email,receipt_vat_code,receipt_tax_system_code)
-		VALUES ($1, $2, $3, $4, $5,$6,$7) RETURNING `+paymentCols, user, pkg, coins, kopecks, email, vat, tax))
+		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email,receipt_vat_code,receipt_tax_system_code,checkout_request_id)
+		VALUES ($1, $2, $3, $4, $5,$6,$7,NULLIF($8,'')::uuid) RETURNING `+paymentCols, user, pkg, coins, kopecks, email, vat, tax, requestID))
 	if err != nil {
 		return nil, err
 	}
