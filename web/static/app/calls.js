@@ -1,3 +1,4 @@
+import { CallPicker } from "./callpicker.js";
 import { CallRoomsCard } from "./conference.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -320,12 +321,8 @@ export function CallManager() {
 }
 export function CallsPage() {
     const history = useLoad(() => get("/calls"), []), config = useLoad(() => get("/calls/config"), []);
-    const [filter, setFilter] = useState("all"), [q, setQ] = useState(""), [people, setPeople] = useState([]), [error, setError] = useState(null), [loading, setLoading] = useState(false);
+    const [filter, setFilter] = useState("all"), [error, setError] = useState(null), [loading, setLoading] = useState(false);
     useEffect(() => { const fn = () => history.reload(); window.addEventListener("calls-changed", fn); const off = on("call", fn); return () => { window.removeEventListener("calls-changed", fn); off(); }; }, []);
-    useEffect(() => { let active = true; setPeople([]); if (q.trim().length < 2)
-        return; const timer = setTimeout(() => get(`/search?type=users&q=${encodeURIComponent(q.trim())}`).then(r => { if (active)
-        setPeople(r.items.filter(u => u.id !== me()?.id)); }, e => { if (active)
-        setError(e); }), 300); return () => { active = false; clearTimeout(timer); }; }, [q]);
     async function more() { if (!history.data?.next_cursor || loading)
         return; setLoading(true); try {
         const page = await get(`/calls?before=${history.data.next_cursor}`);
@@ -342,14 +339,7 @@ export function CallsPage() {
         h("header", { class: "library-panel" },
             h("h1", null, "\u0417\u0432\u043E\u043D\u043A\u0438"),
             h("p", null, "\u041B\u0438\u0447\u043D\u044B\u0435 \u0430\u0443\u0434\u0438\u043E- \u0438 \u0432\u0438\u0434\u0435\u043E\u0437\u0432\u043E\u043D\u043A\u0438 \u0432 socialnet"),
-            h("label", null,
-                "\u041A\u043E\u043C\u0443 \u043F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C?",
-                h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430", placeholder: "\u0418\u043C\u044F \u0438\u043B\u0438 username, \u043E\u0442 2 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432", maxLength: 64, value: q, onInput: e => setQ(e.currentTarget.value) })),
-            people.map(u => h("div", { class: "call-history-row" },
-                h(Avatar, { user: u }),
-                h("a", { href: `/u/${u.username}` }, fullName(u)),
-                h("button", { class: "ghost", onClick: () => startCall(u) }, "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C"),
-                h("button", { class: "ghost", onClick: () => startCall(u, true) }, "\u0412\u0438\u0434\u0435\u043E"))),
+            h(CallPicker, { key: me().id, owner: me().id, call: startCall }),
             config.data && !config.data.relay_configured && h("p", { class: "muted" }, "TURN-\u0441\u0435\u0440\u0432\u0435\u0440 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D. \u0421\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u043C\u0435\u0436\u0434\u0443 \u0440\u0430\u0437\u043D\u044B\u043C\u0438 \u0441\u0435\u0442\u044F\u043C\u0438 \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E.")),
         h("div", { class: "library-panel" },
             h("div", { class: "stats-toolbar" },
