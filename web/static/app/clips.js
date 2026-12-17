@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, post, put } from "./api.js";
 import { Avatar, ErrorLine, RichText, Time, UserLink, duration } from "./ui.js";
 import { Icon } from "./shellparts.js";
-import { Comments } from "./posts.js";
+import { ActionMark, Comments } from "./posts.js";
 import { FollowSource } from "./videojourney.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { me } from "./session.js";
@@ -215,7 +215,7 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
                     h("div", { class: "clip-social-actions" },
                         h("button", { title: "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F", "aria-label": "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F", "aria-pressed": current.p.my_reaction === "like", disabled: actionBusy, onClick: () => void like() },
                             h("span", null,
-                                h(Icon, { name: "heart" })),
+                                h(ActionMark, { kind: "heart", item: current.p.id, active: current.p.my_reaction === "like" })),
                             h("small", null, count(current.p.likes_count))),
                         h("button", { title: "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438", "aria-label": "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u043A \u043A\u043B\u0438\u043F\u0443", onClick: showComments },
                             h("span", null,
@@ -233,8 +233,8 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
                                     h(Icon, { name: "more" }))),
                             menu && h("div", { class: "clip-menu-panel" },
                                 h(TvOutput, { key: current.key, element: () => root.current?.querySelectorAll("[data-clip] video")[Math.max(0, index)] }),
-                                h("button", { disabled: actionBusy, onClick: () => void bookmark() },
-                                    h(Icon, { name: "bookmark" }),
+                                h("button", { disabled: actionBusy, "aria-pressed": !!current.p.bookmarked, onClick: () => void bookmark() },
+                                    h(ActionMark, { kind: "bookmark", item: current.p.id, active: !!current.p.bookmarked }),
                                     current.p.bookmarked ? "Убрать из закладок" : "Сохранить в закладки"),
                                 h("a", { href: `/p/${current.p.id}` },
                                     h(Icon, { name: "feed" }),

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fullName, get, Page, Post, PostVideo, post, put } from "./api.js";
 import { Avatar, ErrorLine, RichText, Time, UserLink, duration } from "./ui.js";
 import { Icon } from "./shellparts.js";
-import { Comments } from "./posts.js";
+import { ActionMark, Comments } from "./posts.js";
 import {FollowSource} from "./videojourney.js";
 import {FeedPreferences,reasonText} from "./feedprefs.js";
 import {me} from "./session.js";
@@ -117,11 +117,11 @@ function ClipsFeed({mode,search,navigation,refresh}:{refresh:()=>void;mode:strin
       {current&&<aside class="clip-actions" aria-label="Действия с клипом">
         <button class="clip-sound" title={muted?"Включить звук":"Выключить звук"} aria-label={muted?"Включить звук":"Выключить звук"} onClick={()=>setMuted(v=>!v)}><Icon name={muted?"muted":"volume"}/></button>
         <div class="clip-social-actions">
-          <button title="Нравится" aria-label="Нравится" aria-pressed={current.p.my_reaction==="like"} disabled={actionBusy} onClick={()=>void like()}><span><Icon name="heart"/></span><small>{count(current.p.likes_count)}</small></button>
+          <button title="Нравится" aria-label="Нравится" aria-pressed={current.p.my_reaction==="like"} disabled={actionBusy} onClick={()=>void like()}><span><ActionMark kind="heart" item={current.p.id} active={current.p.my_reaction==="like"}/></span><small>{count(current.p.likes_count)}</small></button>
           <button title="Комментарии" aria-label="Комментарии к клипу" onClick={showComments}><span><Icon name="message"/></span><small>{count(current.p.comments_count)}</small></button>
           <button title="Поделиться" aria-label="Поделиться клипом" onClick={()=>void share()}><span><Icon name="share"/></span></button>
           <button title="Пропустить в этой ленте" aria-label="Не интересно" onClick={()=>{setSkipped(old=>[...old,current.p.id]);setNotice("Клип скрыт до обновления страницы");}}><span><Icon name="dislike"/></span></button>
-          <div class="clip-menu" ref={menuRef}><button title="Ещё" aria-label="Ещё действия с клипом" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><span><Icon name="more"/></span></button>{menu&&<div class="clip-menu-panel"><TvOutput key={current.key} element={()=>root.current?.querySelectorAll<HTMLVideoElement>("[data-clip] video")[Math.max(0,index)]}/><button disabled={actionBusy} onClick={()=>void bookmark()}><Icon name="bookmark"/>{current.p.bookmarked?"Убрать из закладок":"Сохранить в закладки"}</button><a href={`/p/${current.p.id}`}><Icon name="feed"/>Открыть публикацию</a><button onClick={()=>navigate(`/videos?video=${current.v.id}`)}><Icon name="video"/>Текст и ИИ-пересказ</button>{mode==="all"&&<button onClick={()=>{setTuning(true);setMenu(false)}}><Icon name="settings"/>Настроить рекомендации</button>}<button class="danger" onClick={()=>{setReport({type:"post",id:current.p.id,text:current.p.text||current.v.title,author:current.p.author});setMenu(false);}}><Icon name="shield"/>Пожаловаться</button></div>}</div>
+          <div class="clip-menu" ref={menuRef}><button title="Ещё" aria-label="Ещё действия с клипом" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><span><Icon name="more"/></span></button>{menu&&<div class="clip-menu-panel"><TvOutput key={current.key} element={()=>root.current?.querySelectorAll<HTMLVideoElement>("[data-clip] video")[Math.max(0,index)]}/><button disabled={actionBusy} aria-pressed={!!current.p.bookmarked} onClick={()=>void bookmark()}><ActionMark kind="bookmark" item={current.p.id} active={!!current.p.bookmarked}/>{current.p.bookmarked?"Убрать из закладок":"Сохранить в закладки"}</button><a href={`/p/${current.p.id}`}><Icon name="feed"/>Открыть публикацию</a><button onClick={()=>navigate(`/videos?video=${current.v.id}`)}><Icon name="video"/>Текст и ИИ-пересказ</button>{mode==="all"&&<button onClick={()=>{setTuning(true);setMenu(false)}}><Icon name="settings"/>Настроить рекомендации</button>}<button class="danger" onClick={()=>{setReport({type:"post",id:current.p.id,text:current.p.text||current.v.title,author:current.p.author});setMenu(false);}}><Icon name="shield"/>Пожаловаться</button></div>}</div>
         </div>
         <nav class="clips-navigation" aria-label="Листать клипы"><button aria-label="Предыдущий клип" disabled={index<=0} onClick={()=>step(-1)}><Icon name="arrowup"/></button><button aria-label="Следующий клип" disabled={index>=clips.length-1} onClick={()=>step(1)}><Icon name="arrowdown"/></button></nav>
       </aside>}

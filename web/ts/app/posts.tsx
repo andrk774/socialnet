@@ -41,15 +41,33 @@ export function communityEmoji(id: number, fresh = false): Promise<Emoji[]> {
 }
 
 function ReactionIcon({ r, custom }: { r: string; custom: Emoji[] }) {
-  if (r === "like") return <Heart filled />;
+  if (r === "like") return <ActionMark item="summary" kind="heart" active />;
   const std = reactions.find(([k]) => k === r);
   if (std) return <>{std[1]}</>;
   const e = custom.find((x) => x.reaction === r);
   return e ? <img class="emoji" src={e.url} alt={`:${e.shortcode}:`} title={`:${e.shortcode}:`} width={20} height={20} /> : <>👍</>;
 }
 
-function Heart({ filled = false }: { filled?: boolean }) {
-  return <svg class={filled ? "heart-icon heart-active" : "heart-icon"} width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width="2.15" stroke-linejoin="round"><path d="M12 21.5C9.4 19.9 1.7 14.5 1.7 8.2C1.7 2.7 8.2 0.6 12 5.5C15.8 0.6 22.3 2.7 22.3 8.2C22.3 14.5 14.6 19.9 12 21.5Z"/></svg>;
+type MarkProps = {kind: "heart" | "bookmark"; item: string | number; active: boolean};
+
+// Only a change on the same item should animate. Opening a saved post or
+// switching clips reuses the component without replaying past interactions.
+export function ActionMark({kind, item, active}: MarkProps) {
+  const icon = useRef<SVGSVGElement>(null);
+  const previous = useRef({item, active});
+  useLayoutEffect(() => {
+    const last = previous.current;
+    icon.current?.classList.toggle("mark-enter", last.item === item && !last.active && active);
+    previous.current = {item, active};
+  }, [item, active]);
+  const path = kind === "heart"
+    ? "M12 21.5C9.4 19.9 1.7 14.5 1.7 8.2C1.7 2.7 8.2 0.6 12 5.5C15.8 0.6 22.3 2.7 22.3 8.2C22.3 14.5 14.6 19.9 12 21.5Z"
+    : "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21Z";
+  return <svg ref={icon} class={`action-mark ${kind}-icon${active ? " mark-on" : ""}`}
+    width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+    fill={active ? "currentColor" : "none"} stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+    <path d={path}/>
+  </svg>;
 }
 
 function ActionIcon({kind}:{kind:"comment"|"share"}) {
@@ -471,10 +489,13 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
 
   const react = (r: Reaction | string | null) => act(async () => {
     setPicking(null);
-    const res = r === null || r === p.my_reaction
+    const removing = r === null || r === p.my_reaction;
+    const res = removing
       ? await api<{ likes_count: number }>("DELETE", `/posts/${p.id}/reactions`)
       : await post<{ likes_count: number }>(`/posts/${p.id}/reactions`, { reaction: r });
-    setP(await get<Post>(`/posts/${p.id}`).catch(() => ({ ...p, likes_count: res.likes_count })));
+    setP(prev => ({...prev, my_reaction: removing ? null : r, likes_count: res.likes_count}));
+    const updated = await get<Post>(`/posts/${p.id}`).catch(() => null);
+    if (updated) setP(prev => ({...prev, reactions: updated.reactions}));
   });
 
   const remove = () => act(async () => {
@@ -517,7 +538,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
         </div>
         <div class="post-tools">
           <button class="icon-btn" aria-label={wallText("chat.react")} aria-expanded={picking==="head"} onClick={()=>{setExtras(false);setPicking(picking==="head" ? null : "head");}}><Icon name="smile"/></button>
-          <button class="icon-btn post-bookmark" aria-label={wallText(p.bookmarked?"post.unsave":"post.save")} aria-pressed={p.bookmarked} onClick={bookmark}><Icon name="bookmark"/></button>
+          <button class="icon-btn post-bookmark" aria-label={wallText(p.bookmarked?"post.unsave":"post.save")} aria-pressed={p.bookmarked} onClick={bookmark}><ActionMark kind="bookmark" item={p.id} active={!!p.bookmarked}/></button>
           <button class="icon-btn" aria-label={wallText("post.actions")} aria-expanded={extras} onClick={()=>{setPicking(null);setExtras(!extras);}}>•••</button>
         </div>
       </header>
@@ -555,7 +576,8 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
             title={wallText(p.my_reaction ? "post.unlike" : "post.like")}
             onClick={() => (p.my_reaction ? react(null) : react("like"))}
             onContextMenu={(e) => { e.preventDefault(); setPicking(picking==="foot"?null:"foot"); }}>
-            {p.my_reaction ? <ReactionIcon r={p.my_reaction} custom={custom} /> : <Heart />}
+            {p.my_reaction && p.my_reaction !== "like" ? <ReactionIcon r={p.my_reaction} custom={custom} />
+              : <ActionMark kind="heart" item={p.id} active={p.my_reaction === "like"}/>}
             <span class="sr-only">{mineR ? `Ваша реакция: ${mineR[2]}. Убрать` : mineCustom ? `Ваша реакция: ${mineCustom.shortcode}. Убрать` : wallText("post.like")}</span>
           </button>
           {picking==="foot" && picker}
@@ -680,7 +702,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
       </div>
       <aside class="photo-details">
         <header class="photo-author"><Avatar user={p.author} /><div>{p.community ? <a href={`/c/${p.community.slug}`}>{p.community.name}</a> : <UserLink user={p.author} />}<div class="muted"><Time iso={p.created_at} /></div></div></header>
-        <div class="photo-description"><div class="photo-actions"><button class="chip" aria-pressed={!!p.my_reaction} onClick={react} aria-label="Нравится"><Heart filled={!!p.my_reaction} /></button><ReactionUsers postId={p.id} count={p.likes_count} /><button class="chip" aria-pressed={p.bookmarked} onClick={bookmark}>{p.bookmarked ? "В закладках" : "В закладки"}</button></div>{p.text && <p class="post-text"><RichText text={p.text} /></p>}<ErrorLine error={error} /></div>
+        <div class="photo-description"><div class="photo-actions"><button class="chip" aria-pressed={!!p.my_reaction} onClick={react} aria-label="Нравится"><ActionMark kind="heart" item={p.id} active={!!p.my_reaction}/></button><ReactionUsers postId={p.id} count={p.likes_count} /><button class="chip" aria-pressed={p.bookmarked} onClick={bookmark}><ActionMark kind="bookmark" item={p.id} active={!!p.bookmarked}/>{p.bookmarked ? "В закладках" : "В закладки"}</button></div>{p.text && <p class="post-text"><RichText text={p.text} /></p>}<ErrorLine error={error} /></div>
         <Comments post={p} onCount={onCount} />
       </aside>
     </div>
@@ -872,7 +894,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
           {p.discussion&&!c.parent_id&&<button class="link" aria-pressed={order.pin===c.id} onClick={()=>order.toggle(c.id)}>{order.pin===c.id?"Открепить":"Закрепить у меня"}</button>}
           <button class="link" onClick={() => { setReplyTo(c); setText(`${c.author.first_name}, `); }}>Ответить</button>
           <button class="link" title="Скопировать ссылку на публикацию" onClick={()=>navigator.clipboard.writeText(`${location.origin}/p/${p.id}`).catch(setError)}>Поделиться</button>
-          <button class="chip" aria-label="Нравится комментарий" aria-pressed={!!c.my_reaction} onClick={()=>reactComment(c,c.my_reaction||"like")}>{c.my_reaction?<ReactionIcon r={c.my_reaction} custom={[]}/>:<Heart/>}</button>
+          <button class="chip" aria-label="Нравится комментарий" aria-pressed={!!c.my_reaction} onClick={()=>reactComment(c,c.my_reaction||"like")}>{c.my_reaction && c.my_reaction!=="like"?<ReactionIcon r={c.my_reaction} custom={[]}/>:<ActionMark kind="heart" item={c.id} active={c.my_reaction==="like"}/>}</button>
           <details class="comment-reaction-menu"><summary aria-label="Выбрать реакцию на комментарий">…</summary><div>{reactions.map(([id,emoji,label])=><button title={label} aria-label={label} onClick={e=>{void reactComment(c,id);e.currentTarget.closest("details")?.removeAttribute("open");}}>{emoji}</button>)}</div></details>
           <ReactionUsers postId={c.id} count={c.likes_count} comment/>
           {me()?.id === c.author.id && <button class="link" onClick={() => remove(c)}>Удалить</button>}

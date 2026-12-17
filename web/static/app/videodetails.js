@@ -1,7 +1,7 @@
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, del } from "./api.js";
-import { Comments, ReactionUsers } from "./posts.js";
+import { ActionMark, Comments, ReactionUsers } from "./posts.js";
 import { Avatar, ErrorLine, Time, UserLink, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
 import { ChapterList, FollowSource } from "./videojourney.js";
@@ -61,13 +61,13 @@ export function VideoDetails({ id, saved, saving, onSave, player, length }) {
             h("div", { class: "video-watch-actions" },
                 p && h(Fragment, null,
                     h("button", { "aria-label": "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0432\u0438\u0434\u0435\u043E", "aria-pressed": !!p.my_reaction, disabled: busy, onClick: () => void like() },
-                        h(Icon, { name: "heart" })),
+                        h(ActionMark, { kind: "heart", item: p.id, active: !!p.my_reaction })),
                     h(ReactionUsers, { postId: p.id, count: p.likes_count })),
                 h("button", { onClick: () => void share() },
                     h(Icon, { name: "share" }),
                     "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
                 h("button", { disabled: saving || saved === undefined, "aria-pressed": saved, onClick: onSave },
-                    h(Icon, { name: "plus" }),
+                    h(ActionMark, { kind: "bookmark", item: id, active: !!saved }),
                     saved ? "Добавлено" : "Добавить"),
                 h("div", { class: "video-watch-more", ref: root, onKeyDown: e => { if (e.key === "Escape") {
                         setMenu(false);

@@ -263,3 +263,34 @@ button.sn-dismiss:hover {color:var(--ink);background:var(--tint)}
 @media(forced-colors:active){
   .auth-form .consents .check input[type=checkbox] {appearance:auto!important}
 }
+
+/* Reactions and saved items. Keep hit boxes and counts stationary. */
+.action-mark {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  overflow: visible;
+  transform-origin: center;
+  pointer-events: none;
+}
+.action-mark.heart-icon.mark-on { color: #e93356; }
+.action-mark.bookmark-icon.mark-on { color: #008e99; }
+.action-mark.mark-on path { fill: currentColor; }
+.clips-page .clip-actions .heart-icon.mark-on { color: #ff597c; }
+.clips-page .clip-actions .bookmark-icon.mark-on { color: #21d9dd; }
+@media (prefers-reduced-motion: no-preference) {
+  .action-mark.mark-on.mark-enter.heart-icon { animation: sn-heartbeat .55s ease-in-out; }
+  .action-mark.mark-on.mark-enter.bookmark-icon { animation: sn-bookmark .45s ease-out; }
+  @keyframes sn-heartbeat {
+    0%, 100% { transform: scale(1); filter: none; }
+    20% { transform: scale(1.31); filter: drop-shadow(0 0 4px #ff517590); }
+    42% { transform: scale(.92); }
+    65% { transform: scale(1.16); filter: drop-shadow(0 0 2px #ff51754d); }
+  }
+  @keyframes sn-bookmark {
+    0%, 100% { transform: translateY(0); }
+    26% { transform: translateY(-4px) scale(1.08); filter: drop-shadow(0 2px 3px #00caba7a); }
+    56% { transform: translateY(2px) scale(.96); }
+    78% { transform: translateY(-1px); }
+  }
+}
