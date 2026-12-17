@@ -1,5 +1,5 @@
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState, useImperativeHandle } from "../vendor/preact/hooks.js";
 import { ApiError, get, put, del } from "./api.js";
 import { ChatDialog } from "./chatdialog.js";
 import { duration } from "./ui.js";
@@ -304,12 +304,16 @@ export function ListenControls(props) {
             " \u2014 ",
             t.title))),
         h("button", { class: "ghost", disabled: busy, onClick: () => void run("room") }, session ? "Начать голосование" : "Открыть комнату и голосование")) : props.queue.length > 0 && h("small", null, "\u0414\u043B\u044F \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u0430\u043D\u0438\u044F \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u0435\u0449\u0451 \u0434\u0432\u0430 \u0440\u0430\u0437\u043D\u044B\u0445 \u0442\u0440\u0435\u043A\u0430.");
+    function openControls() {
+        if (busy)
+            return;
+        setOpen(true);
+        if (!session)
+            void run("refresh");
+    }
+    useImperativeHandle(props.openFromMenu ?? null, () => openControls);
     return h(Fragment, null,
-        h("button", { type: "button", class: "link", "aria-haspopup": "dialog", disabled: busy, onClick: () => {
-                setOpen(true);
-                if (!session)
-                    void run("refresh");
-            } }, label),
+        (!props.openFromMenu || session) && h("button", { type: "button", class: "link", "aria-haspopup": "dialog", disabled: busy, onClick: openControls }, label),
         !open && message && h("small", { role: "status" }, message),
         open && h(ChatDialog, { title: "\u041C\u0443\u0437\u044B\u043A\u0430 \u0432\u043C\u0435\u0441\u0442\u0435", close: () => setOpen(false) },
             h("div", { style: { display: "grid", gap: "12px" } },

@@ -1,5 +1,5 @@
 import { h, Fragment, RefObject } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState, useImperativeHandle } from "../vendor/preact/hooks.js";
 import { ApiError, get, put, del } from "./api.js";
 import { ChatDialog } from "./chatdialog.js";
 import { duration } from "./ui.js";
@@ -12,6 +12,7 @@ interface Overview { state:Saved|null; friends:Friend[] }
 interface Live { track:Track; position_ms:number; playing:boolean }
 interface Poll {round:string;track_id:string;options:{id:string;artist:string;title:string;votes:number;mine:boolean}[]}
 interface Props {
+  openFromMenu?:RefObject<()=>void>;
   owner:number; autoAllowed:boolean; promote:(id:string)=>void;
   audio:RefObject<HTMLAudioElement>; queue:Track[]; position:number; active:boolean;
   restore:(state:Snapshot)=>void;
@@ -223,10 +224,14 @@ export function ListenControls(props:Props){
     <ol>{candidates.map(t=><li key={t.id}>{t.artist} — {t.title}</li>)}</ol>
     <button class="ghost" disabled={busy} onClick={()=>void run("room")}>{session?"Начать голосование":"Открыть комнату и голосование"}</button>
   </details>:props.queue.length>0&&<small>Для голосования добавьте в очередь ещё два разных трека.</small>;
+  function openControls(){
+    if(busy)return;
+    setOpen(true);
+    if(!session)void run("refresh");
+  }
+  useImperativeHandle(props.openFromMenu??null,()=>openControls);
   return <>
-    <button type="button" class="link" aria-haspopup="dialog" disabled={busy} onClick={()=>{
-      setOpen(true);if(!session)void run("refresh");
-    }}>{label}</button>
+    {(!props.openFromMenu||session)&&<button type="button" class="link" aria-haspopup="dialog" disabled={busy} onClick={openControls}>{label}</button>}
     {!open&&message&&<small role="status">{message}</small>}
     {open&&<ChatDialog title="Музыка вместе" close={()=>setOpen(false)}>
       <div style={{display:"grid",gap:"12px"}}>

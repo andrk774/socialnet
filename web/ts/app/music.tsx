@@ -1,6 +1,7 @@
 import {reorder,MangoStatus} from "./mango-ui.js";
 import {CoverPrompt,PlaylistArt} from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
+import { MusicYearBanner, PlayMark, HomeTracks } from "./musichome.js";
 import { MusicDeck, RepeatMode } from "./musicdeck.js";
 import {musicFragment} from "./musicfragment.js";
 import {Wave,waveBatch} from "./musicrecommendations.js";
@@ -22,20 +23,24 @@ import { MusicDownloads, OfflineMusic } from "./offlinemusic.js";
 import { MusicImport } from "./musicimport.js";
 import { VKMusicImport } from "./browsermusicimport.js";
 
-export interface Track { id: string; title: string; artist: string; duration_sec: number; url: string; cover_url?: string; cover_large_url?: string; cover_thumb_url?: string; cover_original_url?: string; cover_width?: number; cover_height?: number; in_my_music: boolean }
-interface Playlist { id: number; title: string; track_count: number; tracks?: Track[] }
-const mainTabs = [
-  ["home", "Главная"], ["mine", "Моя музыка"], ["playlists", "Плейлисты"],
+export interface Track { explicit?:boolean; id: string; title: string; artist: string; duration_sec: number; url: string; cover_url?: string; cover_large_url?: string; cover_thumb_url?: string; cover_original_url?: string; cover_width?: number; cover_height?: number; in_my_music: boolean }
+interface Playlist { cover_url?:string; id: number; title: string; track_count: number; tracks?: Track[] }
+const primaryTabs = [
+  ["home", "Главная"], ["mine", "Моя музыка"],
+] as const;
+const discoveryTabs = [
+  ["browse", "Обзор", "grid"], ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
 ] as const;
 const extraTabs = [
-  ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
-  ["offline", "Офлайн", "download"], ["year", "Мой год в музыке", "calendar"],
+  ["playlists", "Плейлисты", "feeds"], ["offline", "Офлайн", "download"], ["year", "Мой год в музыке", "calendar"],
 ] as const;
+const mainTabs = [...primaryTabs,...discoveryTabs] as const;
 type Tab = typeof mainTabs[number][0] | typeof extraTabs[number][0];
 
-function MusicTabs({tab, select}: {tab: Tab; select: (id: Tab) => void}) {
+function MusicTabs({tab, select, listen}: {tab: Tab; select: (id: Tab) => void; listen:()=>void}) {
   const more = useRef<HTMLDetailsElement>(null);
   const current = extraTabs.find(([id]) => id === tab);
+  const compact = discoveryTabs.find(([id])=>id===tab);
   function close() {
     if (more.current) more.current.open = false;
   }
@@ -58,7 +63,7 @@ function MusicTabs({tab, select}: {tab: Tab; select: (id: Tab) => void}) {
   }, []);
   return <nav aria-label="Разделы музыки">
     {mainTabs.map(([id, label]) =>
-      <button key={id} type="button" class={tab === id ? "music-tab active" : "music-tab"}
+      <button key={id} data-section={id} type="button" class={tab === id ? "music-tab active" : "music-tab"}
         aria-pressed={tab === id} onClick={() => select(id)}>{label}</button>)}
     <details class="music-more" ref={more} onKeyDown={e => {
       if (e.key === "Escape" && more.current?.open) {
@@ -67,16 +72,20 @@ function MusicTabs({tab, select}: {tab: Tab; select: (id: Tab) => void}) {
         returnFocus();
       }
     }}>
-      <summary class={current ? "music-tab active" : "music-tab"}
+      <summary class={current ? "music-tab active" : compact ? "music-tab compact-current" : "music-tab"}
         aria-label={current ? "Ещё разделы музыки · " + current[1] : "Ещё"}>
-        {tab === "year" ? "Итоги" : current?.[1] ?? "Ещё"}<Icon name="chevron"/>
+        <span class="more-tab-name">{current ? (tab==="year"?"Итоги":current[1]) : "Ещё"}</span>
+        {compact&&<span class="compact-tab-name">{compact[1]}</span>}
+        <Icon name="chevron"/>
       </summary>
       <div class="music-more-list">
-        {extraTabs.map(([id, label, icon]) =>
-          <button key={id} class="music-more-item" type="button" aria-pressed={tab === id}
+        {[...discoveryTabs,...extraTabs].map(([id, label, icon]) =>
+          <button key={id} data-section={id} class="music-more-item" type="button" aria-pressed={tab === id}
             onClick={() => { returnFocus(); select(id); }}>
             <Icon name={icon}/>{label}
           </button>)}
+        <button type="button" class="music-more-item listen-together" aria-haspopup="dialog"
+          onClick={()=>{returnFocus();listen()}}><Icon name="people"/>Слушать вместе · Мои устройства</button>
       </div>
     </details>
   </nav>;
@@ -102,6 +111,7 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const results = useLoad(() => search.length >= 2 ? get<{ items: Track[] }>(`/search?type=tracks&q=${encodeURIComponent(search)}`) : Promise.resolve(null), [search]);
+  const openListening = useRef<()=>void>(null);
   const uploadDialog = useRef<HTMLDialogElement>(null);
   const transferDialog = useRef<HTMLDialogElement>(null);
   function openTransfer(){transferDialog.current?.showModal();}
@@ -298,6 +308,35 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
   },[active,path]);
   const available = selected && tab === "playlists" ? selected.tracks ?? [] : tracks;
   const visible = search.length >= 2 ? results.data?.items ?? [] : available;
+  function changeTab(id:Tab) {
+    if (id === "offline") audio.current?.pause();
+    setTab(id);
+    setSelected(null);
+    setQuery("");
+    setSearch("");
+    setError(null);
+  }
+  function trackCommands(t:Track, close?:()=>void) {
+    return <>
+      <button disabled={busy} onClick={e=>{
+        e.currentTarget.closest("details")?.removeAttribute("open");
+        close?.();void mixFromTrack(t);
+      }}>Микс по треку</button>
+      <button onClick={()=>{
+        close?.();
+        if (!playing) play([t]);
+        else {setShuffle(false);setQueue(q=>[...q.slice(0,position+1),t,...q.slice(position+1)])}
+      }}>Воспроизвести следующей</button>
+      <button onClick={()=>{close?.();setAddTrack(t);setDialogError(null);addDialog.current?.showModal()}}>Добавить в плейлист</button>
+      <button onClick={()=>{close?.();setDialogError(null);createDialog.current?.showModal()}}>Новый плейлист</button>
+      {tracks.some(x=>x.id===t.id)&&<button class="danger" onClick={()=>{
+        if(!confirm("Убрать «"+t.title+"» из моей музыки?"))return;
+        close?.();
+        void act(async()=>{await del(`/tracks/${t.id}/my-music`);await load();results.reload()});
+      }}>Удалить из моей музыки</button>}
+      <MusicDownloads track={t} userId={userId}/>
+    </>;
+  }
   const rows = (items: Track[]) => <ol class="tracks music-tracks">{items.map((t, i) => <li key={t.id}>
     <button class={playing?.id === t.id ? "track-btn on" : "track-btn"} aria-label={`${playing?.id === t.id && !paused ? "Пауза" : "Слушать"}: ${t.artist} — ${t.title}`} onClick={() => toggleTrack(items, i)}>{t.cover_url && <img class="music-track-cover" src={t.cover_thumb_url||t.cover_url} alt="" loading="lazy"/>}<span class="track-play-symbol">{playing?.id === t.id && !paused ? "Ⅱ" : "▶"}</span></button>
     <span class="music-track-title"><strong>{t.title}</strong><small><ArtistLink name={t.artist}/></small><span class="sr-only">{t.artist} — {t.title}</span></span><span class="muted">{duration(t.duration_sec)}</span>
@@ -306,14 +345,9 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     {selected && tab === "playlists" && search.length < 2 && <button class="icon-btn" aria-label={`Убрать из плейлиста: ${t.title}`} onClick={() => act(async () => { await del(`/playlists/${selected.id}/tracks/${t.id}`); setSelected(await get(`/playlists/${selected.id}`)); playlists.reload(); })}>×</button>}
     <button class="icon-btn" disabled={busy} title="Микс по треку" aria-label={`Микс по треку: ${t.title}`} onClick={()=>void mixFromTrack(t)}><Icon name="music" /></button>
     <details class="track-menu"><summary aria-label={`Действия: ${t.title}`} title="Действия с треком">•••</summary><div class="track-menu-panel">
-      <button disabled={busy} onClick={(e)=>{e.currentTarget.closest('details')?.removeAttribute('open');void mixFromTrack(t);}}>Микс по треку</button>
-      <button onClick={() => { if (!playing) play([t]); else {setShuffle(false);setQueue(q=>[...q.slice(0,position+1),t,...q.slice(position+1)]);} }}>Воспроизвести следующей</button>
-      <button onClick={() => {setAddTrack(t);setDialogError(null);addDialog.current?.showModal();}}>Добавить в плейлист</button>
-      <button onClick={() => {setDialogError(null);createDialog.current?.showModal();}}>Новый плейлист</button>
-      {tracks.some(x=>x.id===t.id)&&<button class="danger" onClick={()=>act(async()=>{await del(`/tracks/${t.id}/my-music`);await load();results.reload();})}>Удалить из моей музыки</button>}
-      <MusicDownloads track={t} userId={userId}/>
+      {trackCommands(t)}
     </div></details></div></li>)}</ol>;
-  const cards = <div class="music-playlists">{playlists.data?.items.map((pl, i) => <button key={pl.id} class={`playlist-card tone-${i % 4}`} onClick={() => openPlaylist(pl.id)}><PlaylistArt user={userId} list={pl.id}/><strong>{pl.title}</strong><small>Треков: {pl.track_count}</small></button>)}</div>;
+  const cards = <div class="music-playlists">{playlists.data?.items.map((pl, i) => <button key={pl.id} class={`playlist-card tone-${i % 4}`} onClick={() => openPlaylist(pl.id)}><PlaylistArt user={userId} list={pl.id} cover={pl.cover_url}/><strong>{pl.title}</strong><small>Треков: {pl.track_count}</small></button>)}</div>;
   const dialogClose = (ref: typeof mixDialog) => <button type="button" class="music-dialog-close" aria-label="Закрыть окно" onClick={() => ref.current?.close()}>×</button>;
   return <section class="music-page">
     <h1 class="sr-only">Музыка</h1>
@@ -322,7 +356,7 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       onState={s=>{setPaused(s.paused);setElapsed(s.elapsed);setLength(s.length)}} onHeard={heard} onListen={t=>{void post("/tracks/"+t.id+"/listen",{}).catch(()=>{})}}
       next={nextTrack} previous={()=>choosePosition(Math.max(0,position-1))} choose={choosePosition} move={moveQueue} remove={removeQueue} setRepeat={setRepeat} toggleShuffle={toggleShuffle}
       retry={async()=>{try{const fresh=await get<Track>("/tracks/"+playing.id);setQueue(q=>q.map(t=>t.id===fresh.id?fresh:t))}catch{setError(new Error("Не удалось обновить ссылку на трек."))}}}/>}
-    <ListenControls key={userId} owner={userId} autoAllowed={!sharedTrackId&&!userStarted.current} promote={id=>{
+    <ListenControls key={userId} owner={userId} openFromMenu={artistPage?undefined:openListening} autoAllowed={!sharedTrackId&&!userStarted.current} promote={id=>{
       setQueue(q=>{
         const index=q.findIndex((t,i)=>i>position&&t.id===id);
         if(index<=position+1)return q;
@@ -339,31 +373,51 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       setQueue(v.tracks);setPosition(v.index);
     }}/>
     {artistPage?<><ErrorLine error={error??playlists.error}/><MusicArtist key={artistName} name={artistName} play={play} rows={rows}/></>:<>
+    {active&&tab==="home"&&<MusicYearBanner userId={userId} open={()=>changeTab("year")}/>}
     <div class="music-panel music-top">
-
       <div class="music-navigation">
-        <MusicTabs tab={tab} select={id => {
-          if (id === "offline") audio.current?.pause();
-          setTab(id);
-          setSelected(null);
-          setQuery("");
-          setSearch("");
-        }}/>
-        <div class="music-tools">{!playing&&<button type="button" class="icon-btn" title="Перенос из других сервисов" aria-label="Перенос из других сервисов" aria-haspopup="dialog" aria-controls="music-transfer-dialog" onClick={openTransfer}><Icon name="download"/></button>}<button class="icon-btn" title="Загрузить аудиозапись" aria-label="Загрузить аудиозапись" onClick={() => uploadDialog.current?.showModal()}><Icon name="upload" /></button><button class="icon-btn" title="Создать плейлист" aria-label="Создать плейлист" onClick={() => { setDialogError(null); createDialog.current?.showModal(); }}><Icon name="plus" /></button></div>
+        <MusicTabs tab={tab} select={changeTab} listen={()=>openListening.current?.()}/>
+        <div class="music-tools">
+          <button class="icon-btn" title="Загрузить аудиозапись" aria-label="Загрузить аудиозапись" onClick={()=>uploadDialog.current?.showModal()}><Icon name="upload"/></button>
+          <button class="icon-btn" title="Создать плейлист" aria-label="Создать плейлист" onClick={()=>{setDialogError(null);createDialog.current?.showModal()}}>
+            <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M3 5h16M3 11h10M3 17h7m7-6v10m-5-5h10"/>
+            </svg>
+          </button>
+          {!playing&&<button type="button" class="icon-btn" title="Перенос из других сервисов" aria-label="Перенос из других сервисов" aria-haspopup="dialog" aria-controls="music-transfer-dialog" onClick={openTransfer}><Icon name="download"/></button>}
+        </div>
+        <div class="music-search"><Icon name="search"/>
+          <input type="search" placeholder="Поиск музыки" aria-label="Поиск музыки" value={query} onInput={e=>setQuery(e.currentTarget.value)}/>
+        </div>
       </div>
-      <label class="music-search"><Icon name="search" /><input type="search" placeholder="Поиск музыки" aria-label="Поиск музыки" value={query} onInput={(e) => setQuery(e.currentTarget.value)} /></label>
-      {tab === "home" && !query && <div class="music-mix"><button class="mix-play" aria-label="Слушать мой микс" disabled={busy} onClick={mix}>▶</button><h2>Слушать мой микс</h2><p>Ваша музыка в любимом порядке</p><button class="mix-settings" onClick={() => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); }}>☷ Настроить</button></div>}
+      {tab==="home"&&!query&&<div class="music-mix">
+        <button type="button" class="mix-play" aria-label="Слушать мой микс" disabled={busy} onClick={mix}><PlayMark/></button>
+        <h2>Слушать SocialNet Микс</h2>
+        <p>{source==="mine"?"Моя музыка":playlists.data?.items.find(p=>String(p.id)===source)?.title||"Плейлист"} · {order==="shuffle"?"вперемешку":"по порядку"}</p>
+        <button class="mix-settings" onClick={()=>{setDraftSource(source);setDraftOrder(order);mixDialog.current?.showModal()}}>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M2 6h4m6 0h10M2 18h10m6 0h4"/><circle cx="9" cy="6" r="3"/><circle cx="15" cy="18" r="3"/>
+          </svg>Настроить
+        </button>
+      </div>}
     </div>
     {tab !== "offline" && (error ? <ErrorLine error={error}/> : <ErrorLine page="music" retry={()=>{results.reload();playlists.reload()}} error={results.error ?? playlists.error}/>)}
     {sharedLinkError&&<MangoStatus kind="music" detail={sharedLinkError}/>}
     {active && !query && tab === "year" && <YearInMusic/>}
-    {active && !query && ["home","radio","updates"].includes(tab) && <MusicDiscovery current={playing} onHidden={updateHidden} startWave={startWave} waving={!!wave} key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
-    {(tab === "home" || tab === "mine") && !query && <MusicFriends mine={tracks} userId={userId} rows={rows}/>}
+    {active&&!query&&tab==="home"&&<HomeTracks tracks={tracks} current={playing?.id} paused={paused} busy={busy}
+      showAll={()=>changeTab("mine")} toggle={toggleTrack} actions={trackCommands}/>}
     {tab === "mine" && !query && recent.length>0 && <div class="music-panel music-history"><div class="music-section-head"><h2>Недавно прослушанные</h2><button class="link" onClick={()=>{setRecent([]);try{localStorage.removeItem(`sn-listening-${userId}`);}catch{}}}>Очистить историю</button></div>{rows(recent)}</div>}
     {tab === "offline" ? <OfflineMusic userId={userId}/> : search.length >= 2 ? <div class="music-panel"><h2>Результаты поиска</h2>{!results.data ? <Loading /> : visible.length ? rows(visible) : <Empty>Ничего не найдено.</Empty>}</div> : <>
-      {(tab === "home" || tab === "mine") && <div class="music-panel"><div class="music-section-head"><h2>Моя музыка</h2>{tab === "home" && <button class="link" onClick={() => setTab("mine")}>Показать все</button>}</div>{busy && !tracks.length ? <Loading /> : tracks.length ? rows(tab === "home" ? tracks.slice(0, 6) : tracks) : <Empty>Добавьте первые треки через кнопку загрузки или поиск.</Empty>}{tab === "mine" && cursor !== null && <button class="ghost" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}</div>}
-      {(tab === "home" || tab === "playlists") && <div class="music-panel"><div class="music-section-head"><h2>{selected && tab === "playlists" ? selected.title : "Мои плейлисты"}</h2>{selected && <button class="link" onClick={() => setSelected(null)}>Все плейлисты</button>}</div>{selected&&tab==="playlists"&&<CoverPrompt key={userId+"-"+selected.id} list={selected.id} user={userId}/>}{selected && tab === "playlists" ? (available.length ? rows(available) : <Empty>Плейлист пуст. Нажмите «+» рядом с треком, чтобы добавить его.</Empty>) : playlists.data?.items.length ? cards : <Empty>Создайте плейлист кнопкой «+» вверху страницы.</Empty>}</div>}
+      {tab==="mine"&&!query&&<div class="music-panel">
+        <div class="music-section-head"><h2>Моя музыка</h2></div>
+        {busy&&!tracks.length ? <Loading/> : tracks.length ? rows(tracks) : <Empty>Добавьте первые треки через кнопку загрузки или поиск.</Empty>}
+        {cursor!==null&&<button class="ghost" disabled={busy} onClick={()=>load(cursor)}>Показать ещё</button>}
+      </div>}
+      {!query && (tab === "home" || tab === "playlists") && <div class="music-panel"><div class="music-section-head"><h2>{selected && tab === "playlists" ? selected.title : "Мои плейлисты"}</h2>{selected && <button class="link" onClick={() => setSelected(null)}>Все плейлисты</button>}</div>{selected&&tab==="playlists"&&<CoverPrompt key={userId+"-"+selected.id} list={selected.id} user={userId}/>}{selected && tab === "playlists" ? (available.length ? rows(available) : <Empty>Плейлист пуст. Нажмите «+» рядом с треком, чтобы добавить его.</Empty>) : playlists.data?.items.length ? cards : <Empty>Создайте плейлист кнопкой «+» вверху страницы.</Empty>}</div>}
     </>}
+    {active && !query && ["home","browse","radio","updates"].includes(tab) && <MusicDiscovery current={playing} onHidden={updateHidden} startWave={startWave} waving={!!wave} key={userId} userId={userId} mine={tracks} recent={recent} tab={tab} play={play} rows={rows}/> }
+    {active && (tab === "home" || tab === "mine") && !query && <MusicFriends mine={tracks} userId={userId} rows={rows}/>}
+    {tab!=="offline"&&query&&search.length<2&&<p class="muted">Введите хотя бы два символа для поиска музыки.</p>}
     </>}
     <dialog id="music-transfer-dialog" ref={transferDialog} class="music-dialog music-transfer-dialog" aria-labelledby="music-transfer-title" aria-describedby="music-transfer-description">
       {dialogClose(transferDialog)}
