@@ -90,6 +90,11 @@ func TestMusicImportFileReceipt(t *testing.T) {
 	if got := owner.req("GET", p("/music/imports/tracks/")+key, nil, 200); got["id"] != first["id"] {
 		t.Fatal("unexpected file receipt")
 	}
+	// Android repeats the same file:auto form if the first response was lost.
+	code, retry := uploadFile(t, ts, owner, p("/tracks"), "retry.mp3", song, fields)
+	if code != 200 || retry["id"] != first["id"] {
+		t.Fatal("file:auto duplicate after retry", code)
+	}
 	fields["import_key"] = key
 	code, second := uploadFile(t, ts, owner, p("/tracks"), "renamed.mp3", song, fields)
 	if code != 200 || second["id"] != first["id"] {
