@@ -78,7 +78,7 @@ export function QuickSearch({ user, path }) {
                     setLoading(false);
             }
         }
-        const timer = window.setTimeout(() => void load(), q ? 240 : 0);
+        const timer = window.setTimeout(() => void load(), q ? 220 : 110);
         return () => { clearTimeout(timer); controller.abort(); };
     }, [open, q, enabled]);
     function submit(value) {

@@ -27,16 +27,8 @@ func (s *Server) legalOperator() legal.Operator {
 	if email == "" {
 		email = s.cfg.SecurityContact
 	}
-	op := legal.Operator{Name: s.cfg.LegalOperator, INN: s.cfg.LegalINN, Address: s.cfg.LegalAddress,
+	return legal.Operator{Name: s.cfg.LegalOperator, INN: s.cfg.LegalINN, Address: s.cfg.LegalAddress,
 		Email: email, SiteURL: s.cfg.AppURL}
-	// Only the empty SocialNet deployment uses the requested examples for revision 3.
-	// Never combine illustrative details with configured operator information.
-	if strings.TrimRight(op.SiteURL, "/") == "https://social.mangoecosystem.ru" && strings.TrimSpace(op.Name+op.INN+op.Address) == "" && legal.Revision == 3 {
-		op.Name = "Тестовый оператор SocialNet (пример)"
-		op.INN = "0000000000"
-		op.Address = "Тестовый адрес, г. Пример, ул. Тестовая, д. 0"
-	}
-	return op
 }
 
 // An operator publication increments every document version independently of the

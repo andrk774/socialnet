@@ -173,18 +173,36 @@ function Clip({item,video,active,muted,clipKey}:{item:Post;video:PostVideo;activ
     let resume=false;const visibility=()=>{if(document.hidden){resume=!v.paused;v.pause();}else if(active&&resume)play();};
     document.addEventListener("visibilitychange",visibility);return()=>{valid=false;if(active)measure(v,true);v.pause();document.removeEventListener("visibilitychange",visibility);};
   },[active]);
+  const [useFile,setUseFile]=useState(false);
+  const resumeAt=useRef<number|null>(null);
+  function recoverClip(){
+    const v=ref.current;
+    if(v&&src===video.hls_url&&video.mp4_url&&video.mp4_url!==src){
+      resumeAt.current=v.currentTime;
+      setNote("");setUseFile(true);
+    }else setNote("Не удалось загрузить клип.");
+  }
   const nativeHLS=!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
-  const src=nativeHLS&&video.hls_url?video.hls_url:video.mp4_url;
+  const src=nativeHLS&&!useFile&&video.hls_url?video.hls_url:video.mp4_url;
   const own=item.author.id===me()?.id;
   const attached=item.tracks?.[0];
   function toggle(){const v=ref.current;if(!v||!active)return;if(v.paused)void v.play().catch(()=>setNote("Не удалось воспроизвести видео"));else v.pause();}
-  return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>{setPaused(true);if(ref.current)measure(ref.current,true);}} onLoadedMetadata={()=>{if(ref.current&&Number.isFinite(ref.current.duration))setTotal(ref.current.duration);}} onTimeUpdate={()=>{if(ref.current){setProgress(ref.current.currentTime);measure(ref.current);}}} onError={()=>setNote("Видео недоступно. Попробуйте открыть публикацию.")}/>
+  return <article class="clip-card" data-clip={clipKey} aria-label={video.title||"Клип"}><video ref={ref} src={src} poster={video.poster_url} muted={muted} loop playsInline preload={active?"auto":"none"} onPlay={()=>{setPaused(false);if(!viewed.current){viewed.current=true;void post(`/videos/${video.id}/view`).catch(()=>{});}}} onPause={()=>{setPaused(true);if(ref.current)measure(ref.current,true);}} onLoadedMetadata={()=>{
+    const v=ref.current;
+    if(v&&Number.isFinite(v.duration))setTotal(v.duration);
+    if(v&&resumeAt.current!==null){
+      v.currentTime=resumeAt.current;resumeAt.current=null;
+      if(active&&!document.hidden)void v.play().catch(()=>{});
+    }
+  }} onTimeUpdate={()=>{if(ref.current){setProgress(ref.current.currentTime);measure(ref.current);}}} onError={recoverClip}/>
     <button class={`clip-play ${paused?"is-paused":""}`} aria-label={paused?"Воспроизвести клип":"Приостановить клип"} onClick={toggle}><span><Icon name={paused?"play":"pause"}/></span></button>
     <div class="clip-caption"><Credit item={item} compact/><a class="clip-mobile-author" href={item.community?`/c/${item.community.slug}`:`/u/${item.author.username}`}><Avatar user={item.author} size={32}/><strong>{item.community?.name??fullName(item.author)}</strong></a><p>{item.text||video.title}</p><div class="clip-sound-label"><Icon name="music"/>
       {own&&video.mp4_url&&<a href={`/videos?tab=mine&remix=${video.id}`}>Ремикс и звук</a>}
       {attached&&<a href={`/videos?tab=mine&track=${attached.id}`} title="Использовать трек из публикации">{attached.artist} · {attached.title}</a>}
       {!attached&&!(own&&video.mp4_url)&&<span>Звук клипа</span>}
-    </div>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
+    </div>{(note||!src)&&<p class="clip-playback-note" role="status">{note||"Видео ещё не готово для этого браузера"} {src&&<button type="button" onClick={()=>{
+      setNote("");const v=ref.current;if(!v)return;v.load();if(active)void v.play().catch(()=>setNote("Не удалось загрузить клип."));
+    }}>Повторить</button>} <a href={`/p/${item.id}`}>Открыть публикацию</a></p>}</div>
     <div class="clip-timeline"><input type="range" min="0" max={total||1} step="0.1" value={Math.min(progress,total||1)} aria-label="Позиция в клипе" onInput={e=>{const v=ref.current;if(v&&Number.isFinite(v.duration)){v.currentTime=Number(e.currentTarget.value);setProgress(v.currentTime);}}}/><span>{duration(Math.floor(progress))} / {duration(Math.floor(total))}</span></div>
   </article>;
 }

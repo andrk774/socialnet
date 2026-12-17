@@ -177,8 +177,8 @@ index 8160074..ddfcbba 100644
 +        observer.observe(el);
 +        return () => observer.disconnect();
 +    }, [captionURL]);
-     useEffect(() => { if (switching.current && ref.current) {
-         ref.current.preload = "metadata";
+     const [mp4Only, setMp4Only] = useState(false);
+     const attempted = useRef(new Set());
 @@ -852,63 +886,134 @@ export function Video({ src, mp4, poster, title, onPlay }) {
      const mp4Source = quality ? (experience?.video.mp4_sources?.[quality] || mp4Default) : mp4Default;
      const availableQualities = hls ? (experience?.video.qualities ?? []) : Object.keys(experience?.video.mp4_sources ?? {}).sort((a, b) => parseInt(a) - parseInt(b));
@@ -248,9 +248,9 @@ index 8160074..ddfcbba 100644
          h("div", { class: "video-stage" },
 -            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
 +            hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { setResumed(true); tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
-                     progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new VideoFailure(() => { setError(null); ref.current?.load(); })); }, preload: "none", poster: poster, playsInline: true },
-                 hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
-                 mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
+                     progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: recover, onWaiting: watchBuffer, onPlaying: stopWaiting, preload: "none", poster: poster, playsInline: true },
+                 hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl", onError: mp4Source ? undefined : recover }),
+                 mp4Source && h("source", { src: mp4Source, type: "video/mp4", onError: recover }),
 -                captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: e => { const track = e.currentTarget.track; for (const cue of Array.from(track.cues ?? []))
 -                        if (cue instanceof VTTCue && cue.line === "auto")
 -                            cue.line = -4; }, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },

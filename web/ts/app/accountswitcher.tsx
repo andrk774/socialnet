@@ -1,7 +1,8 @@
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useEffect,useLayoutEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {Self,UserCard,login,register,verify2FA,fullName,get,withSessionDeadline} from "./api.js";
-import {Registration,RegistrationForm} from "./auth.js";
+import {useNetwork} from "./network.js";
+import {FieldIcon,PasswordField,SubmitButton,useFieldFeedback,Registration,RegistrationForm} from "./auth.js";
 import {Avatar,ErrorLine,Loading} from "./ui.js";
 
 interface Methods {local:boolean;providers:{id:string;label:string;url:string}[]}
@@ -23,6 +24,8 @@ function save(profiles:UserCard[]){
 }
 
 export function AccountSwitcher({user}:{user:Self}){
+  const feedback=useFieldFeedback();
+  const design=useNetwork();
   const [profiles,setProfiles]=useState(read);
   const [email,setEmail]=useState(""),[password,setPassword]=useState("");
   const [mfa,setMFA]=useState(""),[code,setCode]=useState("");
@@ -40,8 +43,9 @@ export function AccountSwitcher({user}:{user:Self}){
     return()=>window.removeEventListener("storage",changed);
   },[user.id,user.username,user.first_name,user.last_name,user.avatar_url]);
 
-  function clear(){setPassword("");setEmail("");setMFA("");setCode("");setError(null);setCreating(false)}
+  function clear(){feedback.clear();setPassword("");setEmail("");setMFA("");setCode("");setError(null);setCreating(false)}
   function changeMode(){
+    feedback.clear();
     setPassword("");setEmail("");setError(null);setCreating(!creating);
   }
   useLayoutEffect(()=>{
@@ -49,7 +53,7 @@ export function AccountSwitcher({user}:{user:Self}){
     if(!panel?.open)return;
     panel.scrollTop=0;
     panel.querySelector("input")?.focus({preventScroll:true});
-  },[creating]);
+  },[creating,mfa,methods]);
   function open(p?:UserCard){
     clear();select(p);dialog.current?.showModal();
     if(!methods)void withSessionDeadline(signal=>get<Methods>("/auth/providers",signal)).then(show,setError);
@@ -57,15 +61,15 @@ export function AccountSwitcher({user}:{user:Self}){
   function remove(id:number){
     const all=read().filter(x=>x.id!==id);setProfiles(all);save(all);
   }
-  async function submit(registration?:Registration){
+  async function submit(registration?:Registration,fields?:FormData){
     if(busy)return;
     setBusy(true);setError(null);
     try{
       const signIn=async()=>{
         if(registration)await register(registration);
-        else if(mfa)await verify2FA(mfa,code.trim());
+        else if(mfa)await verify2FA(mfa,String(fields?.get("code")??code).trim());
         else{
-          const result=await login(email.trim(),password);setPassword("");
+          const result=await login(String(fields?.get("email")??email).trim(),String(fields?.get("password")??password));setPassword("");
           if(result.mfa_token){setMFA(result.mfa_token);return}
         }
         location.replace("/");
@@ -90,25 +94,38 @@ export function AccountSwitcher({user}:{user:Self}){
       onKeyDown={e=>{if(e.key==="Escape")e.stopPropagation()}}
       onClick={e=>{if((e.target as Element).closest('a[target="_blank"]'))e.stopPropagation()}}
       onCancel={e=>{if(busy)e.preventDefault()}}>
-      <div class="stack">
-        <h2>{creating?"Регистрация":mfa?"Подтверждение входа":profile?"Войти как @"+profile.username:"Войти в другой аккаунт"}</h2>
+      <div class="sn-dialog-body">
+        <div class="sn-dialog-head">
+          <span class="sn-logo" aria-hidden="true">{design.mark}</span>
+          <h2>{creating?"Регистрация":mfa?"Подтверждение входа":profile?"Войти как @"+profile.username:"Войти в другой аккаунт"}</h2>
+          <button type="button" class="sn-dismiss" aria-label="Отмена" disabled={busy} onClick={()=>dialog.current?.close()}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
         {!methods&&!error&&<Loading/>}
         {methods?.local&&creating&&<RegistrationForm onSubmit={submit} busy={busy} error={error}/>}
-        {methods?.local&&!creating&&<form class="stack" onSubmit={e=>{e.preventDefault();void submit()}}>
+        {methods?.local&&!creating&&<form class="auth-form" noValidate onInput={feedback.edit} onSubmit={e=>{
+          e.preventDefault();
+          if(feedback.validate(e.currentTarget))void submit(undefined,new FormData(e.currentTarget));
+        }}>
           {mfa?<label>Код двухфакторной защиты или резервный код
-            <input required autoComplete="one-time-code" value={code} onInput={e=>setCode(e.currentTarget.value)}/>
+            <input {...feedback.attrs("code")} name="code" required autoComplete="one-time-code" value={code} onInput={e=>setCode(e.currentTarget.value)}/>{feedback.note("code")}
           </label>:<>
-            <label>Электронная почта<input type="email" required autoComplete="username" value={email} onInput={e=>setEmail(e.currentTarget.value)}/></label>
-            <label>Пароль<input type="password" required autoComplete="current-password" value={password} onInput={e=>setPassword(e.currentTarget.value)}/></label>
+            <label>Электронная почта<FieldIcon name="mail">
+              <input {...feedback.attrs("email")} name="email" placeholder="name@example.com" type="email" required autoComplete="username" value={email} onInput={e=>setEmail(e.currentTarget.value)}/>
+            </FieldIcon>{feedback.note("email")}</label>
+            <PasswordField feedback={feedback} value={password} onInput={e=>setPassword((e.target as HTMLInputElement).value)}/>
           </>}
-          <button class="primary" disabled={busy}>Войти</button>
+          <SubmitButton label="Войти" busy={busy}/>
         </form>}
-        {methods?.local&&!mfa&&<button type="button" class="ghost" disabled={busy} onClick={changeMode}>
+        {methods?.local&&!mfa&&<button type="button" class="sn-alternate" disabled={busy} onClick={changeMode}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d={creating?"M20 12H4m7-7-7 7 7 7":"M12 4v16M4 12h16"}/>
+          </svg>
           {creating?"Вернуться ко входу":"Создать новый аккаунт"}
         </button>}
         {!creating&&!mfa&&!busy&&methods?.providers.map(p=><a class="primary" data-external key={p.id} href={p.url+"?switch=1"}>{p.label}</a>)}
         {!creating&&<ErrorLine error={error}/>}
-        <button type="button" class="link" disabled={busy} onClick={()=>dialog.current?.close()}>Отмена</button>
       </div>
     </dialog>
   </section>;

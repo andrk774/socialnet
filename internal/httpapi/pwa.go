@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"socialnet/web"
 )
 
 // buildServiceWorker подставляет в web/static/sw.js список файлов оболочки
@@ -18,10 +20,16 @@ func buildServiceWorker(static map[string]staticFile) []byte {
 		return nil
 	}
 	_, bundled := static["/static/app/bundle.js"]
+	_, stylesBundled := static["/static/entry.css"]
 	var assets []string
 	for name := range static {
 		// The bundle contains these modules; avoid downloading them twice.
 		if bundled && name != "/static/app/bundle.js" && strings.HasPrefix(name, "/static/app/") {
+			continue
+		}
+		// Skip the unbundled copies but keep independent styles such as Leaflet.
+		if stylesBundled && strings.HasSuffix(name, ".css") &&
+			strings.Contains(web.EntryStyles, `@import ".`+name+`";`) {
 			continue
 		}
 		// The Arcade catalog owns explicit per-game downloads and removal.

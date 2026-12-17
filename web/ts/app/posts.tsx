@@ -704,11 +704,57 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   useEffect(()=>{if(!id||!["queued","processing"].includes(experience?.caption_status??""))return;let alive=true;let timer:number;const poll=()=>{timer=window.setTimeout(async()=>{try{const data=await get<VideoExperience>(`/videos/${id}/experience`);if(alive){setExperience(data);if(data.caption_status==="ready")setCaptions(data.captions)}}catch{}if(alive)poll()},5000)};poll();return()=>{alive=false;clearTimeout(timer)}},[id,experience?.caption_status]);
   async function retryCaptions(){if(editBusy||!experience)return;setEditBusy(true);setError(null);try{await post(`/videos/${id}/captions/retry`,{});setExperience({...experience,caption_status:"queued",caption_retry:false})}catch(e){setError(e)}finally{setEditBusy(false)}}
   useEffect(()=>{if(!experience?.captions){setCaptionURL("");return;}const url=URL.createObjectURL(new Blob([experience.captions],{type:"text/vtt"}));setCaptionURL(url);return()=>URL.revokeObjectURL(url);},[experience?.captions]);
-  useEffect(()=>{if(switching.current&&ref.current){ref.current.preload="metadata";ref.current.load();}},[quality]);
+  const [mp4Only,setMp4Only]=useState(false);
+  const attempted=useRef(new Set<string>());
+  const waiting=useRef(0);
+  const stopWaiting=()=>window.clearTimeout(waiting.current);
+  useEffect(()=>{
+    attempted.current.clear(); setMp4Only(false); setError(null);
+    return stopWaiting;
+  },[id]);
+  function watchBuffer() {
+    const el=ref.current;
+    if(!el||el.paused||el.ended)return;
+    stopWaiting();
+    const start=el.currentTime;
+    waiting.current=window.setTimeout(()=>{
+      if(!el.paused && !el.ended && el.readyState<3 && el.currentTime===start) recover();
+    },12000);
+  }
+  // Source errors do not bubble. Let the browser try the next <source>
+  // before taking over, and try each actual URL at most once.
+  function recover() {
+    const el=ref.current;
+    if(!el)return;
+    stopWaiting();
+    const failed=el.currentSrc || el.querySelectorAll("source")[el.querySelectorAll("source").length-1]?.src;
+    if(!failed || attempted.current.has(failed))return;
+    attempted.current.add(failed);
+    const sources=experience?.video.mp4_sources??{};
+    const choices=[quality,"360p",...Object.keys(sources),""];
+    const alternative=choices.find(q=>{
+      const url=q?sources[q]:mp4Default;
+      return url && !attempted.current.has(new URL(url,location.href).href);
+    });
+    switching.current??={position:el.currentTime||0,playing:!el.paused||el.error!==null};
+    if(alternative!==undefined) {
+      setMp4Only(true);setQuality(alternative);setError(null);
+      return;
+    }
+    const resume=switching.current;
+    switching.current=null;
+    setError(new VideoFailure(()=>{
+      attempted.current.clear();setError(null);
+      switching.current=resume;
+      if(mp4Only||quality){setMp4Only(false);setQuality("");}
+      else {el.preload="metadata";el.load();}
+    }));
+  }
+  useEffect(()=>{if(switching.current&&ref.current){ref.current.preload="metadata";ref.current.load();}},[quality,mp4Only]);
   function changeQuality(next:string){
     const el=ref.current;if(next===quality||!el)return;
     switching.current??={position:Number.isFinite(el.currentTime)?el.currentTime:0,playing:!el.paused&&!el.ended};
-    setError(null);setQuality(next);
+    stopWaiting();attempted.current.clear();setMp4Only(false);setError(null);setQuality(next);
   }
   function loaded(){
     const el=ref.current;if(!el)return;el.playbackRate=speed;
@@ -722,16 +768,16 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   }
   // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
   // Android — с подстройкой качества под сеть) или MP4 (остальные).
-  const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+  const hls = !mp4Only && !!src && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
   const mp4Default=mp4||experience?.video.mp4_url;
   const mp4Source=quality?(experience?.video.mp4_sources?.[quality]||mp4Default):mp4Default;
   const availableQualities=hls?(experience?.video.qualities??[]):Object.keys(experience?.video.mp4_sources??{}).sort((a,b)=>parseInt(a)-parseInt(b));
   return (
     <figure class="video"><div class="video-stage">
       {hls || mp4Source ? (
-        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new VideoFailure(()=>{setError(null);ref.current?.load()}));}} preload="none" poster={poster} playsInline>
-          {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" />}
-          {mp4Source && <source src={mp4Source} type="video/mp4" />}
+        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={recover} onWaiting={watchBuffer} onPlaying={stopWaiting} preload="none" poster={poster} playsInline>
+          {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" onError={mp4Source?undefined:recover} />}
+          {mp4Source && <source src={mp4Source} type="video/mp4" onError={recover} />}
           {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} onLoad={e=>{const track=e.currentTarget.track;for(const cue of Array.from(track.cues??[]))if(cue instanceof VTTCue&&cue.line==="auto")cue.line=-4}} default/>}
         </video>
       ) : (

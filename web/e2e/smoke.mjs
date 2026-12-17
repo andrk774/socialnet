@@ -241,7 +241,7 @@ const anna = await newUser("anna");
   const g = await (await anna.ctx.browser().newContext({ locale: "ru-RU" })).newPage();
   await g.goto(base + "/");
   const started = g.waitForResponse((r) => r.url().endsWith("/api/v1/auth/qr/start"));
-  await g.getByRole("button", { name: "Вход по QR-коду с телефона" }).click();
+  await g.getByRole("button", { name: "QR-код", exact:true }).click();
   const { url } = await (await started).json();
   await g.locator(".qr-login img[src^='data:image/svg+xml']").waitFor();
   await g.getByText(/Код действует ещё \d+ с\./).waitFor();
@@ -401,7 +401,7 @@ await bob.page.screenshot({ path: `${shots}/08-poll-bookmarks.png`, fullPage: tr
 const pdf = "%PDF-1.4\n% маршрут\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
 await anna.page.goto(base + "/");
 await openComposer(anna.page);
-await anna.page.locator(".composer input[type=file]:not([accept])").setInputFiles({ name: "Маршрут.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) });
+await anna.page.locator(".composer input[type=file][accept*='pdf']").setInputFiles({ name: "Маршрут.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) });
 await anna.page.locator(".composer .doc").getByText("Маршрут").waitFor();
 await openComposer(anna.page);
 await anna.page.getByLabel("Текст записи",{exact:true}).fill("Маршрут на субботу");
@@ -873,7 +873,7 @@ if (clip) {
     p.on("pageerror", (e) => problems.push(`video(${hls}): ${e.message}`));
     await p.goto(base + "/");
     await p.getByLabel("Почта").fill("anna@example.com");
-    await p.getByLabel("Пароль").fill("password-anna");
+    await p.getByLabel("Пароль", {exact:true}).fill("password-anna");
     await p.getByRole("button", { name: "Войти" }).click();
     await openComposer(p);
     await p.goto(base + "/u/anna");
@@ -907,7 +907,7 @@ const mp = await phone.newPage();
 await mp.goto(base + "/");
 await mp.getByRole("button", { name: "Войти" }).first().waitFor();
 await mp.getByLabel("Почта").fill("bob@example.com");
-await mp.getByLabel("Пароль").fill("password-bob");
+await mp.getByLabel("Пароль", {exact:true}).fill("password-bob");
 await mp.getByRole("button", { name: "Войти" }).click();
 await openComposer(mp);
 // что вылезает за экран: так причина видна сразу, даже если шрифты на машине другие
@@ -1014,7 +1014,7 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await p.getByRole('button',{name:'Истории',exact:true}).click();
   await p.getByLabel('Состояние историй').selectOption('archive');
   await p.getByRole('button',{name:'Аудитория',exact:true}).click();
-  await p.getByText('Демография и устройства зрителей пока не собираются. Данных для диаграмм аудитории нет.').waitFor();
+  await p.getByRole('heading',{name:'Зрители историй'}).waitFor(); await p.getByText('За этот период недостаточно данных.',{exact:true}).waitFor();
   await p.goto(base+'/help/comments');
   const commentsDownload=p.waitForEvent('download');
   await p.getByRole('button',{name:'Скачать мои комментарии',exact:true}).click();
@@ -1088,7 +1088,7 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await factor.locator('.backup-codes').waitFor();
   const backup=(await factor.locator('.backup-codes').textContent()).split('\n')[0];
   await factor.getByRole('button',{name:'Я сохранил коды'}).click();
-  await p.getByText('Двухфакторная защита включена',{exact:true}).waitFor();
+  await p.locator('.security-factor').getByText('Двухфакторная защита включена',{exact:true}).waitFor();
   // A 204 has no response stream: fetch resolves before Chromium dispatches
   // loadingFinished. Wait for that event before reloading the document.
   const disabled = p.waitForResponse(r => r.request().method() === 'POST' && r.status() === 204 && new URL(r.url()).pathname === '/api/v1/users/me/2fa/disable');

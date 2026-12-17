@@ -10,7 +10,11 @@ const output=process.env.ADMIN_NOTIFICATION_SCREENSHOTS||'.qa/admin-notification
 async function login(name,path){
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
- await page.goto(base);await page.evaluate(async name=>{const api=await import('/static/app/api.js');await api.login(name+'@example.com','password-'+name);},name);
+ await page.goto(base);
+ await page.locator('.auth-form [name=identifier]').fill(name+'@example.com');
+ await page.locator('.auth-form input[autocomplete=current-password]').fill('password-'+name);
+ await page.getByRole('button',{name:'Войти',exact:true}).click();
+ await page.getByLabel('Меню аккаунта',{exact:true}).waitFor();
  await page.goto(base+path);return page;
 }
 async function inbox(page){return page.evaluate(async()=>{const api=await import('/static/app/api.js');return (await api.get('/notifications')).items;});}

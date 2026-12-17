@@ -47,7 +47,7 @@ import { MusicPage } from "./music.js";
 import { MiniPlayer } from "./miniplayer.js";
 import { PhotosPage } from "./photos.js";
 import { h, Fragment, render } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, logout, onAuthChange, post, refresh, signedIn } from "./api.js";
 import { AuthPage } from "./auth.js";
 import { ChatPage, ConversationsPage, DirectPage } from "./messages.js";
@@ -251,6 +251,18 @@ const navGroups = [
 ];
 // короткие подписи для узкой панели; полные — в aria-label
 const tabs = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
+const dockPaths = {
+    "/": "M3 10.6c0-.9.4-1.8 1.1-2.4l6-5a3 3 0 0 1 3.8 0l6 5a3 3 0 0 1 1.1 2.4V18a3 3 0 0 1-3 3h-3.3v-6a2.7 2.7 0 0 0-5.4 0v6H6a3 3 0 0 1-3-3Z",
+    "/clips": "M9 3h6q5 0 5 5v8q0 5-5 5H9q-5 0-5-5V8q0-5 5-5ZM4 8h16M11 3 8 8m9-5-3 5m-4 3.5v6l5-3Z",
+    "/im": "M21.5 11.7a9.5 9 0 0 1-9.5 9c-1.4 0-2.7-.3-3.9-.8l-5 1.1 1.2-4.2a9.5 9 0 1 1 17.2-5.1ZM8 10h8m-8 4h5",
+    "/notifications": "M5.5 9.5a6.5 6.5 0 0 1 13 0c0 3 1 4.6 2 6a1.6 1.6 0 0 1-1.3 2.5H4.8a1.6 1.6 0 0 1-1.3-2.5c1-1.4 2-3 2-6ZM10 21q2 1.7 4 0",
+    more: "M5 3h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm11 0h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2V5q0-2 2-2ZM5 14h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2v-3q0-2 2-2Zm9 3.5h7M17.5 14v7",
+};
+function DockIcon({ href }) {
+    return h("span", { class: "sn-dock-icon", "aria-hidden": "true" },
+        h("svg", { width: "24", height: "24", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.85", "stroke-linecap": "round", "stroke-linejoin": "round" },
+            h("path", { d: dockPaths[href] })));
+}
 function Shell() {
     const design = useNetwork();
     const path = usePath();
@@ -270,6 +282,32 @@ function Shell() {
     const [notice, setNotice] = useState(0);
     const [unread, setUnread] = useState(0);
     const [more, setMore] = useState(false);
+    const moreButton = useRef(null);
+    const sheet = useRef(null);
+    function closeMore() { setMore(false); moreButton.current?.focus({ preventScroll: true }); }
+    useEffect(() => {
+        if (!more)
+            return;
+        const small = matchMedia("(max-width:760px)");
+        const dismiss = () => setMore(false);
+        const key = (e) => { if (e.key === "Escape") {
+            e.preventDefault();
+            closeMore();
+        } };
+        const outside = (e) => {
+            if (!sheet.current?.contains(e.target) && !moreButton.current?.contains(e.target))
+                dismiss();
+        };
+        document.addEventListener("keydown", key);
+        document.addEventListener("focusin", outside);
+        small.addEventListener("change", dismiss);
+        sheet.current?.focus({ preventScroll: true });
+        return () => {
+            document.removeEventListener("keydown", key);
+            document.removeEventListener("focusin", outside);
+            small.removeEventListener("change", dismiss);
+        };
+    }, [more]);
     const musicActive = ["/music", "/music/artist"].includes(path.split("?")[0]);
     const [player, setPlayer] = useState(null);
     useEffect(() => {
@@ -305,9 +343,9 @@ function Shell() {
         : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
     const groups = allGroups.map(([title, items]) => [title, items.filter(([url]) => !hidden.includes(url) && !blocked(design, url))]);
     const link = (href, label, cls, full) => (h("a", { key: href, href: href, class: cls, "aria-label": full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined, "aria-current": active(href) ? "page" : undefined },
-        h(Icon, { name: navIcon(href) }),
+        cls === "tab" ? h(DockIcon, { href: href }) : h(Icon, { name: navIcon(href) }),
         h("span", null, tr(label)),
-        href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread)));
+        href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread > 99 ? "99+" : unread)));
     return (h("div", { class: "shell" },
         h(CallManager, null),
         h(MangoToast, { count: notice }),
@@ -340,16 +378,25 @@ function Shell() {
                     h("li", null,
                         h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, tr("Выйти")))),
                 h(SidebarFooter, null)),
-            h("nav", { class: "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
+            h("nav", { class: more ? "tabbar open-more" : "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
                 tabs.filter(([url]) => !blocked(design, url)).map(([href, label, full]) => link(href, label, "tab", full)),
-                h("button", { class: more ? "tab active" : "tab", "aria-expanded": more, onClick: () => setMore(!more) }, tr("Ещё"))),
-            more && (h("div", { class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
-                    setMore(false); } },
-                groups.map(([title, items]) => (h("section", { key: title },
-                    h("h2", { class: "nav-title" }, title),
-                    h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
-                h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
-                h(SidebarFooter, null))),
+                h("button", { ref: moreButton, class: more ? "tab active" : "tab", "aria-controls": more ? "sn-more" : undefined, "aria-expanded": more, onClick: () => setMore(!more) },
+                    h(DockIcon, { href: "more" }),
+                    h("span", null, tr("Ещё")))),
+            more && (h(Fragment, null,
+                h("div", { class: "sn-more-shade", "aria-hidden": "true", onClick: closeMore }),
+                h("div", { ref: sheet, id: "sn-more", tabIndex: -1, class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
+                        setMore(false); } },
+                    h("div", { class: "sn-sheet-head" },
+                        h("h2", null, tr("Все разделы")),
+                        h("button", { class: "sn-dismiss", "aria-label": tr("Закрыть меню"), onClick: closeMore },
+                            h("svg", { viewBox: "0 0 24 24", width: "20", height: "20", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
+                                h("path", { d: "m6 6 12 12M18 6 6 18" })))),
+                    groups.map(([title, items]) => (h("section", { key: title },
+                        h("h2", { class: "nav-title" }, title),
+                        h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
+                    h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
+                    h(SidebarFooter, null)))),
             h("main", { class: "content", id: "main", tabIndex: -1 },
                 h(Calendar, { key: user.id, due: true }),
                 !user.email_verified && h(VerifyBanner, { email: user.email }),
@@ -481,6 +528,10 @@ function App() {
         return h(ForgotPasswordPage, null);
     if (state === "loading")
         return h(SessionScreen, null);
+    if (state === "error" && !navigator.onLine && lp !== "/assistant")
+        return h("main", { class: "content offline-only" },
+            h(OfflinePage, null),
+            h("button", { class: "ghost", onClick: () => setAttempt(n => n + 1) }, tr("Повторить")));
     if (state === "error" && failure && lp !== "/offline")
         return h("main", { class: "content" },
             h(MangoStatus, { kind: failure, retry: () => setAttempt(n => n + 1) }));
@@ -491,8 +542,8 @@ function App() {
         return h(Fragment, null,
             h(SessionScreen, { error: true, retry: () => setAttempt(n => n + 1) }),
             lp === "/offline" && h(OfflinePage, null));
-    // без сети войти нельзя, но сохранённые маршруты доступны
-    if (state === "out" && (!navigator.onLine || location.pathname === "/offline"))
+    // A reachable LAN server can return 401 even when the browser reports offline.
+    if (state === "out" && location.pathname === "/offline")
         return h("main", { class: "content offline-only" },
             h(OfflinePage, null),
             h("p", null,

@@ -49,3 +49,14 @@ func TestServiceWorkerBundledShell(t *testing.T) {
 		t.Fatal("duplicate application modules in shell")
 	}
 }
+
+func TestServiceWorkerBundlesApplicationCSS(t *testing.T) {
+	files := loadStatic()
+	output := string(buildServiceWorker(files))
+	if !strings.Contains(output, `"/static/entry.css"`) || !strings.Contains(output, `"/static/vendor/leaflet/leaflet.css"`) {
+		t.Fatal("missing application or map styling")
+	}
+	if strings.Contains(output, `"/static/styles.css"`) || strings.Contains(output, `"/static/mango-ui.css"`) {
+		t.Fatal("duplicate compiled styles")
+	}
+}

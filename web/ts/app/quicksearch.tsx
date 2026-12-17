@@ -67,7 +67,7 @@ export function QuickSearch({user,path}:{user:Self;path:string}) {
       } catch { if(!signal.aborted)setFailed(true) }
       finally { if(!signal.aborted)setLoading(false) }
     }
-    const timer=window.setTimeout(()=>void load(),q?240:0);
+    const timer=window.setTimeout(()=>void load(),q?220:110);
     return ()=>{clearTimeout(timer);controller.abort()};
   },[open,q,enabled]);
   function submit(value:string) {

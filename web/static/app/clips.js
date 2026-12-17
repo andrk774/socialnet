@@ -390,8 +390,20 @@ function Clip({ item, video, active, muted, clipKey }) {
         return () => { valid = false; if (active)
             measure(v, true); v.pause(); document.removeEventListener("visibilitychange", visibility); };
     }, [active]);
+    const [useFile, setUseFile] = useState(false);
+    const resumeAt = useRef(null);
+    function recoverClip() {
+        const v = ref.current;
+        if (v && src === video.hls_url && video.mp4_url && video.mp4_url !== src) {
+            resumeAt.current = v.currentTime;
+            setNote("");
+            setUseFile(true);
+        }
+        else
+            setNote("Не удалось загрузить клип.");
+    }
     const nativeHLS = !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
-    const src = nativeHLS && video.hls_url ? video.hls_url : video.mp4_url;
+    const src = nativeHLS && !useFile && video.hls_url ? video.hls_url : video.mp4_url;
     const own = item.author.id === me()?.id;
     const attached = item.tracks?.[0];
     function toggle() { const v = ref.current; if (!v || !active)
@@ -404,11 +416,20 @@ function Clip({ item, video, active, muted, clipKey }) {
                 viewed.current = true;
                 void post(`/videos/${video.id}/view`).catch(() => { });
             } }, onPause: () => { setPaused(true); if (ref.current)
-                measure(ref.current, true); }, onLoadedMetadata: () => { if (ref.current && Number.isFinite(ref.current.duration))
-                setTotal(ref.current.duration); }, onTimeUpdate: () => { if (ref.current) {
+                measure(ref.current, true); }, onLoadedMetadata: () => {
+                const v = ref.current;
+                if (v && Number.isFinite(v.duration))
+                    setTotal(v.duration);
+                if (v && resumeAt.current !== null) {
+                    v.currentTime = resumeAt.current;
+                    resumeAt.current = null;
+                    if (active && !document.hidden)
+                        void v.play().catch(() => { });
+                }
+            }, onTimeUpdate: () => { if (ref.current) {
                 setProgress(ref.current.currentTime);
                 measure(ref.current);
-            } }, onError: () => setNote("Видео недоступно. Попробуйте открыть публикацию.") }),
+            } }, onError: recoverClip }),
         h("button", { class: `clip-play ${paused ? "is-paused" : ""}`, "aria-label": paused ? "Воспроизвести клип" : "Приостановить клип", onClick: toggle },
             h("span", null,
                 h(Icon, { name: paused ? "play" : "pause" }))),
@@ -431,6 +452,16 @@ function Clip({ item, video, active, muted, clipKey }) {
                 !attached && !(own && video.mp4_url) && h("span", null, "\u0417\u0432\u0443\u043A \u043A\u043B\u0438\u043F\u0430")),
             (note || !src) && h("p", { class: "clip-playback-note", role: "status" },
                 note || "Видео ещё не готово для этого браузера",
+                " ",
+                src && h("button", { type: "button", onClick: () => {
+                        setNote("");
+                        const v = ref.current;
+                        if (!v)
+                            return;
+                        v.load();
+                        if (active)
+                            void v.play().catch(() => setNote("Не удалось загрузить клип."));
+                    } }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C"),
                 " ",
                 h("a", { href: `/p/${item.id}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044E"))),
         h("div", { class: "clip-timeline" },

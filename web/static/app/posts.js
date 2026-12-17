@@ -896,15 +896,79 @@ export function Video({ src, mp4, poster, title, onPlay }) {
         observer.observe(el);
         return () => observer.disconnect();
     }, [captionURL]);
+    const [mp4Only, setMp4Only] = useState(false);
+    const attempted = useRef(new Set());
+    const waiting = useRef(0);
+    const stopWaiting = () => window.clearTimeout(waiting.current);
+    useEffect(() => {
+        attempted.current.clear();
+        setMp4Only(false);
+        setError(null);
+        return stopWaiting;
+    }, [id]);
+    function watchBuffer() {
+        const el = ref.current;
+        if (!el || el.paused || el.ended)
+            return;
+        stopWaiting();
+        const start = el.currentTime;
+        waiting.current = window.setTimeout(() => {
+            if (!el.paused && !el.ended && el.readyState < 3 && el.currentTime === start)
+                recover();
+        }, 12000);
+    }
+    // Source errors do not bubble. Let the browser try the next <source>
+    // before taking over, and try each actual URL at most once.
+    function recover() {
+        const el = ref.current;
+        if (!el)
+            return;
+        stopWaiting();
+        const failed = el.currentSrc || el.querySelectorAll("source")[el.querySelectorAll("source").length - 1]?.src;
+        if (!failed || attempted.current.has(failed))
+            return;
+        attempted.current.add(failed);
+        const sources = experience?.video.mp4_sources ?? {};
+        const choices = [quality, "360p", ...Object.keys(sources), ""];
+        const alternative = choices.find(q => {
+            const url = q ? sources[q] : mp4Default;
+            return url && !attempted.current.has(new URL(url, location.href).href);
+        });
+        switching.current ??= { position: el.currentTime || 0, playing: !el.paused || el.error !== null };
+        if (alternative !== undefined) {
+            setMp4Only(true);
+            setQuality(alternative);
+            setError(null);
+            return;
+        }
+        const resume = switching.current;
+        switching.current = null;
+        setError(new VideoFailure(() => {
+            attempted.current.clear();
+            setError(null);
+            switching.current = resume;
+            if (mp4Only || quality) {
+                setMp4Only(false);
+                setQuality("");
+            }
+            else {
+                el.preload = "metadata";
+                el.load();
+            }
+        }));
+    }
     useEffect(() => { if (switching.current && ref.current) {
         ref.current.preload = "metadata";
         ref.current.load();
-    } }, [quality]);
+    } }, [quality, mp4Only]);
     function changeQuality(next) {
         const el = ref.current;
         if (next === quality || !el)
             return;
         switching.current ??= { position: Number.isFinite(el.currentTime) ? el.currentTime : 0, playing: !el.paused && !el.ended };
+        stopWaiting();
+        attempted.current.clear();
+        setMp4Only(false);
         setError(null);
         setQuality(next);
     }
@@ -938,7 +1002,7 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     }
     // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
     // Android — с подстройкой качества под сеть) или MP4 (остальные).
-    const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+    const hls = !mp4Only && !!src && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
     const mp4Default = mp4 || experience?.video.mp4_url;
     const mp4Source = quality ? (experience?.video.mp4_sources?.[quality] || mp4Default) : mp4Default;
     const availableQualities = hls ? (experience?.video.qualities ?? []) : Object.keys(experience?.video.mp4_sources ?? {}).sort((a, b) => parseInt(a) - parseInt(b));
@@ -1007,9 +1071,9 @@ export function Video({ src, mp4, poster, title, onPlay }) {
     return (h("figure", { class: "video" },
         h("div", { class: "video-stage" },
             hls || mp4Source ? (h("video", { ref: ref, onPlay: () => { setResumed(true); tick.current = performance.now(); onPlay?.(); }, onTimeUpdate: () => progress(), onPause: () => { if (!switching.current)
-                    progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: () => { switching.current = null; setError(new VideoFailure(() => { setError(null); ref.current?.load(); })); }, preload: "none", poster: poster, playsInline: true },
-                hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl" }),
-                mp4Source && h("source", { src: mp4Source, type: "video/mp4" }),
+                    progress(true); }, onEnded: () => progress(true), onLoadedMetadata: loaded, onError: recover, onWaiting: watchBuffer, onPlaying: stopWaiting, preload: "none", poster: poster, playsInline: true },
+                hls && h("source", { src: quality && id ? `/video/${id}/${quality}.m3u8` : src, type: "application/vnd.apple.mpegurl", onError: mp4Source ? undefined : recover }),
+                mp4Source && h("source", { src: mp4Source, type: "video/mp4", onError: recover }),
                 captionURL && h("track", { key: captionURL, kind: "subtitles", label: "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B", src: captionURL, onLoad: placeCaptions, default: true }))) : (h("div", { class: "video-fallback", style: { backgroundImage: `url("${poster}")` } },
                 h("p", null, "\u0412\u0438\u0434\u0435\u043E \u0435\u0449\u0451 \u0433\u043E\u0442\u043E\u0432\u0438\u0442\u0441\u044F \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435 \u0438\u043B\u0438 \u0432 Safari."))),
             (hls || mp4Source) && h(VideoControls, { video: ref, qualities: availableQualities, quality: quality, onQuality: changeQuality, speed: speed, onSpeed: rate => { setSpeed(rate); if (ref.current)

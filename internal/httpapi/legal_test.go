@@ -21,7 +21,7 @@ func TestLegalPages(t *testing.T) {
 	}
 	// реквизиты не заданы — видно, что их надо заполнить
 	code, h, body := get("/legal/privacy")
-	if code != 200 || !strings.Contains(body, "152-ФЗ") || !strings.Contains(body, "[оператор: LEGAL_OPERATOR]") {
+	if code != 200 || !strings.Contains(body, "152-ФЗ") || !strings.Contains(body, "[данные оператора пока не указаны]") {
 		t.Fatalf("privacy: %d %.300s", code, body)
 	}
 	if !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") || strings.Contains(body, "<script") {
@@ -30,17 +30,15 @@ func TestLegalPages(t *testing.T) {
 	srv.cfg.AppURL = "https://social.mangoecosystem.ru/"
 	srv.cfg.LegalEmail = "support@example.test"
 	for _, d := range []string{"terms", "privacy", "consent", "community", "moderation"} {
-		_, _, demo := get("/legal/" + d)
-		if !strings.Contains(demo, "Тестовые реквизиты") || strings.Contains(demo, "LEGAL_") || !strings.Contains(demo, "2026-12-15") {
-			t.Errorf("missing demo disclosure on %s", d)
+		_, _, doc := get("/legal/" + d)
+		for _, placeholder := range []string{"Тестовые реквизиты", "Тестовый оператор", "0000000000", "г. Пример", "LEGAL_"} {
+			if strings.Contains(doc, placeholder) {
+				t.Errorf("unexpected placeholder %q on %s", placeholder, d)
+			}
 		}
 	}
-	_, _, demo := get("/legal/consent")
-	if !strings.Contains(demo, "0000000000") || !strings.Contains(demo, "г. Пример") {
-		t.Error("missing example operator details")
-	}
-	if _, out := newClient(t, ts.URL).do("GET", "/api/v1/legal", "", nil); out["test_operator"] != true || !strings.Contains(out["demo_details"].(string), "0000000000") {
-		t.Error("missing disclosure")
+	if _, out := newClient(t, ts.URL).do("GET", "/api/v1/legal", "", nil); out["test_operator"] != false || out["demo_details"] != "" || out["operator_name"] != "" {
+		t.Error("unconfigured operator must stay empty on production domain")
 	}
 	srv.cfg.LegalOperator = `ИП Иванов <b>И.И.</b>`
 	srv.cfg.LegalEmail = "pd@hike.example"

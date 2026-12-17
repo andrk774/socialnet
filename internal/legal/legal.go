@@ -65,11 +65,11 @@ func (o Operator) replacer() *strings.Replacer {
 		return v
 	}
 	return strings.NewReplacer(
-		"{{operator}}", or(o.Name, "[оператор: LEGAL_OPERATOR]"),
-		"{{inn}}", or(o.INN, "[ИНН: LEGAL_INN]"),
-		"{{address}}", or(o.Address, "[адрес: LEGAL_ADDRESS]"),
-		"{{email}}", or(o.Email, "[почта: LEGAL_EMAIL]"),
-		"{{site}}", or(o.SiteURL, "[адрес сайта: APP_URL]"),
+		"{{operator}}", or(o.Name, "[данные оператора пока не указаны]"),
+		"{{inn}}", or(o.INN, "[не указан]"),
+		"{{address}}", or(o.Address, "[не указан]"),
+		"{{email}}", or(o.Email, "[не указана]"),
+		"{{site}}", or(o.SiteURL, "[адрес сайта не указан]"),
 	)
 }
 
