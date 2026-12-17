@@ -4,7 +4,10 @@ import type { AreaNotice } from "./notices.js";
 // его не украдёт XSS из хранилища), refresh-токен — в HttpOnly-cookie.
 
 export interface UserCard { id: number; username: string; first_name: string; last_name: string; avatar_url: string | null }
+export type MarkEffect = "classic" | "spark" | "glow" | "bubbles" | "off";
+export interface ActionAnimations { heart: MarkEffect; bookmark: MarkEffect; cursor_trail: boolean; revision: number }
 export interface Self extends UserCard {
+  animations?: ActionAnimations;
 	permissions?: string[];
   search_history_enabled?: boolean;
   email: string; email_verified: boolean; status_text: string; city: string; about: string;

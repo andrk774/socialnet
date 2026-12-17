@@ -1,3 +1,4 @@
+import { useCursorTrail } from "./cursortrail.js";
 import { useTVLink } from "./tvremote.js";
 import { useScreenSamples } from "./audience.js";
 import { loadNetwork, useNetwork, NetworkHome, blocked } from "./network.js";
@@ -71,7 +72,7 @@ import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
 import { match, query, usePath } from "./router.js";
-import { loadMe, me, setMe, useMe, isStaff } from "./session.js";
+import { applyAnimations, loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, ErrorToasts, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
 import { GeoSearchPage } from "./geosearch.js";
@@ -267,6 +268,7 @@ function Shell() {
     const design = useNetwork();
     const path = usePath();
     const user = useMe();
+    useCursorTrail(user?.animations?.cursor_trail === true);
     useTVLink(user && !user.consent_required ? user.id : undefined);
     useScreenSamples(user && !user.consent_required ? user.id : undefined);
     useEffect(() => {
@@ -456,6 +458,15 @@ function App() {
     const lp = usePath().split("?")[0];
     useEffect(() => {
         let active = true, restoring = false, generation = 0;
+        const updates = on("action_animations", data => applyAnimations(data.user_id, data.animations));
+        const reconnect = on("realtime_connected", () => {
+            const id = me()?.id;
+            if (id)
+                void get("/users/me/animations")
+                    .then(a => { if (active)
+                    applyAnimations(id, a); })
+                    .catch(() => { });
+        });
         const identify = async () => {
             const run = ++generation;
             setState("loading");
@@ -515,7 +526,7 @@ function App() {
             void restore(); };
         window.addEventListener("online", online);
         void restore();
-        return () => { active = false; ++generation; off(); window.removeEventListener("online", online); };
+        return () => { active = false; ++generation; off(); updates(); reconnect(); window.removeEventListener("online", online); };
     }, [attempt]);
     // ссылки из писем и восстановление пароля — без входа
     if (lp === "/verify-email")

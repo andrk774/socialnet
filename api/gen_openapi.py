@@ -229,6 +229,12 @@ r("DELETE", A + "/sessions/{sid}", "auth", "Завершить сеанс", code
 r("POST", A + "/sessions/revoke-others", "auth", "Завершить все сеансы, кроме текущего", code=204)
 r("GET", A + "/security/events", "auth", "Журнал безопасности", resp=lst(S("SecurityEvent")))
 # --- профиль ---
+effect = enum("classic", "spark", "glow", "bubbles", "off")
+schemas["ActionAnimations"] = obj(heart=effect, bookmark=effect, cursor_trail=bool_, revision=int_)
+schemas["Self"]["properties"]["animations"] = S("ActionAnimations")
+r("GET", A + "/users/me/animations", "users", "Анимации лайков, закладок и курсора", resp=S("ActionAnimations"))
+r("PATCH", A + "/users/me/animations", "users", "Изменить анимации лайков, закладок и курсора",
+  {**obj(**{"heart?": effect, "bookmark?": effect, "cursor_trail?": bool_}), "minProperties": 1, "additionalProperties": False}, S("ActionAnimations"))
 r("GET", A + "/users/me", "users", "Свой профиль", resp=S("Self"))
 r("PATCH", A + "/users/me", "users", "Изменить профиль", obj(**{"first_name?": str_, "last_name?": str_, "status_text?": str_, "city?": str_, "about?": str_}), S("Self"))
 # Insert next to /users/me/privacy

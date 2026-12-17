@@ -95,6 +95,7 @@ export function AccountMenu({ user }) {
             localStorage.setItem("sn-theme", theme);
         }
         catch { /* storage may be unavailable */ }
+        window.dispatchEvent(new Event("sn-theme-change"));
     }, [theme]);
     useEffect(() => { const sync = () => { try {
         const value = localStorage.getItem("sn-theme");

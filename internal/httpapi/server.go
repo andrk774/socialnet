@@ -328,6 +328,8 @@ func (s *Server) Router() http.Handler {
 
 				// профиль и приватность
 				r.Get("/users/me", s.handleMe)
+				r.Get("/users/me/animations", s.handleActionAnimations)
+				r.Patch("/users/me/animations", s.handleActionAnimations)
 				r.Put("/communities/{id}/appearance", s.handleCommunityAppearance)
 				r.Get("/music/preferences", s.handleMusicPreferences)
 				r.Put("/music/preferences/{id}", s.handleMusicPreference)

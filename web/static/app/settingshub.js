@@ -1,3 +1,4 @@
+import { AnimationSettings, ThemePicker } from "./animationsettings.js";
 import { AccountCheck } from "./accountcheck.js";
 import { DigestFields } from "./digest-settings.js";
 import { UsagePreference } from "./audience.js";
@@ -34,6 +35,11 @@ function AppearanceSettings() {
     catch {
         return "system";
     } });
+    useEffect(() => {
+        const sync = () => setTheme(document.documentElement.dataset.theme ?? "system");
+        window.addEventListener("sn-theme-change", sync);
+        return () => window.removeEventListener("sn-theme-change", sync);
+    }, []);
     function changeTheme(value) { setTheme(value); try {
         localStorage.setItem("sn-theme", value);
     }
@@ -50,12 +56,8 @@ function AppearanceSettings() {
         h("div", { class: "settings-row" },
             h("span", null, "\u041C\u0435\u043D\u044E \u0441\u0430\u0439\u0442\u0430"),
             h("button", { class: "link", onClick: () => { setHidden(hiddenSections(me.id)); setError(null); menu.current?.showModal(); } }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043F\u0443\u043D\u043A\u0442\u044B \u043C\u0435\u043D\u044E")),
-        h("label", { class: "settings-row" },
-            h("span", null, "\u0422\u0435\u043C\u0430"),
-            h("select", { value: theme, onChange: e => changeTheme(e.currentTarget.value) },
-                h("option", { value: "system" }, "\u0421\u0438\u0441\u0442\u0435\u043C\u043D\u0430\u044F"),
-                h("option", { value: "light" }, "\u0421\u0432\u0435\u0442\u043B\u0430\u044F"),
-                h("option", { value: "dark" }, "\u0422\u0451\u043C\u043D\u0430\u044F"))),
+        h(ThemePicker, { value: theme, onChange: changeTheme }),
+        h(AnimationSettings, { key: me.id, user: me }),
         h("div", { class: "settings-row" },
             h("span", null, "\u0410\u0434\u0440\u0435\u0441 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B"),
             h("a", { href: `/u/${me.username}` },

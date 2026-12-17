@@ -59,6 +59,10 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
       return route.fulfill({json:{items:[],next_cursor:null}});
     });
     await page.addInitScript(()=>{
+      window.events=[];
+      document.addEventListener('animationstart',event=>{
+        if(event.target.matches('.action-mark'))window.events.push(event.animationName);
+      });
       localStorage.setItem("sn-locale",location.search.includes('en')?"en":"ru");
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>{
         if(window.rejectCopy)throw new Error('cancelled');window.copiedURL=url;
@@ -87,12 +91,6 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
     const bookmark=page.locator('.post-bookmark');
     const marks=[[heart,'sn-heartbeat'],[bookmark,'sn-bookmark']];
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await page.evaluate(()=>{
-      window.events=[];
-      document.addEventListener('animationstart',event=>{
-        if(event.target.matches('.action-mark'))window.events.push(event.animationName);
-      });
-    });
     for(const [button,name] of marks) {
       await button.click();
       await page.waitForFunction(n=>window.events.includes(n),name);
@@ -118,6 +116,30 @@ const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="
       await button.locator('svg:not(.mark-on)').waitFor();
     }
     console.log('PASS heart and bookmark: new actions, reload, removal, reduced motion');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    for(const [revision,heartChoice,bookmarkChoice] of [[1,'bubbles','spark'],[2,'glow','off']]){
+      await page.evaluate(async ({revision,heart,bookmark})=>{
+        const {applyAnimations,setMe,me}=await import('/static/app/session.js');
+        applyAnimations(42,{revision,heart,bookmark,cursor_trail:false});
+        applyAnimations(42,{revision:revision-1,heart:'classic',bookmark:'classic'});
+        applyAnimations(43,{revision:revision+4,heart:'classic',bookmark:'classic'});
+        setMe({id:me().id,username:'viewer'});
+        window.events=[];
+      },{revision,heart:heartChoice,bookmark:bookmarkChoice});
+      for(const [btn,effect] of [[heart,heartChoice],[bookmark,bookmarkChoice]]){
+        await btn.click();
+        const active=btn.locator('svg.mark-on[data-effect="'+effect+'"]');
+        await active.waitFor();
+        if(effect==='bubbles')assert.equal(await active.locator('.mark-bubble').count(),7);
+        if(effect==='spark')assert.equal(await active.locator('.mark-sparks').count(),1);
+        if(effect==='off')assert.equal(await active.evaluate(e=>getComputedStyle(e).animationName),'none');
+        if(effect!=='off')await btn.locator('svg.mark-on:not(.mark-enter)').waitFor();
+        await btn.click();
+        await btn.locator('svg:not(.mark-on)').waitFor();
+      }
+      assert.deepEqual(await page.evaluate(()=>window.events),revision===1?['sn-pop','sn-pop']:['sn-glow']);
+    }
+    console.log('PASS post effects, stale update, account isolation, profile refresh and cleanup');
     const share=page.getByRole('button',{name:'Поделиться',exact:true});
     await share.click();
     await page.getByRole('button',{name:'Закрыть',exact:true}).click();

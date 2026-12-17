@@ -1,3 +1,5 @@
+import { ActionMark } from "./actionmarks.js";
+export { ActionMark };
 import { fileDrop } from "./file-drop.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import {VideoFailure} from "./mango-ui.js";
@@ -46,28 +48,6 @@ function ReactionIcon({ r, custom }: { r: string; custom: Emoji[] }) {
   if (std) return <>{std[1]}</>;
   const e = custom.find((x) => x.reaction === r);
   return e ? <img class="emoji" src={e.url} alt={`:${e.shortcode}:`} title={`:${e.shortcode}:`} width={20} height={20} /> : <>👍</>;
-}
-
-type MarkProps = {kind: "heart" | "bookmark"; item: string | number; active: boolean};
-
-// Only a change on the same item should animate. Opening a saved post or
-// switching clips reuses the component without replaying past interactions.
-export function ActionMark({kind, item, active}: MarkProps) {
-  const icon = useRef<SVGSVGElement>(null);
-  const previous = useRef({item, active});
-  useLayoutEffect(() => {
-    const last = previous.current;
-    icon.current?.classList.toggle("mark-enter", last.item === item && !last.active && active);
-    previous.current = {item, active};
-  }, [item, active]);
-  const path = kind === "heart"
-    ? "M12 21.5C9.4 19.9 1.7 14.5 1.7 8.2C1.7 2.7 8.2 0.6 12 5.5C15.8 0.6 22.3 2.7 22.3 8.2C22.3 14.5 14.6 19.9 12 21.5Z"
-    : "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21Z";
-  return <svg ref={icon} class={`action-mark ${kind}-icon${active ? " mark-on" : ""}`}
-    width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
-    fill={active ? "currentColor" : "none"} stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-    <path d={path}/>
-  </svg>;
 }
 
 function ActionIcon({kind}:{kind:"comment"|"share"}) {

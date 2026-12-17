@@ -7,7 +7,17 @@ const subs = new Set();
 export const me = () => current;
 export const can = (permission) => current?.permissions?.includes(permission) === true;
 export const isStaff = () => !!current?.permissions?.length;
+export function applyAnimations(id, animations) {
+    if (!current || current.id !== id || !animations || animations.revision <= (current.animations?.revision ?? -1))
+        return;
+    current = { ...current, animations };
+    subs.forEach(f => f());
+}
 export function setMe(u) {
+    // Some profile updates return only the basic Self fields.
+    if (u && current?.id === u.id && current.animations && current.animations.revision > (u.animations?.revision ?? -1)) {
+        u = { ...u, animations: current.animations };
+    }
     ++revision;
     current = u;
     if (u)

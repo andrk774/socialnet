@@ -85,6 +85,7 @@ export function AccountMenu({ user }: { user: Self }) {
     if (theme === "system") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("sn-theme", theme); } catch { /* storage may be unavailable */ }
+    window.dispatchEvent(new Event("sn-theme-change"));
   }, [theme]);
   useEffect(()=>{const sync=()=>{try{const value=localStorage.getItem("sn-theme");setTheme(value==="light"||value==="dark"?value:"system");}catch{}};window.addEventListener("sn-theme-change",sync);return()=>window.removeEventListener("sn-theme-change",sync);},[]);
   useEffect(() => {
