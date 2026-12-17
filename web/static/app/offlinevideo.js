@@ -1,3 +1,4 @@
+import { MediaTransfer } from "./loaders.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { fetchBlob, fileSize } from "./api.js";
@@ -5,11 +6,17 @@ import { ErrorLine } from "./ui.js";
 const prefix = "sn-offline-video-";
 const key = (id) => `/offline/video/${encodeURIComponent(id)}`;
 export function VideoDownloads({ video, userId }) {
+    const [progress, setProgress] = useState(null), [transferring, setTransferring] = useState(false), [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false), [saved, setSaved] = useState(false), [error, setError] = useState(null);
     useEffect(() => { let alive = true; setSaved(false); if (typeof caches !== "undefined")
         void caches.open(prefix + userId).then(c => c.match(key(video.id))).then(r => { if (alive)
             setSaved(!!r); }).catch(setError); return () => { alive = false; }; }, [video.id, userId]);
     async function run(offline) {
+        if (busy)
+            return;
+        setProgress(null);
+        setTransferring(!(offline && saved));
+        setNotice("");
         setBusy(true);
         setError(null);
         try {
@@ -24,7 +31,7 @@ export function VideoDownloads({ video, userId }) {
                 const hit = await cache?.match(key(video.id));
                 if (!hit && !video.mp4_url)
                     throw new Error("MP4 ещё не готов. Дождитесь обработки видео.");
-                const blob = hit ? await hit.blob() : await fetchBlob(video.mp4_url);
+                const blob = hit ? await hit.blob() : await fetchBlob(video.mp4_url, true, setProgress);
                 if (!blob.size)
                     throw new Error("Видео пустое.");
                 if (offline) {
@@ -37,6 +44,7 @@ export function VideoDownloads({ video, userId }) {
                     a.href = url;
                     a.download = video.title.replace(/[\\/:*?"<>|]/g, "_") + ".mp4";
                     a.click();
+                    setNotice("Файл передан браузеру");
                     setTimeout(() => URL.revokeObjectURL(url), 60000);
                 }
             }
@@ -52,6 +60,8 @@ export function VideoDownloads({ video, userId }) {
     return h("div", { class: "music-download-actions video-download-actions" },
         h("button", { class: "primary", disabled: busy, onClick: () => run(false) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C MP4"),
         h("button", { class: saved ? "ghost danger" : "ghost", disabled: busy, onClick: () => run(true) }, busy ? "Подождите…" : saved ? "Удалить офлайн" : "Сохранить офлайн"),
+        busy && transferring && h(MediaTransfer, { percent: progress }),
+        notice && !error && h("span", { role: "status", class: "mango-done" }, notice),
         h(ErrorLine, { error: error }));
 }
 export function OfflineVideos({ userId }) {

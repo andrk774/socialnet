@@ -1,3 +1,4 @@
+import { GalleryImage } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
@@ -5,7 +6,7 @@ import { del, fullName, patch, put } from "./api.js";
 import { Avatar, ErrorLine, Time } from "./ui.js";
 import { setMe, useMe } from "./session.js";
 import { PhotoComments } from "./photocomments.js";
-export function LibraryViewer({ photo, index, total, album, onStep, onClose, onChanged }) {
+export function LibraryViewer({ photo, photos, index, total, album, onStep, onClose, onChanged }) {
     const [placePicker, setPlacePicker] = useState(false);
     const me = useMe();
     const dialog = useRef(null);
@@ -48,7 +49,7 @@ export function LibraryViewer({ photo, index, total, album, onStep, onClose, onC
         h("button", { class: "photo-view-close", disabled: busy, "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0444\u043E\u0442\u043E", onClick: () => dialog.current?.close() }, "\u00D7"),
         h("div", { class: "photo-view-media" },
             h("div", { class: "photo-view-image" },
-                h("img", { src: photo.url, alt: photo.description || "Фотография в полном размере" }),
+                h(GalleryImage, { step: busy || editing ? undefined : onStep, photos: photos, index: index, label: photo.description || "Фотография в полном размере" }),
                 h("button", { class: "photo-view-prev", disabled: busy || total < 2, "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0435\u0435 \u0444\u043E\u0442\u043E", onClick: () => onStep(-1) }, "\u2039"),
                 h("button", { class: "photo-view-next", disabled: busy || total < 2, "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0435 \u0444\u043E\u0442\u043E", onClick: () => onStep(1) }, "\u203A")),
             h("footer", { class: "photo-view-footer" },

@@ -1,3 +1,4 @@
+import { GalleryImage } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
@@ -8,7 +9,7 @@ import { setMe, useMe } from "./session.js";
 import { PhotoComments } from "./photocomments.js";
 
 export interface DetailedPhoto extends Photo {created_at:string;description:string;location?:ContentLocation|null}
-export function LibraryViewer({photo,index,total,album,onStep,onClose,onChanged}:{photo:DetailedPhoto;index:number;total:number;album:string;onStep:(n:number)=>void;onClose:()=>void;onChanged:()=>void}) {
+export function LibraryViewer({photo,photos,index,total,album,onStep,onClose,onChanged}:{photo:DetailedPhoto;photos:DetailedPhoto[];index:number;total:number;album:string;onStep:(n:number)=>void;onClose:()=>void;onChanged:()=>void}) {
   const [placePicker,setPlacePicker]=useState(false);
   const me=useMe();const dialog=useRef<HTMLDialogElement>(null);const menu=useRef<HTMLDetailsElement>(null);
   const [editing,setEditing]=useState(false);const [text,setText]=useState(photo.description??"");const [error,setError]=useState<unknown>(null);const [busy,setBusy]=useState(false);const [notice,setNotice]=useState("");
@@ -18,7 +19,7 @@ export function LibraryViewer({photo,index,total,album,onStep,onClose,onChanged}
   async function act(action:()=>Promise<void>){if(busy)return;setBusy(true);setError(null);try{await action();}catch(e){setError(e);}finally{setBusy(false);}}
   return <dialog ref={dialog} class="library-viewer detailed-viewer" aria-label="Просмотр фотографии" onClose={onClose} onCancel={e=>{if(busy)e.preventDefault();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)dialog.current?.close();}} onKeyDown={e=>{if((e.target as HTMLElement).closest("input,textarea,select")||busy)return;if(e.key==="ArrowRight"){e.preventDefault();onStep(1);}if(e.key==="ArrowLeft"){e.preventDefault();onStep(-1);}}}>
     <button class="photo-view-close" disabled={busy} aria-label="Закрыть фото" onClick={()=>dialog.current?.close()}>×</button>
-    <div class="photo-view-media"><div class="photo-view-image"><img src={photo.url} alt={photo.description||"Фотография в полном размере"}/><button class="photo-view-prev" disabled={busy||total<2} aria-label="Предыдущее фото" onClick={()=>onStep(-1)}>‹</button><button class="photo-view-next" disabled={busy||total<2} aria-label="Следующее фото" onClick={()=>onStep(1)}>›</button></div>
+    <div class="photo-view-media"><div class="photo-view-image"><GalleryImage step={busy||editing?undefined:onStep} photos={photos} index={index} label={photo.description||"Фотография в полном размере"}/><button class="photo-view-prev" disabled={busy||total<2} aria-label="Предыдущее фото" onClick={()=>onStep(-1)}>‹</button><button class="photo-view-next" disabled={busy||total<2} aria-label="Следующее фото" onClick={()=>onStep(1)}>›</button></div>
       <footer class="photo-view-footer"><span>{album} <small>{index+1} из {total}</small></span><button disabled={busy} onClick={()=>void act(async()=>{await navigator.clipboard.writeText(new URL(photo.url,location.origin).href);setNotice("Ссылка на оригинал скопирована.");})}>Поделиться</button><button disabled={busy} onClick={()=>{if(confirm("Удалить фотографию? Она также исчезнет из записей и сообщений; если это аватар, он будет сброшен."))void act(async()=>{await del(`/media/${photo.id}`);if(me?.avatar_url?.includes(photo.id))setMe({...me,avatar_url:null});onChanged();onClose();});}}>Удалить</button>
       <details ref={menu} class="photo-view-menu"><summary>Ещё ⌄</summary><div><button disabled={busy} onClick={()=>void act(async()=>{setMe(await put<Self>("/users/me/avatar",{media_id:photo.id}));setNotice("Фотография профиля обновлена.");if(menu.current)menu.current.open=false;})}>Сделать фотографией профиля</button><a href={photo.url} target="_blank" rel="noopener noreferrer">Открыть оригинал</a></div></details></footer>
     </div>

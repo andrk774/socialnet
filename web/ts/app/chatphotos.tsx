@@ -1,3 +1,4 @@
+import { GalleryImage } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Attachment, Message, UserCard, fullName } from "./api.js";
@@ -39,7 +40,7 @@ function ChatPhotoViewer({ photos, message, sender, onReply, initialIndex, close
     <button type="button" class="photo-view-close" aria-label="Закрыть просмотр" onClick={close} autoFocus>×</button>
     <div class="photo-view-media">
       <div class={`photo-view-image${zoom ? " is-zoomed" : ""}`}>
-        {failed ? <div class="chat-photo-error" role="alert"><p>Не удалось загрузить фотографию.</p><button type="button" onClick={() => { setAttempt(n => n + 1); setFailed(false); }}>Повторить загрузку</button></div> : <img key={`${photos[index].id}-${attempt}`} src={photos[index].url} alt={`Фотография ${index + 1} из ${photos.length}`} onError={() => setFailed(true)} />}
+        {failed ? <div class="chat-photo-error" role="alert"><p>Не удалось загрузить фотографию.</p><button type="button" onClick={() => { setAttempt(n => n + 1); setFailed(false); }}>Повторить загрузку</button></div> : <GalleryImage step={move} key={attempt} photos={photos} index={index} zoom={zoom} label={`Фотография ${index + 1} из ${photos.length}`} failed={()=>setFailed(true)}/>}
         {photos.length > 1 && <><button type="button" class="photo-view-prev" aria-label="Предыдущая фотография" onClick={() => move(-1)}>‹</button><button type="button" class="photo-view-next" aria-label="Следующая фотография" onClick={() => move(1)}>›</button></>}
       </div>
       <footer class="photo-view-footer"><span aria-live="polite">Фото из переписки · {index + 1} из {photos.length}</span>

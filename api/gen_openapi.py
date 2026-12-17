@@ -230,11 +230,15 @@ r("POST", A + "/sessions/revoke-others", "auth", "Завершить все се
 r("GET", A + "/security/events", "auth", "Журнал безопасности", resp=lst(S("SecurityEvent")))
 # --- профиль ---
 effect = enum("classic", "spark", "glow", "bubbles", "off")
-schemas["ActionAnimations"] = obj(heart=effect, bookmark=effect, cursor_trail=bool_, revision=int_)
+loader_style = enum("ring", "bar", "wave", "dots", "off")
+cursor_style = enum("glow", "spark", "bubbles", "ribbons")
+animation_fields = dict(heart=effect, bookmark=effect, cursor_trail=bool_, cursor_style=cursor_style, page_loader=loader_style, download=loader_style,
+                        carousel=enum("slide", "coverflow", "fade", "off"), cart=enum("fly", "pulse", "off"))
+schemas["ActionAnimations"] = obj(**animation_fields, revision=int_)
 schemas["Self"]["properties"]["animations"] = S("ActionAnimations")
-r("GET", A + "/users/me/animations", "users", "Анимации лайков, закладок и курсора", resp=S("ActionAnimations"))
-r("PATCH", A + "/users/me/animations", "users", "Изменить анимации лайков, закладок и курсора",
-  {**obj(**{"heart?": effect, "bookmark?": effect, "cursor_trail?": bool_}), "minProperties": 1, "additionalProperties": False}, S("ActionAnimations"))
+r("GET", A + "/users/me/animations", "users", "Анимации интерфейса и индикаторы загрузки", resp=S("ActionAnimations"))
+r("PATCH", A + "/users/me/animations", "users", "Изменить анимации интерфейса и индикаторы загрузки",
+  {**obj(**{field+"?": value for field,value in animation_fields.items()}), "minProperties": 1, "additionalProperties": False}, S("ActionAnimations"))
 r("GET", A + "/users/me", "users", "Свой профиль", resp=S("Self"))
 r("PATCH", A + "/users/me", "users", "Изменить профиль", obj(**{"first_name?": str_, "last_name?": str_, "status_text?": str_, "city?": str_, "about?": str_}), S("Self"))
 # Insert next to /users/me/privacy

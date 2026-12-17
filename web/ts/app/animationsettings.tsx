@@ -1,6 +1,9 @@
+import { Loader } from "./loaders.js";
+import { animateCart, enterPhoto } from "./gallerymotion.js";
+import { previewTrail } from "./cursortrail.js";
 import { h } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { ActionAnimations, MarkEffect, Self, patch } from "./api.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { ActionAnimations, CursorStyle, defaultAnimations, MarkEffect, Self, patch } from "./api.js";
 import { MarkIcon, MarkKind } from "./actionmarks.js";
 import { useLocale } from "./i18n.js";
 import { applyAnimations } from "./session.js";
@@ -59,38 +62,111 @@ function EffectPicker({kind,value,choose,busy}:{
   </div>;
 }
 
+const loaderLabels = {
+  ring:["Кольцо","Ring"],bar:["Полоса","Bar"],wave:["Волна","Wave"],dots:["Точки","Dots"],off:["Без анимации","No animation"]
+};
+const panelLabels = {
+  page_loader:["Загрузка страниц","Page loading"], download:["Скачивание","Downloads"],
+  carousel:["Карусель фото","Photo carousel"],cart:["Корзина в Маркете","Shopping cart"]
+};
+const panelOptions = {
+  page_loader:loaderLabels,download:loaderLabels,
+  carousel:{slide:["Сдвиг","Slide"],coverflow:["3D-карусель","3D carousel"],fade:["Плавная смена","Fade"],off:loaderLabels.off},
+  cart:{fly:["Перелёт","Fly to cart"],pulse:["Пульс","Pulse"],off:loaderLabels.off}
+};
+const trails = {glow:["Свечение","Glow"],spark:["Искры","Sparks"],bubbles:["Пузырьки","Bubbles"],ribbons:["Ленты","Ribbons"]};
+type Panel=keyof typeof panelLabels;
+const panels=Object.keys(panelLabels) as Panel[];
+const fields=(Object.keys(defaultAnimations) as (keyof ActionAnimations)[]).filter((key):key is keyof Choices=>key!=="revision");
+
+function MotionPanel({kind,values,busy,choose}:{
+  kind:Panel;values:ActionAnimations;busy:boolean;choose:(value:string)=>void;
+}) {
+  const language=useLocale()==="en"?1:0;
+  const title=panelLabels[kind][language];
+  const value=values[kind];
+  const [take,replay]=useState(0);
+  const [percent,setPercent]=useState(64);
+  const photo=useRef<HTMLSpanElement>(null);
+  const source=useRef<HTMLSpanElement>(null);
+  const target=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    if (!take || value==="off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (kind==="carousel" && photo.current) enterPhoto(photo.current,values.carousel,take%2?1:-1);
+    if (kind==="cart" && source.current && target.current) animateCart(source.current,target.current,values.cart);
+    if (kind==="download") {
+      const start=performance.now();
+      const timer=window.setInterval(()=>{
+        const next=Math.min(100,Math.round((performance.now()-start)/14));
+        setPercent(next);
+        if(next===100)clearInterval(timer);
+      },36);
+      return ()=>clearInterval(timer);
+    }
+    return undefined;
+  },[take,kind,value]);
+  return <div class="motion-panel" data-panel={kind}>
+    <label for={`motion-${kind}`}>{title}</label>
+    <button type="button" class="motion-demo" aria-label={(language?"Preview · ":"Посмотреть · ")+title}
+      onClick={()=>replay(n=>n+1)} disabled={value==="off"}>
+      {kind==="page_loader" && <span class="sn-page-loading" key={take}><Loader style={values.page_loader}/>{language?"Loading…":"Загрузка…"}</span>}
+      {kind==="download" && <span class="motion-file"><Loader style={values.download} percent={percent}/>{percent}%</span>}
+      {kind==="carousel" && <span class="motion-landscapes" data-style={value} aria-hidden="true">
+        <span/><span ref={photo} key={take} data-scene={take%3}/><span/>
+      </span>}
+      {kind==="cart" && <span class="motion-basket" aria-hidden="true">
+        <span ref={source}>+1</span>
+        <span ref={target}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="M2 4h3l3 12h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>
+      </span>}
+    </button>
+    <select id={`motion-${kind}`} value={value} disabled={busy} onChange={e=>{choose(e.currentTarget.value);replay(n=>n+1);}}>
+      {Object.entries(panelOptions[kind]).map(([id,labels])=><option key={id} value={id}>{labels[language]}</option>)}
+    </select>
+  </div>;
+}
+
+function TrailChoices({value,busy,choose}:{value:CursorStyle;busy:boolean;choose:(value:CursorStyle)=>void}) {
+  const language=useLocale()==="en"?1:0;
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const [take,replay]=useState(0);
+  useEffect(()=>{
+    if(canvas.current)return previewTrail(canvas.current,value,take>0&&!matchMedia("(prefers-reduced-motion: reduce)").matches);
+    return undefined;
+  },[take,value]);
+  return <div class="trail-choices">
+    <button type="button" class="trail-preview" aria-label={language?"Preview cursor trail":"Посмотреть след курсора"} onClick={()=>replay(n=>n+1)}>
+      <canvas ref={canvas} width="568" height="148" aria-hidden="true"/>
+    </button>
+    <div role="group" aria-label={language?"Cursor trail style":"Стиль следа курсора"}>
+      {(Object.keys(trails) as CursorStyle[]).map(style=>
+        <button type="button" key={style} data-trail={style} disabled={busy} aria-pressed={value===style}
+          onClick={()=>{choose(style);replay(n=>n+1);}}>{trails[style][language]}</button>)}
+    </div>
+  </div>;
+}
+
 export function AnimationSettings({user}:{user:Self}) {
   const en = useLocale()==="en";
   const [draft, edit] = useState<Choices>({});
   const [status,setStatus] = useState<"idle"|"busy"|"saved"|"error">("idle");
-  const saved = user.animations ?? {heart:"classic",bookmark:"classic",cursor_trail:false,revision:0};
+  const saved = {...defaultAnimations,...user.animations};
   const kinds:MarkKind[] = ["heart","bookmark"];
-  const changes:Choices = {};
-  for (const kind of kinds) {
-    if (draft[kind] && draft[kind]!==saved[kind]) changes[kind]=draft[kind];
-  }
-  const trail = draft.cursor_trail ?? saved.cursor_trail;
-  if (trail!==saved.cursor_trail) changes.cursor_trail=trail;
-  // When another device saves our draft value, stop treating it as a local edit.
-  // Later updates to that same field must still apply.
+  const changes=Object.fromEntries(fields.filter(key=>draft[key]!==undefined && draft[key]!==saved[key]).map(key=>[key,draft[key]])) as Choices;
+  const values={...saved,...changes};
+  const trail=values.cursor_trail;
+  // A remote save can satisfy a pending edit. Release that field for subsequent updates.
   useEffect(()=>{
     edit(current=>{
       const next={...current};
-      if (next.heart===saved.heart) delete next.heart;
-      if (next.bookmark===saved.bookmark) delete next.bookmark;
-      if (next.cursor_trail===saved.cursor_trail) delete next.cursor_trail;
+      for(const key of fields) if (next[key]===saved[key]) delete next[key];
       return Object.keys(next).length===Object.keys(current).length ? current : next;
     });
   },[saved.revision]);
   const dirty=Object.keys(changes).length>0;
   const busy=status==="busy";
-  function choose(kind:MarkKind,effect:MarkEffect) {
+  function choose<K extends keyof Choices>(kind:K,value:ActionAnimations[K]) {
     setStatus("idle");
-    edit({...changes,[kind]:effect===saved[kind] ? undefined : effect});
-  }
-  function toggleTrail() {
-    setStatus("idle");
-    edit({...changes, cursor_trail: trail===saved.cursor_trail ? !trail : undefined});
+    edit({...changes,[kind]:value===saved[kind]?undefined:value});
   }
   async function save() {
     if (!dirty || busy) return;
@@ -107,11 +183,15 @@ export function AnimationSettings({user}:{user:Self}) {
 
   return <div class="animation-settings" aria-labelledby="effects-title" role="region">
     <h2 id="effects-title">{en?"Animations":"Анимации"}</h2>
-    <p class="motion-hint">{en?"Tap an effect to preview it. Tap the icon to play it again.":"Нажмите на эффект, чтобы увидеть его. Для повтора нажмите на значок."}</p>
+    <p class="motion-hint">{en?"Choose an effect, then tap its preview to replay.":"Выберите эффект. Чтобы повторить, нажмите на пример."}</p>
     <p class="motion-reduced">{en?"Your device has reduced motion enabled. You can still save effects.":"На устройстве включено уменьшение движения. Эффекты можно выбрать и сохранить."}</p>
     <div class="effect-grid">
       {kinds.map(kind => <EffectPicker key={kind} kind={kind} value={changes[kind]??saved[kind]} busy={busy}
         choose={value=>choose(kind,value)}/>)}
+    </div>
+    <div class="motion-panels">
+      {panels.map(kind=><MotionPanel key={kind} kind={kind} values={values} busy={busy}
+        choose={value=>choose(kind,value as ActionAnimations[Panel])}/>)}
     </div>
     <div class="trail-setting" data-on={String(trail)}>
       <svg viewBox="0 0 58 42" width="54" height="42" aria-hidden="true" fill="none" stroke-linecap="round">
@@ -120,14 +200,15 @@ export function AnimationSettings({user}:{user:Self}) {
         <path d="M40 6l16 8-7 2-3 7Z" fill="var(--ink)" stroke="var(--surface)" stroke-width="1.6" stroke-linejoin="round"/>
       </svg>
       <div>
-        <strong id="trail-label">{en?"Glowing cursor trail":"Светящийся след курсора"}</strong>
+        <strong id="trail-label">{en?"Cursor trail":"След курсора"}</strong>
         <span id="trail-note">{en?"On computers with a mouse or trackpad":"На компьютере с мышью или трекпадом"}</span>
       </div>
       <button type="button" role="switch" aria-checked={trail} aria-labelledby="trail-label" aria-describedby="trail-note"
-        disabled={busy} onClick={toggleTrail}>
+        disabled={busy} onClick={()=>choose("cursor_trail",!trail)}>
         <span aria-hidden="true"/>
       </button>
     </div>
+    {trail && <TrailChoices value={values.cursor_style} busy={busy} choose={style=>choose("cursor_style",style)}/>}
     <div class="effect-footer">
       <span role="status">{status==="saved" ? (en?"Saved to your account":"Сохранено в аккаунте")
         : (en?"Applies on all your devices":"Для всех ваших устройств")}</span>

@@ -1,3 +1,4 @@
+import { GalleryImage } from "./gallerymotion.js";
 import { ActionMark } from "./actionmarks.js";
 export { ActionMark };
 import { fileDrop } from "./file-drop.js";
@@ -768,7 +769,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
                     h("path", { d: "M5 5L19 19M5 19L19 5" }))),
             h("div", { class: "photo-stage" },
                 h("div", { class: "photo-image-wrap" },
-                    h("img", { key: p.photos[index].id, src: p.photos[index].url, alt: `Фотография ${index + 1} из ${p.photos.length}` }),
+                    h(GalleryImage, { step: move, photos: p.photos, index: index, label: `Фотография ${index + 1} из ${p.photos.length}` }),
                     p.photos.length > 1 && h(Fragment, null,
                         h("button", { class: "photo-prev", "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", onClick: () => move(-1) }, "\u2039"),
                         h("button", { class: "photo-next", "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", onClick: () => move(1) }, "\u203A"))),

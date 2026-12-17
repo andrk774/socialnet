@@ -1,3 +1,4 @@
+import { GalleryImage } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fullName } from "./api.js";
@@ -41,7 +42,7 @@ function ChatPhotoViewer({ photos, message, sender, onReply, initialIndex, close
             h("div", { class: `photo-view-image${zoom ? " is-zoomed" : ""}` },
                 failed ? h("div", { class: "chat-photo-error", role: "alert" },
                     h("p", null, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044E."),
-                    h("button", { type: "button", onClick: () => { setAttempt(n => n + 1); setFailed(false); } }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443")) : h("img", { key: `${photos[index].id}-${attempt}`, src: photos[index].url, alt: `Фотография ${index + 1} из ${photos.length}`, onError: () => setFailed(true) }),
+                    h("button", { type: "button", onClick: () => { setAttempt(n => n + 1); setFailed(false); } }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443")) : h(GalleryImage, { step: move, key: attempt, photos: photos, index: index, zoom: zoom, label: `Фотография ${index + 1} из ${photos.length}`, failed: () => setFailed(true) }),
                 photos.length > 1 && h(Fragment, null,
                     h("button", { type: "button", class: "photo-view-prev", "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", onClick: () => move(-1) }, "\u2039"),
                     h("button", { type: "button", class: "photo-view-next", "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", onClick: () => move(1) }, "\u203A"))),

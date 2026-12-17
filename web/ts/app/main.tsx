@@ -1,3 +1,4 @@
+import { DownloadTray } from "./loaders.js";
 import { useCursorTrail } from "./cursortrail.js";
 import {useTVLink} from "./tvremote.js";
 import { useScreenSamples } from "./audience.js";
@@ -194,7 +195,7 @@ function Shell() {
   const design=useNetwork();
   const path = usePath();
   const user = useMe();
-  useCursorTrail(user?.animations?.cursor_trail === true);
+  useCursorTrail(user?.animations?.cursor_trail === true,user?.animations?.cursor_style);
   useTVLink(user && !user.consent_required ? user.id : undefined);
   useScreenSamples(user && !user.consent_required ? user.id : undefined);
   useEffect(() => {
@@ -315,6 +316,7 @@ function Shell() {
         {(path==="/"||path.startsWith("/?"))&&<NetworkHome design={design}/>}
         {blocked(design,path)?<section class="music-panel"><h1>Раздел отключён</h1><a href="/">Перейти в ленту</a></section>:routes(path, () => setUnread(0), user.id)}
       </main>
+      <DownloadTray key={user.id} style={user.animations?.download}/>
       <QuickChats key={user.id} path={path}/>
       {(path === "/" || path.startsWith("/?")) && <FeedAside />}
       </div>

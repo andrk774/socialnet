@@ -13,11 +13,11 @@ func TestActionAnimations(t *testing.T) {
 	if code, _ := a.do("GET", path, "", nil); code != 401 {
 		t.Fatalf("anonymous GET: %d", code)
 	}
-	initial := map[string]any{"heart": "classic", "bookmark": "classic", "cursor_trail": false, "revision": float64(0)}
+	initial := map[string]any{"heart": "classic", "bookmark": "classic", "cursor_trail": false, "cursor_style": "glow", "page_loader": "ring", "download": "ring", "carousel": "slide", "cart": "fly", "revision": float64(0)}
 	if got := a.req("GET", p("/users/me"), nil, 200)["animations"]; !reflect.DeepEqual(got, initial) {
 		t.Fatalf("initial: %v", got)
 	}
-	for _, body := range []map[string]any{{}, {"heart": "rainbow"}, {"bookmark": "invalid", "heart": "off"}, {"heart": nil}} {
+	for _, body := range []map[string]any{{}, {"heart": "rainbow"}, {"bookmark": "invalid", "heart": "off"}, {"heart": nil}, {"cursor_style": "dots"}, {"page_loader": "ribbons"}, {"download": "fast"}, {"carousel": "fly"}, {"cart": "fade"}} {
 		a.req("PATCH", path, body, 422)
 	}
 	a.req("PATCH", path, map[string]any{"user_id": b.ID, "bookmark": "off"}, 400)
@@ -47,6 +47,14 @@ func TestActionAnimations(t *testing.T) {
 	}
 	if got := a.req("PATCH", path, map[string]any{"cursor_trail": false}, 200); got["heart"] != "glow" || got["bookmark"] != "off" || got["cursor_trail"] != false {
 		t.Fatalf("turn off trail: %v", got)
+	}
+	extra := a.req("PATCH", path, map[string]any{"cursor_style": "ribbons", "page_loader": "wave", "download": "bar", "carousel": "coverflow", "cart": "pulse"}, 200)
+	if extra["heart"] != "glow" || extra["bookmark"] != "off" || extra["cursor_trail"] != false {
+		t.Fatalf("previous preferences: %v", extra)
+	}
+	a.req("PATCH", path, map[string]any{"cursor_trail": true}, 200)
+	if got := a.req("GET", p("/users/me"), nil, 200)["animations"].(map[string]any); got["cursor_style"] != "ribbons" || got["page_loader"] != "wave" || got["carousel"] != "coverflow" || got["cart"] != "pulse" || got["download"] != "bar" || got["cursor_trail"] != true {
+		t.Fatalf("legacy client: %v", got)
 	}
 }
 

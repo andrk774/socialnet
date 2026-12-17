@@ -1,3 +1,4 @@
+import { MediaTransfer } from "./loaders.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { fetchBlob, fileSize } from "./api.js";
@@ -6,21 +7,22 @@ interface Clip {id:string;title:string;mp4_url?:string}
 const prefix="sn-offline-video-";
 const key=(id:string)=>`/offline/video/${encodeURIComponent(id)}`;
 export function VideoDownloads({video,userId}:{video:Clip;userId:number}) {
+ const [progress,setProgress]=useState<number|null>(null),[transferring,setTransferring]=useState(false),[notice,setNotice]=useState("");
  const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[error,setError]=useState<unknown>(null);
  useEffect(()=>{let alive=true;setSaved(false);if(typeof caches!=="undefined")void caches.open(prefix+userId).then(c=>c.match(key(video.id))).then(r=>{if(alive)setSaved(!!r);}).catch(setError);return()=>{alive=false};},[video.id,userId]);
- async function run(offline:boolean){setBusy(true);setError(null);try{
+ async function run(offline:boolean){if(busy)return;setProgress(null);setTransferring(!(offline&&saved));setNotice("");setBusy(true);setError(null);try{
   const cache=typeof caches!=="undefined"?await caches.open(prefix+userId):null;
   if(offline&&!cache)throw new Error("Для офлайн-сохранения нужен HTTPS или localhost.");
   if(offline&&saved){await cache!.delete(key(video.id));setSaved(false);}else{
    const hit=await cache?.match(key(video.id));
    if(!hit&&!video.mp4_url)throw new Error("MP4 ещё не готов. Дождитесь обработки видео.");
-   const blob=hit?await hit.blob():await fetchBlob(video.mp4_url!);
+   const blob=hit?await hit.blob():await fetchBlob(video.mp4_url!,true,setProgress);
    if(!blob.size)throw new Error("Видео пустое.");
-   if(offline){await cache!.put(key(video.id),new Response(blob,{headers:{"Content-Type":"video/mp4","X-Video":encodeURIComponent(JSON.stringify(video))}}));setSaved(true);}else{const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=video.title.replace(/[\\/:*?"<>|]/g,"_")+".mp4";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+   if(offline){await cache!.put(key(video.id),new Response(blob,{headers:{"Content-Type":"video/mp4","X-Video":encodeURIComponent(JSON.stringify(video))}}));setSaved(true);}else{const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=video.title.replace(/[\\/:*?"<>|]/g,"_")+".mp4";a.click();setNotice("Файл передан браузеру");setTimeout(()=>URL.revokeObjectURL(url),60000);}
   }
   window.dispatchEvent(new Event("offline-video-change"));
  }catch(e){setError(e);}finally{setBusy(false);}}
- return <div class="music-download-actions video-download-actions"><button class="primary" disabled={busy} onClick={()=>run(false)}>Скачать MP4</button><button class={saved?"ghost danger":"ghost"} disabled={busy} onClick={()=>run(true)}>{busy?"Подождите…":saved?"Удалить офлайн":"Сохранить офлайн"}</button><ErrorLine error={error}/></div>;
+ return <div class="music-download-actions video-download-actions"><button class="primary" disabled={busy} onClick={()=>run(false)}>Скачать MP4</button><button class={saved?"ghost danger":"ghost"} disabled={busy} onClick={()=>run(true)}>{busy?"Подождите…":saved?"Удалить офлайн":"Сохранить офлайн"}</button>{busy&&transferring&&<MediaTransfer percent={progress}/>}{notice&&!error&&<span role="status" class="mango-done">{notice}</span>}<ErrorLine error={error}/></div>;
 }
 export function OfflineVideos({userId}:{userId:number}){
  const [items,setItems]=useState<{clip:Clip;user:number;size:number}[]>([]),[playing,setPlaying]=useState<{url:string;title:string}|null>(null),[error,setError]=useState<unknown>(null);

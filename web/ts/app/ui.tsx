@@ -1,3 +1,5 @@
+import { Loader } from "./loaders.js";
+import { useMe } from "./session.js";
 import {MangoStatus, screenFor, VideoFailure} from "./mango-ui.js";
 import { tr, translate, useLocale } from "./i18n.js";
 import { h, Fragment, ComponentChildren } from "../vendor/preact/index.js";
@@ -175,7 +177,7 @@ export function Empty({ children }: { children: ComponentChildren }) {
 }
 
 export function Loading() {
-  return <p class="loading" aria-live="polite">{tr("Загрузка…")}</p>;
+  return <p class="loading sn-page-loading" aria-live="polite"><Loader style={useMe()?.animations?.page_loader}/>{tr("Загрузка…")}</p>;
 }
 
 export const duration = (s: number) => {

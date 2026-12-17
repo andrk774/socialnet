@@ -7,10 +7,30 @@ const subs = new Set();
 export const me = () => current;
 export const can = (permission) => current?.permissions?.includes(permission) === true;
 export const isStaff = () => !!current?.permissions?.length;
+// Before session recovery we know only the last local owner's loader.
+export function startupLoader() {
+    try {
+        const owner = localStorage.getItem("sn-offline-owner");
+        const style = owner && localStorage.getItem("sn-page-loader-" + owner);
+        if (style === "wave" || style === "bar" || style === "dots" || style === "off")
+            return style;
+    }
+    catch { }
+    return "ring";
+}
+function rememberLoader(user) {
+    if (!user.animations?.page_loader)
+        return;
+    try {
+        localStorage.setItem("sn-page-loader-" + user.id, user.animations.page_loader);
+    }
+    catch { }
+}
 export function applyAnimations(id, animations) {
     if (!current || current.id !== id || !animations || animations.revision <= (current.animations?.revision ?? -1))
         return;
     current = { ...current, animations };
+    rememberLoader(current);
     subs.forEach(f => f());
 }
 export function setMe(u) {
@@ -20,6 +40,8 @@ export function setMe(u) {
     }
     ++revision;
     current = u;
+    if (u)
+        rememberLoader(u);
     if (u)
         try {
             localStorage.setItem("sn-offline-owner", String(u.id));

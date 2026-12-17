@@ -5,7 +5,17 @@ import type { AreaNotice } from "./notices.js";
 
 export interface UserCard { id: number; username: string; first_name: string; last_name: string; avatar_url: string | null }
 export type MarkEffect = "classic" | "spark" | "glow" | "bubbles" | "off";
-export interface ActionAnimations { heart: MarkEffect; bookmark: MarkEffect; cursor_trail: boolean; revision: number }
+export type CarouselStyle = "slide" | "coverflow" | "fade" | "off";
+export type CartStyle = "fly" | "pulse" | "off";
+export type CursorStyle = "glow" | "spark" | "bubbles" | "ribbons";
+export type LoaderStyle = "ring" | "bar" | "wave" | "dots" | "off";
+export interface ActionAnimations {
+  heart: MarkEffect; bookmark: MarkEffect; cursor_trail: boolean; cursor_style: CursorStyle;
+  page_loader: LoaderStyle; download: LoaderStyle; carousel: CarouselStyle; cart: CartStyle; revision: number;
+}
+export const defaultAnimations: ActionAnimations = {
+  heart:"classic", bookmark:"classic", cursor_trail:false, cursor_style:"glow", page_loader:"ring", download:"ring", carousel:"slide", cart:"fly", revision:0
+};
 export interface Self extends UserCard {
   animations?: ActionAnimations;
 	permissions?: string[];
@@ -252,7 +262,8 @@ export async function fetchBlob(path: string, retry = true, progress?: (percent:
   if (res.status === 401 && retry && (await refresh())) return fetchBlob(path, false, progress);
   if (!res.ok) throw new ApiError(res.status, "http_" + res.status, res.statusText);
   if(!progress || !res.body) return res.blob();
-  const length=Number(res.headers.get("Content-Length"));
+  // A compressed body is decoded by fetch before the reader sees it.
+  const length=res.headers.has("Content-Encoding") ? 0 : Number(res.headers.get("Content-Length"));
   const reader=res.body.getReader();
   const chunks:BlobPart[]=[];
   let size=0;
@@ -269,14 +280,34 @@ export async function fetchBlob(path: string, retry = true, progress?: (percent:
   return new Blob(chunks,{type:res.headers.get("Content-Type")||""});
 }
 
+let nextTransfer=0;
+export type TransferNotice = {id:number; name:string; state:"start"|"progress"|"sent"|"error"; percent:number|null};
+
 // saveFile — скачать документ: он закрыт токеном, поэтому не простой ссылкой.
 export async function saveFile(path: string, name: string) {
-  const url = URL.createObjectURL(await fetchBlob(path));
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click();
-  setTimeout(() => a.remove(), 0);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const id=++nextTransfer;
+  let last:number|null=null;
+  function notify(state:TransferNotice["state"],percent:number|null=null) {
+    window.dispatchEvent(new CustomEvent<TransferNotice>("sn-file-transfer",{detail:{id,name,state,percent}}));
+  }
+  notify("start");
+  try {
+    const blob=await fetchBlob(path,true,percent=>{
+      if (percent!==last) { last=percent; notify("progress",percent); }
+    });
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url; a.download=name;
+    try { document.body.appendChild(a); a.click(); }
+    finally {
+      setTimeout(()=>a.remove(),0);
+      setTimeout(()=>URL.revokeObjectURL(url),60_000);
+    }
+    notify("sent");
+  } catch (error) {
+    notify("error");
+    throw error;
+  }
 }
 
 export function fileSize(n: number): string {

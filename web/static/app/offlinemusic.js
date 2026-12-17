@@ -1,3 +1,4 @@
+import { MediaTransfer } from "./loaders.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fetchBlob, fileSize } from "./api.js";
@@ -18,6 +19,7 @@ function download(blob, t) {
 export function MusicDownloads({ track: t, userId }) {
     const [saved, setSaved] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(null);
     const [progress, setProgress] = useState(null), [notice, setNotice] = useState("");
+    const [removing, setRemoving] = useState(false);
     const name = prefix + userId;
     useEffect(() => {
         let alive = true;
@@ -42,6 +44,7 @@ export function MusicDownloads({ track: t, userId }) {
         setError(null);
         setNotice("");
         setProgress(null);
+        setRemoving(save && saved);
         try {
             if (save && typeof caches === "undefined")
                 throw new Error("Сохранение офлайн доступно по HTTPS или на localhost.");
@@ -79,9 +82,7 @@ export function MusicDownloads({ track: t, userId }) {
     return h("div", { class: "music-download-actions" },
         h("button", { class: "link", disabled: busy, onClick: () => void run(false) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0444\u0430\u0439\u043B"),
         h("button", { class: "link", disabled: busy, "aria-pressed": saved, onClick: () => void run(true) }, saved ? "Удалить офлайн" : "Сохранить офлайн"),
-        busy && h("div", { class: "mango-transfer", role: "status" },
-            h("progress", { "aria-label": "\u041E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0430 \u0444\u0430\u0439\u043B\u0430", max: 100, value: progress ?? undefined }),
-            progress === null ? "Обрабатываем файл…" : progress + "%"),
+        busy && (saved && removing ? h("span", { role: "status" }, "\u0423\u0434\u0430\u043B\u044F\u0435\u043C \u043A\u043E\u043F\u0438\u044E\u2026") : h(MediaTransfer, { percent: progress })),
         notice && !error && h("span", { role: "status", class: "mango-done" }, notice),
         h(ErrorLine, { error: error }));
 }

@@ -3173,6 +3173,52 @@
      "cursor_trail": {
       "type": "boolean"
      },
+     "cursor_style": {
+      "type": "string",
+      "enum": [
+       "glow",
+       "spark",
+       "bubbles",
+       "ribbons"
+      ]
+     },
+     "page_loader": {
+      "type": "string",
+      "enum": [
+       "ring",
+       "bar",
+       "wave",
+       "dots",
+       "off"
+      ]
+     },
+     "download": {
+      "type": "string",
+      "enum": [
+       "ring",
+       "bar",
+       "wave",
+       "dots",
+       "off"
+      ]
+     },
+     "carousel": {
+      "type": "string",
+      "enum": [
+       "slide",
+       "coverflow",
+       "fade",
+       "off"
+      ]
+     },
+     "cart": {
+      "type": "string",
+      "enum": [
+       "fly",
+       "pulse",
+       "off"
+      ]
+     },
      "revision": {
       "type": "integer",
       "format": "int64"
@@ -3182,6 +3228,11 @@
      "heart",
      "bookmark",
      "cursor_trail",
+     "cursor_style",
+     "page_loader",
+     "download",
+     "carousel",
+     "cart",
      "revision"
     ]
    },
@@ -53638,7 +53689,7 @@
     "tags": [
      "users"
     ],
-    "summary": "Анимации лайков, закладок и курсора",
+    "summary": "Анимации интерфейса и индикаторы загрузки",
     "operationId": "get_api_v1_users_me_animations",
     "responses": {
      "200": {
@@ -53671,7 +53722,7 @@
     "tags": [
      "users"
     ],
-    "summary": "Изменить анимации лайков, закладок и курсора",
+    "summary": "Изменить анимации интерфейса и индикаторы загрузки",
     "operationId": "patch_api_v1_users_me_animations",
     "requestBody": {
      "required": true,
@@ -53702,6 +53753,52 @@
          },
          "cursor_trail": {
           "type": "boolean"
+         },
+         "cursor_style": {
+          "type": "string",
+          "enum": [
+           "glow",
+           "spark",
+           "bubbles",
+           "ribbons"
+          ]
+         },
+         "page_loader": {
+          "type": "string",
+          "enum": [
+           "ring",
+           "bar",
+           "wave",
+           "dots",
+           "off"
+          ]
+         },
+         "download": {
+          "type": "string",
+          "enum": [
+           "ring",
+           "bar",
+           "wave",
+           "dots",
+           "off"
+          ]
+         },
+         "carousel": {
+          "type": "string",
+          "enum": [
+           "slide",
+           "coverflow",
+           "fade",
+           "off"
+          ]
+         },
+         "cart": {
+          "type": "string",
+          "enum": [
+           "fly",
+           "pulse",
+           "off"
+          ]
          }
         },
         "minProperties": 1,

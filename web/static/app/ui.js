@@ -1,3 +1,5 @@
+import { Loader } from "./loaders.js";
+import { useMe } from "./session.js";
 import { MangoStatus, screenFor, VideoFailure } from "./mango-ui.js";
 import { tr, translate, useLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -176,7 +178,9 @@ export function Empty({ children }) {
     return h("p", { class: "empty" }, children);
 }
 export function Loading() {
-    return h("p", { class: "loading", "aria-live": "polite" }, tr("Загрузка…"));
+    return h("p", { class: "loading sn-page-loading", "aria-live": "polite" },
+        h(Loader, { style: useMe()?.animations?.page_loader }),
+        tr("Загрузка…"));
 }
 export const duration = (s) => {
     const seconds = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0;

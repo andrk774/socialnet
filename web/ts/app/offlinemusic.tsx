@@ -1,3 +1,4 @@
+import { MediaTransfer } from "./loaders.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { fetchBlob, fileSize } from "./api.js";
@@ -23,6 +24,7 @@ function download(blob:Blob,t:Track){
 export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
  const [saved,setSaved]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
  const [progress,setProgress]=useState<number|null>(null),[notice,setNotice]=useState("");
+ const [removing,setRemoving]=useState(false);
  const name=prefix+userId;
  useEffect(()=>{
   let alive=true;
@@ -39,7 +41,7 @@ export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
  },[t.id,name]);
  async function run(save:boolean){
   if(busy)return;
-  setBusy(true);setError(null);setNotice("");setProgress(null);
+  setBusy(true);setError(null);setNotice("");setProgress(null);setRemoving(save&&saved);
   try{
    if(save&&typeof caches==="undefined")throw new Error("Сохранение офлайн доступно по HTTPS или на localhost.");
    const cache=typeof caches!=="undefined"?await caches.open(name):null;
@@ -66,10 +68,7 @@ export function MusicDownloads({track:t,userId}:{track:Track;userId:number}){
   <button class="link" disabled={busy} aria-pressed={saved} onClick={()=>void run(true)}>
    {saved?"Удалить офлайн":"Сохранить офлайн"}
   </button>
-  {busy&&<div class="mango-transfer" role="status">
-    <progress aria-label="Обработка файла" max={100} value={progress??undefined}/>
-    {progress===null?"Обрабатываем файл…":progress+"%"}
-  </div>}
+  {busy&&(saved&&removing?<span role="status">Удаляем копию…</span>:<MediaTransfer percent={progress}/>)}
   {notice&&!error&&<span role="status" class="mango-done">{notice}</span>}
   <ErrorLine error={error}/>
  </div>;

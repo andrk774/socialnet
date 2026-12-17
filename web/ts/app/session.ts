@@ -1,6 +1,6 @@
 // Текущий пользователь — общий для всех экранов.
 import { useEffect, useState } from "../vendor/preact/hooks.js";
-import { ActionAnimations, Self, get, withSessionDeadline } from "./api.js";
+import { ActionAnimations, LoaderStyle, Self, get, withSessionDeadline } from "./api.js";
 
 let current: Self | null = null;
 let revision = 0;
@@ -9,9 +9,23 @@ const subs = new Set<() => void>();
 export const me = () => current;
 export const can = (permission:string) => current?.permissions?.includes(permission) === true;
 export const isStaff = () => !!current?.permissions?.length;
+// Before session recovery we know only the last local owner's loader.
+export function startupLoader():LoaderStyle {
+  try {
+    const owner=localStorage.getItem("sn-offline-owner");
+    const style=owner && localStorage.getItem("sn-page-loader-"+owner);
+    if (style==="wave"||style==="bar"||style==="dots"||style==="off") return style;
+  } catch {}
+  return "ring";
+}
+function rememberLoader(user:Self) {
+  if (!user.animations?.page_loader) return;
+  try { localStorage.setItem("sn-page-loader-"+user.id,user.animations.page_loader); } catch {}
+}
 export function applyAnimations(id: number, animations: ActionAnimations) {
   if (!current || current.id !== id || !animations || animations.revision <= (current.animations?.revision ?? -1)) return;
   current = {...current, animations};
+  rememberLoader(current);
   subs.forEach(f => f());
 }
 export function setMe(u: Self | null) {
@@ -20,6 +34,7 @@ export function setMe(u: Self | null) {
     u = {...u, animations: current.animations};
   }
   ++revision; current = u;
+  if (u) rememberLoader(u);
   if(u)try{localStorage.setItem("sn-offline-owner",String(u.id))}catch{}
   subs.forEach((f) => f()); }
 export async function loadMe() { const before = revision; const user = await withSessionDeadline(signal => get<Self>("/users/me", signal)); if (before === revision) setMe(user); }

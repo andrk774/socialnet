@@ -1,4 +1,7 @@
 import { entrySource } from "./entry-source.js";
+export const defaultAnimations = {
+    heart: "classic", bookmark: "classic", cursor_trail: false, cursor_style: "glow", page_loader: "ring", download: "ring", carousel: "slide", cart: "fly", revision: 0
+};
 export class ApiError extends Error {
     status;
     code;
@@ -256,7 +259,8 @@ export async function fetchBlob(path, retry = true, progress) {
         throw new ApiError(res.status, "http_" + res.status, res.statusText);
     if (!progress || !res.body)
         return res.blob();
-    const length = Number(res.headers.get("Content-Length"));
+    // A compressed body is decoded by fetch before the reader sees it.
+    const length = res.headers.has("Content-Encoding") ? 0 : Number(res.headers.get("Content-Length"));
     const reader = res.body.getReader();
     const chunks = [];
     let size = 0;
@@ -277,16 +281,40 @@ export async function fetchBlob(path, retry = true, progress) {
         throw new Error("Файл загрузился не полностью.");
     return new Blob(chunks, { type: res.headers.get("Content-Type") || "" });
 }
+let nextTransfer = 0;
 // saveFile — скачать документ: он закрыт токеном, поэтому не простой ссылкой.
 export async function saveFile(path, name) {
-    const url = URL.createObjectURL(await fetchBlob(path));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => a.remove(), 0);
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const id = ++nextTransfer;
+    let last = null;
+    function notify(state, percent = null) {
+        window.dispatchEvent(new CustomEvent("sn-file-transfer", { detail: { id, name, state, percent } }));
+    }
+    notify("start");
+    try {
+        const blob = await fetchBlob(path, true, percent => {
+            if (percent !== last) {
+                last = percent;
+                notify("progress", percent);
+            }
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        try {
+            document.body.appendChild(a);
+            a.click();
+        }
+        finally {
+            setTimeout(() => a.remove(), 0);
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }
+        notify("sent");
+    }
+    catch (error) {
+        notify("error");
+        throw error;
+    }
 }
 export function fileSize(n) {
     if (n < 1024)

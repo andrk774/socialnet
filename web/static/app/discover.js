@@ -1,8 +1,9 @@
+import { animateCart } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put } from "./api.js";
 import { useMe } from "./session.js";
-import { ErrorLine } from "./ui.js";
+import { ErrorLine, Loading } from "./ui.js";
 const links = [['/dating', 'Знакомства', 'heart'], ['/market', 'Маркет', 'bag'], ['/ads', 'Реклама', 'spark'], ['/spoken', 'Подкасты и книги', 'audio'], ['/games', 'Игры', 'game'], ['/loyalty', 'Бонусы', 'diamond']];
 const shapes = { heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z', bag: 'M5 7h14l2 14H3L5 7Zm3 0V5a4 4 0 0 1 8 0v2', spark: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z', audio: 'M4 14v-3a8 8 0 0 1 16 0v3M4 12H2v8h4v-8H4Zm16 0h2v8h-4v-8h2Z', game: 'M6 7h12c3 0 5 12 2 13-2 1-4-3-5-3H9c-1 0-3 4-5 3C1 19 3 7 6 7Zm0 5h4m-2-2v4m7-3h.1m3 3h.1', diamond: 'm3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18' };
 export function DiscoveryIcon({ name }) { return h("svg", { width: "24", height: "24", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
@@ -47,10 +48,7 @@ catch (e) {
 finally {
     setBusy(false);
 } } return { data, error, busy, load, act, setError }; }
-function Pending({ data, error }) { return !data && !error ? h("div", { class: "discover-loading", role: "status" },
-    "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C\u2026",
-    h("div", null),
-    h("div", null)) : null; }
+function Pending({ data, error }) { return !data && !error ? h(Loading, null) : null; }
 export function DatingPage() {
     const [mode, setMode] = useState(''), [city, setCity] = useState(''), [interest, setInterest] = useState('');
     const me = useResource('/dating/me');
@@ -109,6 +107,7 @@ export function DatingPage() {
 }
 const orderLabels = { new: 'Новый', accepted: 'Подтверждён', shipped: 'В пути', completed: 'Получен', cancelled: 'Отменён' };
 export function MarketPage() {
+    const basket = useRef(null);
     const self = useMe();
     const [tab, setTab] = useState('catalog'), [q, setQ] = useState(''), [editing, setEditing] = useState(null), [formKey, setFormKey] = useState(0);
     const requestKey = useRef(crypto.randomUUID());
@@ -117,7 +116,9 @@ export function MarketPage() {
     const total = cart.data?.items.reduce((a, x) => a + x.price * (x.quantity || 0), 0) || 0;
     return h(Frame, { kind: "bag", title: "\u0412\u0435\u0449\u0438 \u0441 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0435\u043D\u0438\u0435\u043C", lead: "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043D\u0435\u0431\u043E\u043B\u044C\u0448\u0438\u0435 \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u044B \u0438 \u043D\u0430\u0445\u043E\u0434\u043A\u0438 \u043E\u0442 \u043B\u044E\u0434\u0435\u0439 \u0440\u044F\u0434\u043E\u043C." },
         product && h("a", { href: "/market" }, "\u0412\u0435\u0441\u044C \u043A\u0430\u0442\u0430\u043B\u043E\u0433"),
-        h("div", { class: "discover-tabs" }, [['catalog', 'Каталог'], ['cart', `Корзина · ${cart.data?.items.length || 0}`], ['orders', 'Заказы'], ['mine', 'Мой магазин']].map(([key, label]) => h("button", { "aria-pressed": tab === key, onClick: () => setTab(key) }, label))),
+        h("div", { class: "discover-tabs" }, [['catalog', 'Каталог'], ['cart', `Корзина · ${cart.data?.items.length || 0}`], ['orders', 'Заказы'], ['mine', 'Мой магазин']].map(([key, label]) => h("button", { ref: key === 'cart' ? basket : undefined, "aria-pressed": tab === key, onClick: () => setTab(key) },
+            key === 'cart' && h(DiscoveryIcon, { name: "bag" }),
+            label))),
         h("div", { class: "discover-notice" }, "\u041E\u043F\u043B\u0430\u0442\u0430 \u043C\u043E\u043D\u0435\u0442\u0430\u043C\u0438 SocialNet. \u041C\u043E\u043D\u0435\u0442\u044B \u0440\u0435\u0437\u0435\u0440\u0432\u0438\u0440\u0443\u044E\u0442\u0441\u044F \u043F\u0440\u0438 \u0437\u0430\u043A\u0430\u0437\u0435 \u0438 \u043F\u043E\u0441\u0442\u0443\u043F\u0430\u044E\u0442 \u043F\u0440\u043E\u0434\u0430\u0432\u0446\u0443 \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u044F \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0438\u044F. \u041F\u0440\u0438 \u043E\u0442\u043C\u0435\u043D\u0435 \u0434\u043E \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u044E\u0442\u0441\u044F \u043F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u044E."),
         tab === 'mine' && h("details", { class: "discover-editor", open: !!editing },
             h("summary", null, editing ? 'Изменить товар' : 'Добавить товар'),
@@ -160,7 +161,16 @@ export function MarketPage() {
                         x.username,
                         " \u00B7 \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ",
                         x.stock),
-                    h("div", { class: "discover-actions" }, x.seller_id === self?.id ? h("button", { onClick: () => { setEditing(x); setFormKey(n => n + 1); setTab('mine'); } }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C") : h("button", { class: "primary", disabled: cart.busy || !x.stock, onClick: () => cart.act(() => put('/market/cart', { product_id: x.id, quantity: Math.min(99, (cart.data?.items.find(p => p.id === x.id)?.quantity || 0) + 1) })) }, cart.data?.items.some(p => p.id === x.id) ? 'Добавить ещё' : 'В корзину'))))))),
+                    h("div", { class: "discover-actions" }, x.seller_id === self?.id ? h("button", { onClick: () => { setEditing(x); setFormKey(n => n + 1); setTab('mine'); } }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C") : h("button", { class: "primary", disabled: cart.busy || !x.stock || (cart.data?.items.find(p => p.id === x.id)?.quantity || 0) >= 99, onClick: e => {
+                            const source = e.currentTarget;
+                            const quantity = cart.data?.items.find(p => p.id === x.id)?.quantity || 0;
+                            if (quantity >= 99)
+                                return;
+                            void cart.act(async () => {
+                                await put('/market/cart', { product_id: x.id, quantity: quantity + 1 });
+                                animateCart(source, basket.current, self?.animations?.cart ?? "fly");
+                            });
+                        } }, cart.data?.items.some(p => p.id === x.id) ? 'Добавить ещё' : 'В корзину'))))))),
         tab === 'cart' && h(Fragment, null,
             h(ErrorLine, { error: cart.error }),
             h(Pending, { data: cart.data, error: cart.error }),

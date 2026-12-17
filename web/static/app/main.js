@@ -1,3 +1,4 @@
+import { DownloadTray } from "./loaders.js";
 import { useCursorTrail } from "./cursortrail.js";
 import { useTVLink } from "./tvremote.js";
 import { useScreenSamples } from "./audience.js";
@@ -268,7 +269,7 @@ function Shell() {
     const design = useNetwork();
     const path = usePath();
     const user = useMe();
-    useCursorTrail(user?.animations?.cursor_trail === true);
+    useCursorTrail(user?.animations?.cursor_trail === true, user?.animations?.cursor_style);
     useTVLink(user && !user.consent_required ? user.id : undefined);
     useScreenSamples(user && !user.consent_required ? user.id : undefined);
     useEffect(() => {
@@ -408,6 +409,7 @@ function Shell() {
                 blocked(design, path) ? h("section", { class: "music-panel" },
                     h("h1", null, "\u0420\u0430\u0437\u0434\u0435\u043B \u043E\u0442\u043A\u043B\u044E\u0447\u0451\u043D"),
                     h("a", { href: "/" }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \u0432 \u043B\u0435\u043D\u0442\u0443")) : routes(path, () => setUnread(0), user.id)),
+            h(DownloadTray, { key: user.id, style: user.animations?.download }),
             h(QuickChats, { key: user.id, path: path }),
             (path === "/" || path.startsWith("/?")) && h(FeedAside, null))));
 }

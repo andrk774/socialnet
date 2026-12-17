@@ -50,6 +50,133 @@ async function move(page){
   await page.mouse.move(250,210,{steps:8});
   return page.locator('.sn-cursor-trail').count();
 }
+async function verifyMotion(desktop,phone) {
+  await desktop.setViewportSize({width:1366,height:950});
+  const pick=(kind,value)=>desktop.locator('#motion-'+kind).selectOption(value);
+  await desktop.locator('.trail-setting [role=switch]').click();
+  for(const style of ['glow','bubbles','spark','ribbons']) {
+    await desktop.locator('[data-trail="'+style+'"]').click();
+    await save(desktop);
+    await phone.locator('[data-trail="'+style+'"][aria-pressed=true]').waitFor();
+    assert.equal(await move(desktop),1);
+    await desktop.locator('.sn-cursor-trail[data-style="'+style+'"]').waitFor();
+    assert.equal(await move(phone),0);
+  }
+  await pick('page_loader','wave');
+  await pick('download','bar');
+  await pick('carousel','coverflow');
+  await pick('cart','pulse');
+  await pick('cart','fly');
+  await save(desktop);
+  await phone.waitForFunction(()=>document.querySelector('#motion-carousel').value==='coverflow');
+  assert.equal(await phone.locator('#motion-download').inputValue(),'bar');
+  if(shots){
+    await desktop.locator('.motion-panels').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    await desktop.locator('.motion-panels').screenshot({path:path.join(shots,'new-cards.png')});
+  }
+  console.log('PASS four cursor effects, settings previews and remote selections');
+  // Deliberately pause each phase of startup instead of depending on network speed.
+  let goBoot,goSession,goList;
+  const boot=new Promise(r=>goBoot=r), session=new Promise(r=>goSession=r), list=new Promise(r=>goList=r);
+  await desktop.route('**/static/app/bundle.js',async r=>{await boot;return r.continue()});
+  await desktop.route('**/api/v1/users/me',async r=>{await session;return r.continue()});
+  await desktop.route('**/api/v1/documents?*',async r=>{
+    await list;
+    return r.fulfill({json:{items:[{owner_id:1,id:'doc',ext:'txt',title:'demo',size:8,url:'/fixture-file',created_at:'2026-12-01T12:00:00Z'}],total:1,next_cursor:null}});
+  });
+  await desktop.addInitScript(()=>{
+    const request=window.fetch.bind(window);
+    window.fetch=(url,options)=>{
+      if(url!=='/fixture-file')return request(url,options);
+      const headers={'Content-Type':'text/plain'};
+      if (window.mode!=='unknown')headers['Content-Length']='8';
+      if(window.mode==='encoded')headers['Content-Encoding']='gzip';
+      const chunk=new TextEncoder().encode('test');
+      return Promise.resolve(new Response(new ReadableStream({start(c){
+        c.enqueue(chunk);
+        window.finishDownload=()=>{if(window.mode!=='broken')c.enqueue(chunk);c.close()};
+      }}),{headers}));
+    };
+  });
+  await desktop.goto(origin+'/documents',{waitUntil:'commit'});
+  await desktop.locator('.app-boot .sn-load[data-style=wave]').waitFor();goBoot();
+  await desktop.locator('.session-card .sn-load[data-style=wave]').waitFor();goSession();
+  await desktop.locator('.sn-page-loading .sn-load[data-style=wave]:visible').first().waitFor();goList();
+  await desktop.locator('button.file-name').first().waitFor();
+  for(const mode of ['known','unknown','encoded','broken']){
+    await desktop.evaluate(value=>{window.mode=value},mode);
+    await desktop.locator('button.file-name').first().click();
+    const meter=desktop.locator('.sn-transfer-tray [role=progressbar]');
+    await meter.locator('.sn-load[data-style=bar]').waitFor();
+    const percent=mode==='known'||mode==='broken'?'50':null;
+    assert.equal(await meter.getAttribute('aria-valuenow'),percent);
+    if(mode==='known'&&shots)await desktop.locator('.sn-transfer-tray').screenshot({path:path.join(shots,'download.png')});
+    const done=mode==='broken'?null:desktop.waitForEvent('download');
+    await desktop.evaluate(()=>window.finishDownload());
+    if(done)assert.equal((await done).suggestedFilename(),'demo.txt');
+    else await desktop.locator('.sn-transfer-item[data-state=error]').waitFor();
+    await meter.waitFor({state:'detached'});
+  }
+  console.log('PASS pre-bundle, session and section loader, 50% streaming download, unknown, compressed and truncated bodies');
+  const product={id:25,seller_id:10000,title:'Test',price:1,stock:2,active:true,category:'Test',description:'demo',username:'tester'};
+  let puts=0;
+  await desktop.route('**/api/v1/market?*',r=>r.fulfill({json:{items:[product]}}));
+  await desktop.route('**/api/v1/market/cart',r=>{
+    if(r.request().method()==='PUT'){
+      puts++;
+      if(puts===1)return r.fulfill({status:422,json:{error:'stock'}});
+    }
+    return r.fulfill({json:{items:puts>1?[{...product,quantity:1}]:[]}});
+  });
+  await desktop.goto(origin+'/market');
+  const add=desktop.getByRole('button',{name:'В корзину',exact:true});
+  await add.waitFor();
+  await desktop.evaluate(()=>{
+    window.flights=0;
+    new MutationObserver(records=>{
+      for(const record of records)for(const n of record.addedNodes)if(n.classList?.contains('sn-cart-token'))window.flights++;
+    }).observe(document.body,{childList:true});
+  });
+  await add.click();
+  await desktop.locator('.discover .error,.discover [role=alert]').first().waitFor();
+  assert.equal(await desktop.evaluate(()=>window.flights),0);
+  await add.click();
+  await desktop.waitForFunction(()=>window.flights===1);
+  await desktop.getByText('Корзина · 1',{exact:true}).waitFor();
+  await desktop.locator('.sn-cart-token').waitFor({state:'detached'});
+  assert.equal(puts,2);
+  console.log('PASS cart: no animation on rejection, one after server confirmation');
+  const pics=[1,2,3].map(i=>({id:String(i),archived:false,url:'/img-'+i,thumb_url:'/img-'+i,description:'Photo '+i,created_at:'2026-12-01T12:00:00Z'}));
+  for (const page of [desktop,phone]) {
+  await page.route('**/api/v1/photos',r=>r.fulfill({json:{items:pics}}));
+  await page.route('**/img-*',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="540" height="450"><rect width="540" height="450" fill="teal"/></svg>'}));
+  await page.goto(origin+'/photos?photo=1');
+  }
+  await desktop.locator('.sn-gallery-center').waitFor();
+  assert.equal(await desktop.locator('.sn-gallery-side').count(),2);
+  await desktop.keyboard.press('ArrowRight');
+  await desktop.locator('.sn-gallery-center[src="/img-2"]').waitFor();
+  await desktop.waitForFunction(()=>document.querySelector('.sn-gallery-center').getAnimations().length>0);
+  await desktop.emulateMedia({reducedMotion:'reduce'});
+  await desktop.keyboard.press('ArrowLeft');
+  await desktop.locator('.sn-gallery-center[src="/img-1"]').waitFor();
+  assert.equal(await desktop.locator('.sn-gallery-center').evaluate(e=>e.getAnimations().length),0);
+  const image=phone.locator('.sn-gallery-center');
+  await image.waitFor();
+  assert.equal(await image.getAttribute('data-swipe'),'true');
+  const swipe=(dx,dy)=>image.evaluate((el,[dx,dy])=>{
+    const touch=(x,y)=>new Touch({identifier:1,target:el,clientX:x,clientY:y});
+    const p=touch(232,180),q=touch(232+dx,180+dy);
+    el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[p],changedTouches:[p]}));
+    el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[],changedTouches:[q]}));
+  },[dx,dy]);
+  await swipe(-140,5);
+  await phone.locator('.sn-gallery-center[src="/img-2"]').waitFor();
+  await swipe(-54,120);
+  assert.equal(await image.getAttribute('src'),'/img-2');
+  console.log('PASS library carousel, arrows, horizontal swipe, vertical gesture and reduced motion');
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  try {
@@ -142,6 +269,7 @@ async function move(page){
   await refreshed;
   await chosen(desktop,'heart','spark');
   console.log('PASS resync after a lost connection');
+  await verifyMotion(desktop,phone);
   assert.deepEqual(errors,[]);
   console.log('PASS themes, responsive layout 320–1450, save failure and retry');
  }finally{await browser.close();}

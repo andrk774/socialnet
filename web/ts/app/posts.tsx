@@ -1,3 +1,4 @@
+import { GalleryImage } from "./gallerymotion.js";
 import { ActionMark } from "./actionmarks.js";
 export { ActionMark };
 import { fileDrop } from "./file-drop.js";
@@ -675,7 +676,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
       </button>
       <div class="photo-stage">
         <div class="photo-image-wrap">
-          <img key={p.photos[index].id} src={p.photos[index].url} alt={`Фотография ${index + 1} из ${p.photos.length}`} />
+          <GalleryImage step={move} photos={p.photos} index={index} label={`Фотография ${index + 1} из ${p.photos.length}`}/>
           {p.photos.length > 1 && <><button class="photo-prev" aria-label="Предыдущая фотография" onClick={() => move(-1)}>‹</button><button class="photo-next" aria-label="Следующая фотография" onClick={() => move(1)}>›</button></>}
         </div>
         <footer class="photo-toolbar"><span>{index + 1} / {p.photos.length}</span><a href={p.photos[index].url} target="_blank" rel="noopener" data-external>Открыть оригинал</a><a href={`/p/${p.id}`}>К публикации</a></footer>
