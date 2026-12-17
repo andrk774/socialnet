@@ -25,24 +25,35 @@ private fun failure(e:Exception)=if(e is ApiFailure&&e.status==428)"Подтве
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  var text by remember{mutableStateOf("")};var photo by remember{mutableStateOf<android.net.Uri?>(null)};var audience by remember{mutableStateOf("everyone")}
  var prefs by remember{mutableStateOf<JSONObject?>(null)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")}
- var effects by remember{mutableStateOf(false)};var cameraEffects by remember{mutableStateOf(false)};var sourcePhoto by remember{mutableStateOf<android.net.Uri?>(null)}
- val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){if(it!=null){if(kind=="story"){sourcePhoto=it;cameraEffects=false;effects=true}else photo=it}}
- if(effects)StoryEffectsEditor(sourcePhoto,cameraEffects,onClose={effects=false},onReady={photo=it;effects=false})
+ var movie by rememberVideoDraft()
+ var effects by remember{mutableStateOf(false)}
+ var sourcePhoto by remember{mutableStateOf<android.net.Uri?>(null)}
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){if(it!=null){movie=null;photo=it;error=""}}
+ if(effects){
+  StoryEffectsEditor(sourcePhoto,sourcePhoto==null,onClose={effects=false},
+   onReady={photo=it;movie=null;effects=false;error=""},
+   onVideo={movie=CameraVideoDraft(it);photo=null;effects=false;error=""})
+  return
+ }
  LaunchedEffect(kind){if(kind=="interests")try{prefs=api.request("/feed/preferences");text=prefs!!.optJSONArray("topics")?.let{a->(0 until a.length()).joinToString(", "){a.getString(it)}}.orEmpty()}catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}}
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"interests"->"Интересы";"story"->"Моя история · 24 часа";else->"Создать запись"})},text={Column(Modifier.verticalScroll(rememberScrollState())){
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  SocialTextField(text,{text=it.take(if(kind=="story")200 else 4000)},label={Text(if(kind=="interests")"Темы через запятую"else "Текст")},enabled=!busy)
  if(kind!="interests")TextButton(onClick={picker.launch("image/*")},enabled=!busy){Icon(Icons.Default.Photo,null);Text(if(photo==null)"Добавить фото"else "Фото выбрано")}
- if(kind=="story"){
-  TextButton(onClick={sourcePhoto=null;cameraEffects=true;effects=true},enabled=!busy){Icon(Icons.Default.CameraAlt,null);Text("Камера с масками")}
-  photo?.let{selected->androidx.compose.ui.viewinterop.AndroidView(factory={android.widget.ImageView(it).apply{scaleType=android.widget.ImageView.ScaleType.FIT_CENTER}},update={it.setImageURI(selected)},modifier=Modifier.fillMaxWidth().height(160.dp));TextButton(onClick={sourcePhoto=selected;cameraEffects=false;effects=true},enabled=!busy){Text("Редактировать фото")}}
+ if(kind=="post"){
+  movie?.let{VideoDraftPanel(it,false,busy){movie=null;error=""}}
+  TextButton(onClick={sourcePhoto=null;effects=true},enabled=!busy){Icon(Icons.Default.CameraAlt,null);Text("Камера · фото и видео")}
+  photo?.let{selected->androidx.compose.ui.viewinterop.AndroidView(factory={android.widget.ImageView(it).apply{scaleType=android.widget.ImageView.ScaleType.FIT_CENTER}},update={it.setImageURI(selected)},modifier=Modifier.fillMaxWidth().height(160.dp));TextButton(onClick={sourcePhoto=selected;effects=true},enabled=!busy){Text("Редактировать фото")}}
  }
  if(kind=="post")Row(Modifier.horizontalScroll(rememberScrollState())){listOf("everyone" to "Все","friends" to "Друзья","only_me" to "Только я").forEach{(key,label)->FilterChip(audience==key,{audience=key},label={Text(label)})}}
- }},confirmButton={TextButton(enabled=!busy&&when(kind){"interests"->prefs!=null;"story"->photo!=null;else->text.isNotBlank()||photo!=null},onClick={busy=true;error="";scope.launch{try{
+ }},confirmButton={TextButton(enabled=!busy&&when(kind){"interests"->prefs!=null;"story"->photo!=null;else->movie?.accepted?:(text.isNotBlank()||photo!=null)},onClick={busy=true;error="";scope.launch{try{
  if(kind=="interests"){val body=JSONObject(prefs.toString()).put("topics",JSONArray(text.split(',').map{it.trim().removePrefix("#")}.filter{it.isNotBlank()}));api.update("/feed/preferences",body)}else{
  val media=photo?.let{uri->val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)!!.use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=10*1024*1024){"Фото должно быть не больше 10 МБ"};out.write(buf,0,n)};out.toByteArray()}};api.upload("/media","photo",context.contentResolver.getType(uri)?:"image/jpeg",bytes).getString("id")}
- if(kind=="story")api.request("/stories",JSONObject().put("photo_id",media).put("caption",text))else api.request("/posts",JSONObject().put("text",text).put("audience",audience).put("photo_ids",JSONArray(if(media==null)emptyList<String>()else listOf(media))))
+ val post=JSONObject().put("text",text).put("audience",audience)
+ if(media!=null)post.put("photo_ids",JSONArray().put(media))
+ movie?.let{post.put("video_ids",JSONArray().put(it.readyId(api)))}
+ api.request("/posts",post)
  };onSaved()
  }catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{busy=false}}}){Text(if(kind=="interests")"Сохранить"else "Опубликовать")}},dismissButton={TextButton(onClick=onClose,enabled=!busy){Text("Отмена")}})
 }

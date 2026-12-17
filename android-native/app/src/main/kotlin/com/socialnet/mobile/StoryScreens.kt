@@ -56,9 +56,15 @@ import org.json.JSONObject
 
 @Composable fun StoryComposer(api:SocialnetApi,onClose:()->Unit,onSaved:()->Unit){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
+ var movie by rememberVideoDraft()
  var photo by remember{mutableStateOf<android.net.Uri?>(null)};var source by remember{mutableStateOf<android.net.Uri?>(null)};var effects by remember{mutableStateOf(false)};var camera by remember{mutableStateOf(false)}
  var caption by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var settings by remember{mutableStateOf(false)};var ideas by remember{mutableStateOf(false)};var mediaId by remember{mutableStateOf<String?>(null)}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){if(it!=null){source=it;camera=false;effects=true}}
+ if(effects){
+  StoryEffectsEditor(source,camera,onClose={effects=false},onReady={movie=null;photo=it;mediaId=null;effects=false;error=""},
+  onVideo={movie=CameraVideoDraft(it);photo=null;mediaId=null;effects=false;error=""})
+  return
+ }
  StoryWindow({if(!busy)onClose()}){Column(Modifier.fillMaxSize().imePadding()){
  Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){IconButton(enabled=!busy,onClick=onClose){Icon(Icons.Default.Close,"Закрыть")};Column(Modifier.weight(1f).padding(start=8.dp)){Text("Ваша история",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Поделитесь моментом",style=MaterialTheme.typography.labelMedium,color=Color(0xFF9CAAC0))};IconButton(enabled=!busy,onClick={settings=true}){Icon(Icons.Default.Settings,"Настройки историй")}}
  Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=8.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF172131)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -71,16 +77,17 @@ import org.json.JSONObject
  key(ideas){
  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
  if(ideas){StoryIdeas(enabled=!busy,onChoose={title->if(caption.isBlank())caption=title;ideas=false})}else{
- if(photo==null)Box(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF153E66),Color(0xFF29335D),Color(0xFF442D58)))),contentAlignment=Alignment.Center){
+ if(photo==null&&movie==null)Box(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF153E66),Color(0xFF29335D),Color(0xFF442D58)))),contentAlignment=Alignment.Center){
  Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
  Surface(shape=RoundedCornerShape(20.dp),color=Color.White.copy(alpha=.12f),contentColor=Color.White){Icon(Icons.Default.AutoAwesome,null,Modifier.padding(16.dp).size(32.dp))}
  Text("Момент, которым хочется поделиться",style=MaterialTheme.typography.titleSmall,color=Color.White)
- Text("Фото · маски · наклейки",style=MaterialTheme.typography.bodySmall,color=Color.White.copy(alpha=.72f))
+ Text("Фото · видео · маски",style=MaterialTheme.typography.bodySmall,color=Color.White.copy(alpha=.72f))
  }}
  Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
- OutlinedButton(enabled=!busy,onClick={source=null;camera=true;effects=true},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF17263A),contentColor=Color(0xFF9CCAFF)),border=BorderStroke(1.dp,Color(0xFF2A4463)),modifier=Modifier.weight(1f).height(88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.CameraAlt,null,Modifier.size(28.dp));Text("Снять фото")}}
+ OutlinedButton(enabled=!busy,onClick={source=null;camera=true;effects=true},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF17263A),contentColor=Color(0xFF9CCAFF)),border=BorderStroke(1.dp,Color(0xFF2A4463)),modifier=Modifier.weight(1f).height(88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.CameraAlt,null,Modifier.size(28.dp));Text("Камера")}}
  OutlinedButton(enabled=!busy,onClick={picker.launch("image/*")},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF242039),contentColor=Color(0xFFC8B7F4)),border=BorderStroke(1.dp,Color(0xFF403653)),modifier=Modifier.weight(1f).height(88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.PhotoLibrary,null,Modifier.size(28.dp));Text("Из галереи")}}
  }
+ movie?.let{VideoDraftPanel(it,true,busy){movie=null;error=""}}
  photo?.let{uri->AndroidView(factory={android.widget.ImageView(it).apply{scaleType=android.widget.ImageView.ScaleType.FIT_CENTER}},update={it.setImageURI(uri)},modifier=Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(20.dp)));TextButton(enabled=!busy,onClick={source=uri;camera=false;effects=true}){Text("Маски, рамка и наклейки")}}
  SocialTextField(caption,{caption=it.take(200)},enabled=!busy,label={Text("Добавьте пару слов")},shape=RoundedCornerShape(18.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Color(0xFF151D2B),unfocusedBorderColor=Color(0xFF344052)),supportingText={Text("${caption.length} / 200")},modifier=Modifier.fillMaxWidth())
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.Schedule,null,Modifier.size(16.dp),tint=Color(0xFF9CAAC0));Text("Будет доступна 24 часа",style=MaterialTheme.typography.bodySmall,color=Color(0xFF9CAAC0))}
@@ -89,13 +96,20 @@ import org.json.JSONObject
  }
  }
  }
- if(!ideas)Button(enabled=photo!=null&&!busy,onClick={scope.launch{busy=true;error="";try{
+ if(!ideas)Button(enabled=(photo!=null||movie?.accepted==true)&&!busy,onClick={scope.launch{busy=true;error="";try{
+ val clip=movie
+ if(clip!=null){
+  val id=clip.readyId(api)
+  api.request("/stories",JSONObject().put("video_id",id).put("caption",caption))
+ }else{
  if(mediaId==null){val uri=photo!!;val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{input->val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192);while(true){ensureActive();val n=input.read(buffer);if(n<0)break;require(out.size()+n<=10*1024*1024){"Фото должно быть не больше 10 МБ"};out.write(buffer,0,n)};out.toByteArray()}?:error("Фото недоступно")};mediaId=api.upload("/media","story.jpg",context.contentResolver.getType(uri)?:"image/jpeg",bytes).getString("id")}
- api.request("/stories",JSONObject().put("photo_id",mediaId).put("caption",caption));onSaved()
+ api.request("/stories",JSONObject().put("photo_id",mediaId).put("caption",caption))
+ }
+ onSaved()
  }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}},shape=RoundedCornerShape(18.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF2787F5),contentColor=Color.White),modifier=Modifier.fillMaxWidth().padding(16.dp).heightIn(min=54.dp)){Text(if(busy)"Публикация…"else "Опубликовать историю",fontWeight=FontWeight.SemiBold)}
  }}
  if(settings)StorySettings(api){settings=false}
- if(effects)StoryEffectsEditor(source,camera,onClose={effects=false},onReady={photo=it;mediaId=null;effects=false})
+
 }
 
 @Composable fun StoryViewer(api:SocialnetApi,group:JSONObject,onClose:()->Unit){

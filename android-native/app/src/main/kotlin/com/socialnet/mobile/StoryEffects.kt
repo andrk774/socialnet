@@ -1,26 +1,16 @@
 ﻿package com.socialnet.mobile
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.*
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as UiColor
@@ -35,17 +25,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.*
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal data class StoryFace(val x:Float,val y:Float,val width:Float,val tilt:Float)
 internal data class StoryEffect(val mask:String="none",val x:Float=.5f,val y:Float=.35f,val size:Float=.55f,val angle:Float=0f,val frame:Boolean=false,val sticker:String="",val auto:Boolean=true)
 private val effectNames=listOf("none" to "Без маски","glasses" to "Очки","cat" to "Ушки","crown" to "Корона","hearts" to "Сердечки")
 
@@ -67,17 +53,17 @@ internal fun drawStoryEffects(c:Canvas,w:Float,h:Float,e:StoryEffect,faces:List<
   };c.restore()
  }
 }
-private class StoryEffectView(context:Context):View(context){
+internal class StoryEffectView(context:Context):View(context){
  var photo:Bitmap?=null;var effect=StoryEffect();var faces:List<StoryFace> = emptyList();var onMove:((Float,Float)->Unit)?=null
  private fun rect():RectF{val b=photo?:return RectF(0f,0f,width.toFloat(),height.toFloat());val ratio=minOf(width.toFloat()/b.width,height.toFloat()/b.height);val w=b.width*ratio;val h=b.height*ratio;return RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2)}
  override fun onDraw(c:Canvas){super.onDraw(c);val r=rect();photo?.let{c.drawBitmap(it,null,r,Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))};c.save();c.translate(r.left,r.top);drawStoryEffects(c,r.width(),r.height(),effect,faces);c.restore()}
  override fun onTouchEvent(event:MotionEvent):Boolean{if(photo==null||effect.auto||effect.mask=="none")return false;val r=rect();if(event.action==MotionEvent.ACTION_DOWN||event.action==MotionEvent.ACTION_MOVE){parent.requestDisallowInterceptTouchEvent(true);onMove?.invoke(((event.x-r.left)/r.width()).coerceIn(0f,1f),((event.y-r.top)/r.height()).coerceIn(0f,1f));return true};if(event.action==MotionEvent.ACTION_UP){performClick();return true};return true}
  override fun performClick():Boolean{super.performClick();return true}
 }
-private suspend fun detectStoryFaces(detector:FaceDetector,b:Bitmap):List<StoryFace> = suspendCancellableCoroutine{cont->
+internal suspend fun detectStoryFaces(detector:FaceDetector,b:Bitmap):List<StoryFace> = suspendCancellableCoroutine{cont->
  detector.process(InputImage.fromBitmap(b,0)).addOnSuccessListener{faces->if(cont.isActive)cont.resume(faces.map{f->val left=f.getLandmark(FaceLandmark.LEFT_EYE)?.position;val right=f.getLandmark(FaceLandmark.RIGHT_EYE)?.position;StoryFace((if(left!=null&&right!=null)(left.x+right.x)/2 else f.boundingBox.exactCenterX())/b.width,(if(left!=null&&right!=null)(left.y+right.y)/2 else f.boundingBox.top+f.boundingBox.height()*.4f)/b.height,f.boundingBox.width().toFloat()/b.width,f.headEulerAngleZ)})}.addOnFailureListener{if(cont.isActive)cont.resumeWithException(it)}
 }
-private fun readStoryPhoto(context:Context,uri:Uri):Bitmap{
+internal fun readStoryPhoto(context:Context,uri:Uri):Bitmap{
  val bytes=context.contentResolver.openInputStream(uri)?.use{input->val bytes=input.readBytesLimited(20*1024*1024);bytes}?:error("Не удалось открыть фото")
  val options=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,options);require(options.outWidth>0&&options.outHeight>0){"Формат фотографии не поддерживается"}
  var sample=1;while(maxOf(options.outWidth,options.outHeight)/sample>1800)sample*=2
@@ -88,46 +74,74 @@ private fun readStoryPhoto(context:Context,uri:Uri):Bitmap{
 }
 private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192);while(true){val n=read(buffer);if(n<0)break;require(out.size()+n<=limit){"Выберите фото до 20 МБ"};out.write(buffer,0,n)};return out.toByteArray()}
 
-@Composable fun StoryEffectsEditor(initial:Uri?,camera:Boolean,onClose:()->Unit,onReady:(Uri)->Unit){
- val context=LocalContext.current;val lifecycle=LocalLifecycleOwner.current;val scope=rememberCoroutineScope()
- var live by remember{mutableStateOf(camera)};var front by remember{mutableStateOf(true)}
- var granted by remember{mutableStateOf(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)}
- val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted=it}
- // Entering from the Camera button requests Android permission once, then binds
- // the preview automatically. Denial never loops or blocks the gallery.
- LaunchedEffect(camera){if(camera&&!granted)permission.launch(Manifest.permission.CAMERA)}
- DisposableEffect(lifecycle){val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_RESUME)granted=ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED};lifecycle.lifecycle.addObserver(observer);onDispose{lifecycle.lifecycle.removeObserver(observer)}}
- var photo by remember{mutableStateOf<Bitmap?>(null)};var faces by remember{mutableStateOf<List<StoryFace>>(emptyList())};var effect by remember{mutableStateOf(StoryEffect())}
- var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
- var grid by remember{mutableStateOf(false)}
- var toolsTab by remember{mutableStateOf("masks")}
- var preview by remember{mutableStateOf<PreviewView?>(null)}
- val detector=remember{FaceDetection.getClient(FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).enableTracking().build())}
+
+@Composable internal fun StoryEffectsEditor(initial:Uri?,camera:Boolean,onClose:()->Unit,onReady:(Uri)->Unit,onVideo:(java.io.File)->Unit) {
+ if(camera) StoryCamera(onClose,onReady,onVideo)
+ else PhotoEditor(initial,null,StoryEffect(),onClose,onReady)
+}
+
+@Composable internal fun PhotoEditor(initial:Uri?,captured:Bitmap?,decor:StoryEffect,onClose:()->Unit,onReady:(Uri)->Unit){
+ val context=LocalContext.current
+ val scope=rememberCoroutineScope()
+ var photo by remember{mutableStateOf(captured)}
+ var faces by remember{mutableStateOf<List<StoryFace>>(emptyList())}
+ val settings=remember{mutableStateOf(decor)}
+ var effect by settings
+ var error by remember{mutableStateOf("")}
+ var busy by remember{mutableStateOf(true)}
+ val detector=remember{FaceDetection.getClient(FaceDetectorOptions.Builder().setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())}
  DisposableEffect(Unit){onDispose{detector.close()}}
- LaunchedEffect(initial){if(initial!=null){busy=true;try{photo=withContext(Dispatchers.IO){readStoryPhoto(context,initial)};faces=detectStoryFaces(detector,photo!!);if(faces.isEmpty())effect=effect.copy(auto=false)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось открыть фото"}finally{busy=false}}}
- DisposableEffect(preview,live,front,granted){
-  var provider:ProcessCameraProvider?=null;var useCase:Preview?=null;var disposed=false
-  if(live&&granted&&preview!=null){val future=ProcessCameraProvider.getInstance(context);future.addListener({if(!disposed)try{provider=future.get();useCase=Preview.Builder().build().also{it.setSurfaceProvider(preview!!.surfaceProvider)};provider!!.bindToLifecycle(lifecycle,if(front)CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA,useCase!!)}catch(e:Exception){error="Камера недоступна: ${e.message}"}},ContextCompat.getMainExecutor(context))}
-  onDispose{disposed=true;useCase?.let{provider?.unbind(it)}}
+ LaunchedEffect(initial,captured){
+  try{
+   val frame=captured?:withContext(Dispatchers.IO){readStoryPhoto(context,requireNotNull(initial))}
+   photo=frame
+   faces=detectStoryFaces(detector,frame)
+   if(faces.isEmpty())effect=effect.copy(auto=false)
+  }catch(e:CancellationException){throw e}
+  catch(e:Exception){error=e.message?:"Не удалось открыть фото"}
+  finally{busy=false}
  }
- LaunchedEffect(live,preview,granted,front){if(live&&granted)while(isActive){if(lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)){preview?.bitmap?.let{b->try{faces=detectStoryFaces(detector,b)}catch(e:CancellationException){throw e}catch(_:Exception){faces=emptyList()}finally{b.recycle()}}};delay(180)}}
  Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false)){
- MaterialTheme(colorScheme=darkColorScheme(primary=UiColor(0xFF86BDFF))){
- Surface(Modifier.fillMaxSize(),color=UiColor(0xFF0C111B),contentColor=UiColor.White){
- Column(Modifier.fillMaxSize().systemBarsPadding()){
- Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose,enabled=!busy){Icon(Icons.Default.Close,"Закрыть редактор")};Text(if(live)"Камера"else "Ваш снимок",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleLarge);if(live)IconButton(onClick={grid=!grid}){Icon(Icons.Default.GridOn,if(grid)"Скрыть сетку"else "Показать сетку",tint=if(grid)MaterialTheme.colorScheme.primary else UiColor.White)}}
- if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(horizontal=16.dp))
- if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
- Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=8.dp).clip(RoundedCornerShape(24.dp)).background(UiColor.Black),contentAlignment=Alignment.Center){
-  if(live&&granted)AndroidView(factory={ctx->PreviewView(ctx).also{it.implementationMode=PreviewView.ImplementationMode.COMPATIBLE;preview=it}},modifier=Modifier.fillMaxSize())
-  AndroidView(factory={ctx->StoryEffectView(ctx)},update={v->v.photo=if(live)null else photo;v.effect=effect.copy(auto=if(live)true else effect.auto);v.faces=faces;v.onMove={x,y->effect=effect.copy(x=x,y=y)};v.invalidate()},modifier=Modifier.fillMaxSize())
-  if(live&&grid)androidx.compose.foundation.Canvas(Modifier.fillMaxSize()){for(i in 1..2){val x=size.width*i/3;val y=size.height*i/3;drawLine(androidx.compose.ui.graphics.Color.White.copy(alpha=.45f),androidx.compose.ui.geometry.Offset(x,0f),androidx.compose.ui.geometry.Offset(x,size.height));drawLine(androidx.compose.ui.graphics.Color.White.copy(alpha=.45f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(size.width,y))}}
-  if(live&&!granted)Column(Modifier.padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-   Icon(Icons.Default.CameraAlt,null,Modifier.size(44.dp),tint=UiColor(0xFF86BDFF));Text("Разрешите доступ к камере",style=MaterialTheme.typography.titleMedium);Text("После разрешения камера включится автоматически. Снимок останется у вас до публикации.",style=MaterialTheme.typography.bodyMedium,color=UiColor(0xFFB3BED0))
-   Button(onClick={permission.launch(Manifest.permission.CAMERA)}){Text("Разрешить камеру")}
-   TextButton(onClick={context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+context.packageName)))}){Text("Настройки доступа")}
+  MaterialTheme(colorScheme=darkColorScheme(primary=UiColor(0xFF86BDFF))){
+   Surface(Modifier.fillMaxSize(),color=UiColor(0xFF0C111B),contentColor=UiColor.White){
+    Column(Modifier.fillMaxSize().systemBarsPadding()){
+     Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+      IconButton(onClick=onClose,enabled=!busy){Icon(Icons.Default.Close,"Закрыть редактор")}
+      Text("Ваш снимок",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+      if(captured!=null)TextButton(onClick=onClose,enabled=!busy){Text("Переснять")}
+     }
+     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(horizontal=16.dp))
+     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+     Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=8.dp).clip(RoundedCornerShape(24.dp)).background(UiColor.Black)){
+      AndroidView(factory={StoryEffectView(it)},update={v->
+       v.photo=photo;v.effect=effect;v.faces=faces
+       v.onMove={x,y->effect=effect.copy(x=x,y=y)};v.invalidate()
+      },modifier=Modifier.fillMaxSize())
+     }
+     CameraDecorations(settings,faces,false,busy)
+     Button(onClick={scope.launch{
+      busy=true;error=""
+      try{
+   val b=photo!!;val currentEffect=effect;val currentFaces=faces
+   val file=withContext(Dispatchers.IO){val rendered=b.copy(Bitmap.Config.ARGB_8888,true);drawStoryEffects(Canvas(rendered),rendered.width.toFloat(),rendered.height.toFloat(),currentEffect,currentFaces);val dir=java.io.File(context.cacheDir,"story-effects").apply{mkdirs()};dir.listFiles()?.filter{System.currentTimeMillis()-it.lastModified()>86400000}?.forEach{it.delete()};val f=java.io.File.createTempFile("story-",".jpg",dir);try{f.outputStream().use{check(rendered.compress(Bitmap.CompressFormat.JPEG,92,it))};f}finally{rendered.recycle()}}
+   onReady(Uri.fromFile(file))
+
+      }catch(e:CancellationException){throw e}
+      catch(e:Exception){error=e.message?:"Не удалось подготовить снимок"}
+      finally{busy=false}
+     }},enabled=!busy&&photo!=null,shape=RoundedCornerShape(18.dp),
+      modifier=Modifier.padding(12.dp).fillMaxWidth().heightIn(min=52.dp)){
+      Icon(Icons.Default.Check,null);Spacer(Modifier.width(8.dp));Text("Использовать фото")
+     }
+    }
+   }
   }
  }
+}
+
+@Composable internal fun CameraDecorations(settings:MutableState<StoryEffect>,faces:List<StoryFace>,live:Boolean,busy:Boolean){
+ var effect by settings
+ var toolsTab by remember{mutableStateOf("masks")}
  Column(Modifier.heightIn(max=210.dp).background(UiColor(0xFF111A28)).padding(horizontal=12.dp,vertical=8.dp)){
  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
  (listOf("masks" to "Маски","design" to "Оформление")+if(!live)listOf("position" to "Положение")else emptyList()).forEach{(id,label)->
@@ -158,21 +172,6 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
  Row(verticalAlignment=Alignment.CenterVertically){Text("Привязать к лицу",Modifier.weight(1f));Switch(effect.auto,{effect=effect.copy(auto=it)},enabled=!busy)}
  if(!effect.auto){Text("Перетаскивайте маску по снимку",style=MaterialTheme.typography.bodySmall,color=UiColor(0xFF9CAAC0));Text("Размер",Modifier.padding(top=8.dp),style=MaterialTheme.typography.labelLarge);Slider(effect.size,{effect=effect.copy(size=it)},enabled=!busy,valueRange=.15f..1.2f);Text("Поворот",style=MaterialTheme.typography.labelLarge);Slider(effect.angle,{effect=effect.copy(angle=it)},enabled=!busy,valueRange=-180f..180f)}
  }}
- }
- }
- }
- Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
- if(live)IconButton(onClick={front=!front;faces=emptyList()},enabled=!busy,modifier=Modifier.size(52.dp)){Icon(Icons.Default.Cameraswitch,"Сменить камеру",Modifier.size(28.dp))}
- Button(modifier=if(live)Modifier.size(72.dp).border(2.dp,UiColor.White.copy(alpha=.6f),CircleShape).padding(5.dp)else Modifier.fillMaxWidth().heightIn(min=54.dp),shape=if(live)CircleShape else RoundedCornerShape(18.dp),colors=ButtonDefaults.buttonColors(containerColor=if(live)UiColor.White else UiColor(0xFF2787F5),contentColor=if(live)UiColor(0xFF0C111B)else UiColor.White),contentPadding=PaddingValues(8.dp),enabled=!busy&&(if(live)granted&&preview!=null else photo!=null),onClick={scope.launch{busy=true;error="";try{
-  if(live){val b=preview?.bitmap?:error("Камера ещё загружается");photo=b;faces=detectStoryFaces(detector,b);live=false;if(faces.isEmpty())effect=effect.copy(auto=false)}else{
-   val b=photo!!;val currentEffect=effect;val currentFaces=faces
-   val file=withContext(Dispatchers.IO){val rendered=b.copy(Bitmap.Config.ARGB_8888,true);drawStoryEffects(Canvas(rendered),rendered.width.toFloat(),rendered.height.toFloat(),currentEffect,currentFaces);val dir=java.io.File(context.cacheDir,"story-effects").apply{mkdirs()};dir.listFiles()?.filter{System.currentTimeMillis()-it.lastModified()>86400000}?.forEach{it.delete()};val f=java.io.File.createTempFile("story-",".jpg",dir);try{f.outputStream().use{check(rendered.compress(Bitmap.CompressFormat.JPEG,92,it))};f}finally{rendered.recycle()}}
-   onReady(Uri.fromFile(file))
-  }
- }catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось подготовить снимок"}finally{busy=false}}}){if(live)Icon(Icons.Default.CameraAlt,"Сделать фото",Modifier.size(28.dp))else{Icon(Icons.Default.Check,null);Spacer(Modifier.width(8.dp));Text("Использовать фото")}}
- if(live)Spacer(Modifier.size(52.dp))
- }
- }
  }
  }
  }
