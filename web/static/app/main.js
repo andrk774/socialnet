@@ -289,6 +289,10 @@ function Shell() {
     const [notice, setNotice] = useState(0);
     const [unread, setUnread] = useState(0);
     const [more, setMore] = useState(false);
+    const [sectionQuery, setSectionQuery] = useState("");
+    const englishSections = useLocale() === "en";
+    useEffect(() => { if (!more)
+        setSectionQuery(""); }, [more]);
     const moreButton = useRef(null);
     const sheet = useRef(null);
     function closeMore() { setMore(false); moreButton.current?.focus({ preventScroll: true }); }
@@ -350,11 +354,16 @@ function Shell() {
         return h(ReferencePage, { path: path.split("?")[0] });
     if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection"))
         return h(ConsentGate, null);
-    const active = (href) => (href === "/" ? path === "/" : path.startsWith(href));
+    const currentPath = path.split("?")[0];
+    const active = (href) => currentPath === href || (href !== "/" && currentPath.startsWith(href + "/"));
     const allGroups = !isStaff() ? navGroups
         : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
     const groups = allGroups.map(([title, items]) => [title, items.filter(([url]) => !hidden.includes(url) && !blocked(design, url))]);
-    const link = (href, label, cls, full) => (h("a", { key: href, href: href, class: cls, "aria-label": full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined, "aria-current": active(href) ? "page" : undefined },
+    const term = sectionQuery.trim().toLocaleLowerCase();
+    const visibleGroups = groups.map(([title, items]) => ({
+        title, links: items.filter(([, label]) => !term || (tr(title) + " " + tr(label)).toLocaleLowerCase().includes(term)),
+    })).filter(group => group.links.length > 0);
+    const link = (href, label, cls, full) => (h("a", { key: href, href: href, class: cls, "data-destination": navIcon(href), "aria-label": full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined, "aria-current": active(href) ? "page" : undefined },
         cls === "tab" ? h(DockIcon, { href: href }) : h(Icon, { name: navIcon(href) }),
         h("span", null, tr(label)),
         href === "/notifications" && unread > 0 && h("span", { class: "badge", "aria-label": `новых: ${unread}` }, unread > 99 ? "99+" : unread)));
@@ -405,9 +414,17 @@ function Shell() {
                         h("button", { class: "sn-dismiss", "aria-label": tr("Закрыть меню"), onClick: closeMore },
                             h("svg", { viewBox: "0 0 24 24", width: "20", height: "20", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
                                 h("path", { d: "m6 6 12 12M18 6 6 18" })))),
-                    groups.map(([title, items]) => (h("section", { key: title },
-                        h("h2", { class: "nav-title" }, title),
-                        h("div", { class: "more-grid" }, items.map(([href, label]) => link(href, label, "more-item")))))),
+                    h("label", { class: "section-lookup" },
+                        h(Icon, { name: "search" }),
+                        h("input", { type: "search", "aria-label": englishSections ? "Find a section" : "Найти раздел", placeholder: englishSections ? "Find a section" : "Найти раздел", value: sectionQuery, onInput: event => setSectionQuery(event.currentTarget.value) })),
+                    visibleGroups.map(({ title, links }) => (h("section", { key: title },
+                        h("h2", { class: "nav-title" },
+                            tr(title),
+                            h("span", null, links.length)),
+                        h("div", { class: "more-grid" }, links.map(([href, label]) => link(href, label, "more-item")))))),
+                    !visibleGroups.length && h("p", { class: "section-empty", role: "status" },
+                        englishSections ? "No matching sections" : "Разделы не найдены",
+                        h("button", { class: "link", onClick: () => setSectionQuery("") }, englishSections ? "Clear search" : "Сбросить поиск")),
                     h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
                     h(SidebarFooter, null)))),
             h("main", { class: "content", id: "main", tabIndex: -1 },

@@ -1,3 +1,4 @@
+import { Icon } from "./shellparts.js";
 import { CallPicker } from "./callpicker.js";
 import { CallRoomsCard } from "./conference.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -335,12 +336,15 @@ export function CallsPage() {
         setLoading(false);
     } }
     return h("section", { class: "calls-page" },
-        h(CallRoomsCard, null),
         h("header", { class: "library-panel" },
-            h("h1", null, "\u0417\u0432\u043E\u043D\u043A\u0438"),
-            h("p", null, "\u041B\u0438\u0447\u043D\u044B\u0435 \u0430\u0443\u0434\u0438\u043E- \u0438 \u0432\u0438\u0434\u0435\u043E\u0437\u0432\u043E\u043D\u043A\u0438 \u0432 socialnet"),
+            h("div", { class: "hub-heading" },
+                h("div", null,
+                    h("h1", null, "\u0417\u0432\u043E\u043D\u043A\u0438"),
+                    h("p", { class: "muted" }, "\u041B\u0438\u0447\u043D\u044B\u0435 \u0430\u0443\u0434\u0438\u043E- \u0438 \u0432\u0438\u0434\u0435\u043E\u0437\u0432\u043E\u043D\u043A\u0438 \u0432 socialnet")),
+                h(Icon, { name: "phone" })),
             h(CallPicker, { key: me().id, owner: me().id, call: startCall }),
             config.data && !config.data.relay_configured && h("p", { class: "muted" }, "TURN-\u0441\u0435\u0440\u0432\u0435\u0440 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D. \u0421\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u043C\u0435\u0436\u0434\u0443 \u0440\u0430\u0437\u043D\u044B\u043C\u0438 \u0441\u0435\u0442\u044F\u043C\u0438 \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E.")),
+        h(CallRoomsCard, null),
         h("div", { class: "library-panel" },
             h("div", { class: "stats-toolbar" },
                 h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u0437\u0432\u043E\u043D\u043A\u043E\u0432"),

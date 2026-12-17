@@ -54,18 +54,18 @@ body .conference select {
 }
 
 .composer-select:focus-within { outline: 2px solid var(--malachite); outline-offset: 2px }
-body select:not([multiple]):disabled {
+:root body select:not([multiple]):not([size]:not([size="1"])):disabled {
   opacity: .62;
   cursor: not-allowed;
   box-shadow: none;
 }
 @media (hover:hover) {
-  body select:not([multiple]):enabled:hover {
+  :root body select:not([multiple]):not([size]:not([size="1"])):enabled:hover {
     --field-edge: color-mix(in srgb, var(--malachite) 58%, var(--line));
     --field-arrow: var(--malachite-2);
   }
 }
-body select:not([multiple]):focus-visible {
+:root body select:not([multiple]):not([size]:not([size="1"])):focus-visible {
   --field-edge: var(--malachite);
   --field-arrow: var(--malachite-2);
   outline: 2px solid var(--malachite);
@@ -114,7 +114,7 @@ body select:not([multiple]):user-invalid { --field-edge: var(--garnet) }
       linear-gradient(-45deg,transparent 42%,var(--field-arrow) 43% 64%,transparent 65%) center left 16px / 6px 7px no-repeat,
       linear-gradient(to right,transparent,var(--field-fill) 8px);
   }
-  body select:not([multiple]):open {
+  :root body select:not([multiple]):not([size]:not([size="1"])):open {
     --field-arrow: var(--malachite-2);
     --field-edge: var(--malachite);
     box-shadow: 0 0 0 3px var(--menu-ring);

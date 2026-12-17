@@ -213,6 +213,9 @@ function Shell() {
   const [notice,setNotice]=useState(0);
   const [unread, setUnread] = useState(0);
   const [more, setMore] = useState(false);
+  const [sectionQuery, setSectionQuery] = useState("");
+  const englishSections = useLocale() === "en";
+  useEffect(() => { if (!more) setSectionQuery(""); }, [more]);
   const moreButton=useRef<HTMLButtonElement>(null);
   const sheet=useRef<HTMLDivElement>(null);
   function closeMore(){ setMore(false); moreButton.current?.focus({preventScroll:true}); }
@@ -261,12 +264,17 @@ function Shell() {
   if (!user) return <Loading />;
   if (user.consent_required && isReference(path.split("?")[0])) return <ReferencePage path={path.split("?")[0]} />;
   if (user.consent_required && !path.startsWith("/settings") && !path.startsWith("/data_protection")) return <ConsentGate />;
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const currentPath = path.split("?")[0];
+  const active = (href: string) => currentPath === href || (href !== "/" && currentPath.startsWith(href + "/"));
   const allGroups: [string, NavItem[]][] = !isStaff() ? navGroups
     : [...navGroups.slice(0, 2), [navGroups[2][0], [...navGroups[2][1], ["/admin", user.role === "admin" ? "Админка" : "Модерация"]]]];
   const groups: [string,NavItem[]][] = allGroups.map(([title,items])=>[title,items.filter(([url])=>!hidden.includes(url)&&!blocked(design,url))]);
+  const term = sectionQuery.trim().toLocaleLowerCase();
+  const visibleGroups = groups.map(([title, items]) => ({
+    title, links: items.filter(([,label]) => !term || (tr(title)+" "+tr(label)).toLocaleLowerCase().includes(term)),
+  })).filter(group => group.links.length > 0);
   const link = (href: string, label: string, cls?: string, full?: string) => (
-    <a key={href} href={href} class={cls} aria-label={full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined} aria-current={active(href) ? "page" : undefined}>
+    <a key={href} href={href} class={cls} data-destination={navIcon(href)} aria-label={full && full !== label ? (href === "/notifications" && unread > 0 ? `${full}, новых: ${unread}` : full) : undefined} aria-current={active(href) ? "page" : undefined}>
       {cls==="tab" ? <DockIcon href={href}/> : <Icon name={navIcon(href)} />}<span>{tr(label)}</span>{href === "/notifications" && unread > 0 && <span class="badge" aria-label={`новых: ${unread}`}>{unread>99?"99+":unread}</span>}
     </a>
   );
@@ -307,9 +315,21 @@ function Shell() {
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
           </div>
-          {groups.map(([title, items]) => (
-            <section key={title}><h2 class="nav-title">{title}</h2><div class="more-grid">{items.map(([href, label]) => link(href, label, "more-item"))}</div></section>
+          <label class="section-lookup">
+            <Icon name="search"/>
+            <input type="search" aria-label={englishSections?"Find a section":"Найти раздел"}
+              placeholder={englishSections?"Find a section":"Найти раздел"} value={sectionQuery}
+              onInput={event=>setSectionQuery(event.currentTarget.value)}/>
+          </label>
+          {visibleGroups.map(({title,links}) => (
+            <section key={title}><h2 class="nav-title">{tr(title)}<span>{links.length}</span></h2>
+              <div class="more-grid">{links.map(([href,label])=>link(href,label,"more-item"))}</div>
+            </section>
           ))}
+          {!visibleGroups.length && <p class="section-empty" role="status">
+            {englishSections?"No matching sections":"Разделы не найдены"}
+            <button class="link" onClick={()=>setSectionQuery("")}>{englishSections?"Clear search":"Сбросить поиск"}</button>
+          </p>}
           <button class="ghost" onClick={() => void logout().catch(() => {})}>{tr("Выйти")}</button>
           <SidebarFooter/>
         </div>

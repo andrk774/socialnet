@@ -1,0 +1,186 @@
+/* Section navigation uses the account's palette and existing motion preference. */
+.shell .sidenav .nav-title,.shell .sidenav .nav-secondary>summary {
+ color:var(--ink-2);font-size:12px;font-weight:650;letter-spacing:.02em;
+}
+.shell .sidenav .nav-group a,.shell .sidenav>a {
+ min-height:36px;gap:9px;border-radius:10px;padding:7px 8px;
+}
+.shell .sidenav .nav-group a .nav-icon {width:20px;height:20px;flex:none}
+.shell .sidenav .nav-group a[aria-current=page],.shell .sidenav>a[aria-current=page] {
+ background:var(--menu-active);color:var(--malachite-2);font-weight:650;
+}
+.shell .sidenav .nav-group a:not([aria-current]):is(:hover,:focus-visible) {background:var(--surface)}
+.shell .sidenav a .badge {margin-inline-start:auto;flex:none}
+.shell .sidenav .nav-group summary {min-height:40px}
+.shell .more-sheet .section-lookup {
+ display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:13px;
+ padding-inline:12px;margin:12px 16px 4px;background:var(--paper);color:var(--ink-2);
+}
+.shell .section-lookup:focus-within {border-color:var(--malachite);box-shadow:0 0 0 3px var(--menu-ring)}
+.shell .section-lookup input[type=search] {
+ min-width:0;flex:1;background:transparent;outline:none;box-shadow:none;border:0;
+ font-size:16px;color:var(--ink);margin:0;padding:10px 0;
+}
+.shell .more-sheet .nav-title {display:flex;justify-content:space-between;color:var(--ink);font-size:15px}
+.shell .more-sheet .nav-title span {color:var(--ink-2);font-size:13px;font-weight:500}
+.shell .more-sheet .more-item {display:flex;gap:8px;background:var(--paper);padding:9px;position:relative}
+.shell .more-sheet .more-item .nav-icon {width:32px;height:32px;padding:6px;box-sizing:border-box;border-radius:10px;background:var(--menu-active);color:var(--malachite-2)}
+.shell .more-sheet .more-item:has(.badge) {grid-column:1/-1}
+.shell .more-sheet .more-item .badge {margin-left:auto}
+.shell .section-empty {display:grid;justify-items:center;gap:10px;padding:20px}
+.shell .more-sheet .more-item:is([data-destination=music],[data-destination=video],[data-destination=clips]) .nav-icon {background:#9864ed22;color:light-dark(#7444c2,#c2a0fc)}
+.shell .settings-hub .settings-navigation {gap:4px;padding:8px}
+.shell .settings-hub .settings-navigation a {
+ display:flex;align-items:center;font-size:14px;line-height:1.3;min-height:42px;
+ color:var(--ink);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;
+}
+.shell .settings-hub .settings-navigation a:hover {background:var(--menu-hover)}
+.shell .settings-hub .settings-navigation a[aria-current=page] {background:var(--menu-active);color:var(--malachite-2);font-weight:650}
+.shell .hub-heading {gap:12px;align-items:center}
+.shell .hub-heading>svg.nav-icon {width:46px;height:46px;border-radius:15px;box-sizing:border-box;padding:10px;background:var(--tint);color:var(--malachite-2);flex:none}
+.shell .calls-page .hub-heading h1 {margin:0 0 5px;font-size:23px}
+.shell .calls-page .hub-heading p {margin:0}
+.shell .calls-page .call-picker+p.muted {margin:12px 0 0}
+.shell .hub-tabs :is(button,a):is([aria-pressed=true],[aria-current=page],.active) {font-weight:650;color:var(--malachite-2);background:var(--menu-active)}
+.shell .library-panel>h2,.shell .settings-body h1 {color:var(--ink);letter-spacing:-.02em}
+@media (max-width:900px) {
+ .shell .settings-hub .settings-navigation {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));position:static}
+ .shell .settings-hub .settings-navigation a {padding:9px;font-size:13px}
+}
+@media (max-width:365px) {
+ .shell .more-sheet .more-grid {grid-template-columns:1fr}
+ .shell .more-sheet .more-item {min-height:46px}
+}
+
+/* Friend directory, inbox and suggestions remain independent at narrow widths. */
+.friends-hub {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,32%);align-items:start;gap:16px;
+ min-width:0;color:var(--ink);--friend-pad:clamp(14px,1.6vw,20px);
+}
+.friend-stream,.friend-directory,.friend-inbox,.friends-hub .friends-sidebar {min-width:0}
+.friend-stream {container-type:inline-size}
+.friend-stream.friend-public {grid-column:1/-1}
+.friend-directory,.friend-inbox,.friends-hub .friends-sidebar>:is(nav,section) {
+ border:1px solid var(--line);background:var(--surface);border-radius:15px;
+ box-shadow:0 2px 4px #172f5105;padding:var(--friend-pad);margin:0 0 14px;
+}
+.friend-directory {padding-bottom:6px}
+.friends-hub button,.friends-hub a {font:inherit}
+.friends-hub .friend-bar,.friends-hub .friend-bar nav {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.friends-hub .friend-bar {justify-content:space-between;gap:10px;scroll-margin-top:80px}
+.shell .friends-hub .friend-bar nav button,.shell .friends-hub .friend-return,.shell .friends-hub .friend-mobile-requests {
+ background:transparent;border:1px solid transparent;box-shadow:none;min-height:36px;
+ padding:6px 10px;border-radius:10px;color:var(--ink-2);font-size:14px;font-weight:600;
+}
+.shell .friends-hub .friend-bar nav button[aria-pressed=true] {
+ color:var(--malachite-2);background:var(--surface);border-color:var(--line);
+ box-shadow:0 2px 8px #152e5318;
+}
+.friend-bar nav button span {font-weight:500;color:var(--ink-2);font-variant-numeric:tabular-nums;margin-left:6px}
+.shell .friends-hub .friend-find {border-radius:10px;min-height:36px;padding:7px 15px;font-size:14px;font-weight:600}
+.shell .friends-hub .friend-mobile-requests {display:none}
+.friends-hub .friend-search {
+ display:flex;align-items:center;background:var(--paper);color:var(--ink-2);border-radius:11px;
+ padding-inline-start:12px;margin:15px 0 4px;gap:9px;min-height:42px;
+}
+.friends-hub .friend-search:focus-within {box-shadow:0 0 0 2px var(--malachite)}
+.friends-hub .friend-search .nav-icon {width:19px;height:19px;flex:none}
+.shell .friends-hub .friend-search input[type=search] {
+ font:inherit;font-size:15px;min-width:0;flex:1;color:var(--ink);background:transparent;
+ border:0;outline:none;box-shadow:none;padding:9px 0;margin:0;
+}
+.shell .friends-hub .friend-search button,.shell .friends-hub .add-person {
+ width:40px;height:40px;padding:0;display:grid;place-items:center;border:0;border-radius:11px;
+ background:none;color:var(--ink-2);box-shadow:none;
+}
+.shell .friends-hub .friend-search button:is(:hover,.filtered,[aria-expanded=true]),.shell .friends-hub .add-person:hover {
+ background:var(--menu-active);color:var(--malachite-2);
+}
+.friend-category {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;margin-top:12px;font-size:14px}
+.friend-category select {width:100%}
+.shell .friends-hub .friend-clear {display:flex;align-items:center;gap:6px;font-size:13px;background:var(--tint);color:var(--malachite-2);border:0;margin-top:10px}
+.friend-clear svg {width:16px;height:16px}
+.friends-hub .friends-rows .person-card {
+ --face:76px;display:grid;grid-template-columns:var(--face) minmax(0,1fr) 36px;
+ grid-template-rows:auto auto;gap:1px 14px;padding:14px 0;border:0;border-radius:0;align-items:center;
+}
+.friends-hub .person-card+.person-card {border-top:1px solid var(--line)}
+.friends-hub .friends-rows .person-identity {
+ display:grid;grid-template-columns:subgrid;grid-column:1/3;grid-row:1/3;grid-template-rows:subgrid;
+ align-items:center;gap:inherit;min-width:0;
+}
+.friends-hub .friend-avatar {grid-column:1;grid-row:1/3;align-self:center;width:var(--face);height:var(--face)}
+.friends-hub .friend-avatar .avatar {display:flex;align-items:center;justify-content:center;width:100%!important;height:100%!important;object-fit:cover;box-sizing:border-box}
+.friends-hub .person-identity>span:last-child {grid-column:2;grid-row:1;align-self:end;padding-top:2px}
+.friends-hub .person-identity strong {font-weight:600;font-size:15px}
+.friends-hub .person-identity small {color:var(--ink-2);margin-top:2px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.friends-hub .friends-rows .person-actions {
+ grid-column:2;grid-row:2;z-index:1;align-self:start;align-items:center;margin:0;padding:0;
+ display:flex;gap:5px 16px;min-width:0;flex-wrap:wrap;
+}
+.shell .friends-hub .person-actions.direct-actions :is(.friend-message,.friend-call) {
+ display:inline-flex;align-items:center;justify-content:start;gap:5px;
+ padding:3px 0;font-size:14px;font-weight:500;min-height:32px;line-height:1.3;
+ border:0;box-shadow:none;background:none;color:var(--malachite-2);text-decoration:none;
+}
+.shell .friends-hub .person-actions.direct-actions :is(a,button):hover {text-decoration:underline}
+.friends-hub .person-actions svg.nav-icon {width:17px;height:17px;flex:none}
+.shell .friends-hub .friend-menu {grid-column:3;grid-row:1/3;justify-self:end;margin:0}
+.shell .friends-hub .friend-menu>summary {height:38px;width:36px}
+.shell .friends-hub .friend-menu[open] {z-index:10}
+.shell .friends-hub .friend-menu>div {top:40px;min-width:0;width:min(250px,calc(100vw - 58px))}
+.friends-hub .friends-sidebar {display:block}
+.friends-hub .friends-sidebar>nav {padding:9px}
+.shell .friends-hub .friends-sidebar nav button {
+ display:block;min-height:40px;padding:10px 12px;box-shadow:none;border:0;border-radius:9px;
+ background:none;color:var(--ink);font-weight:500;font-size:14px;text-align:start;
+}
+.shell .friends-hub .friends-sidebar nav button:hover {background:var(--menu-hover)}
+.shell .friends-hub .friends-sidebar nav button[aria-pressed=true] {background:var(--tint);color:var(--malachite-2);font-weight:650}
+.friends-hub :is(.friends-sidebar,.friend-inbox) h2 {margin:0 0 14px;font-size:16px;letter-spacing:-.01em}
+.friends-hub .friends-sidebar .muted {font-size:14px;margin:0;line-height:1.5}
+.friends-hub .friends-sidebar article {position:relative;margin:0 0 14px;padding-inline-end:40px;min-height:46px}
+.friends-hub .friends-sidebar .person-identity {display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center}
+.friends-hub .friends-sidebar .person-identity>span:last-child {min-width:0;overflow-wrap:anywhere}
+.friends-hub .friends-sidebar .person-identity strong {font-size:14px;line-height:1.3}
+.friends-hub .friends-sidebar article small {display:block;margin:3px 0 0;min-height:18px;font-size:12px}
+.shell .friends-hub .add-person {position:absolute;right:0;top:2px;color:var(--malachite-2)}
+.shell .friends-hub .all-suggestions {min-height:36px;width:100%;font-size:14px}
+.friend-inbox {padding-bottom:4px}
+.friend-request {position:relative;min-height:72px;padding:6px 0 12px 76px}
+.friend-request>a {color:var(--ink);text-decoration:none;font-size:15px;overflow-wrap:anywhere}
+.friend-request>a .avatar {position:absolute;top:3px;left:0}
+.friend-request>div {display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:6px}
+.friend-request button {font-size:14px;min-height:36px;padding:6px 10px}
+.shell .friends-hub .all-requests {
+ width:100%;min-height:42px;display:flex;align-items:center;justify-content:center;gap:8px;
+ color:var(--malachite-2);font-weight:600;font-size:14px;background:none;border:0;
+ border-top:1px solid var(--line);border-radius:0;
+}
+.all-requests svg {transform:rotate(-90deg);width:16px}
+@media(max-width:980px) {
+ .friends-hub {grid-template-columns:minmax(0,1fr)}
+ .friends-hub .friends-sidebar>nav {display:none}
+ .shell .friends-hub .friend-mobile-requests {display:flex;gap:8px;align-items:center;color:var(--malachite-2);padding:6px 0;margin-top:6px}
+ .friend-mobile-requests svg {transform:rotate(-90deg);width:16px}
+}
+@container (max-width:460px) {
+ .friends-hub .friends-rows .person-card {--face:54px;gap:4px 10px}
+ .friends-hub .person-card .friend-avatar {align-self:start}
+ .friends-hub .person-card .person-identity>span:last-child {align-self:center}
+ .friends-hub .friends-rows .person-actions {grid-column:2/-1;gap:3px 12px}
+ .shell .friends-hub .friend-menu {grid-row:1}
+ .shell .friends-hub .person-actions.direct-actions :is(.friend-message,.friend-call) {min-height:40px;font-size:13px}
+ .friends-hub .friend-search input[type=search] {font-size:16px}
+}
+@container (max-width:360px) {
+ .friends-hub .friend-bar {gap:8px 2px}
+ .shell .friends-hub .friend-bar nav button {padding:5px 6px}
+ .shell .friends-hub .friend-find {width:100%}
+ .friends-hub .friends-rows .person-card {--face:46px;gap:2px 8px}
+ .friends-hub .friends-rows .person-actions {grid-column:1/-1;margin-top:4px;gap:4px 12px}
+ .shell .friends-hub .person-actions.direct-actions :is(.friend-message,.friend-call) {font-size:13px;min-height:38px}
+ .friend-request {padding-left:0}
+ .friend-request>a {display:flex;gap:10px;align-items:center}
+ .friend-request>a .avatar {position:static;flex:none}
+}
