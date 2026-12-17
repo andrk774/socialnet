@@ -86,9 +86,9 @@ import com.socialnet.mobile.theme.appearancePreference
                 if (label !in fixedTabs) Box {
                     var open by remember { mutableStateOf(false) }
                     IconButton(onClick = { open = true }) { Icon(Icons.Outlined.SwapHoriz, "Заменить $label") }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    SocialDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                         (mainDestinations - items.toSet()).forEach { choice ->
-                            DropdownMenuItem(text = { Text(choice) }, onClick = {
+                            SocialDropdownMenuItem(text = { Text(choice) }, onClick = {
                                 open = false
                                 save(items.toMutableList().apply { this[index] = choice })
                             })

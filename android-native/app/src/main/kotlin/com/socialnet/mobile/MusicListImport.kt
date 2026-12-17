@@ -177,8 +177,8 @@ private data class MusicRow(val item:JSONObject,val status:String,val choices:Li
       Text(stringResource(R.string.transfer_hint),style=MaterialTheme.typography.bodyMedium)
       Box{
        OutlinedButton(enabled=!busy,onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(options.getValue(source)+" ▾")}
-       DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-        options.forEach{(k,v)->DropdownMenuItem(text={Text(v)},onClick={source=k;expanded=false;reset();id="";title=""})}
+       SocialDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+        options.forEach{(k,v)->SocialDropdownMenuItem(text={Text(v)},onClick={source=k;expanded=false;reset();id="";title=""})}
        }
       }
       if(source=="file"){

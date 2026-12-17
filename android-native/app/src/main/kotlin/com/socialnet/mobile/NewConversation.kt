@@ -79,6 +79,7 @@ internal class NewConversation(val owner: Long) {
 internal fun ColumnScope.ContactResults(
     vm: MobileModel,
     query: String,
+    friendsFirst: Boolean = false,
     row: @Composable (ChatContact) -> Unit,
 ) {
     val term = query.trim().removePrefix("@")
@@ -109,11 +110,12 @@ internal fun ColumnScope.ContactResults(
         }
     }
     val recent = vm.chats.filter { it.kind == "direct" && it.peerId > 0 }.map { it.toContact() }
-    val people = (recent.filter { (it.name + " " + it.username).contains(term, true) } + rows)
+    val people = (if (friendsFirst && term.isBlank()) rows else recent.filter { (it.name + " " + it.username).contains(term, true) } + rows)
         .filter { it.id > 0 && it.id != owner }.distinctBy { it.id }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         item {
             Text(when {
+                term.isBlank() && friendsFirst -> "Друзья"
                 term.isBlank() -> "Недавние контакты и друзья"
                 term.length == 1 -> "Введите ещё один символ для поиска"
                 else -> "Результаты поиска"

@@ -7,6 +7,9 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,8 +68,7 @@ internal fun NativeCalls(vm: MobileModel) {
                 }
             }
             newCall -> {
-                SocialSearch(query, { query = it.take(64) }, "Имя или логин", Modifier.fillMaxWidth())
-                ContactResults(vm, query) { CallRow(vm, it, "@${it.username}") }
+                CallFriendPicker(vm)
             }
             else -> {
                 SocialTabs(listOf("Все", "Пропущенные", "Активные"), tab) { tab = it }
@@ -77,8 +79,52 @@ internal fun NativeCalls(vm: MobileModel) {
 }
 
 @Composable
-private fun CallRow(vm: MobileModel, person: ChatContact, detail: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ColumnScope.CallFriendPicker(vm: MobileModel) {
+    val owner = vm.recordingOwner
+    val focus = LocalFocusManager.current
+    var expanded by remember(owner) { mutableStateOf(true) }
+    var query by remember(owner) { mutableStateOf("") }
+    var selected by remember(owner) { mutableStateOf<ChatContact?>(null) }
+    fun close() {
+        focus.clearFocus()
+        expanded = false
+    }
+    androidx.activity.compose.BackHandler(enabled = expanded) { close() }
+    OutlinedTextField(
+        value = query, singleLine = true,
+        onValueChange = { query = it.withinLimit(64); selected = null; expanded = true },
+        label = { Text("Кому позвонить?") },
+        placeholder = { Text("Имя или логин") },
+        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+        trailingIcon = {
+            IconButton(onClick = { if (expanded) close() else expanded = true }) {
+                Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    if (expanded) "Скрыть список" else "Показать друзей")
+            }
+        },
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) expanded = true }
+    )
+    if (expanded) {
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            Column(Modifier.padding(12.dp)) {
+                ContactResults(vm, query, friendsFirst = true) { person ->
+                    CallRow(vm, person, "@${person.username}", Modifier.clickable {
+                        selected = person
+                        query = ""
+                        close()
+                    })
+                }
+            }
+        }
+    } else selected?.let { person -> CallRow(vm, person, "@${person.username}") }
+}
+
+@Composable
+private fun CallRow(vm: MobileModel, person: ChatContact, detail: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         ContactLabel(vm.api, person, detail)
         IconButton(onClick = { vm.calls.dial(vm.recordingOwner, person, false) }) {
             Icon(Icons.Outlined.Call, "Позвонить · ${person.name}", tint = MaterialTheme.colorScheme.primary)
