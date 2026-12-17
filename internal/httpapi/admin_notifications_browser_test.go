@@ -16,7 +16,10 @@ func TestAdminNotificationsBrowser(t *testing.T) {
 	}
 	ts, srv, _ := setupFull(t, 1000)
 	admin := register(t, ts, "admin")
-	register(t, ts, "anna")
+	anna := register(t, ts, "anna")
+	if _, err := srv.store.Pool().Exec(t.Context(), "UPDATE users SET city='Казань', profile_visibility='everyone' WHERE id=$1", anna.ID); err != nil {
+		t.Fatal(err)
+	}
 	register(t, ts, "bob")
 	if err := setTestRole(t, srv, admin.ID, "admin"); err != nil {
 		t.Fatal(err)

@@ -35,6 +35,7 @@ import { ErrorTrackerPage } from "./errortracker.js";
 import { ViewCountsAdmin } from "./viewcounts.js";
 
 interface AdminUser extends UserCard {
+  public_city?:string; deleted?:boolean;
   email: string; role: "user" | "moderator" | "admin"; email_verified: boolean; is_bot: boolean;
   banned_at?: string; ban_reason?: string; created_at: string; last_seen_at?: string;
 }
@@ -114,55 +115,99 @@ export function AdminPage() {
 
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
 
+type UserFilters = {q:string;filter:string;cities:string[]};
+const cityName=(name:string)=>name||"Город не указан или скрыт";
 export function UsersTab() {
-  const [editing,setEditing] = useState<number|null>(null);
-  const [notifying,setNotifying] = useState<AdminUser|null>(null);
-
-  const [selected,setSelected] = useState<number[]>([]);
-  const [selectAll,setSelectAll] = useState(false);
-  const [total,setTotal] = useState<number|null>(null);
-  const [bulk,setBulk] = useState(false);
-  const batchStorage=`socialnet-admin-notification:${me()?.id}`;
-  const [batch,setBatch]=useState(()=>{try{return sessionStorage.getItem(batchStorage)||"";}catch{return "";}});
-  useEffect(()=>{get<{total:number}>("/admin/notification-recipients").then(r=>setTotal(r.total),()=>setTotal(null));},[]);
-  function queued(id:string){try{sessionStorage.setItem(batchStorage,id);}catch{/* Sending must still succeed when browser storage is unavailable. */}setBatch(id);setBulk(false);setNotifying(null);}
-
-  const [q, setQ] = useState("");
-  const [applied, setApplied] = useState({ q: "", filter: "all" });
-  const [extra, setExtra] = useState<AdminUser[]>([]);
-  const list = useLoad(() => {
-    setExtra([]);
-    return get<Page<AdminUser>>(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}`);
-  }, [applied.q, applied.filter]);
-  const [cursor, setCursor] = useState<number | null>(null);
-  const next = cursor ?? list.data?.next_cursor ?? null;
-
-  async function more() {
-    if (!next) return;
-    const r = await get<Page<AdminUser>>(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}&before=${next}`);
-    setExtra((xs) => [...xs, ...r.items]); setCursor(r.next_cursor ?? 0);
+  const [q,setQ]=useState("");
+  const [applied,setApplied]=useState<UserFilters>({q:"",filter:"all",cities:[]});
+  const [cityQuery,searchCity]=useState("");
+  const places=useLoad(()=>get<{items:{name:string;total:number}[]}>("/admin/user-cities"),[]);
+  const cities=applied.cities;
+  function choose(name:string){
+    setApplied({...applied,cities:cities.includes(name)?cities.filter(v=>v!==name):[...cities,name]});
   }
-  const all = [...(list.data?.items ?? []), ...extra];
-  return (
-    <section class="admin-user-panel" aria-label="Управление пользователями">
-      <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Выберите пользователя: колокольчик отправит ему уведомление и сообщение от SocialNet.</p></div>{list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}</div>
-      <form class="row admin-search" onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied({ ...applied, q }); }}>
+  const choices=(places.data?.items||[]).filter(x=>cityName(x.name).toLocaleLowerCase().includes(cityQuery.trim().toLocaleLowerCase()));
+  return <section class="admin-user-panel" aria-label="Управление пользователями">
+    <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Выберите получателей или нажмите на колокольчик для личного уведомления.</p></div></div>
+      <form class="row admin-search" onSubmit={(e) => { e.preventDefault(); setApplied({ ...applied, q }); }}>
         <label class="sr-only" for="admin-q">Поиск</label>
         <input id="admin-q" type="search" placeholder="id, почта, имя пользователя или имя" value={q} maxLength={100} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <label class="sr-only" for="admin-filter">Фильтр</label>
-        <select id="admin-filter" value={applied.filter} onChange={(e) => { setCursor(null); setApplied({ ...applied, filter: (e.target as HTMLSelectElement).value }); }}>
+        <select id="admin-filter" value={applied.filter} onChange={(e) => { setApplied({ ...applied, filter: (e.target as HTMLSelectElement).value }); }}>
           <option value="all">Все</option><option value="banned">Заблокированные</option>
           <option value="staff">Модераторы и админы</option><option value="unverified">Почта не подтверждена</option>
         </select>
         <button class="primary">Найти</button>
       </form>
+    <div class="city-tools">
+      <details class="admin-cities" onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}}}>
+        <summary>Города · {cities.length||"Все"}</summary>
+        <div class="city-menu">
+          <input type="search" aria-label="Найти город" placeholder="Найти город" value={cityQuery} onInput={e=>searchCity(e.currentTarget.value)}/>
+          <ErrorLine error={places.error}/>
+          {!places.data&&!places.error?<Loading/>:null}
+          {places.data&&!choices.length?<p class="muted">Города не найдены</p>:null}
+          <div class="city-options">{choices.map(({name,total})=><label key={name}>
+            <input type="checkbox" checked={cities.includes(name)} disabled={cities.length>=24&&!cities.includes(name)} onChange={()=>choose(name)}/>
+            <span>{cityName(name)}</span><small>{total}</small>
+          </label>)}</div>
+          <small class="muted">До 24 городов. Учитывается открытый город из профиля.</small>
+          <button type="button" class="primary" onClick={e=>{const d=e.currentTarget.closest("details")!;d.open=false;d.querySelector("summary")?.focus();}}>Готово</button>
+        </div>
+      </details>
+      {cities.map(name=><button type="button" class="ghost city-chip" key={name} onClick={()=>choose(name)} aria-label={`Убрать город ${cityName(name)}`}>{cityName(name)} ×</button>)}
+      {cities.length>0&&<button type="button" class="ghost" onClick={()=>{setApplied({...applied,cities:[]});searchCity("");}}>Все города</button>}
+    </div>
+    <UserResults key={JSON.stringify(applied)} applied={applied}/>
+  </section>;
+}
+
+function UserResults({applied}:{applied:UserFilters}){
+  const [editing,setEditing] = useState<number|null>(null);
+  const [notifying,setNotifying] = useState<AdminUser|null>(null);
+
+  const [selected,setSelected] = useState<number[]>([]);
+  const [selectAll,setSelectAll] = useState(false);
+
+  const [bulk,setBulk] = useState(false);
+  const batchStorage=`socialnet-admin-notification:${me()?.id}`;
+  const [batch,setBatch]=useState(()=>{try{return sessionStorage.getItem(batchStorage)||"";}catch{return "";}});
+  const params=new URLSearchParams({q:applied.q,filter:applied.filter});
+  for(const name of applied.cities)params.append("city",name);
+  const limited=applied.cities.length>0;
+  const count=useLoad(()=>get<{total:number}>("/admin/notification-recipients"+(limited?"?"+params:"")),[]);
+  const total=count.data?.total??null;
+  function queued(id:string){try{sessionStorage.setItem(batchStorage,id);}catch{/* Sending must still succeed when browser storage is unavailable. */}setBatch(id);setBulk(false);setNotifying(null);}
+
+  const [extra, setExtra] = useState<AdminUser[]>([]);
+  const list = useLoad(() => {
+    setExtra([]);
+    return get<Page<AdminUser>>(`/admin/users?limit=50&${params}`);
+  }, [applied.q, applied.filter]);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const next = cursor ?? list.data?.next_cursor ?? null;
+
+  const [moreBusy,setMoreBusy]=useState(false);
+  const [moreError,setMoreError]=useState<unknown>(null);
+  async function more() {
+    if (!next||moreBusy) return;
+    setMoreBusy(true);setMoreError(null);try{
+    const r = await get<Page<AdminUser>>(`/admin/users?limit=50&${params}&before=${next}`);
+    setExtra((xs) => [...xs, ...r.items]); setCursor(r.next_cursor ?? 0);
+    }catch(e){setMoreError(e);}finally{setMoreBusy(false);}
+  }
+  const all = [...(list.data?.items ?? []), ...extra];
+  return (
+    <>
+      {list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}
+      <ErrorLine error={count.error||moreError}/>
       <div class="admin-bulk-actions" aria-label="Получатели уведомления">
-        <button class="ghost" disabled={total===null||total===0} onClick={()=>{setSelectAll(true);setSelected([]);}}>Выбрать всех пользователей{total!==null?` (${total})`:""}</button>
+        <button class="ghost" disabled={total===null||total===0} onClick={()=>{setSelectAll(true);setSelected([]);}}>{limited?"Выбрать по фильтрам":"Выбрать всех пользователей"}{total!==null?` (${total})`:""}</button>
         <span role="status">{selectAll?`Выбраны все доступные пользователи (${total})`:`Выбрано: ${selected.length}`}</span>
         <button class="ghost" disabled={!selectAll&&!selected.length} onClick={()=>{setSelectAll(false);setSelected([]);}}>Снять выбор</button>
         <button class="primary" disabled={!can("users.manage")||(!selectAll&&!selected.length)} onClick={()=>setBulk(true)}>Уведомить выбранных</button>
       </div>
-      {selectAll&&<p class="muted">Все пользователи сайта, включая другие страницы. Заблокированные, удалённые и служебные аккаунты исключены. Список фиксируется при отправке.</p>}
+      {selectAll&&<p class="muted">{limited?"Получатели из выбранных городов с учётом поиска и фильтра, включая другие страницы.":"Все пользователи сайта, включая другие страницы."} Заблокированные, удалённые и служебные аккаунты исключены. Список фиксируется при отправке.</p>}
       {batch&&<AdminNotificationProgress key={batch} requestId={batch} onDismiss={()=>{setBatch("");try{sessionStorage.removeItem(batchStorage);}catch{}}}/>}
       <ErrorLine error={list.error} />
       {!list.data ? <Loading /> : all.length === 0 ? <Empty>Никого не нашлось.</Empty> : (
@@ -171,24 +216,24 @@ export function UsersTab() {
           <tbody>
             {all.map((u) => (
               <tr key={u.id}>
-                <td><input type="checkbox" aria-label={`Выбрать ${fullName(u)}`} disabled={u.is_bot||!!u.banned_at||selectAll} checked={!u.is_bot&&!u.banned_at&&(selectAll||selected.includes(u.id))} onChange={e=>setSelected(ids=>e.currentTarget.checked?[...ids,u.id]:ids.filter(id=>id!==u.id))}/></td>
-                <td><div class="admin-person"><Avatar user={u} size={38}/><div><a href={`/admin?tab=users&user=${u.id}`}>{fullName(u)}</a><span class="muted">@{u.username} · #{u.id}</span>
+                <td><input type="checkbox" aria-label={`Выбрать ${fullName(u)}`} disabled={u.deleted||u.is_bot||!!u.banned_at||selectAll} checked={!u.deleted&&!u.is_bot&&!u.banned_at&&(selectAll||selected.includes(u.id))} onChange={e=>setSelected(ids=>e.currentTarget.checked?[...ids,u.id]:ids.filter(id=>id!==u.id))}/></td>
+                <td><div class="admin-person"><Avatar user={u} size={38}/><div><a href={`/admin?tab=users&user=${u.id}`}>{fullName(u)}</a><span class="muted">@{u.username} · #{u.id}</span>{u.public_city&&<small class="muted admin-person-city">{u.public_city}</small>}
                   {u.banned_at && <span class="pill bad">Заблокирован</span>}{u.is_bot && <span class="pill">Бот</span>}</div></div></td>
                 <td><span class="admin-email">{u.email}</span>{!u.email_verified && <small class="muted">Не подтверждена</small>}</td>
                 <td><span class={`admin-role-badge role-${u.role}`}>{roleLabel[u.role]}</span></td>
                 <td><Time iso={u.created_at} /></td>
-                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={!can("users.manage")||u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
+                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={!can("users.manage")||u.deleted||u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
               </tr>
             ))}
           </tbody>
         </table></div>
       )}
-      {next ? <button class="ghost more" onClick={more}>Показать ещё</button> : null}
+      {next ? <button class="ghost more" disabled={moreBusy} onClick={more}>Показать ещё</button> : null}
       {notifying&&<AdminNotificationDialog users={[notifying]} selection={{user_ids:[notifying.id],all:false,total:1}} onClose={()=>setNotifying(null)} onSent={queued}/>}
-      {bulk&&<AdminNotificationDialog users={all.filter(u=>selected.includes(u.id))} selection={{user_ids:selectAll?[]:selected,all:selectAll,total:selectAll?total??0:selected.length}} onClose={()=>setBulk(false)} onSent={queued}/>}
+      {bulk&&<AdminNotificationDialog users={all.filter(u=>selected.includes(u.id))} selection={{user_ids:selectAll?[]:selected,all:selectAll&&!limited,scope:selectAll&&limited?applied:undefined,total:selectAll?total??0:selected.length}} onClose={()=>setBulk(false)} onSent={queued}/>}
 
       {editing!==null&&<UserEditDialog key={editing} id={editing} onClose={()=>setEditing(null)} onSaved={(id,role)=>{list.set({...list.data!,items:list.data!.items.map(u=>u.id===id?{...u,role}:u)});setExtra(xs=>xs.map(u=>u.id===id?{...u,role}:u));}}/>}
-    </section>
+    </>
   );
 }
 

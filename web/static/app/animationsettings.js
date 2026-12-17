@@ -154,6 +154,76 @@ function SocialRow({ kind, value, choose, busy }) {
                 animateSocial(icon.current, kind, style);
             } }, socialOptions[kind].map(style => h("option", { key: style, value: style }, styleLabels[style][lang]))));
 }
+function MangoEffects({ values, busy, receive }) {
+    const en = useLocale() === "en";
+    const [note, say] = useState("");
+    const paste = useRef(null);
+    const stop = useRef(null);
+    useEffect(() => () => stop.current?.(), []);
+    function importValues(input) {
+        const entries = input && typeof input === "object" && !Array.isArray(input) ? Object.entries(input) : [];
+        const valid = entries.length > 0 && entries.every(([name, value]) => {
+            if (name === "cursor_trail" || name === "enabled")
+                return typeof value === "boolean";
+            if (typeof value !== "string")
+                return false;
+            if (name === "cursor_style")
+                return Object.hasOwn(trails, value);
+            if (name === "heart" || name === "bookmark")
+                return effects.includes(value);
+            if (Object.hasOwn(panelOptions, name))
+                return Object.hasOwn(panelOptions[name], value);
+            return Object.hasOwn(socialOptions, name) && socialOptions[name].includes(value);
+        });
+        if (!valid) {
+            say(en ? "Check the copied settings." : "Проверьте скопированные настройки.");
+            return;
+        }
+        receive(Object.fromEntries(entries));
+        if (paste.current)
+            paste.current.value = "";
+        say(en ? "Settings loaded. Review and save any changes." : "Настройки получены. Проверьте и сохраните изменения.");
+    }
+    function sync() {
+        stop.current?.();
+        const origin = "https://mangoecosystem.ru";
+        const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, "0")).join("");
+        const selected = Object.fromEntries(fields.map(key => [key, values[key]]));
+        const payload = encodeURIComponent(JSON.stringify({ app: "social", challenge, values: selected }));
+        const popup = window.open(origin + "/effects#" + payload, "_blank");
+        say(popup ? (en ? "Confirm in Mango ID." : "Подтвердите действие в Mango ID.") : (en ? "Allow the Mango ID window to open." : "Разрешите открытие окна Mango ID."));
+        if (!popup)
+            return;
+        function reply(event) {
+            if (event.source !== popup || event.origin !== origin || event.data?.type !== "mango-effects" || event.data.challenge !== challenge)
+                return;
+            if (event.data.values)
+                importValues(event.data.values);
+            else if (event.data.ok)
+                say(en ? "Saved to Mango ID." : "Сохранено в Mango ID.");
+            stop.current?.();
+        }
+        const timer = window.setTimeout(() => stop.current?.(), 180000);
+        stop.current = () => { window.clearTimeout(timer); window.removeEventListener("message", reply); };
+        window.addEventListener("message", reply);
+    }
+    useEffect(() => { if (busy)
+        stop.current?.(); }, [busy]);
+    return h("details", { class: "id-effects" },
+        h("summary", null, en ? "Sync with Mango ID" : "Синхронизация с Mango ID"),
+        h("p", null, en ? "Choose which settings to use in the Mango ID window." : "В окне Mango ID выберите, куда перенести настройки."),
+        h("button", { type: "button", class: "effect-save", disabled: busy, onClick: sync }, en ? "Open Mango ID" : "Открыть Mango ID"),
+        h("p", { role: "status" }, note),
+        h("details", null,
+            h("summary", null, en ? "Paste settings from Mango ID" : "Вставить настройки из Mango ID"),
+            h("textarea", { ref: paste, maxLength: 2400, "aria-label": en ? "Settings from Mango ID" : "Настройки из Mango ID" }),
+            h("button", { type: "button", disabled: busy, onClick: () => { try {
+                    importValues(JSON.parse(paste.current?.value || ""));
+                }
+                catch {
+                    importValues(null);
+                } } }, en ? "Apply" : "Применить")));
+}
 export function AnimationSettings({ user }) {
     const en = useLocale() === "en";
     const [draft, edit] = useState({});
@@ -222,6 +292,7 @@ export function AnimationSettings({ user }) {
             trail && h(TrailChoices, { value: values.cursor_style, busy: busy, choose: style => choose("cursor_style", style) }),
             h("h3", null, en ? "Interactions and media" : "Общение и медиа"),
             h("div", { class: "social-options" }, Object.keys(socialLabels).map(kind => h(SocialRow, { key: kind, kind: kind, value: values[kind], busy: busy, choose: style => choose(kind, style) })))),
+        h(MangoEffects, { values: values, busy: busy, receive: updates => { edit(prev => ({ ...prev, ...updates })); setStatus("idle"); } }),
         h("div", { class: "effect-footer" },
             h("span", { role: "status" }, status === "saved" ? (en ? "Saved to your account" : "Сохранено в аккаунте")
                 : (en ? "Applies on all your devices" : "Для всех ваших устройств")),

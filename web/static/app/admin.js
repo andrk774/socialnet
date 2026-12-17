@@ -90,12 +90,62 @@ export function AdminPage() {
             tab === "audit" && h(AuditTab, null))));
 }
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
+const cityName = (name) => name || "Город не указан или скрыт";
 export function UsersTab() {
+    const [q, setQ] = useState("");
+    const [applied, setApplied] = useState({ q: "", filter: "all", cities: [] });
+    const [cityQuery, searchCity] = useState("");
+    const places = useLoad(() => get("/admin/user-cities"), []);
+    const cities = applied.cities;
+    function choose(name) {
+        setApplied({ ...applied, cities: cities.includes(name) ? cities.filter(v => v !== name) : [...cities, name] });
+    }
+    const choices = (places.data?.items || []).filter(x => cityName(x.name).toLocaleLowerCase().includes(cityQuery.trim().toLocaleLowerCase()));
+    return h("section", { class: "admin-user-panel", "aria-label": "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438" },
+        h("div", { class: "admin-section-heading" },
+            h("div", null,
+                h("h2", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438"),
+                h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0435\u0439 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \u043D\u0430 \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A \u0434\u043B\u044F \u043B\u0438\u0447\u043D\u043E\u0433\u043E \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F."))),
+        h("form", { class: "row admin-search", onSubmit: (e) => { e.preventDefault(); setApplied({ ...applied, q }); } },
+            h("label", { class: "sr-only", for: "admin-q" }, "\u041F\u043E\u0438\u0441\u043A"),
+            h("input", { id: "admin-q", type: "search", placeholder: "id, \u043F\u043E\u0447\u0442\u0430, \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u0438\u043C\u044F", value: q, maxLength: 100, onInput: (e) => setQ(e.target.value) }),
+            h("label", { class: "sr-only", for: "admin-filter" }, "\u0424\u0438\u043B\u044C\u0442\u0440"),
+            h("select", { id: "admin-filter", value: applied.filter, onChange: (e) => { setApplied({ ...applied, filter: e.target.value }); } },
+                h("option", { value: "all" }, "\u0412\u0441\u0435"),
+                h("option", { value: "banned" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435"),
+                h("option", { value: "staff" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u044B \u0438 \u0430\u0434\u043C\u0438\u043D\u044B"),
+                h("option", { value: "unverified" }, "\u041F\u043E\u0447\u0442\u0430 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430")),
+            h("button", { class: "primary" }, "\u041D\u0430\u0439\u0442\u0438")),
+        h("div", { class: "city-tools" },
+            h("details", { class: "admin-cities", onKeyDown: e => { if (e.key === "Escape") {
+                    e.currentTarget.open = false;
+                    e.currentTarget.querySelector("summary")?.focus();
+                } } },
+                h("summary", null,
+                    "\u0413\u043E\u0440\u043E\u0434\u0430 \u00B7 ",
+                    cities.length || "Все"),
+                h("div", { class: "city-menu" },
+                    h("input", { type: "search", "aria-label": "\u041D\u0430\u0439\u0442\u0438 \u0433\u043E\u0440\u043E\u0434", placeholder: "\u041D\u0430\u0439\u0442\u0438 \u0433\u043E\u0440\u043E\u0434", value: cityQuery, onInput: e => searchCity(e.currentTarget.value) }),
+                    h(ErrorLine, { error: places.error }),
+                    !places.data && !places.error ? h(Loading, null) : null,
+                    places.data && !choices.length ? h("p", { class: "muted" }, "\u0413\u043E\u0440\u043E\u0434\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B") : null,
+                    h("div", { class: "city-options" }, choices.map(({ name, total }) => h("label", { key: name },
+                        h("input", { type: "checkbox", checked: cities.includes(name), disabled: cities.length >= 24 && !cities.includes(name), onChange: () => choose(name) }),
+                        h("span", null, cityName(name)),
+                        h("small", null, total)))),
+                    h("small", { class: "muted" }, "\u0414\u043E 24 \u0433\u043E\u0440\u043E\u0434\u043E\u0432. \u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0439 \u0433\u043E\u0440\u043E\u0434 \u0438\u0437 \u043F\u0440\u043E\u0444\u0438\u043B\u044F."),
+                    h("button", { type: "button", class: "primary", onClick: e => { const d = e.currentTarget.closest("details"); d.open = false; d.querySelector("summary")?.focus(); } }, "\u0413\u043E\u0442\u043E\u0432\u043E"))),
+            cities.map(name => h("button", { type: "button", class: "ghost city-chip", key: name, onClick: () => choose(name), "aria-label": `Убрать город ${cityName(name)}` },
+                cityName(name),
+                " \u00D7")),
+            cities.length > 0 && h("button", { type: "button", class: "ghost", onClick: () => { setApplied({ ...applied, cities: [] }); searchCity(""); } }, "\u0412\u0441\u0435 \u0433\u043E\u0440\u043E\u0434\u0430")),
+        h(UserResults, { key: JSON.stringify(applied), applied: applied }));
+}
+function UserResults({ applied }) {
     const [editing, setEditing] = useState(null);
     const [notifying, setNotifying] = useState(null);
     const [selected, setSelected] = useState([]);
     const [selectAll, setSelectAll] = useState(false);
-    const [total, setTotal] = useState(null);
     const [bulk, setBulk] = useState(false);
     const batchStorage = `socialnet-admin-notification:${me()?.id}`;
     const [batch, setBatch] = useState(() => { try {
@@ -104,55 +154,59 @@ export function UsersTab() {
     catch {
         return "";
     } });
-    useEffect(() => { get("/admin/notification-recipients").then(r => setTotal(r.total), () => setTotal(null)); }, []);
+    const params = new URLSearchParams({ q: applied.q, filter: applied.filter });
+    for (const name of applied.cities)
+        params.append("city", name);
+    const limited = applied.cities.length > 0;
+    const count = useLoad(() => get("/admin/notification-recipients" + (limited ? "?" + params : "")), []);
+    const total = count.data?.total ?? null;
     function queued(id) { try {
         sessionStorage.setItem(batchStorage, id);
     }
     catch { /* Sending must still succeed when browser storage is unavailable. */ } setBatch(id); setBulk(false); setNotifying(null); }
-    const [q, setQ] = useState("");
-    const [applied, setApplied] = useState({ q: "", filter: "all" });
     const [extra, setExtra] = useState([]);
     const list = useLoad(() => {
         setExtra([]);
-        return get(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}`);
+        return get(`/admin/users?limit=50&${params}`);
     }, [applied.q, applied.filter]);
     const [cursor, setCursor] = useState(null);
     const next = cursor ?? list.data?.next_cursor ?? null;
+    const [moreBusy, setMoreBusy] = useState(false);
+    const [moreError, setMoreError] = useState(null);
     async function more() {
-        if (!next)
+        if (!next || moreBusy)
             return;
-        const r = await get(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}&before=${next}`);
-        setExtra((xs) => [...xs, ...r.items]);
-        setCursor(r.next_cursor ?? 0);
+        setMoreBusy(true);
+        setMoreError(null);
+        try {
+            const r = await get(`/admin/users?limit=50&${params}&before=${next}`);
+            setExtra((xs) => [...xs, ...r.items]);
+            setCursor(r.next_cursor ?? 0);
+        }
+        catch (e) {
+            setMoreError(e);
+        }
+        finally {
+            setMoreBusy(false);
+        }
     }
     const all = [...(list.data?.items ?? []), ...extra];
-    return (h("section", { class: "admin-user-panel", "aria-label": "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438" },
-        h("div", { class: "admin-section-heading" },
-            h("div", null,
-                h("h2", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438"),
-                h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F: \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442 \u0435\u043C\u0443 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u043E\u0442 SocialNet.")),
-            list.data && h("span", { class: "admin-result-count" },
-                "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E: ",
-                all.length,
-                next ? "+" : "")),
-        h("form", { class: "row admin-search", onSubmit: (e) => { e.preventDefault(); setCursor(null); setApplied({ ...applied, q }); } },
-            h("label", { class: "sr-only", for: "admin-q" }, "\u041F\u043E\u0438\u0441\u043A"),
-            h("input", { id: "admin-q", type: "search", placeholder: "id, \u043F\u043E\u0447\u0442\u0430, \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u0438\u043C\u044F", value: q, maxLength: 100, onInput: (e) => setQ(e.target.value) }),
-            h("label", { class: "sr-only", for: "admin-filter" }, "\u0424\u0438\u043B\u044C\u0442\u0440"),
-            h("select", { id: "admin-filter", value: applied.filter, onChange: (e) => { setCursor(null); setApplied({ ...applied, filter: e.target.value }); } },
-                h("option", { value: "all" }, "\u0412\u0441\u0435"),
-                h("option", { value: "banned" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435"),
-                h("option", { value: "staff" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u044B \u0438 \u0430\u0434\u043C\u0438\u043D\u044B"),
-                h("option", { value: "unverified" }, "\u041F\u043E\u0447\u0442\u0430 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430")),
-            h("button", { class: "primary" }, "\u041D\u0430\u0439\u0442\u0438")),
+    return (h(Fragment, null,
+        list.data && h("span", { class: "admin-result-count" },
+            "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E: ",
+            all.length,
+            next ? "+" : ""),
+        h(ErrorLine, { error: count.error || moreError }),
         h("div", { class: "admin-bulk-actions", "aria-label": "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F" },
             h("button", { class: "ghost", disabled: total === null || total === 0, onClick: () => { setSelectAll(true); setSelected([]); } },
-                "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0441\u0435\u0445 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0435\u0439",
+                limited ? "Выбрать по фильтрам" : "Выбрать всех пользователей",
                 total !== null ? ` (${total})` : ""),
             h("span", { role: "status" }, selectAll ? `Выбраны все доступные пользователи (${total})` : `Выбрано: ${selected.length}`),
             h("button", { class: "ghost", disabled: !selectAll && !selected.length, onClick: () => { setSelectAll(false); setSelected([]); } }, "\u0421\u043D\u044F\u0442\u044C \u0432\u044B\u0431\u043E\u0440"),
             h("button", { class: "primary", disabled: !can("users.manage") || (!selectAll && !selected.length), onClick: () => setBulk(true) }, "\u0423\u0432\u0435\u0434\u043E\u043C\u0438\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0445")),
-        selectAll && h("p", { class: "muted" }, "\u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0441\u0430\u0439\u0442\u0430, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0434\u0440\u0443\u0433\u0438\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0438 \u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u0421\u043F\u0438\u0441\u043E\u043A \u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435."),
+        selectAll && h("p", { class: "muted" },
+            limited ? "Получатели из выбранных городов с учётом поиска и фильтра, включая другие страницы." : "Все пользователи сайта, включая другие страницы.",
+            " \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0438 \u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u0421\u043F\u0438\u0441\u043E\u043A \u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435."),
         batch && h(AdminNotificationProgress, { key: batch, requestId: batch, onDismiss: () => { setBatch(""); try {
                 sessionStorage.removeItem(batchStorage);
             }
@@ -171,7 +225,7 @@ export function UsersTab() {
                         h("th", { scope: "col" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435"))),
                 h("tbody", null, all.map((u) => (h("tr", { key: u.id },
                     h("td", null,
-                        h("input", { type: "checkbox", "aria-label": `Выбрать ${fullName(u)}`, disabled: u.is_bot || !!u.banned_at || selectAll, checked: !u.is_bot && !u.banned_at && (selectAll || selected.includes(u.id)), onChange: e => setSelected(ids => e.currentTarget.checked ? [...ids, u.id] : ids.filter(id => id !== u.id)) })),
+                        h("input", { type: "checkbox", "aria-label": `Выбрать ${fullName(u)}`, disabled: u.deleted || u.is_bot || !!u.banned_at || selectAll, checked: !u.deleted && !u.is_bot && !u.banned_at && (selectAll || selected.includes(u.id)), onChange: e => setSelected(ids => e.currentTarget.checked ? [...ids, u.id] : ids.filter(id => id !== u.id)) })),
                     h("td", null,
                         h("div", { class: "admin-person" },
                             h(Avatar, { user: u, size: 38 }),
@@ -182,6 +236,7 @@ export function UsersTab() {
                                     u.username,
                                     " \u00B7 #",
                                     u.id),
+                                u.public_city && h("small", { class: "muted admin-person-city" }, u.public_city),
                                 u.banned_at && h("span", { class: "pill bad" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D"),
                                 u.is_bot && h("span", { class: "pill" }, "\u0411\u043E\u0442")))),
                     h("td", null,
@@ -193,12 +248,12 @@ export function UsersTab() {
                         h(Time, { iso: u.created_at })),
                     h("td", null,
                         h("div", { class: "admin-user-actions" },
-                            h("button", { class: "icon-btn admin-notify-trigger", disabled: !can("users.manage") || u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
+                            h("button", { class: "icon-btn admin-notify-trigger", disabled: !can("users.manage") || u.deleted || u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
                                 h(Icon, { name: "bell" })),
                             h("button", { class: "ghost", onClick: () => setEditing(u.id) }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C")))))))))),
-        next ? h("button", { class: "ghost more", onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451") : null,
+        next ? h("button", { class: "ghost more", disabled: moreBusy, onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451") : null,
         notifying && h(AdminNotificationDialog, { users: [notifying], selection: { user_ids: [notifying.id], all: false, total: 1 }, onClose: () => setNotifying(null), onSent: queued }),
-        bulk && h(AdminNotificationDialog, { users: all.filter(u => selected.includes(u.id)), selection: { user_ids: selectAll ? [] : selected, all: selectAll, total: selectAll ? total ?? 0 : selected.length }, onClose: () => setBulk(false), onSent: queued }),
+        bulk && h(AdminNotificationDialog, { users: all.filter(u => selected.includes(u.id)), selection: { user_ids: selectAll ? [] : selected, all: selectAll && !limited, scope: selectAll && limited ? applied : undefined, total: selectAll ? total ?? 0 : selected.length }, onClose: () => setBulk(false), onSent: queued }),
         editing !== null && h(UserEditDialog, { key: editing, id: editing, onClose: () => setEditing(null), onSaved: (id, role) => { list.set({ ...list.data, items: list.data.items.map(u => u.id === id ? { ...u, role } : u) }); setExtra(xs => xs.map(u => u.id === id ? { ...u, role } : u)); } })));
 }
 function UserEditDialog({ id, onClose, onSaved }) {

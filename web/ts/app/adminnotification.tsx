@@ -7,7 +7,7 @@ import { Icon } from "./shellparts.js";
 
 interface Batch {send_email:boolean;email_queued:number;request_id:string;total:number;processed:number;skipped:number;status:string}
 export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
-  users: UserCard[]; selection:{user_ids:number[];all:boolean;total:number}; onClose: () => void; onSent: (id:string) => void;
+  users: UserCard[]; selection:{user_ids:number[];all:boolean;total:number;scope?:{cities:string[];filter:string;q:string}}; onClose: () => void; onSent: (id:string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
@@ -49,7 +49,7 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
     try {
       const payload = JSON.stringify({ kind, send_email:sendEmail, body: message, ...selection });
       if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
-      const batch=await post<Batch>("/admin/notifications", { kind, send_email:sendEmail, body: message, user_ids:selection.user_ids, all:selection.all, request_id: request.current.id });
+      const batch=await post<Batch>("/admin/notifications", { kind, send_email:sendEmail, body: message, user_ids:selection.user_ids, all:selection.all, scope:selection.scope, request_id: request.current.id });
       onSent(batch.request_id);
     } catch (e) { setError(e); }
     finally { sending.current = false; setBusy(false); }
@@ -58,7 +58,7 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }: {
     <form onSubmit={send}>
       <header><div><span class="admin-eyebrow">От команды пользователям</span><h2 id="admin-notify-title">Отправить уведомление</h2></div><button type="button" class="icon-btn" aria-label="Закрыть уведомление" disabled={busy} onClick={onClose}>×</button></header>
       <div class="admin-notify-content">
-        <div class="admin-notify-recipient">{users.length===1&&!selection.all?<Avatar user={users[0]} size={48}/>:<Icon name="bell"/>}<div><small>Получатели · {selection.total}</small><strong>{selection.all?"Все доступные пользователи":selection.total===1&&users[0]?fullName(users[0]):`Выбранные пользователи (${selection.total})`}</strong><span class="muted">{selection.all?"Весь сайт, включая другие страницы":users.slice(0,4).map(u=>`@${u.username}`).join(", ")}</span></div></div>
+        <div class="admin-notify-recipient">{users.length===1&&!selection.all?<Avatar user={users[0]} size={48}/>:<Icon name="bell"/>}<div><small>Получатели · {selection.total}</small><strong>{selection.scope?"По выбранным городам":selection.all?"Все доступные пользователи":selection.total===1&&users[0]?fullName(users[0]):`Выбранные пользователи (${selection.total})`}</strong><span class="muted">{selection.scope?[selection.scope.cities.map(v=>v||"Город не указан или скрыт").join(", "),selection.scope.q&&"Поиск «"+selection.scope.q+"»",selection.scope.filter==="staff"?"Модераторы и админы":selection.scope.filter==="unverified"?"Почта не подтверждена":""].filter(Boolean).join(" · "):selection.all?"Весь сайт, включая другие страницы":users.slice(0,4).map(u=>`@${u.username}`).join(", ")}</span></div></div>
         <label>Тип уведомления<select aria-label="Тип уведомления" value={kind} disabled={busy} onChange={e => setKind(e.currentTarget.value)}><option value="service">Служебное уведомление</option><option value="team">Личное от команды SocialNet</option></select></label>
         <details class="announcement-builder">
           <summary>Конструктор объявления</summary>

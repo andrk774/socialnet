@@ -963,6 +963,7 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("system.manage")).Put("/turn", s.handlePutTURN)
 					r.With(requirePermission("system.read")).Get("/kubernetes", s.handleKubernetes)
 					r.With(requirePermission("users.read")).Get("/users", s.handleAdminUsers)
+					r.With(requirePermission("users.read")).Get("/user-cities", s.handleAdminCities)
 					r.With(requirePermission("users.read")).Get("/notification-recipients", s.handleAdminNotificationCount)
 					r.With(requirePermission("users.manage")).Post("/notifications", s.handleAdminNotificationBatch)
 					r.With(requirePermission("users.read")).Get("/notifications/{request}", s.handleAdminNotificationBatchStatus)

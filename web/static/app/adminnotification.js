@@ -55,7 +55,7 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
             const payload = JSON.stringify({ kind, send_email: sendEmail, body: message, ...selection });
             if (request.current?.payload !== payload)
                 request.current = { payload, id: crypto.randomUUID() };
-            const batch = await post("/admin/notifications", { kind, send_email: sendEmail, body: message, user_ids: selection.user_ids, all: selection.all, request_id: request.current.id });
+            const batch = await post("/admin/notifications", { kind, send_email: sendEmail, body: message, user_ids: selection.user_ids, all: selection.all, scope: selection.scope, request_id: request.current.id });
             onSent(batch.request_id);
         }
         catch (e) {
@@ -81,8 +81,8 @@ export function AdminNotificationDialog({ users, selection, onClose, onSent }) {
                         h("small", null,
                             "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0438 \u00B7 ",
                             selection.total),
-                        h("strong", null, selection.all ? "Все доступные пользователи" : selection.total === 1 && users[0] ? fullName(users[0]) : `Выбранные пользователи (${selection.total})`),
-                        h("span", { class: "muted" }, selection.all ? "Весь сайт, включая другие страницы" : users.slice(0, 4).map(u => `@${u.username}`).join(", ")))),
+                        h("strong", null, selection.scope ? "По выбранным городам" : selection.all ? "Все доступные пользователи" : selection.total === 1 && users[0] ? fullName(users[0]) : `Выбранные пользователи (${selection.total})`),
+                        h("span", { class: "muted" }, selection.scope ? [selection.scope.cities.map(v => v || "Город не указан или скрыт").join(", "), selection.scope.q && "Поиск «" + selection.scope.q + "»", selection.scope.filter === "staff" ? "Модераторы и админы" : selection.scope.filter === "unverified" ? "Почта не подтверждена" : ""].filter(Boolean).join(" · ") : selection.all ? "Весь сайт, включая другие страницы" : users.slice(0, 4).map(u => `@${u.username}`).join(", ")))),
                 h("label", null,
                     "\u0422\u0438\u043F \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F",
                     h("select", { "aria-label": "\u0422\u0438\u043F \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F", value: kind, disabled: busy, onChange: e => setKind(e.currentTarget.value) },
