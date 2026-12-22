@@ -19,8 +19,11 @@
 - Android: `compileDebugKotlin` и `compileReleaseKotlin` прошли.
 - `assembleRelease` и `lintVitalRelease`: успешно. Собран неподписанный `com.socialnet.mobile`, версия `0.2.26 (41)`, четыре ABI, без `debuggable`. Выравнивание `zipalign -c -P 16 4` прошло.
 - Обычные Android-тесты: 263 из 264 прошли. `AndroidPreferencesTest.automaticCleanupLeavesNewFilesOutboxInstallersAndSymlinksAlone` не завершился: Windows отказала в создании символической ссылки. Тест не относится к маскам; его код и системные разрешения не изменялись.
+- `FaceMaskRenderTest` с `-PsocialnetStartupTests=true`: тестовый Kotlin-код скомпилирован, отрисовка не подтверждена. Gradle задержался на загрузке `nativeruntime-dist-compat`; отдельное скачивание достигло тайм-аута, продолженная загрузка была остановлена. Положительный результат этой проверки не заявляется.
 
 ![Сравнение материалов](three-styles.png)
+
+<img src="picker-mobile.png" width="390" alt="Панель выбора масок на узком экране">
 
 ## Границы проверки
 
