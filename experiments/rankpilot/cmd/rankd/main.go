@@ -37,7 +37,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	srv := rankpilot.NewServer()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
@@ -60,9 +60,9 @@ func listen(path string) (net.Listener, error) {
 		if old.Mode()&os.ModeSocket == 0 {
 			return nil, errors.New("path is not a socket")
 		}
-		conn, err := net.DialTimeout("unix", path, 100*time.Millisecond)
+		conn, err := (&net.Dialer{Timeout: 100 * time.Millisecond}).DialContext(context.Background(), "unix", path)
 		if err == nil {
-			conn.Close()
+			_ = conn.Close()
 			return nil, errors.New("worker already running")
 		}
 		if !errors.Is(err, syscall.ECONNREFUSED) {
@@ -78,7 +78,7 @@ func listen(path string) (net.Listener, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	return net.Listen("unix", path)
+	return (&net.ListenConfig{}).Listen(context.Background(), "unix", path)
 }
 
 func probe(path string) error {
@@ -86,7 +86,7 @@ func probe(path string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	got, err := c.Order(ctx, &api.Page{Policy: api.Page_DIVERSE, Candidates: []*api.Candidate{{Score: 20}, {Score: 19}, {Source: 1, Score: 10}}})

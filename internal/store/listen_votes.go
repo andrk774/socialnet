@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -33,7 +34,7 @@ func (s *Store) ListenVotes(ctx context.Context, me, owner int64) (json.RawMessa
         WHERE t.id=ANY(live.poll) AND t.removed_at IS NULL GROUP BY t.id
        ) o)
     ) FROM live`, me, owner).Scan(&out)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	return out, err

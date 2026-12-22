@@ -2,6 +2,7 @@ package rankpilot
 
 import (
 	"context"
+	"errors"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -55,7 +56,7 @@ func TestOrder(t *testing.T) {
 		t.Fatal(got, remote, err)
 	}
 	cancel()
-	if _, _, err := OrderOrLocal(ctx, c, page); err != context.Canceled {
+	if _, _, err := OrderOrLocal(ctx, c, page); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

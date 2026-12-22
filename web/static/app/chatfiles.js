@@ -1,6 +1,6 @@
 import { isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError } from "./api.js";
 import { Icon } from "./shellparts.js";
 export const MAX_CHAT_FILES = 20;
@@ -11,7 +11,9 @@ export function useChatFiles(conversation) {
     function update(next) { current.current = next; setItems(next); }
     function clear() { generation.current++; current.current.forEach(x => { if (x.preview)
         URL.revokeObjectURL(x.preview); }); update([]); }
-    useEffect(() => { clear(); return () => { generation.current++; current.current.forEach(x => { if (x.preview)
+    // Reset before the new conversation can receive input; a deferred mount effect
+    // could otherwise discard files selected immediately after opening the chat.
+    useLayoutEffect(() => { clear(); return () => { generation.current++; current.current.forEach(x => { if (x.preview)
         URL.revokeObjectURL(x.preview); }); current.current = []; }; }, [conversation]);
     async function transfer(item, epoch) {
         if (epoch !== generation.current || !current.current.some(x => x.key === item.key))

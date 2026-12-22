@@ -194,7 +194,12 @@ func summaryAudio(ctx context.Context, video, out string, seconds int) error {
 }
 
 func summaryCommand(ctx context.Context, program string, args ...string) string {
-	cmd := exec.CommandContext(ctx, program, args...) // #nosec G204 -- only local OCR/ASR binaries and server-selected paths
+	switch program {
+	case "tesseract", "whisper-cli":
+	default:
+		return ""
+	}
+	cmd := exec.CommandContext(ctx, program, args...) // #nosec G204 G702 -- allowlisted OCR/ASR executable, argv without a shell, server-selected paths
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "OMP_THREAD_LIMIT=1"}
 	if prefix := os.Getenv("TESSDATA_PREFIX"); prefix != "" && program == "tesseract" {
 		cmd.Env = append(cmd.Env, "TESSDATA_PREFIX="+prefix)

@@ -27,7 +27,7 @@ func (s *Server) resolveStaffLink(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var uid int64
 	err = tx.QueryRow(ctx, `SELECT a.user_id FROM staff_access a JOIN users u ON u.id=a.user_id
  WHERE a.user_id=$1 AND u.role='admin' AND 'users.read'=ANY(a.permissions)

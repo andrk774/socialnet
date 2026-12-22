@@ -1194,6 +1194,34 @@
       "api_token_scope": null
     },
     {
+      "operation": "POST /api/v1/tv/control",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/lyrics",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/open",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/pulse",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "PUT /api/v1/users/me/cover",
       "sections": [
         "requestBody"

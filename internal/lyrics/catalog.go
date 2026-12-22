@@ -17,7 +17,7 @@ var latin = strings.NewReplacer(
 	"х", "kh", "ц", "ts", "ч", "ch", "ш", "sh", "щ", "shch", "ъ", "", "ы", "y", "ь", "", "э", "e", "ю", "yu", "я", "ya",
 )
 
-var guestSuffix = regexp.MustCompile("(?i)^(.+?)\\s+\\((?:feat\\.?|ft\\.?|featuring)\\s+([^()]+)\\)$")
+var guestSuffix = regexp.MustCompile(`(?i)^(.+?)\s+\((?:feat\.?|ft\.?|featuring)\s+([^()]+)\)$`)
 var punctuation = strings.NewReplacer("–", "-", "—", "-", "‑", "-", "’", "'", "ё", "е")
 
 func splitCredit(title, artist string) (string, string) {

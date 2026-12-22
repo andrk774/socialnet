@@ -67,7 +67,11 @@ func local(p *api.Page) []uint32 {
 				best = i
 			}
 		}
-		used[best] = true
+		// validate bounds the page; keep the selected index explicit for safety.
+		if best < 0 || best >= len(used) || best >= len(p.Candidates) {
+			return order
+		}
+		used[best] = true // #nosec G602 -- best is explicitly checked against both array and candidate bounds above.
 		counts[p.Candidates[best].Source]++
 		order = append(order, uint32(best))
 	}

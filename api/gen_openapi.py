@@ -633,6 +633,7 @@ r("POST", A + "/communities/{id}/emoji", "communities", "Добавить эмо
 r("DELETE", A + "/communities/{id}/emoji/{eid}", "communities", "Удалить эмодзи (реакции им станут «нравится»)", code=204)
 r("GET", A + "/communities/{id}/events", "events", "Мероприятия сообщества", resp=obj(items=arr(S("Event"))))
 # --- истории ---
+r("POST", A + "/stories/video", "stories", "Загрузить видео истории (до 20 МиБ, от 1 до 31 секунды), обработка в фоне", resp=S("Video"), code=202, content=upload_form(**{"title?": str_, "description?": str_}))
 r("POST", A + "/stories", "stories", "Опубликовать историю на 24 часа", obj(**{"photo_id?": uuid, "video_id?": uuid, "caption?": str_,
   "music_id?":uuid, "options?":{"type":"array","minItems":2,"maxItems":5,"uniqueItems":True,"items":{"type":"string","minLength":1,"maxLength":60}}}), obj(id=int_, expires_in_hours=int_), 201)
 r("PUT", A + "/stories/{id}/vote", "stories", "Выбрать или заменить ответ в доступной чужой истории. Нумерация с единицы", obj(choice={"type":"integer","minimum":1,"maximum":5}), obj(choice=int_,tallies=arr(int_)))

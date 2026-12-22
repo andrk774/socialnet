@@ -38,8 +38,8 @@ func verifiedTranslationDir(dir string) string {
 		}
 		hash := sha256.New()
 		_, err = io.Copy(hash, file)
-		file.Close()
-		if err != nil || fmt.Sprintf("%x", hash.Sum(nil)) != digest {
+		closeErr := file.Close()
+		if err != nil || closeErr != nil || fmt.Sprintf("%x", hash.Sum(nil)) != digest {
 			return ""
 		}
 	}
@@ -63,7 +63,7 @@ func (s *Server) handleTranslationAsset(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	mime := map[string]string{".js": "text/javascript", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".json": "application/json"}
 	w.Header().Set("Content-Type", mime[path.Ext(name)])
 	w.Header().Set("X-Content-Type-Options", "nosniff")

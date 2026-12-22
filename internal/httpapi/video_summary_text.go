@@ -9,8 +9,8 @@ import (
 
 // Captions frequently repeat the same line for several consecutive cues.
 // Omit stand-alone sound effects, not the dialogue surrounding them.
-var summaryNoise = regexp.MustCompile("(?i)^[\\[(♪♫ ]*(музыка|аплодисменты|смех|тишина|без звука|неразборчиво|нет речи|music|applause|silence|blank_audio|no speech|inaudible|laughter)[\\])♪♫ .!]*$")
-var summaryBreak = regexp.MustCompile("[.!?…]+[ \\t]+|\\n+")
+var summaryNoise = regexp.MustCompile(`(?i)^[\[(♪♫ ]*(музыка|аплодисменты|смех|тишина|без звука|неразборчиво|нет речи|music|applause|silence|blank_audio|no speech|inaudible|laughter)[\])♪♫ .!]*$`)
+var summaryBreak = regexp.MustCompile(`[.!?…]+[ \t]+|\n+`)
 
 func summaryLines(raw string) []string {
 	seen := map[string]bool{}

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -78,7 +79,7 @@ func (s *Store) ClaimDigest(ctx context.Context, c DigestCandidate, empty bool) 
     SELECT ns.digest_key::text FROM users u JOIN notification_settings ns ON ns.user_id=u.id
     WHERE u.id=$1 AND u.email=$2 AND ns.digest_frequency=$3 AND ns.digest_categories=$4
     AND `+digestEligible+` FOR UPDATE OF u,ns`, c.UserID, c.Email, c.Frequency, c.Categories).Scan(&key)
-		if err == pgx.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {

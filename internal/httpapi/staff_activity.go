@@ -198,7 +198,7 @@ func (s *Server) staffActivity(scope string) http.HandlerFunc {
 			if path := os.Getenv("SOCIAL_LOGIN_GEOIP_MMDB"); path != "" {
 				db, _ = maxminddb.Open(path)
 				if db != nil {
-					defer db.Close()
+					defer func() { _ = db.Close() }()
 				}
 			}
 			out["geo_available"] = db != nil

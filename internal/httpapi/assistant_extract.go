@@ -52,7 +52,7 @@ func (s *Server) handleAssistantExtract(w http.ResponseWriter, r *http.Request) 
 		writeError(w, 413, "too_large", "Файл до 12 МиБ")
 		return
 	}
-	if _, err = m.NextPart(); err != io.EOF {
+	if _, err = m.NextPart(); !errors.Is(err, io.EOF) {
 		writeError(w, 400, "file", "Выберите один файл")
 		return
 	}

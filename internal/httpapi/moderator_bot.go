@@ -26,7 +26,7 @@ func moderatorEnabled(ctx context.Context, size int) bool {
 	if err != nil {
 		return false
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	if c.SetDeadline(deadline) != nil {
 		return false
 	}

@@ -21,7 +21,7 @@ func TestLocalRankSoak(t *testing.T) {
 		t.Skip("opt-in three minute local rank test")
 	}
 	u, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
-	if err != nil || u == nil || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" && !(u.Hostname() == "" && filepath.IsAbs(u.Query().Get("host")))) {
+	if err != nil || u == nil || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" && (u.Hostname() != "" || !filepath.IsAbs(u.Query().Get("host")))) {
 		t.Fatal("dedicated local test DB required")
 	}
 	ts, s, _ := setupFull(t, 10000)

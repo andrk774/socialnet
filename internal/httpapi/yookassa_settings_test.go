@@ -32,7 +32,7 @@ func TestYooKassaSettings(t *testing.T) {
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, key, ok := r.BasicAuth()
 		if !ok || key != fixtureKey {
-			http.Error(w, fixtureKey, 401)
+			http.Error(w, fixtureKey, http.StatusUnauthorized)
 			return
 		}
 		if r.URL.Path == "/me" && r.Method == "GET" {
@@ -161,7 +161,9 @@ func TestYooKassaSettings(t *testing.T) {
 		t.Fatal("unverified event credited")
 	}
 	fake.set(remoteID, "succeeded", func(p *yookassa.Payment) { p.Test = false; p.ReceiptRegistration = "succeeded" })
-	if notify("185.71.76.1") != 200 || notify("185.71.76.1") != 200 || balance(t, anna) != 100 {
+	first := notify("185.71.76.1")
+	repeated := notify("185.71.76.1")
+	if first != http.StatusOK || repeated != http.StatusOK || balance(t, anna) != 100 {
 		t.Fatal("duplicate or missing payment")
 	}
 	if a := get(); a["last_event"] != "payment.succeeded" || a["last_receipt"] != "succeeded" || a["enabled"] != false {

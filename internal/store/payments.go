@@ -45,7 +45,7 @@ func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, CheckoutLock); err != nil {
 		return nil, err
 	}

@@ -1,6 +1,6 @@
 import { isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError } from "./api.js";
 import { Icon } from "./shellparts.js";
 
@@ -13,7 +13,9 @@ export function useChatFiles(conversation: number) {
  const current = useRef<DraftFile[]>([]), generation = useRef(0);
  function update(next: DraftFile[]) { current.current=next; setItems(next); }
  function clear() { generation.current++; current.current.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);}); update([]); }
- useEffect(()=>{clear();return()=>{generation.current++;current.current.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);});current.current=[];};},[conversation]);
+ // Reset before the new conversation can receive input; a deferred mount effect
+ // could otherwise discard files selected immediately after opening the chat.
+ useLayoutEffect(()=>{clear();return()=>{generation.current++;current.current.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);});current.current=[];};},[conversation]);
  async function transfer(item: DraftFile, epoch: number) {
   if(epoch!==generation.current||!current.current.some(x=>x.key===item.key))return;
   const patch=(values: Partial<DraftFile>)=>{if(epoch===generation.current)update(current.current.map(x=>x.key===item.key?{...x,...values}:x));};

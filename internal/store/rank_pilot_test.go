@@ -140,7 +140,7 @@ func TestRankFailureUsesOriginalOrder(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	s := &Store{pilot: &rankPilot{percent: 100, client: testOrder(func(context.Context, *api.Page) (*api.OrderResult, error) { cancel(); return nil, ctx.Err() })}}
-	if _, err := s.rankRecommendedPosts(ctx, 1, posts, signals, now, 3); err != context.Canceled {
+	if _, err := s.rankRecommendedPosts(ctx, 1, posts, signals, now, 3); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

@@ -245,7 +245,7 @@ func run(log *slog.Logger) error {
 		if err != nil {
 			return fmt.Errorf("rank pilot: %w", err)
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		log.Info("rank pilot enabled", "percent", pct)
 	}
 	api, err := httpapi.New(cfg, st, log)

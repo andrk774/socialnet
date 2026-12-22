@@ -89,7 +89,7 @@ func (c *Client) lookup(ctx context.Context, title, artist string, duration int,
 	key := normalized(title) + "\x00" + normalized(artist) + "\x00" + strconv.Itoa(duration)
 	now := time.Now()
 	c.mu.Lock()
-	if e, ok := c.cache[key]; ok && now.Before(e.expires) && !(retry && e.result.Status == "not_found") {
+	if e, ok := c.cache[key]; ok && now.Before(e.expires) && (!retry || e.result.Status != "not_found") {
 		c.mu.Unlock()
 		return e.result
 	}
@@ -210,7 +210,7 @@ func (c *Client) fetch(ctx context.Context, title, artist string, duration int, 
 	bestScore := -1.0
 	for _, song := range songs {
 		exact := normalized(song.Track) == normalized(title) && sameArtists(song.Artist, artist)
-		if !exact && !(duration > 0 && matchCatalog(song, title, artist)) {
+		if !exact && (duration <= 0 || !matchCatalog(song, title, artist)) {
 			continue
 		}
 		current := songResult(song, duration)

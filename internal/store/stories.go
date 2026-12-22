@@ -211,7 +211,7 @@ func (s *Store) StoryVote(ctx context.Context, viewer, id int64, choice int) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var size int
 	err = tx.QueryRow(ctx, `SELECT cardinality(st.poll_options) FROM stories st
  JOIN users a ON a.id=st.author_id LEFT JOIN videos v ON v.id=st.video_id

@@ -92,7 +92,7 @@ func (s *Server) receiveVideo(w http.ResponseWriter, r *http.Request, storyOnly 
 	id := av.NewID()
 	src, err := s.avStore.SourcePath(id)
 	if err == nil {
-		err = os.Rename(up.Path, src) // исходник ждёт воркера
+		err = os.Rename(up.Path, src) // #nosec G703 -- CreateTemp source and storage path generated from av.NewID, not the upload filename.
 	}
 	if err != nil {
 		s.internalError(w, r, err)
@@ -102,7 +102,7 @@ func (s *Server) receiveVideo(w http.ResponseWriter, r *http.Request, storyOnly 
 	autoCaptions := !storyOnly && settingsErr == nil && captionProviderReady(settings) && (settings.AllowUsers || viewerFrom(r.Context()).Can("system.manage")) && up.Fields["auto_captions"] != "false"
 	if err := s.store.CreateVideo(r.Context(), store.NewVideo{StoryOnly: storyOnly, ID: id, Title: title, Description: desc, AutoCaptions: autoCaptions,
 		OwnerID: me, SourceSHA: up.SHA, Format: probe.Format}); err != nil {
-		_ = os.Remove(src)
+		_ = os.Remove(src) // #nosec G703 -- storage path generated from av.NewID, never the upload filename.
 		s.internalError(w, r, err)
 		return
 	}
@@ -251,7 +251,7 @@ func (s *Server) handleDeleteVideo(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.avStore.Delete("videos", v.ID)
 	if src, err := s.avStore.SourcePath(v.ID); err == nil {
-		_ = os.Remove(src)
+		_ = os.Remove(src) // #nosec G703 -- storage path generated from av.NewID, never the upload filename.
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

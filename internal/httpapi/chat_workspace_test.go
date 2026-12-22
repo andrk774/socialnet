@@ -124,7 +124,7 @@ func TestChatChannelAndScheduledPermissions(t *testing.T) {
 
 func TestChatBusinessReply(t *testing.T) {
 	ts := setup(t, 1000)
-	a, b := register(t, ts, "businessa"), register(t, ts, "businessb")
+	a, b := register(t, ts, "business_one"), register(t, ts, "businessb")
 	business := p("/messages/business")
 	b.req("PUT", business, map[string]any{"auto_reply": "Away", "templates": []string{"Hello"}}, 200)
 	if a.req("GET", business, nil, 200)["auto_reply"] != "" {

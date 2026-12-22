@@ -29,6 +29,7 @@ func mangoText(ctx context.Context, c aiSettings) aiSettings {
 	c.APIKey = ""
 	c.KeySet = false
 	c.AllowUsers = false
+	// #nosec G304 G703 -- path is configured by the server operator, never taken from the request.
 	raw, err := os.ReadFile(path)
 	if err == nil && trustedAIGateway(c.BaseURL) && projectKey.MatchString(strings.TrimSpace(string(raw))) {
 		c.APIKey = strings.TrimSpace(string(raw))

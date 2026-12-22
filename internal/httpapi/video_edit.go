@@ -104,7 +104,7 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.AutoCaptions {
 		settings, err := s.loadAI(r.Context())
-		if err != nil || !captionProviderReady(settings) || !(settings.AllowUsers || viewerFrom(r.Context()).Can("system.manage")) {
+		if err != nil || !captionProviderReady(settings) || (!settings.AllowUsers && !viewerFrom(r.Context()).Can("system.manage")) {
 			writeError(w, 409, "captions_unavailable", "Распознавание речи недоступно. Снимите отметку или повторите позже.")
 			return
 		}

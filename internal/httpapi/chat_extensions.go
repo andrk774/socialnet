@@ -279,7 +279,7 @@ func (s *Server) PublishDueMessages(ctx context.Context) error {
 		if e != nil && !errors.Is(e, store.ErrNotFound) {
 			return e
 		}
-		allowed := e == nil && !c.HasEncrypted && !(c.Channel && c.MyRole == "member")
+		allowed := e == nil && !c.HasEncrypted && (!c.Channel || c.MyRole != "member")
 		if allowed {
 			u, e := s.store.UserByID(ctx, m.SenderID)
 			if e != nil {

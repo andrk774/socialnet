@@ -117,7 +117,7 @@ func (s *Server) handleFinanceRefund(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var email, key string
 	var vat, tax int
 	err = tx.QueryRow(ctx, `SELECT p.receipt_email,p.receipt_vat_code,p.receipt_tax_system_code

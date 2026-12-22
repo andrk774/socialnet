@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -50,7 +51,7 @@ func (s *Server) handleComparePending(w http.ResponseWriter, r *http.Request) {
 		err := s.store.Pool().QueryRow(ctx, `SELECT id::text,provider_payment_id,currency,amount_kopecks
             FROM payments WHERE id=$1 AND provider_payment_id IS NOT NULL AND status='pending'`, id).Scan(&order, &remoteID, &currency, &amount)
 		if err != nil {
-			if err == pgx.ErrNoRows {
+			if errors.Is(err, pgx.ErrNoRows) {
 				counts["changed"]++
 			} else {
 				counts["unknown"]++

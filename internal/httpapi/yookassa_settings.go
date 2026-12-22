@@ -231,7 +231,7 @@ func (s *Server) handleSaveCheckout(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var version int
 	var hasOrders bool
 	if err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT version FROM checkout_settings WHERE id),0),EXISTS(SELECT FROM payments)`).Scan(&version, &hasOrders); err != nil {
@@ -281,7 +281,7 @@ func (s *Server) handlePauseCheckout(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	cmd, err := tx.Exec(ctx, `UPDATE checkout_settings SET enabled=false,version=version+1 WHERE id`)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -373,7 +373,7 @@ func (s *Server) handlePublishOperator(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	old, n, err := s.operatorInTx(ctx, tx)
 	if err != nil {
 		s.internalError(w, r, err)

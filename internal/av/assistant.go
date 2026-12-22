@@ -45,10 +45,11 @@ func ExtractForAssistant(ctx context.Context, data []byte) (AssistantExtract, er
 	if err != nil {
 		return result, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	ctx, stop := context.WithTimeout(ctx, 70*time.Second)
 	defer stop()
 	input := filepath.Join(dir, "source")
+	// #nosec G703 -- input is a fixed basename in an os.MkdirTemp private directory.
 	if err = os.WriteFile(input, data, 0600); err != nil {
 		return result, err
 	}
@@ -63,6 +64,7 @@ func ExtractForAssistant(ctx context.Context, data []byte) (AssistantExtract, er
 		}
 		if strings.TrimSpace(result.Text) == "" {
 			result.Scope = "Распознавание первых трёх страниц скана"
+			// #nosec G204 -- fixed executable and arguments; input/output paths are generated locally.
 			cmd := exec.CommandContext(ctx, "pdftoppm", "-f", "1", "-l", "3", "-scale-to", "1600", "-jpeg", input, filepath.Join(dir, "page"))
 			cmd.Env = []string{"LANG=C.UTF-8"}
 			if err = cmd.Run(); err != nil {
@@ -88,6 +90,7 @@ func ExtractForAssistant(ctx context.Context, data []byte) (AssistantExtract, er
 			return result, ErrCorrupt
 		}
 		name := filepath.Join(dir, "photo.jpg")
+		// #nosec G304 -- name is the fixed photo.jpg basename in our private temporary directory.
 		file, e := os.OpenFile(name, os.O_CREATE|os.O_WRONLY, 0600)
 		if e != nil {
 			return result, e

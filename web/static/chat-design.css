@@ -133,7 +133,8 @@
  .chat .chat-form .icon-btn,.chat .chat-form .chat-send{width:clamp(32px,9.5vw,42px);min-width:0;flex:none;height:42px;padding:3px}
  .chat .chat-form textarea{flex:1 1 42px;min-width:0;font-size:16px;padding:9px 5px}
  .chat .chat-form .icon-btn .nav-icon{width:21px;height:21px}
- .chat .chat-form:has(.chat-send:disabled) .chat-send:disabled{display:none}
+ /* Keep the send action visible while uploads are pending or need a retry. */
+ .chat .chat-composer:not(:has(.chat-file-draft,.chat-draft-attachment)) .chat-form:has(textarea:placeholder-shown) .chat-send:disabled{display:none}
 }
 
 .chat .chat-top .chat-title-toggle{display:block;min-width:0;width:100%;text-align:left;font:inherit;color:inherit;border:0;background:transparent;padding:3px 0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}

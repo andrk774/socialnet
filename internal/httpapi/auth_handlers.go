@@ -142,6 +142,7 @@ func (s *Server) writeLoginCookies(w http.ResponseWriter, r *http.Request, refre
 		cookie, err := r.Cookie(preference)
 		sessionOnly = err == nil && cookie.Value == "1"
 	} else {
+		// #nosec G124 -- Secure follows the server TLS policy; local HTTP development is supported.
 		marker := &http.Cookie{Name: preference, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: s.cfg.CookieSecure}
 		if sessionOnly {
 			marker.Value, marker.MaxAge = "1", 0
