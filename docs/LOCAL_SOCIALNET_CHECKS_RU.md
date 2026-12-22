@@ -37,6 +37,30 @@ export SOCIAL_TRANSLATION_DIR="$PWD/../socialnet-en-ru"
 
 Перед распространением пакета проверьте условия модели [Xenova/opus-mt-en-ru](https://huggingface.co/Xenova/opus-mt-en-ru/tree/e050376e960175e8ddc5cff85025dc8436cddd68), исходных весов [Helsinki-NLP](https://huggingface.co/Helsinki-NLP/opus-mt-en-ru), Transformers.js и ONNX Runtime, включите уведомления об авторстве и лицензиях. В исходниках сохранены только хеши, установщик и код интеграции.
 
+## Отдельная проверка перевода, распознавания и пересказа
+
+Запустите из корня SocialNet после установки проверенного пакета EN → RU.
+Нужны Go, Node.js с Playwright, Chromium, PostgreSQL с `initdb` и `pg_ctl`,
+FFmpeg, Tesseract с языками rus и eng, а также `whisper-cli` в PATH.
+Запускайте под обычным пользователем. Сценарий создаёт временный PostgreSQL
+с локальным сокетом и игнорирует внешний `TEST_DATABASE_URL`.
+
+```sh
+export SOCIAL_SUMMARY_WHISPER_MODEL=/path/to/whisper-model.bin
+export SOCIAL_ASSISTANT_FIXTURES=/path/to/fixtures
+bash scripts/test-video-media.sh
+```
+
+В папке примеров ожидаются `photo.png` со строкой «Запуск проекта 21 мая»
+и `jfk.wav` из тестовых примеров whisper.cpp. Сценарий соединяет слайд и звук
+в 11-секундный MP4. Можно передать готовый ролик с тем же содержимым через
+`SOCIAL_TEST_SUMMARY_MP4`. Обычная видеозаглушка с одноцветным кадром
+не подходит для проверки распознавания надписи.
+
+Тесты проверяют целостность пакета, перевод и возврат к оригиналу, распознавание
+текста и речи, ограничение доступа к звуку и извлечение текста при пустом ответе
+тестового ИИ-шлюза. Пропуск любой из четырёх проверок завершает сценарий с ошибкой.
+
 ## Повторение проверок
 
 Укажите TEST_DATABASE_URL одноразового PostgreSQL. Для браузерных тестов нужны Chromium, Node.js и Playwright. Переменная CHROME_PATH задаёт путь к Chromium. Флаги включают тесты, которые без локальных зависимостей могут пропускаться. Проверяйте строки PASS и SKIP в выводе каждой команды.
