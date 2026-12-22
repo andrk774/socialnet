@@ -14,6 +14,7 @@ export const maskStyles = [
     ...liveEmoji.map(([id, name]) => [id, name + " · эмодзи"])
 ];
 const vectorKeys = new Set(maskCatalog.map(([id]) => id));
+const legacyVectorKeys = new Map([...liveKeys].map(([id, key]) => [key, id]));
 export class FaceOverlay {
     path;
     report;
@@ -114,9 +115,10 @@ export class FaceOverlay {
         c.save();
         c.translate(a.x * w, a.y * h);
         c.rotate(a.angle);
-        if (vectorKeys.has(this.icon)) {
+        const vector = legacyVectorKeys.get(this.icon) ?? this.icon;
+        if (vectorKeys.has(vector)) {
             c.scale(width, width);
-            drawAtEyes(c, this.icon);
+            drawAtEyes(c, vector);
             c.restore();
             return;
         }

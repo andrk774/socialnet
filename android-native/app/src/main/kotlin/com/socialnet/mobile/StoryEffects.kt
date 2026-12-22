@@ -36,7 +36,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal data class StoryEffect(val mask:String="none",val x:Float=.5f,val y:Float=.35f,val size:Float=.55f,val angle:Float=0f,val frame:Boolean=false,val sticker:String="",val auto:Boolean=true,
-    val emoji:String="",val placement:String="cheeks"){
+    val emoji:String="",val placement:String="cheeks",val look:MaskLook=MaskLook.VOLUME){
  val hasFaceLayer get()=mask!="none"||emoji.isNotEmpty()
 }
 // Both the preview and exported JPEG use this renderer.
@@ -49,14 +49,7 @@ internal fun drawStoryEffects(c:Canvas,w:Float,h:Float,e:StoryEffect,faces:List<
  anchors.forEach{f->
   c.save();c.translate(f.x*w,f.y*h);c.rotate(f.tilt);val size=f.width*w;c.scale(size,size)
   p.style=Paint.Style.FILL;p.strokeWidth=.035f;p.strokeJoin=Paint.Join.ROUND;p.strokeCap=Paint.Cap.ROUND
-  when(e.mask){
-   "glasses"->{p.color=Color.rgb(20,25,35);c.drawRoundRect(-.52f,-.14f,-.06f,.15f,.08f,.08f,p);c.drawRoundRect(.06f,-.14f,.52f,.15f,.08f,.08f,p);p.color=Color.rgb(255,207,77);p.style=Paint.Style.STROKE;c.drawRoundRect(-.52f,-.14f,-.06f,.15f,.08f,.08f,p);c.drawRoundRect(.06f,-.14f,.52f,.15f,.08f,.08f,p);c.drawLine(-.06f,-.03f,.06f,-.03f,p);p.style=Paint.Style.FILL}
-   "cat"->{for(side in listOf(-1f,1f)){c.save();c.scale(side,1f);p.color=Color.rgb(60,40,70);val path=Path().apply{moveTo(.12f,-.32f);lineTo(.26f,-.86f);lineTo(.56f,-.30f);close()};c.drawPath(path,p);p.color=Color.rgb(244,154,187);val inner=Path().apply{moveTo(.24f,-.36f);lineTo(.29f,-.66f);lineTo(.44f,-.35f);close()};c.drawPath(inner,p);c.restore()}}
-   "crown"->{p.color=Color.rgb(255,204,65);val path=Path().apply{moveTo(-.52f,-.68f);lineTo(-.28f,-.46f);lineTo(0f,-.86f);lineTo(.28f,-.46f);lineTo(.52f,-.68f);lineTo(.39f,-.22f);lineTo(-.39f,-.22f);close()};c.drawPath(path,p);p.color=Color.rgb(224,71,120);for(x in listOf(-.23f,0f,.23f))c.drawCircle(x,-.34f,.04f,p)}
-   "hearts"->{p.color=Color.rgb(242,70,130);for(x in listOf(-.36f,0f,.36f)){c.save();c.translate(x,-.58f);c.scale(.24f,.24f);val path=Path().apply{moveTo(0f,.4f);cubicTo(-1f,-.2f,-.5f,-.85f,0f,-.4f);cubicTo(.5f,-.85f,1f,-.2f,0f,.4f)};c.drawPath(path,p);c.restore()}}
-   "none" -> Unit
-   else -> drawFaceMask(c,p,e.mask,f)
-  }
+  if(e.mask!="none")drawFaceMask(c,p,e.mask,f,e.look)
   if(e.emoji.isNotEmpty()){
    p.style=Paint.Style.FILL;p.color=Color.WHITE;p.textAlign=Paint.Align.CENTER
    // Draw at a normal font size even for a very small preview.
@@ -109,7 +102,7 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
 
 @Composable internal fun StoryEffectsEditor(initial:Uri?,camera:Boolean,onClose:()->Unit,onReady:(Uri)->Unit,onVideo:(java.io.File)->Unit) {
  if(camera) StoryCamera(onClose,onReady,onVideo)
- else PhotoEditor(initial,null,StoryEffect(),onClose,onReady)
+ else PhotoEditor(initial,null,StoryEffect(look=savedMaskLook(LocalContext.current)),onClose,onReady)
 }
 
 @Composable internal fun PhotoEditor(initial:Uri?,captured:Bitmap?,decor:StoryEffect,onClose:()->Unit,onReady:(Uri)->Unit){
@@ -119,6 +112,7 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
  var faces by remember{mutableStateOf<List<StoryFace>>(emptyList())}
  val settings=remember{mutableStateOf(decor)}
  var effect by settings
+ val styleContext=LocalContext.current
  var error by remember{mutableStateOf("")}
  var busy by remember{mutableStateOf(true)}
  val detector=remember{FaceDetection.getClient(FaceDetectorOptions.Builder().setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())}
@@ -176,13 +170,14 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
 
 @Composable internal fun CameraDecorations(settings:MutableState<StoryEffect>,faces:List<StoryFace>,live:Boolean,busy:Boolean){
  var effect by settings
+ val styleContext=LocalContext.current
  var toolsTab by remember{mutableStateOf("masks")}
  var group by remember { mutableStateOf("Все") }
  val visible = remember(group) {
   val ids = maskGroups[group]
   if (ids == null) effectNames else effectNames.filter { it.first == "none" || it.first in ids }
  }
- Column(Modifier.heightIn(max=if(toolsTab=="masks")248.dp else 210.dp).background(UiColor(0xFF111A28)).padding(horizontal=12.dp,vertical=8.dp)){
+ Column(Modifier.heightIn(max=if(toolsTab=="masks")310.dp else 210.dp).background(UiColor(0xFF151922)).padding(horizontal=12.dp,vertical=8.dp)){
  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
  (listOf("masks" to "Маски","emoji" to "Эмодзи","design" to "Оформление")+if(!live)listOf("position" to "Положение")else emptyList()).forEach{(id,label)->
  TextButton(onClick={toolsTab=id},enabled=!busy,shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(toolsTab==id)UiColor(0xFF263D59)else UiColor.Transparent,contentColor=if(toolsTab==id)UiColor(0xFFABD1FF)else UiColor(0xFF9CAAC0))){Text(label,style=MaterialTheme.typography.labelLarge)}
@@ -190,6 +185,18 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
  Column(Modifier.verticalScroll(rememberScrollState()).padding(top=10.dp)){
  when(toolsTab){
  "masks"->{
+  Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(UiColor(0xFF0C1018)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+   for(look in MaskLook.entries){
+    Surface(onClick={effect=effect.copy(look=look);saveMaskLook(styleContext,look)},enabled=!busy,
+     shape=RoundedCornerShape(12.dp),color=if(effect.look==look)UiColor(0xFF3A3052)else UiColor.Transparent,
+     border=if(effect.look==look)BorderStroke(1.dp,UiColor(0xFF77649F))else null,
+     modifier=Modifier.weight(1f).heightIn(min=44.dp).semantics{selected=effect.look==look;contentDescription="Оформление · "+look.label}){
+      Box(Modifier.padding(horizontal=2.dp,vertical=10.dp),contentAlignment=Alignment.Center){Text(look.label,
+       style=MaterialTheme.typography.labelSmall,color=if(effect.look==look)UiColor(0xFFE5DBFF)else UiColor(0xFFADB4C6),maxLines=2)}
+    }
+   }
+  }
+  Spacer(Modifier.height(8.dp))
   Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
    for(name in listOf("Все")+maskGroups.keys){
     FilterChip(selected=group==name,onClick={group=name},enabled=!busy,label={Text(name)})
@@ -199,13 +206,13 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
    LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
     items(visible,key={it.first}){(id,label)->
   EffectTile(label,effect.mask==id,!busy,{effect=effect.copy(mask=id)}){
-   androidx.compose.foundation.Canvas(Modifier.size(56.dp)){
-    drawCircle(UiColor(0xFF36465D))
+   androidx.compose.foundation.Canvas(Modifier.size(70.dp)){
+    drawCircle(UiColor(0xFF2B3042))
     drawIntoCanvas{canvas->val c=canvas.nativeCanvas;val p=Paint(Paint.ANTI_ALIAS_FLAG);val w=size.width;val h=size.height
-     p.color=Color.rgb(249,204,160);c.drawCircle(w*.5f,h*.57f,w*.27f,p)
+     p.shader=LinearGradient(0f,h*.2f,w,h*.9f,Color.rgb(239,208,189),Color.rgb(185,137,121),Shader.TileMode.CLAMP);c.drawOval(w*.23f,h*.22f,w*.77f,h*.93f,p);p.shader=null
      p.color=Color.rgb(47,52,63);c.drawCircle(w*.4f,h*.54f,w*.023f,p);c.drawCircle(w*.6f,h*.54f,w*.023f,p)
      p.style=Paint.Style.STROKE;p.strokeWidth=w*.025f;c.drawArc(w*.4f,h*.59f,w*.6f,h*.72f,10f,160f,false,p)
-     drawStoryEffects(c,w,h,StoryEffect(mask=id),listOf(StoryFace(.5f,.54f,.55f,0f)))
+     drawStoryEffects(c,w,h,StoryEffect(mask=id,look=effect.look),listOf(StoryFace(.5f,.54f,.55f,0f)))
     }
    }
   }
@@ -226,7 +233,7 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
   Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
    for(icon in listOf("")+faceEmoji){
     Surface(onClick={effect=effect.copy(emoji=icon)},enabled=!busy,shape=RoundedCornerShape(16.dp),
-     color=if(effect.emoji==icon)UiColor(0xFF3260A2)else UiColor(0xFF202D40),
+     color=if(effect.emoji==icon)UiColor(0xFF3260A2)else UiColor(0xFF202635),
      modifier=Modifier.size(52.dp).semantics{selected=effect.emoji==icon}){
      Box(contentAlignment=Alignment.Center){
       if(icon.isEmpty())Icon(Icons.Default.Block,"Убрать эмодзи",tint=UiColor.White)
@@ -259,8 +266,8 @@ private fun java.io.InputStream.readBytesLimited(limit:Int):ByteArray{val out=ja
 }
 
 @Composable private fun EffectTile(label:String,active:Boolean,enabled:Boolean,onClick:()->Unit,content:@Composable ()->Unit){
- Column(Modifier.width(82.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
- Surface(onClick=onClick,enabled=enabled,shape=RoundedCornerShape(22.dp),color=if(active)UiColor(0xFF284C77)else UiColor(0xFF202D40),contentColor=UiColor.White,border=BorderStroke(if(active)2.dp else 1.dp,if(active)UiColor(0xFF83BDFF)else UiColor(0xFF344359)),modifier=Modifier.size(66.dp).semantics{selected=active;contentDescription=label}){Box(contentAlignment=Alignment.Center){content()}}
+ Column(Modifier.width(92.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+ Surface(onClick=onClick,enabled=enabled,shape=RoundedCornerShape(22.dp),color=if(active)UiColor(0xFF302D43)else UiColor(0xFF202635),contentColor=UiColor.White,border=BorderStroke(if(active)2.dp else 1.dp,if(active)UiColor(0xFFB6A2FF)else UiColor(0xFF344359)),modifier=Modifier.size(82.dp).semantics{selected=active;contentDescription=label}){Box(contentAlignment=Alignment.Center){content()}}
  Text(label,style=MaterialTheme.typography.labelSmall,color=if(active)UiColor(0xFFABD1FF)else UiColor(0xFFB3BED0),maxLines=2)
  }
 }

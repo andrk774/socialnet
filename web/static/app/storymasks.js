@@ -5,11 +5,13 @@ import { photoAnchor, hasPhotoDetector } from "./mask-anchor.js";
 import { drawMask, maskOffset } from "./mask-renderer.js";
 import { MaskPicker } from "./mask-picker.js";
 import { maskCatalog } from "./mask-art.js";
+import { getMaskLook, setMaskLook, maskLookEvent } from "./mask-style.js";
 export const storyMasks = [["none", "Без маски"], ...maskCatalog.map(([id, label]) => [id, label])];
 export function StoryMaskEditor({ file, onReady }) {
     const canvas = useRef(null), dragging = useRef(null);
     const [photo, setPhoto] = useState(null), [error, setError] = useState('');
     const [revision, setRevision] = useState(0), [loadingPreset, setLoadingPreset] = useState(false);
+    useEffect(() => { const changed = () => { onReady(null); setRevision(n => n + 1); }; window.addEventListener(maskLookEvent, changed); return () => window.removeEventListener(maskLookEvent, changed); }, [onReady]);
     const presetRequest = useRef(0);
     useEffect(() => () => { presetRequest.current++; }, []);
     const [template, setTemplate] = useState('original'), [title, setTitle] = useState('');
@@ -162,7 +164,7 @@ export function StoryMaskEditor({ file, onReady }) {
         }
     }
     function savePreset() {
-        const preset = { format: 'socialnet.story-mask', version: 1, effects: mask === 'none' ? [] : [{ kind: mask, anchor: 'image', x, y, size, rotation: angle }] };
+        const preset = { format: 'socialnet.story-mask', version: 1, effects: mask === 'none' ? [] : [{ kind: mask, anchor: 'image', x, y, size, rotation: angle, look: getMaskLook() }] };
         const url = URL.createObjectURL(new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' })), a = document.createElement('a');
         a.href = url;
         a.download = 'socialnet-mask.json';
@@ -177,6 +179,7 @@ export function StoryMaskEditor({ file, onReady }) {
             return;
         const preset = parseMaskPreset(text), e = preset.effects[0];
         invalidate();
+        setMaskLook(e?.look ?? "volume");
         setMask(e?.kind ?? "none");
         setX(e?.x ?? 50);
         setY(e?.y ?? 35);

@@ -67,7 +67,7 @@ private val record=Color(0xFFFF484F)
     var tuning by remember{mutableStateOf(PhotoTuning())}
     var front by remember{mutableStateOf(true)}
     var grid by remember{mutableStateOf(false)}
-    val decor=remember{mutableStateOf(StoryEffect())}
+    val decor=remember{mutableStateOf(StoryEffect(look=savedMaskLook(context)))}
     var photo by remember{mutableStateOf<Bitmap?>(null)}
     var movie by remember{mutableStateOf<File?>(null)}
     var handedOff by remember{mutableStateOf(false)}

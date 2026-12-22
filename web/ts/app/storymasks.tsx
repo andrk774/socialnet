@@ -7,12 +7,15 @@ import {drawMask,maskOffset} from "./mask-renderer.js";
 import {MaskPicker} from "./mask-picker.js";
 import {maskCatalog} from "./mask-art.js";
 
+import {getMaskLook,setMaskLook,maskLookEvent} from "./mask-style.js";
+
 export const storyMasks=[["none","Без маски"],...maskCatalog.map(([id,label])=>[id,label])];
 
 export function StoryMaskEditor({file,onReady}:{file:File;onReady:(file:File|null)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null),dragging=useRef<number|null>(null);
  const [photo,setPhoto]=useState<HTMLImageElement|null>(null),[error,setError]=useState('');
  const [revision,setRevision]=useState(0),[loadingPreset,setLoadingPreset]=useState(false);
+ useEffect(()=>{const changed=()=>{onReady(null);setRevision(n=>n+1)};window.addEventListener(maskLookEvent,changed);return()=>window.removeEventListener(maskLookEvent,changed)},[onReady]);
  const presetRequest=useRef(0);
  useEffect(()=>()=>{presetRequest.current++},[]);
  const [template,setTemplate]=useState('original'),[title,setTitle]=useState('');
@@ -101,10 +104,10 @@ export function StoryMaskEditor({file,onReady}:{file:File;onReady:(file:File|nul
   finally{if(detector.current===request){detector.current=null;locate(false)}}
  }
  function savePreset(){
-  const preset:MaskPreset={format:'socialnet.story-mask',version:1,effects:mask==='none'?[]:[{kind:mask as MaskKind,anchor:'image',x,y,size,rotation:angle}]};
+  const preset:MaskPreset={format:'socialnet.story-mask',version:1,effects:mask==='none'?[]:[{kind:mask as MaskKind,anchor:'image',x,y,size,rotation:angle,look:getMaskLook()}]};
   const url=URL.createObjectURL(new Blob([JSON.stringify(preset,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='socialnet-mask.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
- async function loadPreset(file:File){detachAnchor();const request=++presetRequest.current;onReady(null);setLoadingPreset(true);try{if(file.size>16384)throw new Error("Файл настроек слишком большой (максимум 16 КБ).");const text=await file.text();if(request!==presetRequest.current)return;const preset=parseMaskPreset(text),e=preset.effects[0];invalidate();setMask(e?.kind??"none");setX(e?.x??50);setY(e?.y??35);setSize(e?.size??45);setAngle(e?.rotation??0);setError("")}catch(e){if(request===presetRequest.current)setError(e instanceof Error?e.message:"Не удалось открыть настройки маски.")}finally{if(request===presetRequest.current)setLoadingPreset(false)}}
+ async function loadPreset(file:File){detachAnchor();const request=++presetRequest.current;onReady(null);setLoadingPreset(true);try{if(file.size>16384)throw new Error("Файл настроек слишком большой (максимум 16 КБ).");const text=await file.text();if(request!==presetRequest.current)return;const preset=parseMaskPreset(text),e=preset.effects[0];invalidate();setMaskLook(e?.look??"volume");setMask(e?.kind??"none");setX(e?.x??50);setY(e?.y??35);setSize(e?.size??45);setAngle(e?.rotation??0);setError("")}catch(e){if(request===presetRequest.current)setError(e instanceof Error?e.message:"Не удалось открыть настройки маски.")}finally{if(request===presetRequest.current)setLoadingPreset(false)}}
  return <section class="story-mask-editor" aria-label="Маски для истории">
   <div class="story-mask-preview"><canvas ref={canvas} aria-label="Предпросмотр фотографии с маской" style={{touchAction:mask==='none'?'auto':'none'}} onPointerDown={e=>{if(mask==='none')return;dragging.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);move(e)}} onPointerMove={e=>{if(dragging.current===e.pointerId)move(e)}} onPointerUp={()=>{dragging.current=null}} onPointerCancel={()=>{dragging.current=null}}/>{!photo&&!error&&<p role="status">Открываем фото…</p>}</div>
   <MaskPicker value={mask} mode="photo" select={selectMask}/>

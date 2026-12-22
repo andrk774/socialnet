@@ -18,24 +18,6 @@ private val artCache by lazy { object : android.util.LruCache<String, List<MaskS
     override fun create(key: String): List<MaskShape> = maskArt(key)
 } }
 
-private fun drawArt(c: Canvas, p: Paint, shapes: List<MaskShape>) {
-    c.save()
-    c.scale(.01f,.01f)
-    for (shape in shapes) {
-        p.color = shape.color
-        p.style = if (shape.stroke > 0f) Paint.Style.STROKE else Paint.Style.FILL
-        p.strokeWidth = shape.stroke
-        c.drawPath(shape.path,p)
-        if (shape.mirror) {
-            c.save()
-            c.scale(-1f,1f)
-            c.drawPath(shape.path,p)
-            c.restore()
-        }
-    }
-    c.restore()
-}
-
 // Points are in the upright preview or photo, with Y increasing downwards.
 // All offsets after rotation are in face widths, independent of image aspect.
 internal fun maskAnchor(width:Int, height:Int, faceWidth:Float, fallback:CameraPoint,
@@ -58,9 +40,9 @@ private const val gold=0xffffd272.toInt()
 private const val ivory=0xfffff5e6.toInt()
 
 // Canvas origin is the midpoint of the eyes, already rotated to the head.
-internal fun drawFaceMask(c:Canvas,p:Paint,id:String,f:StoryFace) {
+internal fun drawFaceMask(c:Canvas,p:Paint,id:String,f:StoryFace,look:MaskLook=MaskLook.VOLUME) {
     val shapes = artCache.get(id).orEmpty()
-    if (shapes.isNotEmpty()) return drawArt(c,p,shapes)
+    if (shapes.isNotEmpty()) return drawMaskArt(c,p,id,look,shapes)
     val eye=f.eyeGap/2
     fun fill(color:Int) { p.color=color; p.style=Paint.Style.FILL }
     fun stroke(color:Int,size:Float=.02f) { p.color=color; p.strokeWidth=size; p.style=Paint.Style.STROKE }

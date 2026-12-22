@@ -13,6 +13,24 @@ import org.robolectric.annotation.GraphicsMode
 @Config(shadows=[InitProviderShadow::class],sdk=[35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FaceMaskRenderTest {
+    @Test fun eachMaterialIsDistinctAndPreviewAndExportPreserveIt() {
+        val bitmap=Bitmap.createBitmap(320,400,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(bitmap);val pixels=IntArray(320*400)
+        val faces=listOf(StoryFace(.5f,.5f,.65f,0f))
+        for((id,_) in effectNames.drop(1)) {
+            val seen=mutableSetOf<Int>()
+            for(look in MaskLook.entries) {
+                bitmap.eraseColor(0)
+                val effect=StoryEffect(mask=id,look=look)
+                drawStoryEffects(canvas,320f,400f,effect,faces)
+                bitmap.getPixels(pixels,0,320,0,0,320,400)
+                assertTrue("$id/$look empty",pixels.any{it!=0})
+                assertTrue("$id/$look duplicate",seen.add(pixels.contentHashCode()))
+                assertEquals(look,effect.copy(auto=false).look)
+            }
+        }
+        bitmap.recycle()
+    }
     @Test fun allMasksDrawAtEachFaceAndManualPlacementWorksWithoutFaces() {
         val bitmap=Bitmap.createBitmap(400,300,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(bitmap)

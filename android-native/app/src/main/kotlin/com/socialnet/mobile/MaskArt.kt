@@ -81,6 +81,43 @@ internal val maskGroups = linkedMapOf(
 )
 
 internal fun maskArt(id: String): List<MaskShape> = when (id) {
+    "panther" -> listOf(
+        MaskShape(0xff251e3c.toInt(), "M11 -32Q24 -56 46 -67L49 -24Z", 0f, true),
+        MaskShape(0xffff759c.toInt(), "M23 -35L41 -56L42 -30Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M14 20L45 14M15 24L49 25M14 28L43 35", 1.6f, true),
+        MaskShape(0xffff759c.toInt(), "M-7 17Q-7 13 0 14Q9 13 7 18Q0 28 -7 17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M -0.2 16 C -0.2 16.6 -1 17 -2 17 -3 17 -3.8 16.6 -3.8 16 -3.8 15.4 -3 15 -2 15 -1 15 -0.2 15.4 -0.2 16 Z", 0f, false)
+    )
+    "puppy" -> listOf(
+        MaskShape(0xffaf603b.toInt(), "M24 -35Q47 -60 56 -35Q72 11 53 20Q31 23 39 -8Z", 0f, true),
+        MaskShape(0xffffd69e.toInt(), "M44 -28Q56 0 50 9", 4f, true),
+        MaskShape(0xcbffdeab.toInt(), "M 16 24 C 16 29 12 33 7 33 2 33 -2 29 -2 24 -2 19 2 15 7 15 12 15 16 19 16 24 Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M-7 17Q-7 13 0 14Q9 13 7 18Q0 28 -7 17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M -0.2 16 C -0.2 16.6 -1 17 -2 17 -3 17 -3.8 16.6 -3.8 16 -3.8 15.4 -3 15 -2 15 -1 15 -0.2 15.4 -0.2 16 Z", 0f, false)
+    )
+    "panda" -> listOf(
+        MaskShape(0xff251e3c.toInt(), "M 53 -40 C 53 -31.2 45.8 -24 37 -24 28.2 -24 21 -31.2 21 -40 21 -48.8 28.2 -56 37 -56 45.8 -56 53 -48.8 53 -40 Z", 0f, true),
+        MaskShape(0xff645775.toInt(), "M 46.9 -40 C 46.9 -34.5 42.5 -30.1 37 -30.1 31.5 -30.1 27.1 -34.5 27.1 -40 27.1 -45.5 31.5 -49.9 37 -49.9 42.5 -49.9 46.9 -45.5 46.9 -40 Z", 0f, true),
+        MaskShape(0xb3201730.toInt(), "M 37 0 C 37 7.7 29.8 14 21 14 12.2 14 5 7.7 5 0 5 -7.7 12.2 -14 21 -14 29.8 -14 37 -7.7 37 0 Z", 0f, true),
+        MaskShape(0xfffff9ed.toInt(), "M30 -13L31 -10L34 -9L31 -8L30 -5L29 -8L26 -9L29 -10Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M-7 17Q-7 13 0 14Q9 13 7 18Q0 28 -7 17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M -0.2 16 C -0.2 16.6 -1 17 -2 17 -3 17 -3.8 16.6 -3.8 16 -3.8 15.4 -3 15 -2 15 -1 15 -0.2 15.4 -0.2 16 Z", 0f, false)
+    )
+    "bunny" -> listOf(
+        MaskShape(0xfffff9ed.toInt(), "M14 -29C-7 -100 29 -119 35 -76L35 -29Z", 0f, true),
+        MaskShape(0xffff759c.toInt(), "M23 -36Q9 -101 25 -83Q34 -69 29 -36Z", 0f, true),
+        MaskShape(0x89ff7799.toInt(), "M 42 17 C 42 19.8 37.1 22 31 22 24.9 22 20 19.8 20 17 20 14.2 24.9 12 31 12 37.1 12 42 14.2 42 17 Z", 0f, true),
+        MaskShape(0xfffff9ed.toInt(), "M14 20L45 14M15 24L49 25M14 28L43 35", 1.6f, true),
+        MaskShape(0xffff759c.toInt(), "M-7 17Q-7 13 0 14Q9 13 7 18Q0 28 -7 17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M -0.2 16 C -0.2 16.6 -1 17 -2 17 -3 17 -3.8 16.6 -3.8 16 -3.8 15.4 -3 15 -2 15 -1 15 -0.2 15.4 -0.2 16 Z", 0f, false)
+    )
+    "tiger" -> listOf(
+        MaskShape(0xffff912f.toInt(), "M 53 -40 C 53 -31.2 45.8 -24 37 -24 28.2 -24 21 -31.2 21 -40 21 -48.8 28.2 -56 37 -56 45.8 -56 53 -48.8 53 -40 Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M 46.9 -40 C 46.9 -34.5 42.5 -30.1 37 -30.1 31.5 -30.1 27.1 -34.5 27.1 -40 27.1 -45.5 31.5 -49.9 37 -49.9 42.5 -49.9 46.9 -45.5 46.9 -40 Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M46 2L24 8L46 9ZM46 13L28 18L44 21ZM42 26L31 27L39 32Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M-7 17Q-7 13 0 14Q9 13 7 18Q0 28 -7 17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M -0.2 16 C -0.2 16.6 -1 17 -2 17 -3 17 -3.8 16.6 -3.8 16 -3.8 15.4 -3 15 -2 15 -1 15 -0.2 15.4 -0.2 16 Z", 0f, false)
+    )
     "koala" -> listOf(
         MaskShape(0xffa7a9c4.toInt(), "M 64 -35 C 64 -23.4 54.6 -14 43 -14 31.4 -14 22 -23.4 22 -35 22 -46.6 31.4 -56 43 -56 54.6 -56 64 -46.6 64 -35 Z", 0f, true),
         MaskShape(0xfffff9ed.toInt(), "M 56 -35 C 56 -27.8 50.2 -22 43 -22 35.8 -22 30 -27.8 30 -35 30 -42.2 35.8 -48 43 -48 50.2 -48 56 -42.2 56 -35 Z", 0f, true),
@@ -151,6 +188,19 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
         MaskShape(0xff251e3c.toInt(), "M-7 17Q-7 13 0 14Q9 13 7 18Q0 28 -7 17Z", 0f, false),
         MaskShape(0xfffff9ed.toInt(), "M -0.2 16 C -0.2 16.6 -1 17 -2 17 -3 17 -3.8 16.6 -3.8 16 -3.8 15.4 -3 15 -2 15 -1 15 -0.2 15.4 -0.2 16 Z", 0f, false)
     )
+    "round" -> listOf(
+        MaskShape(0xffffcf51.toInt(), "M0 -2L6 -1M39 -4L50 -9", 3f, true),
+        MaskShape(0x69412959.toInt(), "M 39 0 C 39 9.4 31.4 17 22 17 12.6 17 5 9.4 5 0 5 -9.4 12.6 -17 22 -17 31.4 -17 39 -9.4 39 0 Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M 39 0 C 39 9.4 31.4 17 22 17 12.6 17 5 9.4 5 0 5 -9.4 12.6 -17 22 -17 31.4 -17 39 -9.4 39 0 Z", 3f, true),
+        MaskShape(0xccffffff.toInt(), "M20 -9L12 -1M26 -9L13 4", 2f, true)
+    )
+    "reef" -> listOf(
+        MaskShape(0xac054973.toInt(), "M1 -12Q34 -22 48 -12L44 10Q32 23 10 14L1 3Z", 0f, true),
+        MaskShape(0xff56ffcd.toInt(), "M0 -12Q34 -22 48 -12L44 10Q32 23 10 14L1 3", 3f, true),
+        MaskShape(0xccffffff.toInt(), "M20 -9L12 -1M26 -9L13 4", 2f, true),
+        MaskShape(0xff67e5ff.toInt(), "M44 0L54 0L54 -47", 6f, false),
+        MaskShape(0xffdb2353.toInt(), "M54 -41L54 -51", 8f, false)
+    )
     "heartlens" -> listOf(
         MaskShape(0xffdb2353.toInt(), "M0 -2L6 -1M39 -4L50 -9", 3f, true),
         MaskShape(0x8ad21856.toInt(), "M22 20 C-18 -8 10 -30 22 -12 34 -30 62 -8 22 20Z", 0f, true),
@@ -173,6 +223,32 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
         MaskShape(0xb06f3392.toInt(), "M22 -22L30 -10L43 -7L34 4L35 18L22 13L9 18L10 4L1 -7L14 -10Z", 0f, true),
         MaskShape(0xffffcf51.toInt(), "M22 -22L30 -10L43 -7L34 4L35 18L22 13L9 18L10 4L1 -7L14 -10Z", 3f, true),
         MaskShape(0xccffffff.toInt(), "M20 -9L12 -1M26 -9L13 4", 2f, true)
+    )
+    "hero" -> listOf(
+        MaskShape(0xea294fba.toInt(), "M0 -7L48 -22L42 10L20 15L0 11ZM 33 0 C 33 3.3 27.6 6 21 6 14.4 6 9 3.3 9 0 9 -3.3 14.4 -6 21 -6 27.6 -6 33 -3.3 33 0 Z", 0f, true),
+        MaskShape(0xff67e5ff.toInt(), "M0 -6L48 -22L42 10L20 15", 2f, true),
+        MaskShape(0xffffcf51.toInt(), "M0 -18L2 -11L9 -9L2 -7L0 0L-2 -7L-9 -9L-2 -11Z", 0f, false)
+    )
+    "butterfly" -> listOf(
+        MaskShape(0xed8e3fb8.toInt(), "M0 -7C30 -49 81 -49 42 2C61 23 28 40 8 13L0 16ZM 32 0 C 32 3.3 27.1 6 21 6 14.9 6 10 3.3 10 0 10 -3.3 14.9 -6 21 -6 27.1 -6 32 -3.3 32 0 Z", 0f, true),
+        MaskShape(0xffff759c.toInt(), "M18 -13Q59 -52 44 -19Z", 0f, true),
+        MaskShape(0xfffff9ed.toInt(), "M 37 16 C 37 18.8 34.8 21 32 21 29.2 21 27 18.8 27 16 27 13.2 29.2 11 32 11 34.8 11 37 13.2 37 16 Z", 0f, true),
+        MaskShape(0xff251e3c.toInt(), "M0 12Q-1 -14 11 -25", 2f, true),
+        MaskShape(0xffffcf51.toInt(), "M 14 -25 C 14 -23.3 12.7 -22 11 -22 9.3 -22 8 -23.3 8 -25 8 -26.7 9.3 -28 11 -28 12.7 -28 14 -26.7 14 -25 Z", 0f, true)
+    )
+    "carnival" -> listOf(
+        MaskShape(0xee105f6a.toInt(), "M0 -7C18 -29 38 -11 56 -29Q50 27 0 13ZM 33 0 C 33 3.3 27.6 6 21 6 14.4 6 9 3.3 9 0 9 -3.3 14.4 -6 21 -6 27.6 -6 33 -3.3 33 0 Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M0 -7C18 -29 38 -11 56 -29Q50 27 0 13", 2f, true),
+        MaskShape(0xffffcf51.toInt(), "M40 -13L42 -9L46 -7L42 -5L40 -1L38 -5L34 -7L38 -9Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M0 -6L2 -1L7 1L2 3L0 8L-2 3L-7 1L-2 -1Z", 0f, false)
+    )
+    "pirate" -> listOf(
+        MaskShape(0xff251e3c.toInt(), "M-50 -23L48 7", 4f, false),
+        MaskShape(0xff251e3c.toInt(), "M -7 0 C -7 7.7 -13.7 14 -22 14 -30.3 14 -37 7.7 -37 0 -37 -7.7 -30.3 -14 -22 -14 -13.7 -14 -7 -7.7 -7 0 Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M-29 -6L-16 7M-29 7L-16 -6", 3f, false),
+        MaskShape(0xffdb2353.toInt(), "M-47 -27Q-12 -40 47 -27L45 -17Q2 -25 -45 -17Z", 0f, false),
+        MaskShape(0xffdb2353.toInt(), "M40 -24L62 -34L56 -23L65 -12L43 -17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M 24.5 -26 C 24.5 -24.6 23.4 -23.5 22 -23.5 20.6 -23.5 19.5 -24.6 19.5 -26 19.5 -27.4 20.6 -28.5 22 -28.5 23.4 -28.5 24.5 -27.4 24.5 -26 Z", 0f, true)
     )
     "dragon" -> listOf(
         MaskShape(0xffffcf51.toInt(), "M20 -33Q43 -52 34 -76Q58 -53 36 -27Z", 0f, true),
@@ -205,6 +281,21 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
         MaskShape(0xffffcf51.toInt(), "M 54 17 C 54 19.8 51.8 22 49 22 46.2 22 44 19.8 44 17 44 14.2 46.2 12 49 12 51.8 12 54 14.2 54 17 Z", 0f, true),
         MaskShape(0xffffcf51.toInt(), "M0 -12Q15 -26 46 -23M0 -14L29 -33", 2f, true),
         MaskShape(0xff0ba774.toInt(), "M0 -26L7 -17L0 -5L-7 -17Z", 0f, false)
+    )
+    "party" -> listOf(
+        MaskShape(0xff843fb9.toInt(), "M-45 -28L-17 -88L12 -35Z", 0f, false),
+        MaskShape(0xffffcf51.toInt(), "M-35 -49L2 -51M-28 -64L-8 -66", 6f, false),
+        MaskShape(0xffff759c.toInt(), "M -9 -86 C -9 -81.6 -12.6 -78 -17 -78 -21.4 -78 -25 -81.6 -25 -86 -25 -90.4 -21.4 -94 -17 -94 -12.6 -94 -9 -90.4 -9 -86 Z", 0f, false),
+        MaskShape(0xffff759c.toInt(), "M34 9L36 13L40 15L36 17L34 21L32 17L28 15L32 13ZM23 18L24 20L26 21L24 22L23 24L22 22L20 21L22 20ZM42 5L43 7L45 8L43 9L42 11L41 9L39 8L41 7Z", 0f, true)
+    )
+    "flower" -> listOf(
+        MaskShape(0xff458454.toInt(), "M-47 -27Q-12 -40 47 -27L45 -17Q2 -25 -45 -17Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M35 -39L39 -34L44 -34L43 -29L47 -24L41 -22L40 -16L35 -19L30 -16L29 -22L23 -24L27 -29L26 -34L31 -34Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M 39 -27 C 39 -24.8 37.2 -23 35 -23 32.8 -23 31 -24.8 31 -27 31 -29.2 32.8 -31 35 -31 37.2 -31 39 -29.2 39 -27 Z", 0f, true),
+        MaskShape(0xffff759c.toInt(), "M20 -49L24 -44L29 -44L28 -39L32 -34L26 -32L25 -26L20 -29L15 -26L14 -32L8 -34L12 -39L11 -44L16 -44Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M 24 -37 C 24 -34.8 22.2 -33 20 -33 17.8 -33 16 -34.8 16 -37 16 -39.2 17.8 -41 20 -41 22.2 -41 24 -39.2 24 -37 Z", 0f, true),
+        MaskShape(0xfffff9ed.toInt(), "M6 -45L10 -40L15 -40L14 -35L18 -30L12 -28L11 -22L6 -25L1 -22L0 -28L-6 -30L-2 -35L-3 -40L2 -40Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M 10 -33 C 10 -30.8 8.2 -29 6 -29 3.8 -29 2 -30.8 2 -33 2 -35.2 3.8 -37 6 -37 8.2 -37 10 -35.2 10 -33 Z", 0f, true)
     )
     "beret" -> listOf(
         MaskShape(0xffdb2353.toInt(), "M-42 -22C-59 -41 -22 -66 19 -56Q59 -50 38 -30L-4 -23Z", 0f, false),
@@ -242,16 +333,31 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
         MaskShape(0xfffff9ed.toInt(), "M16 -40H34V-24H16Z", 0f, false),
         MaskShape(0xff3754c6.toInt(), "M25 -38L27 -34L31 -32L27 -30L25 -26L23 -30L19 -32L23 -34Z", 0f, false)
     )
+    "halo" -> listOf(
+        MaskShape(0xffffde54.toInt(), "M 45 -58 C 45 -52.5 24.9 -48 0 -48 -24.9 -48 -45 -52.5 -45 -58 -45 -63.5 -24.9 -68 0 -68 24.9 -68 45 -63.5 45 -58 Z", 4f, false)
+    )
+    "stars" -> listOf(
+        MaskShape(0xffffcf51.toInt(), "M20 -17L25 -8L36 -5L29 3L30 14L20 9L10 14L11 3L4 -5L15 -8Z", 0f, true),
+        MaskShape(0xfffff9ed.toInt(), "M35 -21L37 -17L41 -15L37 -13L35 -9L33 -13L29 -15L33 -17Z", 0f, true),
+        MaskShape(0xffffcf51.toInt(), "M0 -2L6 -1M39 -4L50 -9", 3f, true)
+    )
+    "orbit" -> listOf(
+        MaskShape(0xff67e5ff.toInt(), "M-50 11C-91 -23 80 -92 61 -41C55 -16 -20 17 -50 11Z", 2f, false),
+        MaskShape(0xffffcf51.toInt(), "M 42 -18 C 42 -13.6 38.4 -10 34 -10 29.6 -10 26 -13.6 26 -18 26 -22.4 29.6 -26 34 -26 38.4 -26 42 -22.4 42 -18 Z", 0f, false),
+        MaskShape(0xffff759c.toInt(), "M -33 -22 C -33 -18.7 -35.7 -16 -39 -16 -42.3 -16 -45 -18.7 -45 -22 -45 -25.3 -42.3 -28 -39 -28 -35.7 -28 -33 -25.3 -33 -22 Z", 0f, false),
+        MaskShape(0xfffff9ed.toInt(), "M 59 -55 C 59 -53.3 57.7 -52 56 -52 54.3 -52 53 -53.3 53 -55 53 -56.7 54.3 -58 56 -58 57.7 -58 59 -56.7 59 -55 Z", 0f, false)
+    )
+    "crystal" -> listOf(
+        MaskShape(0xff88edff.toInt(), "M4 -21L16 -55L29 -22L18 -12Z M25 -21L46 -44L40 -16Z", 0f, true),
+        MaskShape(0xff3754c6.toInt(), "M16 -55L17 -14L29 -22Z M46 -44L27 -21L40 -16Z", 0f, true),
+        MaskShape(0xfffff9ed.toInt(), "M0 -34L3 -27L10 -24L3 -21L0 -14L-3 -21L-10 -24L-3 -27Z", 0f, false),
+        MaskShape(0xff67e5ff.toInt(), "M34 9L36 13L40 15L36 17L34 21L32 17L28 15L32 13ZM23 18L24 20L26 21L24 22L23 24L22 22L20 21L22 20ZM42 5L43 7L45 8L43 9L42 11L41 9L39 8L41 7Z", 0f, true)
+    )
     "aurora" -> listOf(
-        MaskShape(0xffffcf51.toInt(), "M0 -55L2 -51L6 -49L2 -47L0 -43L-2 -47L-6 -49L-2 -51Z", 0f, false),
-        MaskShape(0xfffff9ed.toInt(), "M35 -42L37 -38L41 -36L37 -35L35 -30L34 -35L29 -36L34 -38Z", 0f, false),
-        MaskShape(0xff56ffcd.toInt(), "M54 -10L56 -5L60 -4L56 -2L54 2L53 -2L48 -4L53 -5Z", 0f, false),
-        MaskShape(0xffffcf51.toInt(), "M48 27L49 32L54 33L49 35L48 39L46 35L42 33L46 32Z", 0f, false),
-        MaskShape(0xfffff9ed.toInt(), "M19 52L20 56L25 58L20 59L19 64L17 59L13 58L17 56Z", 0f, false),
-        MaskShape(0xff56ffcd.toInt(), "M-19 52L-17 56L-13 58L-17 59L-19 64L-20 59L-25 58L-20 56Z", 0f, false),
-        MaskShape(0xffffcf51.toInt(), "M-48 28L-46 32L-42 34L-46 35L-48 40L-49 35L-54 34L-49 32Z", 0f, false),
-        MaskShape(0xfffff9ed.toInt(), "M-54 -10L-53 -5L-48 -4L-53 -2L-54 2L-56 -2L-60 -4L-56 -5Z", 0f, false),
-        MaskShape(0xff56ffcd.toInt(), "M-35 -42L-34 -38L-29 -36L-34 -35L-35 -30L-37 -35L-41 -36L-37 -38Z", 0f, false)
+        MaskShape(0xffc6eee3.toInt(), "M-51 -29 Q0 -67 51 -29", 2.4f, false),
+        MaskShape(0xffefd096.toInt(), "M0 -64 L6 -52 L0 -40 L-6 -52Z M-32 -53 L-27 -44 L-32 -35 L-37 -44Z M32 -53 L37 -44 L32 -35 L27 -44Z", 0f, false),
+        MaskShape(0xffefffff.toInt(), "M-50 -38 L-46 -31 L-50 -24 L-54 -31Z M50 -38 L54 -31 L50 -24 L46 -31Z", 0f, false),
+        MaskShape(0xffc6eee3.toInt(), "M-20 -38 L-17 -32 L-20 -26 L-23 -32Z M20 -38 L23 -32 L20 -26 L17 -32Z", 0f, false)
     )
     "moon" -> listOf(
         MaskShape(0xfffff3ac.toInt(), "M15 -78C-49 -85 -43 -10 13 -27Q32 -35 30 -52C3 -16 -35 -66 15 -78Z", 0f, false),
@@ -270,6 +376,16 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
         MaskShape(0xff67e5ff.toInt(), "M40 -68L46 -57L58 -55L50 -46L51 -34L40 -39L29 -34L30 -46L22 -55L34 -57Z", 0f, false),
         MaskShape(0xfffff9ed.toInt(), "M40 -58L42 -51L49 -49L42 -47L40 -40L38 -47L31 -49L38 -51Z", 0f, false),
         MaskShape(0xffffcf51.toInt(), "M-30 -20L-29 -16L-25 -15L-29 -14L-30 -10L-31 -14L-35 -15L-31 -16ZM-47 -9L-46 -6L-43 -5L-46 -4L-47 -1L-48 -4L-51 -5L-48 -6Z", 0f, false)
+    )
+    "blush" -> listOf(
+        MaskShape(0x89ff7799.toInt(), "M 42 17 C 42 19.8 37.1 22 31 22 24.9 22 20 19.8 20 17 20 14.2 24.9 12 31 12 37.1 12 42 14.2 42 17 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 11.6 14 C 11.6 14.9 10.9 15.6 10 15.6 9.1 15.6 8.4 14.9 8.4 14 8.4 13.1 9.1 12.4 10 12.4 10.9 12.4 11.6 13.1 11.6 14 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 15.6 21 C 15.6 21.9 14.9 22.6 14 22.6 13.1 22.6 12.4 21.9 12.4 21 12.4 20.1 13.1 19.4 14 19.4 14.9 19.4 15.6 20.1 15.6 21 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 19.6 19 C 19.6 19.9 18.9 20.6 18 20.6 17.1 20.6 16.4 19.9 16.4 19 16.4 18.1 17.1 17.4 18 17.4 18.9 17.4 19.6 18.1 19.6 19 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 23.6 17 C 23.6 17.9 22.9 18.6 22 18.6 21.1 18.6 20.4 17.9 20.4 17 20.4 16.1 21.1 15.4 22 15.4 22.9 15.4 23.6 16.1 23.6 17 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 27.6 15 C 27.6 15.9 26.9 16.6 26 16.6 25.1 16.6 24.4 15.9 24.4 15 24.4 14.1 25.1 13.4 26 13.4 26.9 13.4 27.6 14.1 27.6 15 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 31.6 22 C 31.6 22.9 30.9 23.6 30 23.6 29.1 23.6 28.4 22.9 28.4 22 28.4 21.1 29.1 20.4 30 20.4 30.9 20.4 31.6 21.1 31.6 22 Z", 0f, true),
+        MaskShape(0xff964129.toInt(), "M 35.6 20 C 35.6 20.9 34.9 21.6 34 21.6 33.1 21.6 32.4 20.9 32.4 20 32.4 19.1 33.1 18.4 34 18.4 34.9 18.4 35.6 19.1 35.6 20 Z", 0f, true)
     )
     "clouds" -> listOf(
         MaskShape(0xfffff9ed.toInt(), "M18 21Q8 10 21 11C24 -2 36 6 35 11Q47 7 43 20Z", 0f, true),
@@ -304,6 +420,11 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
     "lightning" -> listOf(
         MaskShape(0xffffcf51.toInt(), "M45 -1L21 14L30 15L15 34L44 12L34 11Z", 0f, true),
         MaskShape(0xfffff9ed.toInt(), "M37 6L27 12M41 22L32 30", 2f, true)
+    )
+    "robot" -> listOf(
+        MaskShape(0xd4171c44.toInt(), "M-49 -14H49V6L35 16H12L0 6L-12 16H-35L-49 6Z", 0f, false),
+        MaskShape(0xff56ffcd.toInt(), "M-46 0H46", 4f, false),
+        MaskShape(0xff67e5ff.toInt(), "M49 -8V5L36 16H27", 2f, true)
     )
     "circuit" -> listOf(
         MaskShape(0xff56ffcd.toInt(), "M43 -20V-7L34 2V17L24 27H13 M44 4V20L35 29 M19 14H28V8", 2f, true),
@@ -355,6 +476,47 @@ internal fun maskArt(id: String): List<MaskShape> = when (id) {
         MaskShape(0xffff284c.toInt(), "M16 0H74", 4f, true),
         MaskShape(0xfffff9ed.toInt(), "M18 0H73", 1.4f, true),
         MaskShape(0xfffff9ed.toInt(), "M21 -8L23 -2L29 0L23 2L21 8L19 2L13 0L19 -2Z", 0f, true)
+    )
+    "cat" -> listOf(
+        MaskShape(0xff302b41.toInt(), "M12 10 Q13 -17 26 -47 Q29 -52 33 -48 Q52 -33 53 15 Q37 9 12 10Z", 0f, true),
+        MaskShape(0xffd58ca2.toInt(), "M23 3 Q25 -16 31 -34 Q42 -21 43 5 Q34 1 23 3Z", 0f, true),
+        MaskShape(0xfff3bac9.toInt(), "M29 -4 Q30 -16 32 -22 Q37 -14 38 -4Z", 0f, true),
+        MaskShape(0xff827687.toInt(), "M17 7 Q19 -9 23 -17 M44 6 Q46 -4 45 -12", 1.1f, true)
+    )
+    "fox" -> listOf(
+        MaskShape(0xffb8552e.toInt(), "M8 -12 Q15 -42 43 -65 Q48 -69 49 -60 L51 -19 Q43 -5 18 2Z", 0f, true),
+        MaskShape(0xff392d35.toInt(), "M29 -32 L44 -54 L45 -27Z", 0f, true),
+        MaskShape(0xfff6dcc0.toInt(), "M34 -31 L42 -44 L42 -26Z", 0f, true),
+        MaskShape(0xffdf8242.toInt(), "M0 -13 Q15 -26 35 -17 Q48 -13 51 0 Q36 8 24 19 L0 30Z M7 -2 Q21 -12 33 -2 Q20 9 7 -2Z", 0f, true),
+        MaskShape(0xfff9e8cd.toInt(), "M1 7 Q13 12 20 5 Q32 3 46 2 Q25 19 3 30Z", 0f, true),
+        MaskShape(0xff302a34.toInt(), "M-7 19 Q0 16 7 19 Q5 26 0 27 Q-5 26 -7 19Z", 0f, false),
+        MaskShape(0xfffff4e0.toInt(), "M-3 20 Q0 19 3 20", 1.2f, false)
+    )
+    "glasses" -> listOf(
+        MaskShape(0xff302b41.toInt(), "M-54 -8 Q-29 -18 -5 -7 L-6 12 Q-16 25 -43 15Z M-48 -5 L-43 9 Q-25 17 -13 8 L-12 -3Z", 0f, true),
+        MaskShape(0xffb99058.toInt(), "M-53 -7 Q-29 -16 -5 -7 M-7 -4 Q0 -9 7 -4 M48 -6 L60 -14", 2.2f, false),
+        MaskShape(0xbb243b53.toInt(), "M-48 -5 L-43 9 Q-25 17 -13 8 L-12 -3Z", 0f, true),
+        MaskShape(0x88e6f7ff.toInt(), "M-42 -4 L-32 9 M-35 -5 L-24 10", 1.8f, true)
+    )
+    "neon" -> listOf(
+        MaskShape(0xbb19243c.toInt(), "M-53 -12 Q0 -22 53 -12 L49 12 Q0 22 -49 12Z", 0f, false),
+        MaskShape(0xff69ddf1.toInt(), "M-53 -12 Q0 -22 53 -12 L49 12 Q0 22 -49 12Z", 2.7f, false),
+        MaskShape(0xffcf86ef.toInt(), "M-49 12 Q0 22 49 12", 1.8f, false),
+        MaskShape(0xffd5fbff.toInt(), "M-38 -9 L-27 7 M-29 -10 L-18 8", 1.4f, true)
+    )
+    "crown" -> listOf(
+        MaskShape(0xffbb7a31.toInt(), "M-46 -16 L-39 23 Q0 33 39 23 L46 -16 L23 -2 L0 -36 L-23 -2Z", 0f, false),
+        MaskShape(0xffefc36b.toInt(), "M-46 -16 L-39 18 Q0 27 39 18 L46 -16 L23 5 L0 -29 L-23 5Z", 0f, false),
+        MaskShape(0xfffff0c4.toInt(), "M-40 -8 L-35 13 M0 -21 L0 8 M35 13 L40 -8", 1.5f, false),
+        MaskShape(0xffdd7e91.toInt(), "M0 0 L6 7 L0 16 L-6 7Z", 0f, false),
+        MaskShape(0xff74cbbf.toInt(), "M23 5 L27 11 L23 17 L19 11Z", 0f, true),
+        MaskShape(0xfffff0c4.toInt(), "M-38 21 Q0 30 38 21", 2f, false)
+    )
+    "hearts" -> listOf(
+        MaskShape(0xffdd6487.toInt(), "M-32 -6 C-53 -20 -51 -39 -39 -39 Q-32 -39 -30 -32 Q-26 -43 -17 -38 C-4 -29 -16 -14 -32 -6Z", 0f, false),
+        MaskShape(0xffef8ca9.toInt(), "M4 -22 C-15 -36 -12 -52 -1 -52 Q7 -51 8 -44 Q13 -54 22 -48 C34 -38 19 -24 4 -22Z", 0f, false),
+        MaskShape(0xffce517d.toInt(), "M33 2 C15 -12 17 -29 28 -29 Q36 -28 37 -22 Q41 -30 48 -25 C60 -16 46 -2 33 2Z", 0f, false),
+        MaskShape(0xffffe6ee.toInt(), "M-42 -29 Q-43 -35 -38 -35 M-3 -43 Q-3 -48 2 -47 M26 -20 Q26 -25 30 -24", 1.7f, false)
     )
     else -> emptyList()
 }

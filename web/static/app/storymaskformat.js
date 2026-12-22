@@ -1,5 +1,6 @@
 // socialnet's own preset format. Third-party mask.json packages are not compatible.
 import { maskCatalog } from "./mask-art.js";
+import { validMaskLook } from "./mask-style.js";
 export const maskKinds = maskCatalog.map(([id]) => id);
 export function parseMaskPreset(text) {
     if (text.length > 16384)
@@ -28,7 +29,9 @@ export function parseMaskPreset(text) {
             if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max)
                 throw new Error(`Недопустимый параметр маски: ${key}.`);
         }
-        return { kind: e.kind, anchor: 'image', x: e.x, y: e.y, size: e.size, rotation: e.rotation };
+        if (e.look !== undefined && !validMaskLook(e.look))
+            return fail();
+        return { ...(e.look === undefined ? {} : { look: e.look }), kind: e.kind, anchor: 'image', x: e.x, y: e.y, size: e.size, rotation: e.rotation };
     });
     return { format: 'socialnet.story-mask', version: 1, effects };
 }
