@@ -27,7 +27,7 @@ import kotlinx.coroutines.CancellationException
  "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Люди" to "search"),
  "Путешествия" to listOf("Походы" to "hikes","Записать трек" to "record","Попутчики" to "companions","Подвоз" to "rides","Статьи" to "articles","Сборы" to "fundraisers","Офлайн" to "offline"),
  "Медиатека" to listOf("Кабинет автора" to "studio","Фото" to "photos","Музыка" to "music","Видео" to "videos","Клипы" to "clips","Закладки" to "bookmarks","Документы" to "documents","Отложенные" to "scheduled"),
- "Игры" to listOf("Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
+ "Игры" to listOf("Ледовый рейд · Морской бой" to "static/games/fleet/index.html","Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
  "Сервисы" to listOf("Реклама" to "ads","Сервисы" to "services","Кошелёк" to "wallet","Плюс" to "plus","Настройки" to "settings","Админка" to "admin"),
  "Информация" to listOf("Авторам" to "authors","Для сообществ" to "business","Разработчикам" to "developers","О socialnet" to "about","Правовая информация" to "legal-info","Защита данных" to "legal/privacy","Цифровой комфорт" to "safety","Помощь" to "help"))
 
@@ -119,7 +119,7 @@ import kotlinx.coroutines.CancellationException
 }
 
 private fun sectionIcon(path:String)=when(path){
- "static/games/tetris/index.html","services?tab=game"->Icons.Outlined.SportsEsports
+ "static/games/fleet/index.html","static/games/tetris/index.html","services?tab=game"->Icons.Outlined.SportsEsports
  "studio"->Icons.Outlined.BarChart
  "assistant"->Icons.Outlined.AutoAwesome
  "feed","feeds"->Icons.Outlined.ViewAgenda

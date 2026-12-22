@@ -39,7 +39,8 @@ import org.json.JSONObject
   val requestGeneration=if(reset)++generation else generation
   busy=true;error="";if(reset){rows=emptyList();cursor=null}
   try{
-   val page=api.request("/clips?limit=10&mode=$mode&q=${Uri.encode(query)}"+if(!reset&&cursor!=null)"&before=$cursor"else "")
+   val rank=if(mode=="all" && query.isEmpty()) "&rank=watch" else ""
+   val page=api.request("/clips?limit=10&mode=$mode$rank&q=${Uri.encode(query)}"+if(!reset&&cursor!=null)"&before=$cursor"else "")
    if(generation==requestGeneration){rows=((if(reset)emptyList()else rows)+page.objectItems()).distinctBy{it.optLong("id")};cursor=page.pageCursor()}
   }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==requestGeneration)error=mobileOperationError(e)}finally{if(generation==requestGeneration)busy=false}
  }

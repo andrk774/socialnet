@@ -14,6 +14,7 @@ type aiChatMessage struct {
 
 // Deliberately no tools, functions, URLs or credentials supplied by the client.
 type aiTextRequest struct {
+	MangoFormat         string          `json:"mango_format,omitempty"`
 	Model               string          `json:"model"`
 	Messages            []aiChatMessage `json:"messages"`
 	MaxCompletionTokens int             `json:"max_completion_tokens"`

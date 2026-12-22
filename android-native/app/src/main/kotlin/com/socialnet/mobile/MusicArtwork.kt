@@ -12,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -36,12 +40,24 @@ import org.json.JSONObject
 
 internal enum class ArtworkVariant { THUMB, LARGE, ORIGINAL }
 
-internal fun selectMusicArtwork(variant:ArtworkVariant,legacy:String,thumb:String,large:String,original:String):String =
+internal fun artworkUrls(variant:ArtworkVariant,legacy:String,thumb:String,large:String,original:String):List<String> =
  (when(variant){
   ArtworkVariant.THUMB->listOf(thumb,large,original,legacy)
   ArtworkVariant.LARGE->listOf(large,original,legacy,thumb)
   ArtworkVariant.ORIGINAL->listOf(original,large,legacy,thumb)
- }).firstOrNull{it.isNotBlank()&&it!="null"}.orEmpty()
+ }).map { it.trim() }.filter { it.isNotEmpty() && it != "null" }.distinct()
+
+internal fun selectMusicArtwork(variant:ArtworkVariant,legacy:String,thumb:String,large:String,original:String):String =
+    artworkUrls(variant,legacy,thumb,large,original).firstOrNull().orEmpty()
+
+internal suspend fun <T : Any> firstAvailableArt(urls: List<String>, fetch: suspend (String) -> T?): T? {
+    for (url in urls) {
+        try { fetch(url)?.let { return it } }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* a failed rendition does not invalidate other sizes */ }
+    }
+    return null
+}
 
 internal fun musicCoverURL(track:JSONObject?,variant:ArtworkVariant):String = selectMusicArtwork(
  variant,track?.optString("cover_url").orEmpty(),track?.optString("cover_thumb_url").orEmpty(),
@@ -92,7 +108,7 @@ private fun liveArtwork(shade: Color): Modifier {
     val movement = rememberInfiniteTransition(label = "cover")
     val phase by movement.animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(8_000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(4_800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "light"
     )
     return Modifier.graphicsLayer {
@@ -103,7 +119,7 @@ private fun liveArtwork(shade: Color): Modifier {
         drawContent()
         val light = Offset(size.width * (phase * 1.5f - .25f), size.height * (.25f + .5f * phase))
         drawRect(Brush.radialGradient(
-            listOf(Color.White.copy(alpha = .11f), shade.copy(alpha = .08f), Color.Transparent),
+            listOf(Color.White.copy(alpha = .18f), shade.copy(alpha = .11f), Color.Transparent),
             center = light, radius = size.maxDimension * .64f
         ))
     }
@@ -113,34 +129,35 @@ private fun liveArtwork(shade: Color): Modifier {
 internal fun Cover(
     api: SocialnetApi, t: JSONObject?, modifier: Modifier, fit: Boolean = false,
     original: Boolean = false, emitColor: Boolean = true, animate: Boolean = false,
+    preview: Bitmap? = null, onLoaded: (Bitmap) -> Unit = {},
     onColor: (Color) -> Unit = {}
 ) {
-    var refreshed by remember(t) { mutableStateOf(t) }
-    // Old restored queues can lack large variants. Keep cached art offline.
-    LaunchedEffect(t, fit) {
-        val id = t?.optString("id").orEmpty()
-        if (fit && id.isNotBlank()) try {
-            refreshed = api.request("/tracks/$id")
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* retain local metadata */ }
-    }
     val variant = when {
         original -> ArtworkVariant.ORIGINAL
         fit -> ArtworkVariant.LARGE
         else -> ArtworkVariant.THUMB
     }
-    val url = musicCoverURL(refreshed, variant)
+    fun urls(track: JSONObject?) = artworkUrls(variant, track?.optString("cover_url").orEmpty(),
+        track?.optString("cover_thumb_url").orEmpty(), track?.optString("cover_large_url").orEmpty(),
+        track?.optString("cover_original_url").orEmpty())
+    val id = t?.optString("id").orEmpty()
+    val candidates = urls(t)
     var targetPixels by remember { mutableIntStateOf(0) }
-    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-    var shade by remember(url) { mutableStateOf(Color(0xFF354B43)) }
+    var bitmap by remember(api,id,candidates) { mutableStateOf<Bitmap?>(null) }
+    var shade by remember(api,id,candidates) { mutableStateOf(Color(0xFF354B43)) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
+    var status by remember(id,candidates) { mutableStateOf("") }
     val notifyColor by rememberUpdatedState(onColor)
+    val notifyImage by rememberUpdatedState(onLoaded)
     LaunchedEffect(shade, emitColor) { if (emitColor) notifyColor(shade) }
-    LaunchedEffect(url, targetPixels) {
-        if (url.isBlank() || targetPixels == 0) return@LaunchedEffect
-        try {
+    LaunchedEffect(bitmap,emitColor) { if (emitColor) bitmap?.let { notifyImage(it) } }
+    LaunchedEffect(api,id,candidates,targetPixels,attempt) {
+        if (targetPixels == 0) return@LaunchedEffect
+        status = ""
+        val target = targetPixels
+        suspend fun decode(url: String): Pair<Bitmap,Color>? {
             val bytes = api.download(api.mediaPath(url))
-            val target = targetPixels
-            val result = withContext(Dispatchers.Default) {
+            return withContext(Dispatchers.Default) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 val options = BitmapFactory.Options().apply {
@@ -148,19 +165,38 @@ internal fun Cover(
                 }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { it to coverShade(it) }
             }
+        }
+        // Try the known URL first. Old queue entries and expired links may need fresh metadata.
+        var result = firstAvailableArt(candidates, ::decode)
+        if (fit && id.isNotBlank() && (result == null || (original && t?.optString("cover_original_url").isNullOrBlank()))) {
             if (result != null) { bitmap = result.first; shade = result.second }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* keep placeholder */ }
+            try {
+                val fresh = urls(api.request("/tracks/${android.net.Uri.encode(id)}", allowOffline=false))
+                if (fresh.isEmpty() && candidates.isEmpty()) status = "У трека нет обложки"
+                result = firstAvailableArt(fresh - candidates.toSet(), ::decode) ?: result
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* local metadata remains valid */ }
+        }
+        if (result != null) { bitmap = result.first; shade = result.second }
+        else if (status.isEmpty()) status = "Обложку не удалось загрузить"
     }
     Box(modifier.onSizeChanged { targetPixels = maxOf(it.width, it.height).coerceIn(64, 2048) }
         .clip(RoundedCornerShape(if (fit) 24.dp else 12.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFF345B64), Color(0xFF19172C)))),
+        .then(if (animate && fit && !original) liveArtwork(shade) else Modifier)
+        .then(if (original) Modifier else Modifier.background(Brush.linearGradient(
+            listOf(lerp(shade, Color.White, .16f), lerp(shade, Color.Black, .5f))))),
         contentAlignment = Alignment.Center) {
-        val image = bitmap
-        if (image == null) Icon(Icons.Default.MusicNote, null, Modifier.size(48.dp), tint = Color.White)
+        val image = bitmap ?: preview
+        if (image == null && original) {
+            if (status.isEmpty()) CircularProgressIndicator(color = Color.White)
+            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(status, color = Color.White)
+                Button(onClick = { attempt++ }) { Text("Повторить") }
+            }
+        } else if (image == null) Icon(Icons.Default.MusicNote, null, Modifier.size(48.dp), tint = Color.White)
         else Image(image.asImageBitmap(),
             if (fit) stringResource(R.string.music_cover_description, t?.optString("title").orEmpty()) else null,
-            Modifier.fillMaxSize().then(if (animate && fit && !original) liveArtwork(shade) else Modifier),
-            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
+            Modifier.fillMaxSize(),
+            contentScale = if (original) ContentScale.Fit else ContentScale.Crop)
     }
 }

@@ -77,15 +77,15 @@ import org.json.JSONObject
  key(ideas){
  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
  if(ideas){StoryIdeas(enabled=!busy,onChoose={title->if(caption.isBlank())caption=title;ideas=false})}else{
- if(photo==null&&movie==null)Box(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF153E66),Color(0xFF29335D),Color(0xFF442D58)))),contentAlignment=Alignment.Center){
- Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+ if(photo==null&&movie==null)Box(Modifier.fillMaxWidth().heightIn(min=180.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF153E66),Color(0xFF29335D),Color(0xFF442D58)))),contentAlignment=Alignment.Center){
+ Column(Modifier.padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
  Surface(shape=RoundedCornerShape(20.dp),color=Color.White.copy(alpha=.12f),contentColor=Color.White){Icon(Icons.Default.AutoAwesome,null,Modifier.padding(16.dp).size(32.dp))}
  Text("Момент, которым хочется поделиться",style=MaterialTheme.typography.titleSmall,color=Color.White)
  Text("Фото · видео · маски",style=MaterialTheme.typography.bodySmall,color=Color.White.copy(alpha=.72f))
  }}
  Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
- OutlinedButton(enabled=!busy,onClick={source=null;camera=true;effects=true},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF17263A),contentColor=Color(0xFF9CCAFF)),border=BorderStroke(1.dp,Color(0xFF2A4463)),modifier=Modifier.weight(1f).height(88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.CameraAlt,null,Modifier.size(28.dp));Text("Камера")}}
- OutlinedButton(enabled=!busy,onClick={picker.launch("image/*")},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF242039),contentColor=Color(0xFFC8B7F4)),border=BorderStroke(1.dp,Color(0xFF403653)),modifier=Modifier.weight(1f).height(88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.PhotoLibrary,null,Modifier.size(28.dp));Text("Из галереи")}}
+ OutlinedButton(enabled=!busy,onClick={source=null;camera=true;effects=true},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF17263A),contentColor=Color(0xFF9CCAFF)),border=BorderStroke(1.dp,Color(0xFF2A4463)),modifier=Modifier.weight(1f).heightIn(min=88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.CameraAlt,null,Modifier.size(28.dp));Text("Камера")}}
+ OutlinedButton(enabled=!busy,onClick={picker.launch("image/*")},shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color(0xFF242039),contentColor=Color(0xFFC8B7F4)),border=BorderStroke(1.dp,Color(0xFF403653)),modifier=Modifier.weight(1f).heightIn(min=88.dp)){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Default.PhotoLibrary,null,Modifier.size(28.dp));Text("Из галереи")}}
  }
  movie?.let{VideoDraftPanel(it,true,busy){movie=null;error=""}}
  photo?.let{uri->AndroidView(factory={android.widget.ImageView(it).apply{scaleType=android.widget.ImageView.ScaleType.FIT_CENTER}},update={it.setImageURI(uri)},modifier=Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(20.dp)));TextButton(enabled=!busy,onClick={source=uri;camera=false;effects=true}){Text("Маски, рамка и наклейки")}}
@@ -146,7 +146,7 @@ import org.json.JSONObject
  }
  Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
  StoryControl(Icons.Default.ChevronLeft,"Предыдущая история",enabled=index>0){index--}
- Column(horizontalAlignment=Alignment.CenterHorizontally){Text("${index+1} / ${stories.size}",style=MaterialTheme.typography.labelLarge,color=Color.White);Text(if(paused||holding)"Просмотр приостановлен"else "Удерживайте фото для паузы",style=MaterialTheme.typography.labelSmall,color=Color(0xFF9CAAC0))}
+ Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text("${index+1} / ${stories.size}",style=MaterialTheme.typography.labelLarge,color=Color.White);Text(if(paused||holding)"Просмотр приостановлен"else "Удерживайте фото для паузы",style=MaterialTheme.typography.labelSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=Color(0xFF9CAAC0))}
  StoryControl(Icons.Default.Settings,"Настройки историй"){settings=true}
  StoryControl(if(index==stories.lastIndex)Icons.Default.Check else Icons.Default.ChevronRight,if(index==stories.lastIndex)"Завершить просмотр"else "Следующая история"){next()}
  }

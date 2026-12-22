@@ -11,6 +11,7 @@ import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { ChatDialog } from "./chatdialog.js";
 import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
+import {TopicMix} from "./topicmix.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -119,6 +120,8 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
   const [picked, setPicked] = useState<number[]>([]);
   const [trial,setTrial]=useState(false);
   const [when, setWhen] = useState<string | null>(null);
+  const [series,setSeries]=useState(0);
+  useEffect(()=>setSeries(0),[communityId,when===null,!!poll]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
@@ -211,6 +214,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
     else { body.audience = audience; if (audience === "list") body.audience_ids = picked; }
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
     if (when) body.publish_at = new Date(when).toISOString();
+    if (when && communityId && !poll && series) body.repeat_days=series;
     try {
       if(!await draft.pause())return;
       const r = await post<Post | Scheduled>("/posts", body);
@@ -218,7 +222,8 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
       setAudience("everyone"); setPicked([]); setHideEnds("200");
       await draft.clear();
-      if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
+      if(body.repeat_days) setNote("Запланировано 4 публикации. Любую можно изменить или отменить в разделе «Отложенные».");
+      else if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
       else onPosted(r as Post);
     } catch (err) { showActionError(err, setError); } finally { draft.resume(); setBusy(false); }
   }
@@ -308,6 +313,9 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
         <div class="row tight">
           <label for="publish-at">Опубликовать</label>
           <input id="publish-at" type="datetime-local" value={when} min={localInput(new Date())} onInput={(e) => setWhen((e.target as HTMLInputElement).value)} />
+          {communityId&&!poll&&<label>Повтор <select value={series} onChange={e=>setSeries(+e.currentTarget.value)}>
+            <option value={0}>Один раз</option><option value={1}>4 дня подряд</option><option value={7}>4 недели подряд</option>
+          </select></label>}
           <button type="button" class="link" onClick={() => setWhen(null)}>Сейчас</button>
         </div>
       )}
@@ -980,6 +988,7 @@ export function PostList({ path, empty, header, appendRef, profileWall }: { prof
       {tuning&&<PreferenceDialog source={tuning} close={()=>setTuning(null)} saved={()=>{
         setTuning(null);window.dispatchEvent(new Event("feed-preferences-updated"));void load();
       }}/>}
+      {recommendations&&items&&key===path&&!error&&<TopicMix items={items}/>}
       {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
       {ordered===null?<Loading/>:ordered.length===0?<Empty>{empty}</Empty>:

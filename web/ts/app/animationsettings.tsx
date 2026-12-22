@@ -17,7 +17,14 @@ const themes = [
 
 export function ThemePicker({value,onChange}:{value:string;onChange:(value:string)=>void}) {
   const en = useLocale()==="en";
-  return <div class="settings-row appearance-theme">
+  const [compact,setCompact]=useState(()=>document.documentElement.dataset.layout==="classic");
+  function layout(enabled:boolean){
+    setCompact(enabled);
+    if(enabled)document.documentElement.dataset.layout="classic";
+    else delete document.documentElement.dataset.layout;
+    try{localStorage.setItem("sn-classic",enabled?"1":"0")}catch{/* this tab only */}
+  }
+  return <div><div class="settings-row appearance-theme">
     <span id="theme-label">{en ? "Theme" : "Тема"}</span>
     <div class="theme-track" role="group" aria-labelledby="theme-label" data-mode={value}>
       {themes.map(([id,ru,label,path]) => <button type="button" key={id} aria-pressed={value===id} onClick={()=>onChange(id)}>
@@ -25,7 +32,11 @@ export function ThemePicker({value,onChange}:{value:string;onChange:(value:strin
         {en ? label : ru}
       </button>)}
     </div>
-  </div>;
+  </div>
+  <label class="settings-row classic-choice">
+   <span>{en?"Classic 2017 · compact feed":"Классика 2017 · компактная лента"}</span>
+   <input type="checkbox" checked={compact} onChange={e=>layout(e.currentTarget.checked)}/>
+  </label></div>;
 }
 
 const effects: MarkEffect[] = ["classic","spark","glow","bubbles","off"];
@@ -198,28 +209,39 @@ function MangoEffects({values,busy,receive}:{values:ActionAnimations;busy:boolea
       if(Object.hasOwn(panelOptions,name))return Object.hasOwn(panelOptions[name as Panel],value);
       return Object.hasOwn(socialOptions,name)&&(socialOptions[name as SocialAction] as readonly string[]).includes(value);
     });
-    if(!valid){say(en?"Check the copied settings.":"Проверьте скопированные настройки.");return;}
+    if(!valid){say(en?"Check the copied settings.":"Проверьте скопированные настройки.");return false;}
     receive(Object.fromEntries(entries));
     if(paste.current)paste.current.value="";
     say(en?"Settings loaded. Review and save any changes.":"Настройки получены. Проверьте и сохраните изменения.");
+    return true;
   }
   function sync(){
     stop.current?.();
     const origin="https://mangoecosystem.ru";
     const challenge=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,"0")).join("");
     const selected=Object.fromEntries(fields.map(key=>[key,values[key]]));
-    const payload=encodeURIComponent(JSON.stringify({app:"social",challenge,values:selected}));
+    // COOP isolates the ID popup. The callback rejoins this origin, never a URL supplied by the user.
+    let channel:BroadcastChannel|undefined;
+    if(location.origin==="https://social.mangoecosystem.ru" && "BroadcastChannel" in window){
+      try{channel=new BroadcastChannel("mango-effects:"+challenge);}catch{/* Keep the manual import. */}
+    }
+    const payload=encodeURIComponent(JSON.stringify({app:"social",challenge,values:selected,reply:channel?"social-v1":undefined}));
     const popup=window.open(origin+"/effects#"+payload,"_blank");
     say(popup?(en?"Confirm in Mango ID.":"Подтвердите действие в Mango ID."):(en?"Allow the Mango ID window to open.":"Разрешите открытие окна Mango ID."));
-    if(!popup)return;
+    if(!popup){channel?.close();return;}
     function reply(event:MessageEvent){
-      if(event.source!==popup||event.origin!==origin||event.data?.type!=="mango-effects"||event.data.challenge!==challenge)return;
-      if(event.data.values)importValues(event.data.values);
-      else if(event.data.ok)say(en?"Saved to Mango ID.":"Сохранено в Mango ID.");
+      const local=channel && event.currentTarget===channel && event.origin===location.origin;
+      if(!local&&(event.source!==popup||event.origin!==origin))return;
+      if(event.data?.type!=="mango-effects"||event.data.challenge!==challenge)return;
+      if(event.data.values){if(!importValues(event.data.values))return;}
+      else if(event.data.ok===true)say(en?"Saved to Mango ID.":"Сохранено в Mango ID.");
+      else return;
+      if(local)channel?.postMessage({type:"mango-effects-received",challenge});
       stop.current?.();
     }
-    const timer=window.setTimeout(()=>stop.current?.(),180000);
-    stop.current=()=>{window.clearTimeout(timer);window.removeEventListener("message",reply);};
+    const timer=window.setTimeout(()=>{stop.current?.();say(en?"Open Mango ID again to sync.":"Для синхронизации откройте Mango ID ещё раз.");},330000);
+    stop.current=()=>{window.clearTimeout(timer);window.removeEventListener("message",reply);channel?.close();stop.current=null;};
+    channel?.addEventListener("message",reply);
     window.addEventListener("message",reply);
   }
   useEffect(()=>{if(busy)stop.current?.();},[busy]);

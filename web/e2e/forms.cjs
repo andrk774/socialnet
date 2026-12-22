@@ -14,7 +14,7 @@ fs.mkdirSync(out,{recursive:true});
  page.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource'))errors.push(m.text());});
  try{
   await page.goto(base+'/forms');
-  await page.getByLabel('Почта',{exact:true}).fill('anna@example.com');
+  await page.getByLabel('Почта или логин',{exact:true}).fill('anna@example.com');
   await page.getByLabel('Пароль',{exact:true}).fill('password-anna');
   await page.getByRole('button',{name:'Войти',exact:true}).click();
   await page.locator('.forms-page').waitFor();

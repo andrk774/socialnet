@@ -3,6 +3,8 @@ import { activeAnimations } from "./api.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, withSessionDeadline } from "./api.js";
 let current = null;
+// Tab-only UI state. Never transfer a list selection or reading position between accounts.
+export const sectionState = { feed: "recommendations", folder: "", chatOffsets: new Map() };
 let revision = 0;
 const subs = new Set();
 export const me = () => current;
@@ -36,8 +38,13 @@ export function applyAnimations(id, animations) {
 }
 export function setMe(u) {
     // Some profile updates return only the basic Self fields.
-    if (u && current?.id === u.id && current.animations && current.animations.revision > (u.animations?.revision ?? -1)) {
+    if (u && current && current.id === u.id && current.animations && current.animations.revision > (u.animations?.revision ?? -1)) {
         u = { ...u, animations: current.animations };
+    }
+    if (u?.id !== current?.id) {
+        sectionState.feed = "recommendations";
+        sectionState.folder = "";
+        sectionState.chatOffsets.clear();
     }
     ++revision;
     current = u;

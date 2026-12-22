@@ -1,6 +1,6 @@
 import { h } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { del, get, post, put } from "./api.js";
+import { useState } from "../vendor/preact/hooks.js";
+import { get, post, put } from "./api.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { can, me, setMe, useMe } from "./session.js";
 import { ErrorLine, Loading, Time, useLoad } from "./ui.js";
@@ -63,81 +63,31 @@ export function SearchHistorySettings() {
         h(ErrorLine, { error: error }),
         open && enabled && h(HistoryList, { key: user.id, path: endpoint }));
 }
-const reviews = "/staff/private/reviews";
-function revoke(review) { return del(reviews + "/" + review.id); }
-export function AdminSearchHistory({ id }) {
-    useLocale();
+export function SearchStatistics() {
     const user = useMe();
-    if (user?.role !== "admin" || !can("users.read") || !can("private.search.read"))
+    if (user?.role !== "admin" || !can("users.read"))
         return null;
-    return h(ReviewForm, { key: user.id + ":" + id, id: id });
+    return h(SearchTotals, { key: user.id });
 }
-function ReviewForm({ id }) {
-    const active = useRef(null);
-    const mounted = useRef(true);
-    const [review, setReview] = useState(null);
-    const [reason, setReason] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState(null);
-    useEffect(() => () => {
-        mounted.current = false;
-        if (active.current)
-            void revoke(active.current).catch(() => { });
-    }, []);
-    useEffect(() => {
-        if (!review)
-            return;
-        const timer = setTimeout(() => {
-            active.current = null;
-            setReview(null);
-        }, Math.max(0, Date.parse(review.expires_at) - Date.now()));
-        return () => clearTimeout(timer);
-    }, [review]);
-    async function open(e) {
-        e.preventDefault();
-        if (busy || reason.trim().length < 10)
-            return;
-        setBusy(true);
-        setError(null);
-        try {
-            const r = await post(reviews, { subject_id: id, scope: "search", reason: reason.trim() });
-            if (!mounted.current || r.subject_id !== id) {
-                await revoke(r);
-                return;
-            }
-            active.current = r;
-            setReason("");
-            setReview(r);
-        }
-        catch (e) {
-            setError(e);
-        }
-        finally {
-            setBusy(false);
-        }
-    }
-    async function close() {
-        if (!active.current)
-            return;
-        const r = active.current;
-        active.current = null;
-        setReview(null);
-        try {
-            await revoke(r);
-        }
-        catch (e) {
-            setError(e);
-        }
-    }
-    return h("section", { class: "staff-panel" },
-        h("h3", null, t("history.title")),
-        h(ErrorLine, { error: error }),
-        review ? h("div", null,
-            h("button", { class: "ghost", onClick: close }, t("history.close")),
-            h(HistoryList, { key: review.id, path: reviews + "/" + review.id + "/search" })) : h("form", { class: "staff-review-form", onSubmit: open },
-            h("p", { class: "muted" }, t("history.audit")),
-            h("label", null,
-                t("history.reason"),
-                h("textarea", { required: true, minLength: 10, maxLength: 1000, value: reason, onInput: e => setReason(e.currentTarget.value) })),
-            h("button", { class: "primary", disabled: busy || reason.trim().length < 10 }, t("history.view"))));
+function SearchTotals() {
+    const english = useLocale() === "en";
+    const { data, error } = useLoad(() => get("/staff/search/statistics"), []);
+    return h("section", { class: "search-section", "aria-labelledby": "search-totals" },
+        h("h3", { id: "search-totals" }, english ? "Saved searches · 30 days" : "Сохранённые запросы · 30 дней"),
+        error ? h(ErrorLine, { error: error }) : !data ? h(Loading, null) : data.suppressed ?
+            h("p", { class: "muted" }, english ? "Too few accounts to show anonymous totals." : "Недостаточно аккаунтов для обезличенной статистики.") :
+            h("p", null,
+                h("strong", null,
+                    data.searches_min,
+                    "+"),
+                " ",
+                english ? "searches" : "запросов",
+                " \u00B7 ",
+                h("strong", null,
+                    data.accounts_min,
+                    "+"),
+                " ",
+                english ? "accounts" : "аккаунтов"),
+        h("p", { class: "muted" }, english ? "Site-wide figures. Groups smaller than five are hidden. Totals are rounded down to multiples of five." :
+            "По всему сайту. Группы меньше пяти аккаунтов скрыты. Итоги округлены вниз до кратного пяти."));
 }

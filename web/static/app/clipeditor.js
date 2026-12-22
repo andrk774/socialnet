@@ -4,7 +4,7 @@ import { get, post } from "./api.js";
 import { mixSound, supportsSoundMix } from "./clipaudio.js";
 import { usePath } from "./router.js";
 import { useLoad, Loading, ErrorLine, duration } from "./ui.js";
-const layouts = [["soundtrack", "Музыка из каталога"], ["duet", "Дуэт рядом"], ["reaction", "Видеореакция"]];
+const layouts = [["portrait", "Вертикальный кадр 9:16"], ["mono", "Чёрно-белый"], ["mirror", "Зеркальное отражение"], ["soundtrack", "Музыка из каталога"], ["duet", "Дуэт рядом"], ["reaction", "Видеореакция"]];
 export function ClipEditor({ userId }) {
     const params = new URLSearchParams(usePath().split("?")[1] ?? "");
     const id = (key) => /^[a-f0-9-]{36}$/i.test(params.get(key) ?? "") ? params.get(key) : "";
@@ -36,14 +36,17 @@ function MixForm({ userId, remix, initialTrack }) {
     const catalog = sources.data?.catalog.items ?? [], extra = sources.data?.extra;
     const tracks = extra?.id && !catalog.some(t => t.id === extra.id) ? [extra, ...catalog] : catalog;
     const local = layout === "original";
+    const single = ["portrait", "mono", "mirror"].includes(layout);
+    const capabilities = useLoad(() => get("/ai/status"), []);
+    const [captions, setCaptions] = useState(false);
     const [download, setDownload] = useState(""), [warning, setWarning] = useState("");
     const recording = useRef(null);
     useEffect(() => () => { if (download)
         URL.revokeObjectURL(download); }, [download]);
     useEffect(() => () => { recording.current?.abort(); }, []);
-    const a = videos.find(v => v.id === base), b = layout === "soundtrack" ? null : videos.find(v => v.id === second), music = local ? null : tracks.find(t => t.id === track);
+    const a = videos.find(v => v.id === base), b = single || layout === "soundtrack" ? null : videos.find(v => v.id === second), music = local || single ? null : tracks.find(t => t.id === track);
     const length = end - start, max = Math.min(180, (a?.duration_sec ?? 0) - start, b?.duration_sec ?? 180, music ? music.duration_sec - offset : 180);
-    const ready = a && length > 0 && length <= max && (layout === "soundtrack" ? !!music : !!b);
+    const ready = a && length > 0 && length <= max && (single || (layout === "soundtrack" ? !!music : !!b));
     function stop() { main.current?.pause(); other.current?.pause(); audio.current?.pause(); }
     useEffect(() => { stop(); fail(null); done(""); setWarning(""); setDownload(""); }, [layout, base, second, track, start, end, offset]);
     async function preview() {
@@ -92,7 +95,7 @@ function MixForm({ userId, remix, initialTrack }) {
                 }
                 return;
             }
-            const result = await post(`/videos/${base}/edit-media`, { action: "compose", layout, start, end, second_video: b?.id ?? "", track: music?.id ?? "", music_start: music ? offset : 0 });
+            const result = await post(`/videos/${base}/edit-media`, { action: "compose", layout, start, end, auto_captions: captions && !!capabilities.data?.auto_captions, second_video: b?.id ?? "", track: music?.id ?? "", music_start: music ? offset : 0 });
             done(result.id);
         }
         catch (e) {
@@ -126,7 +129,7 @@ function MixForm({ userId, remix, initialTrack }) {
                         v.title,
                         " \u00B7 ",
                         duration(v.duration_sec))))),
-            layout !== "soundtrack" && h("label", null,
+            !single && layout !== "soundtrack" && h("label", null,
                 local ? "Клип со звуком" : "Второе видео",
                 h("select", { required: true, value: second, onChange: e => pair(e.currentTarget.value) },
                     h("option", { value: "" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0442\u043E\u0440\u043E\u0439 \u0440\u043E\u043B\u0438\u043A"),
@@ -134,7 +137,7 @@ function MixForm({ userId, remix, initialTrack }) {
                         v.title,
                         " \u00B7 ",
                         duration(v.duration_sec))))),
-            !local && h("label", null,
+            !single && !local && h("label", null,
                 "\u041C\u0443\u0437\u044B\u043A\u0430",
                 h("select", { required: layout === "soundtrack", value: track, onChange: e => { song(e.currentTarget.value); seek(0); } },
                     h("option", { value: "" }, layout === "soundtrack" ? "Выберите трек" : "Звук двух роликов"),
@@ -144,6 +147,11 @@ function MixForm({ userId, remix, initialTrack }) {
                         t.title,
                         " \u00B7 ",
                         duration(t.duration_sec))))),
+            a && h("div", { class: "row", role: "group", "aria-label": "\u0414\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442\u0430" },
+                [6, 15, 30, 60].map(seconds => h("button", { key: seconds, type: "button", disabled: seconds > max, onClick: () => until(Math.round((start + seconds) * 10) / 10) },
+                    seconds,
+                    " \u0441")),
+                h("button", { type: "button", onClick: () => { begin(0); until(Math.min(180, a.duration_sec, b?.duration_sec ?? 180, music ? music.duration_sec - offset : 180)); } }, "\u0421 \u043D\u0430\u0447\u0430\u043B\u0430")),
             h("div", { class: "row" },
                 h("label", null,
                     "\u041D\u0430\u0447\u0430\u043B\u043E, \u0441",
@@ -155,7 +163,7 @@ function MixForm({ userId, remix, initialTrack }) {
                     "\u0422\u0440\u0435\u043A \u0441 \u043F\u043E\u0437\u0438\u0446\u0438\u0438, \u0441",
                     h("input", { required: true, type: "number", min: "0", step: ".1", max: Math.min(1800, music.duration_sec), value: offset, onInput: e => seek(+e.currentTarget.value) }))),
             a && h("div", { class: "clip-composition " + layout },
-                h("video", { playsInline: true, muted: !!music || local, ref: main, preload: "none", src: a.mp4_url, poster: a.poster_url, onTimeUpdate: e => { if (!recording.current && e.currentTarget.currentTime >= end)
+                h("video", { style: layout === "portrait" ? { aspectRatio: "9 / 16", height: "42dvh", objectFit: "cover", margin: "auto" } : layout === "mirror" ? { transform: "scaleX(-1)" } : layout === "mono" ? { filter: "grayscale(1)" } : {}, playsInline: true, muted: !!music || local, ref: main, preload: "none", src: a.mp4_url, poster: a.poster_url, onTimeUpdate: e => { if (!recording.current && e.currentTarget.currentTime >= end)
                         stop(); }, onEnded: () => { if (!recording.current)
                         stop(); } }),
                 b && h("video", { playsInline: true, muted: !!music, ref: other, preload: "none", src: b.mp4_url, poster: b.poster_url }),
@@ -165,6 +173,11 @@ function MixForm({ userId, remix, initialTrack }) {
                 Math.max(0, max).toFixed(1),
                 " \u0441. \u041F\u0440\u0435\u0434\u0435\u043B \u043A\u043B\u0438\u043F\u0430 \u2014 180 \u0441\u0435\u043A\u0443\u043D\u0434."),
             h("p", { class: "muted" }, local ? "Второй клип заменит звук первого. Во время записи держите вкладку открытой. Файл WebM останется на устройстве. Его можно загрузить в видеотеку ниже." : "Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки."),
+            !local && capabilities.data?.auto_captions && h("label", null,
+                h("span", null,
+                    h("input", { type: "checkbox", checked: captions, onChange: e => setCaptions(e.currentTarget.checked) }),
+                    " \u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u043A\u043B\u0438\u043F\u0430 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438"),
+                h("small", null, "\u0410\u0443\u0434\u0438\u043E\u0434\u043E\u0440\u043E\u0436\u043A\u0430 \u0433\u043E\u0442\u043E\u0432\u043E\u0433\u043E \u043A\u043B\u0438\u043F\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u043C\u0443 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0443 \u0418\u0418 \u0434\u043B\u044F \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u044F \u0440\u0435\u0447\u0438. \u0411\u0443\u0434\u0435\u0442 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0430 \u043A\u0432\u043E\u0442\u0430 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430.")),
             h("div", { class: "row" },
                 h("button", { class: "ghost", type: "button", disabled: !ready, onClick: () => void preview() }, "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440"),
                 h("button", { class: "ghost", type: "button", onClick: stop }, "\u0421\u0442\u043E\u043F"),

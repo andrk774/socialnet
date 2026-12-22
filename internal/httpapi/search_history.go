@@ -141,3 +141,31 @@ func (s *Server) handleStaffSearchHistory(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, 200, map[string]any{"items": items})
 }
+
+// Global, fixed window. Never read the query text or slice the report by account.
+// Suppress small groups and return lower bounds rounded down to five.
+func (s *Server) handleSearchStatistics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	v := viewerFrom(r.Context())
+	if v.Role != "admin" || !v.Can("users.read") {
+		writeError(w, 403, "forbidden", "Недостаточно полномочий для статистики")
+		return
+	}
+	if r.URL.RawQuery != "" {
+		writeError(w, 400, "bad_filter", "Доступна только общая статистика")
+		return
+	}
+	var accounts, requests int64
+	err := s.store.Pool().QueryRow(r.Context(), `
+       SELECT count(DISTINCT user_id)/5*5, count(*)/5*5
+       FROM search_history WHERE created_at>now()-interval '30 days' AND created_at<=now()
+    `).Scan(&accounts, &requests)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if accounts < 5 {
+		requests = 0
+	}
+	writeJSON(w, 200, map[string]any{"suppressed": accounts < 5, "accounts_min": accounts, "searches_min": requests})
+}

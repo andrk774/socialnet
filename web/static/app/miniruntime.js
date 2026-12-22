@@ -18,7 +18,7 @@ export function MiniRuntime({ url, name, hosted = false }) {
         error = "unsupported_method";
     } frame.current.contentWindow?.postMessage({ channel: "socialnet-mini-v1", id: d.id, result, error }, "*"); }; window.addEventListener("message", receive); return () => window.removeEventListener("message", receive); }, [running]);
     return h("div", null,
-        launchError && h("p", { role: "alert" }, launchError),
+        launchError && h("p", { class: "sn-mini-notice", role: "alert" }, launchError),
         !running ? h(Fragment, null,
             h("p", null, hosted ? "Код запускается в изолированном окне без доступа к аккаунту. Приложение может загружать библиотеки и обращаться к внешним API по HTTPS." : "Приложение стороннего разработчика запускается в изолированном окне. Доступ к вашему аккаунту автоматически не предоставляется."),
             h("button", { type: "button", class: "primary", disabled: opening, onClick: async () => { if (opening)
@@ -36,8 +36,8 @@ export function MiniRuntime({ url, name, hosted = false }) {
                 finally {
                     setOpening(false);
                 } } }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u043D\u0443\u0442\u0440\u0438 socialnet")) : h(Fragment, null,
-            h("div", { class: "row" },
-                h("span", { class: "muted" }, ready ? "Приложение подключено" : "Окно приложения открыто"),
+            h("div", { class: "row sn-mini-notice" },
+                h("span", { class: "muted", role: "status", "aria-atomic": "true" }, ready ? "Приложение подключено" : "Окно приложения открыто"),
                 h("button", { type: "button", onClick: () => setRunning(false) }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435")),
             h("iframe", { ref: frame, class: "mini-runtime", src: source, title: name, sandbox: "allow-scripts allow-forms", referrerPolicy: "no-referrer" })),
         !hosted && h(Fragment, null,

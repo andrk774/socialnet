@@ -142,7 +142,58 @@ internal class NativeRtc(
     suspend fun localDescription() = checkNotNull(direct).localDescription()
 
     fun mute() { if (audio?.setEnabled(muted) == true) muted = !muted }
+    var sharing by mutableStateOf(false)
+        private set
+    private var display: ScreenCapturerAndroid? = null
+    private var displayHelper: SurfaceTextureHelper? = null
+    private var displayCall: String? = null
+
+    // Replace the source on the negotiated video track. Each start consumes a new
+    // system grant. Camera stays off after a stop, even if Android revokes access.
+    fun shareScreen(id: String, grant: android.content.Intent): Boolean {
+        val source = videoSource ?: return false
+        if (closed || display != null || !CallMediaService.projection(id, true)) return false
+        displayCall = id
+        return try {
+            if (cameraOn) toggleCamera()
+            val texture = checkNotNull(SurfaceTextureHelper.create("SocialNetDisplay", eglContext))
+            displayHelper = texture
+            val capture = ScreenCapturerAndroid(grant, object : android.media.projection.MediaProjection.Callback() {
+                override fun onStop() {
+                    main.post { if (displayHelper === texture) stopScreen() }
+                }
+            })
+            display = capture
+            capture.initialize(texture, context, source.capturerObserver)
+            val size = context.resources.displayMetrics
+            val scale = minOf(1f, 1280f / maxOf(size.widthPixels, size.heightPixels))
+            capture.startCapture((size.widthPixels * scale).toInt().coerceAtLeast(2),
+                (size.heightPixels * scale).toInt().coerceAtLeast(2), 15)
+            check(local?.setEnabled(true) == true)
+            sharing = true
+            true
+        } catch (_: Exception) {
+            stopScreen()
+            false
+        }
+    }
+
+    fun stopScreen() {
+        val id = displayCall ?: return
+        displayCall = null
+        sharing = false
+        val old = display
+        display = null
+        runCatching { local?.setEnabled(false) }
+        runCatching { old?.stopCapture() }
+        runCatching { old?.dispose() }
+        runCatching { displayHelper?.dispose() }
+        displayHelper = null
+        CallMediaService.projection(id, false)
+    }
+
     fun toggleCamera() {
+        if (sharing) return
         if (cameraOn) {
             local?.setEnabled(false)
             cameraOn = false
@@ -178,6 +229,7 @@ internal class NativeRtc(
     fun close() {
         if (closed) return
         closed = true
+        stopScreen()
         runCatching { local?.setEnabled(false) }
         runCatching { audio?.setEnabled(false) }
         direct?.close()

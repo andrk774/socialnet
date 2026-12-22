@@ -11,6 +11,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,9 +35,11 @@ internal fun VersionDialog(
     var failed by remember(name) { mutableStateOf(false) }
     Dialog(
         onDismissRequest = { if (!mandatory) dismiss() },
-        properties = DialogProperties(dismissOnBackPress = !mandatory, dismissOnClickOutside = !mandatory),
+        properties = DialogProperties(dismissOnBackPress = !mandatory, dismissOnClickOutside = !mandatory, usePlatformDefaultWidth = false),
     ) {
-        Surface(shape = RoundedCornerShape(22.dp), tonalElevation = 3.dp) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { window?.setGravity(android.view.Gravity.BOTTOM) }
+        Surface(Modifier.padding(12.dp).widthIn(max=480.dp), shape = RoundedCornerShape(22.dp), tonalElevation = 3.dp) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

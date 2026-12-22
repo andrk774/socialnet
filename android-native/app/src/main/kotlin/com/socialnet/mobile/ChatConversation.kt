@@ -65,7 +65,9 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  var photoIndex by remember(chat.id){mutableIntStateOf(0)}
  photoGallery?.let{PhotoViewer(vm.api,it,photoIndex){photoGallery=null}}
  if(vm.chatPanel.isNotBlank())ChatToolDialog(vm,vm.chatPanel){vm.chatPanel=""}
- if(stickers)NativeStickers(vm.stickers,vm.api,onSelect={vm.chooseSticker(it);stickers=false},onClose={stickers=false})
+ if(stickers)NativeStickers(vm.stickers,vm.api,onSelect={vm.chooseSticker(it);stickers=false},onClose={stickers=false},onEmoji={icon->
+  if(vm.draft.length+icon.length>4000)false else {vm.draft+=icon;true}
+ })
  LaunchedEffect(chat.id,vm.focusedMessage){vm.focusedMessage?.let{id->val index=vm.lines.indexOfFirst{it.id==id};if(index>=0){scroll.scrollToItem(index+if(vm.messageCursor!=null)1 else 0);positioned=true}}}
  LaunchedEffect(chat.id,vm.lines.lastOrNull()?.id,vm.viewingHistory){
   if(!vm.viewingHistory && vm.lines.isNotEmpty() && selection.isEmpty()){
@@ -121,7 +123,8 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
      val bubbleWidth=maxWidth*.82f
-     LazyColumn(state=scroll,modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+     val reactionTarget=picked.singleOrNull()?.takeIf { it.id==selectedId && !it.service && !it.deleted }
+     LazyColumn(state=scroll,modifier=Modifier.fillMaxSize().padding(top=if(reactionTarget!=null)60.dp else 0.dp),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
       if(vm.messageCursor!=null)item(key="older"){Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){TextButton(onClick={vm.olderMessages()},enabled=!vm.busy){Text("Предыдущие сообщения",color=colors.ink)}}}
       if(vm.lines.isEmpty())item{Box(Modifier.fillMaxWidth().padding(24.dp),contentAlignment=Alignment.Center){Text(if(vm.busy)"Загрузка сообщений…"else "Начните общение",color=colors.muted)}}
       itemsIndexed(vm.lines,key={_,line->line.id}){i,line->
@@ -131,7 +134,6 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
         Box(contentAlignment=Alignment.Center){Text(stringResource(R.string.chat_new),color=colors.background,
          modifier=Modifier.padding(vertical=5.dp),style=MaterialTheme.typography.labelLarge)}
        }
-       if(line.id==selectedId && !line.service)ReactionPicker(reactions,line.id)
        val checked=line.id in selection
        fun select(){if(!composerLocked && !reactions.writing)vm.toggleSelection(line)}
        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -176,6 +178,11 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
          }
         }
        }
+      }
+     }
+     if(reactionTarget!=null){
+      Box(Modifier.align(Alignment.TopEnd).padding(horizontal=12.dp,vertical=4.dp).heightIn(max=maxHeight*.72f)){
+       ReactionPicker(reactions,reactionTarget.id)
       }
      }
     }

@@ -35,7 +35,7 @@ internal object Diagnostics {
     private fun crashFile(c: Context) = File(c.noBackupFilesDir, "last-crash.enc")
     private val binding get() = (BuildConfig.APPLICATION_ID + ":diagnostics:v1").toByteArray()
     private fun cipher() = LocalStorageCipher("socialnet_diagnostics_v1")
-    fun enabled(c: Context) = prefs(c).getBoolean("capture", true)
+    fun enabled(c: Context) = prefs(c).getBoolean("capture", false)
     fun enable(c: Context, value: Boolean) {
         prefs(c).edit().putBoolean("capture", value).commit()
         if (!value) { AutoDiagnostics.enable(c, false); clear(c) }
@@ -48,8 +48,13 @@ internal object Diagnostics {
         String(cipher().decrypt(file.readBytes(), binding))
     }.getOrDefault("")
     fun install(c: Context) {
+        // Local crash capture also requires consent. Remove legacy reports
+        // created by the old implicit opt-in before starting any upload worker.
+        if (!enabled(c)) {
+            if (AutoDiagnostics.enabled(c)) AutoDiagnostics.enable(c, false)
+            clear(c)
+        } else lastCrash(c)
         AutoDiagnostics.install(c)
-        lastCrash(c) // Expire old reports at startup.
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -125,6 +130,7 @@ internal object Diagnostics {
     BackHandler(onBack=onBack)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Диагностика",style=MaterialTheme.typography.headlineMedium)
+    if (BuildConfig.DEBUG) PerformanceSummary()
         Text("Проверьте подключение и подготовьте отчёт для поддержки.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row { Column(Modifier.weight(1f)) { Text("Сохранять сбои",style=MaterialTheme.typography.titleMedium); Text("Один зашифрованный отчёт Kotlin/Java на устройстве, до 7 дней.",style=MaterialTheme.typography.bodySmall) }

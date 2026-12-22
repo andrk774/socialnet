@@ -136,15 +136,28 @@ var Page = template.Must(template.New("legal").Funcs(template.FuncMap{"inlineLin
 <title>{{.Doc.Title}} — socialnet</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/styles.css">
-</head><body class="legal-page"><main class="legal">
-<p><a href="/">← socialnet</a> · <a href="/legal-info">Все документы</a> · <a href="/coins">Монеты</a></p>
+</head><body class="legal-page" id="top">
+<nav class="reader-nav" aria-label="Навигация">
+<a class="reader-brand" href="/">SocialNet</a><a href="/legal-info">Все документы</a><a href="/coins">Монеты</a>
+</nav>
+{{define "contents"}}{{range $i, $block := .Blocks}}{{if eq .Kind "h2"}}<a href="#section-{{$i}}">{{.Text}}</a>{{end}}{{end}}{{end}}
+<div class="reader-layout">
+<nav class="reader-index" aria-label="Разделы документа"><strong>Содержание</strong>{{template "contents" .}}</nav>
+<main class="legal">
 <h1>{{.Doc.Title}}</h1>
 <p class="muted">Редакция от {{.Doc.Version}}</p>
 {{if .Demo}}<aside class="demo-operator"><strong>Тестовые реквизиты</strong><br>Название оператора, ИНН и адрес приведены для примера. Они не подтверждают личность оператора.</aside>{{end}}
-{{range .Blocks}}{{if eq .Kind "h2"}}<h2>{{.Text}}</h2>
+<div class="reader-options">
+<details class="reader-compact"><summary>Содержание</summary><nav aria-label="Разделы документа">{{template "contents" .}}</nav></details>
+<label><input type="checkbox" id="large-text"> Крупный текст</label>
+</div>
+<article class="reader-copy">
+{{range $i, $block := .Blocks}}{{if eq .Kind "h2"}}<h2 id="section-{{$i}}">{{.Text}}</h2>
 {{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{inlineLinks .}}</li>{{end}}</ul>
 {{else}}<p>{{inlineLinks .Text}}</p>
 {{end}}{{end}}
-<nav class="legal-nav">{{range .All}}<a href="/legal/{{.Key}}">{{.Title}}</a> {{end}}</nav>
-</main></body></html>
+</article>
+<a class="reader-top" href="#top">↑ К началу документа</a>
+<nav class="legal-nav" aria-label="Документы">{{range .All}}<a href="/legal/{{.Key}}">{{.Title}}</a> {{end}}</nav>
+</main></div></body></html>
 `))

@@ -54,13 +54,14 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action     string  `json:"action"`
-		Start      float64 `json:"start"`
-		End        float64 `json:"end"`
-		Layout     string  `json:"layout"`
-		Second     string  `json:"second_video"`
-		Track      string  `json:"track"`
-		MusicStart float64 `json:"music_start"`
+		Action       string  `json:"action"`
+		AutoCaptions bool    `json:"auto_captions"`
+		Start        float64 `json:"start"`
+		End          float64 `json:"end"`
+		Layout       string  `json:"layout"`
+		Second       string  `json:"second_video"`
+		Track        string  `json:"track"`
+		MusicStart   float64 `json:"music_start"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -99,6 +100,13 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 				writeError(w, 422, "invalid_music", "Доступной длительности трека недостаточно")
 				return
 			}
+		}
+	}
+	if req.AutoCaptions {
+		settings, err := s.loadAI(r.Context())
+		if err != nil || !captionProviderReady(settings) || !(settings.AllowUsers || viewerFrom(r.Context()).Can("system.manage")) {
+			writeError(w, 409, "captions_unavailable", "Распознавание речи недоступно. Снимите отметку или повторите позже.")
+			return
 		}
 	}
 	release, ok := s.acquireAV(w)
@@ -181,7 +189,7 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	err = s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, OwnerID: userIDFrom(r.Context()), Title: title, Description: v.Description, SourceSHA: hash.Sum(nil), Format: "mov", Audience: audience})
+	err = s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, OwnerID: userIDFrom(r.Context()), Title: title, Description: v.Description, SourceSHA: hash.Sum(nil), Format: "mov", Audience: audience, AutoCaptions: req.AutoCaptions})
 	if err != nil {
 		_ = os.Remove(dst)
 		s.internalError(w, r, err)

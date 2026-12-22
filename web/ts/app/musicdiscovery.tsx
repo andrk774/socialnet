@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "../vendor
 import { get,put } from "./api.js";
 import { useLoad, Loading, ErrorLine, Empty } from "./ui.js";
 import type { Track } from "./music.js";
-import { recommend, moods, Wave } from "./musicrecommendations.js";
+import { recommend, moods, Wave, weeklyPlaylist } from "./musicrecommendations.js";
 
 type Selection = {title:string;items:Track[]};
 
@@ -121,6 +121,8 @@ export function MusicDiscovery({userId,mine,recent,tab,play,rows,startWave,wavin
  },[catalog.data,prefs.data]);
  const rec=useMemo(()=>recommend(visible,mine,history,`${userId}:${day}`,prefs.data),
   [visible,mine,recent,prefs.data,userId,day]);
+ const week=Math.floor((Date.now()/86400000+3)/7);
+ const weekly=useMemo(()=>prefs.data?weeklyPlaylist(visible,mine,history,prefs.data,userId+":"+week):[],[visible,mine,recent,prefs.data,userId,week]);
  const updates=items.filter(t=>prefs.data?.subscriptions.includes(t.artist.trim().toLowerCase()));
  const availableArtists=new Set(visible.map(t=>t.artist).filter(Boolean));
  const artists=[...new Set([...recent,...mine,...visible].map(t=>t.artist).filter(a=>availableArtists.has(a)))].slice(0,12);
@@ -154,7 +156,7 @@ export function MusicDiscovery({userId,mine,recent,tab,play,rows,startWave,wavin
    <div class="discovery-cards">{moods.map(m=>card(m.title,visible.filter(t=>m.pattern.test(t.title+" "+(tags[t.id]??""))).slice(0,30),"Подборка по настроению"))}</div>
  </section>}
  {tab==="updates"&&<Concerts/>}
- {(tab==="home"||tab==="browse")&&<section class="music-panel"><h2>Собрано для вас</h2><p>Учитываем вашу музыку, историю прослушивания, жанры и подписки. Выбираем из 500 последних загрузок.</p><div class="discovery-cards">{card("Для вас",rec.forYou,"С учётом ваших прослушиваний")}{card("Открытия",rec.discover,"Вне библиотеки и недавней истории")}{card("Плейлист дня",rec.daily,day)}</div></section>}
+ {(tab==="home"||tab==="browse")&&<section class="music-panel"><h2>Собрано для вас</h2><p>Учитываем вашу музыку, историю прослушивания, жанры и подписки. Выбираем из 500 последних загрузок.</p><div class="discovery-cards">{card("Для вас",rec.forYou,"С учётом ваших прослушиваний")}{card("Открытия",rec.discover,"Вне библиотеки и недавней истории")}{card("Плейлист дня",rec.daily,day)}{card("Микс недели",weekly,"Знакомые песни и открытия по очереди")}</div></section>}
  {(tab==="browse"||tab==="updates")&&<section class="music-panel"><h2>{tab==="updates"?"Новые записи подписок":"Новое в каталоге"}</h2><p>Недавно добавленные в socialnet записи; дата загрузки может отличаться от даты выпуска.</p>{tab==="updates"?(prefs.data?.subscriptions.length?(updates.length?rows(updates):<Empty>В последних загрузках пока нет записей ваших исполнителей.</Empty>):<Empty>Подпишитесь на исполнителя на его странице, чтобы видеть новые записи здесь.</Empty>):items.length?rows(items.slice(0,8)):<Empty>В каталоге пока нет записей.</Empty>}</section>}
  {(tab==="home"||tab==="browse"||tab==="radio")&&<section class="music-panel"><h2>{tab==="radio"?"Радио по вашей музыке":"Микс по артистам"}</h2>{tab==="radio"&&<p>Музыкальные очереди из каталога socialnet.</p>}<div class="discovery-cards">{artists.map(artist=>{const list=visible.filter(t=>t.artist===artist);return <div key={artist}>{card(artist,list,"Микс по артисту")}{list[0]?.cover_url&&<img class="discovery-cover" src={list[0].cover_url} alt="" loading="lazy"/>}</div>;})}</div></section>}
  {(tab==="browse"||tab==="radio")&&<section class="music-panel"><h2>Жанры</h2><p>Назначьте жанры своим трекам — они появятся в подборках. Жанры сохраняются в аккаунте и доступны на других устройствах.</p><div class="discovery-cards">{genres.map(g=>card(g,visible.filter(t=>tags[t.id]===g),"Подборка по жанру"))}</div><details><summary>Настроить жанры</summary>{mine.map(t=><label class="genre-editor" key={t.id}>{t.artist} — {t.title}<select value={tags[t.id]||""} disabled={prefBusy||!prefs.data} onChange={e=>void preference(t.id,{genre:e.currentTarget.value})}><option value="">Не указан</option>{genres.map(g=><option value={g}>{g}</option>)}</select></label>)}</details></section>}

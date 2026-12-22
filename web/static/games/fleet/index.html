@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#061427">
+<title>Ледовый рейд · Морской бой · SocialNet</title>
+<link rel="icon" href="./icon.svg">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./game.mjs"></script>
+</head>
+<body>
+<canvas id="landscape" aria-hidden="true"></canvas>
+<header><div class="top">
+  <a class="round back" href="../index.html" aria-label="Все игры" title="Все игры" data-icon="back"></a>
+  <div class="brand">
+    <svg viewBox="0 0 56 54" aria-hidden="true" fill="currentColor">
+      <path d="M27 1h3v12h-3zM18 10h20v3H18zM20 15h16v4H20zM14 21h28v5l-14-5-14 5z"/>
+      <path d="m2 34 24-10v23L10 40zm52 0L30 24v23l16-7z" />
+      <path d="M3 44c12-6 15 5 25 5s14-11 25-5v4c-10-6-14 5-25 5S15 42 3 48z"/>
+    </svg>
+    <h1>Ледовый рейд<small>Морской бой</small></h1>
+  </div>
+  <div class="top-actions">
+    <button class="round" id="sound" aria-label="Звук" aria-pressed="false"></button>
+    <button class="round" id="help" data-icon="help" aria-label="Как играть" title="Как играть"></button>
+    <button id="new" class="new" data-icon="plus" aria-label="Новая игра"><span>Новая игра</span></button>
+  </div>
+</div></header>
+<main>
+  <div class="heading">
+    <div class="rounds"><div id="number"></div><span id="mode"></span></div>
+    <div aria-live="polite" class="turn">
+      <h2 id="turn"></h2><p id="hint"></p>
+    </div>
+    <button class="link" id="journal" data-icon="log">Журнал</button>
+  </div>
+  <div class="tabs" aria-label="Показать поле">
+    <button id="show-target" aria-pressed="true" data-icon="target">Противник <span></span></button>
+    <button id="show-own" aria-pressed="false" data-icon="shield">Ваш флот <span></span></button>
+  </div>
+  <div class="boards" id="boards">
+    <section class="panel own" aria-labelledby="own-heading">
+      <div class="title">
+        <h3 id="own-heading" data-icon="shield">Ваш флот</h3>
+        <button id="edit" title="Расставить корабли" aria-label="Расставить корабли" data-icon="edit"></button>
+        <button id="shuffle" title="Сменить расстановку" data-icon="shuffle" aria-label="Сменить расстановку"></button>
+        <div class="strength" id="own-count"></div>
+      </div>
+      <div id="own" class="board" aria-label="Ваше поле"></div>
+    </section>
+    <section class="panel target" aria-labelledby="target-heading">
+      <div class="title">
+        <h3 id="target-heading" data-icon="target">Флот противника</h3>
+        <div class="strength" id="target-count"></div>
+      </div>
+      <div id="target" class="board" aria-label="Поле противника"></div>
+    </section>
+  </div>
+  <div class="console">
+    <div id="weapons" aria-label="Приказы" role="group">
+      <button data-kind="fire" data-icon="aim">Выстрел</button>
+      <button data-kind="sonar" data-icon="radar">Сонар <b id="sonar"></b></button>
+      <button data-kind="salvo" data-icon="salvo">Залп <b id="salvo"></b></button>
+      <button data-kind="mark" data-icon="flag">Метка</button>
+    </div>
+    <button id="pass" class="accent" hidden>Передать ход</button>
+    <button id="again" class="accent" hidden>Сыграть ещё</button>
+    <button id="rotate" data-icon="rotate" hidden>Повернуть залп</button>
+    <p id="status" role="status"></p>
+  </div>
+  <footer>
+    <span id="record"></span>
+    <span class="network"><span id="offline"></span><button class="link" id="download" data-icon="download">Скачать для офлайна</button></span>
+  </footer>
+</main>
+<dialog id="dock" aria-labelledby="dock-title">
+  <div class="modal-title"><h2 id="dock-title">Расстановка</h2><button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <p id="edit-tip" role="status">Выберите корабль, затем клетку для его кормы.</p>
+  <div class="board" id="draft"></div>
+  <div class="dock-actions">
+    <button class="link" id="turn-ship" data-icon="rotate">Повернуть</button>
+    <button class="link" id="mix" data-icon="shuffle">Случайно</button>
+  </div>
+  <button class="accent" id="accept">Сохранить расстановку</button>
+</dialog>
+<dialog id="rules" aria-labelledby="rules-title">
+  <div class="modal-title"><h2 id="rules-title">Как играть</h2><button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <p>Потопите пять кораблей соперника раньше, чем он уничтожит ваш флот. Стороны ходят по очереди, даже после попадания.</p>
+  <p>В кампании шесть боёв. Состав боезапаса и опыт противника меняются от миссии к миссии. Победа откроет следующий бой, поражение позволит попробовать снова.</p>
+  <p>У каждого корабли длиной 4, 3, 3, 2 и 2 клетки. Они не соприкасаются даже углами. До начала боя с компьютером нажмите на карандаш для расстановки. Выберите корабль и укажите место для его кормы. В дуэли расстановка случайная.</p>
+  <div class="tips">
+    <div data-icon="aim"><span><strong>Выстрел.</strong> Выберите клетку. Точка означает промах, огонь — попадание. Затонувший корабль откроется целиком.</span></div>
+    <div data-icon="radar"><span><strong>Сонар.</strong> Покажет число целых палуб в квадрате 3 × 3 вокруг цели. У края зона меньше. Расходует ход, два заряда.</span></div>
+    <div data-icon="salvo"><span><strong>Залп.</strong> Один раз за партию обстреляйте три клетки в ряд. Направление можно менять. У края ряд сместится внутрь поля.</span></div>
+    <div data-icon="flag"><span><strong>Метка.</strong> Поставьте или снимите флажок без расхода хода. Флажки видны только вам.</span></div>
+  </div>
+  <p>Клавиатура — стрелки для выбора цели, Enter для действия. Партия автоматически сохраняется в этом браузере.</p>
+  <button data-close class="accent">Понятно</button>
+</dialog>
+<dialog id="options" aria-labelledby="options-title">
+  <div class="modal-title"><h2 id="options-title">Новая игра</h2><button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <form id="start">
+    <label><input type="radio" name="mode" value="patrol"><span><strong>Кампания · Северный маршрут</strong><span id="progress"></span></span></label>
+    <label><input type="radio" name="mode" value="cadet"><span><strong>Кадет</strong>Быстрый бой с компьютером для начинающих</span></label>
+    <label><input type="radio" name="mode" value="captain"><span><strong>Капитан</strong>Соперник выслеживает повреждённые корабли</span></label>
+    <label><input type="radio" name="mode" value="duel"><span><strong>Дуэль на двоих</strong>Передавайте устройство после каждого хода</span></label>
+    <p id="warning"></p>
+    <button type="submit" class="accent">Начать игру</button>
+  </form>
+</dialog>
+<dialog id="history" aria-labelledby="history-title">
+  <div class="modal-title"><h2 id="history-title">Журнал боя</h2><button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <ol id="events"></ol>
+</dialog>
+<dialog id="curtain" aria-labelledby="handover-title">
+  <h2 id="handover-title"></h2>
+  <p>Убедитесь, что соперник не видит экран.</p>
+  <button class="accent" id="ready">Показать моё поле</button>
+</dialog>
+<dialog id="result" aria-labelledby="result-title">
+  <div class="modal-title"><h2 id="result-title"></h2><button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <p id="summary"></p>
+  <button id="rematch" class="accent">Сыграть ещё</button>
+  <button class="link" data-close>Посмотреть поле</button>
+</dialog>
+</body>
+</html>

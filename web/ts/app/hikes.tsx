@@ -1,3 +1,4 @@
+import {selectEvents} from "./travel-tools.js";
 import { TeamLinks } from "./route-team.js";
 import { Calendar, Reminder } from "./calendar.js";
 // Походы: список ближайших, страница похода с записью, листом ожидания и
@@ -46,8 +47,10 @@ function Seats({ e }: { e: HikeEvent }) {
 }
 
 export function HikesPage() {
+  const [match,setMatch]=useState(""),[day,setDay]=useState(""),[seats,setSeats]=useState("0");
   const [maxDiff, setMaxDiff] = useState("");
   const list = useLoad(() => get<{ items: HikeEvent[] }>(`/hikes${maxDiff ? `?max_difficulty=${maxDiff}` : ""}`), [maxDiff]);
+  const visible=selectEvents(list.data?.items||[],match,day,Number(seats));
   return (
     <section>
       <div class="page-head">
@@ -56,6 +59,15 @@ export function HikesPage() {
       </div>
       <Calendar/>
       <TeamLinks/>
+      <details class="card" data-trip="events">
+        <summary><b>Подобрать поход</b> · {visible.length} из {list.data?.items.length||0}</summary>
+        <label>Место или интересы<input type="search" value={match} placeholder="Например, озеро" maxLength={120} onInput={e=>setMatch(e.currentTarget.value)}/></label>
+        <label>Дата старта<input type="date" value={day} onInput={e=>setDay(e.currentTarget.value)}/></label>
+        <label>Свободные места<select value={seats} onChange={e=>setSeats(e.currentTarget.value)}>
+          <option value="0">Неважно</option>{[1,2,3,4,5,6,8,10].map(n=><option value={n}>Не менее {n}</option>)}
+        </select></label>
+        <button type="button" onClick={()=>{setDay("");setMatch("");setSeats("0");setMaxDiff("")}}>Сбросить подбор</button>
+      </details>
       <label class="inline-field">Сложность до
         <select value={maxDiff} onChange={(e) => setMaxDiff((e.target as HTMLSelectElement).value)}>
           <option value="">любой</option>
@@ -63,8 +75,9 @@ export function HikesPage() {
         </select>
       </label>
       {list.error ? <ErrorLine error={list.error} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>Ближайших походов нет. Организуйте свой!</Empty> : (
+        visible.length===0?<Empty>Нет походов по этим условиям. Измените параметры подбора.</Empty>:
         <ul class="hike-list">
-          {list.data.items.map((e) => (
+          {visible.map((e) => (
             <li key={e.id} class="hike-item">
               <a href={`/events/${e.id}`} class="hike-title">{e.title}</a>
               <div class="hike-meta">

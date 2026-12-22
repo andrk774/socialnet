@@ -79,7 +79,7 @@ export function VideoDetails({ id, saved, saving, onSave, player, length }) {
                         h("button", { onClick: () => void share() }, "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443"),
                         player && h("button", { onClick: () => void share(player()?.currentTime) }, "\u0421\u0441\u044B\u043B\u043A\u0430 \u0441 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u043C\u043E\u043C\u0435\u043D\u0442\u0430"),
                         p && h(ReportButton, { target: { type: "post", id: p.id } }))))),
-        discussion && player && h(ChapterList, { text: description + "\n" + (p?.text ?? ""), video: discussion, player: player }),
+        discussion && player && h(ChapterList, { captions: data.data.captions, text: description + "\n" + (p?.text ?? ""), video: discussion, player: player }),
         (video.description || p?.text) && h("div", { class: "video-watch-description" },
             h("div", { class: expanded ? "" : "video-description-collapsed" },
                 h(VideoText, { text: description, video: discussion })),

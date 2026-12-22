@@ -20,6 +20,24 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
 
+internal const val MUSIC_NOTIFICATION_ID = 2301
+private const val MUSIC_CHANNEL = "music"
+
+/** Keep the same session, title and tap target while Media3 connects its notification controller. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun preparingMusicNotification(context: Context, session: MediaSession): Notification {
+    val metadata = session.player.mediaMetadata
+    return Notification.Builder(context, MUSIC_CHANNEL)
+        .setSmallIcon(R.drawable.ic_music_notification)
+        .setStyle(Notification.MediaStyle().setMediaSession(session.platformToken))
+        .setCategory(Notification.CATEGORY_TRANSPORT)
+        .setContentTitle(metadata.displayTitle ?: metadata.title ?: "Музыка")
+        .setContentText(metadata.artist ?: "Подготовка воспроизведения…")
+        .setContentIntent(session.sessionActivity)
+        .setOnlyAlertOnce(true)
+        .build()
+}
+
 /** Owns the ExoPlayer engine and one logical queue, independent of Compose screens. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MusicPlaybackService : MediaLibraryService() {
@@ -51,14 +69,14 @@ class MusicPlaybackService : MediaLibraryService() {
         super.onCreate()
         music = MusicSession.get(this); music.attachHost()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("music", "Музыка", NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel(MUSIC_CHANNEL, "Музыка", NotificationManager.IMPORTANCE_LOW))
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this)
-            .setNotificationId(2301).setChannelId("music").build().apply { setSmallIcon(R.drawable.ic_music_notification) })
+            .setNotificationId(MUSIC_NOTIFICATION_ID).setChannelId(MUSIC_CHANNEL).build().apply { setSmallIcon(R.drawable.ic_music_notification) })
         sessionPlayer = MusicSessionPlayer(music)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_MUSIC)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        session = MediaLibrarySession.Builder(this, sessionPlayer,
+        val librarySession = MediaLibrarySession.Builder(this, sessionPlayer,
             object : MusicCarLibrary(this@MusicPlaybackService, music, scope) {
                 override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
                     val local = controller.uid == Process.myUid()
@@ -85,15 +103,22 @@ class MusicPlaybackService : MediaLibraryService() {
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
             }).setSessionActivity(open).build()
+        session = librarySession
+        // Playback can start and the UI can go to the background before its controller connects.
+        addSession(librarySession)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy,
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         music.changed = { update() }
         scope.launch {
-            var count = 0
+            var nextRefresh = 0L
             while (isActive) {
                 music.tick()
-                if (count++ % 10 == 0) update()
+                val now = SystemClock.elapsedRealtime()
+                if (now >= nextRefresh) {
+                    update()
+                    nextRefresh = now + 1_000L
+                }
                 if (!music.playRequested && !music.loading) {
                     if (pausedSince == 0L) pausedSince = SystemClock.elapsedRealtime()
                     if (SystemClock.elapsedRealtime() - pausedSince > 300_000) {
@@ -101,7 +126,7 @@ class MusicPlaybackService : MediaLibraryService() {
                         pausedSince = 0L
                     }
                 } else pausedSince = 0
-                delay(100)
+                delay(if (music.playRequested || music.playing || music.loading) 100L else 1_000L)
             }
         }
     }
@@ -143,10 +168,8 @@ class MusicPlaybackService : MediaLibraryService() {
         // the SAME notification ID, so there is never a second playback notification.
         val action = intent?.action?.takeIf { it in listOf("load", "play", "prepare") &&
             intent.extras?.getBinder("player") === caller }
-        if (action != null) {
-            startForeground(2301, Notification.Builder(this, "music")
-                .setSmallIcon(R.drawable.ic_music_notification).setContentTitle("Музыка")
-                .setContentText("Подготовка воспроизведения…").setOnlyAlertOnce(true).build())
+        if (action != null && !isPlaybackOngoing) {
+            startForeground(MUSIC_NOTIFICATION_ID, preparingMusicNotification(this, checkNotNull(session)))
         }
         val result = super.onStartCommand(intent, flags, startId)
         when (action) {

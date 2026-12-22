@@ -1,4 +1,4 @@
-const ROOT='/static/games/',SHELL='sn-arcade-shell-31e55340e78c',META='sn-arcade-metadata-v1';
+const ROOT='/static/games/',SHELL='sn-arcade-shell-9399f3ccd905',META='sn-arcade-metadata-v1';
 const FILES=["/static/games/index.html","/static/games/catalog.mjs","/static/games/offline.mjs","/static/games/arcade.css","/static/games/common.mjs","/static/games/play.mjs","/static/games/tetris/icon.svg","/static/games/manifest.mjs"];
 function response(r,path){const mime=path.endsWith('.html')?'text/html; charset=utf-8':path.endsWith('.mjs')||path.endsWith('.js')?'text/javascript; charset=utf-8':path.endsWith('.css')?'text/css; charset=utf-8':path.endsWith('.svg')?'image/svg+xml':null;if(!mime)return r;const h=new Headers(r.headers);h.set('Content-Type',mime);for(const k of ['content-length','content-encoding','transfer-encoding'])h.delete(k);return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h})}
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(SHELL);for(const f of FILES){const r=await fetch(f,{cache:'reload'});if(!r.ok)throw Error('shell');await c.put(f,r)}await self.skipWaiting()})()));

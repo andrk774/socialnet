@@ -1,3 +1,5 @@
+import {openBotPanel} from "./botpanel.js";
+import {emojiSections} from "./emoji-catalog.js";
 import { SearchLens } from "./searchlens.js";
 import { animateSocial, SocialGlyph } from "./socialmotion.js";
 import { fileDrop } from "./file-drop.js";
@@ -30,7 +32,7 @@ import { DocList } from "./posts.js";
 import { startCall } from "./calls.js";
 import { on, sendTyping } from "./realtime.js";
 import { navigate } from "./router.js";
-import { me } from "./session.js";
+import { me, sectionState } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
 
 // A first message opens a new route. Keep only its identifiers until the chat mounts.
@@ -68,7 +70,8 @@ const folders=[["","Все"],["personal","Личные"],["work","Работа"]
 
 export function ConversationsPage() {
   useChatDesign();
-  const [folder,setFolder]=useState("");
+  const [folder,changeFolder]=useState(sectionState.folder);
+  function setFolder(next:string){sectionState.folder=next;changeFolder(next);}
   return <section>
     <h1>Сообщения</h1>
     <div class="chat-library">
@@ -77,6 +80,7 @@ export function ConversationsPage() {
       <BusinessPanel/>
     </div>
     <AIChatEntry/>
+    <button type="button" class="bot-launch" onClick={()=>openBotPanel()}>✦ Чаты с помощниками Mango</button>
     <div role="group" aria-label="Папки чатов" class="chat-folders">
       {folders.map(([value,name])=><button type="button" key={value} aria-pressed={folder===value} onClick={()=>setFolder(value)}>{name}</button>)}
     </div>
@@ -175,12 +179,15 @@ export function DirectPage({ userId }: { userId: number }) {
   );
 }
 
+// No message bodies or search strings are stored. Keep a bounded set of offsets.
+const readingOffsets=sectionState.chatOffsets;
 export function ChatPage({ id }: { id: number }) {
   useChatDesign();
   const [editing,setEditing]=useState<Message|null>(null);
   const [reply,setReply]=useState<Message|null>(null);
   const [menu,setMenu]=useState<number|null>(null);
   const [selected,setSelected]=useState<number[]>([]);
+  const [titleOpen,expandTitle]=useState(false);
   const stars=useMessageStars(id);
   const [notice,setNotice]=useState("");
   const [linksToCopy,setLinksToCopy]=useState<string[]|null>(null);
@@ -207,6 +214,7 @@ export function ChatPage({ id }: { id: number }) {
   const [voice,setVoice]=useState<{id:string;duration_sec:number;url:string}|null>(null);
   const [musicChoices,setMusicChoices]=useState<{id:string;title:string}[]>([]);
   const [emoji,setEmoji]=useState(false);
+  const [emojiGroup,setEmojiGroup]=useState<keyof typeof emojiSections>("Лица");
   const [suggestions,setSuggestions]=useState<{id:string;url:string;title:string}[]>([]);
   const photoInput=useRef<HTMLInputElement>(null);
   const recorder=useRef<MediaRecorder|null>(null);
@@ -304,7 +312,25 @@ export function ChatPage({ id }: { id: number }) {
   const setText=editing?setEditText:cloud.setText;
   const [error, setError] = useState<unknown>(null);
   const [typing, setTyping] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const chatKey = me()?.id + "/" + id;
+  const follow = useRef(!readingOffsets.has(chatKey));
+  const initial = useRef(true);
+  function rememberOffset(){
+    const el=log.current;
+    if(!el || !msgs || el.clientHeight===0)return;
+    follow.current=el.scrollHeight-el.clientHeight-el.scrollTop<=32;
+    readingOffsets.delete(chatKey);
+    if(!follow.current)readingOffsets.set(chatKey,el.scrollTop);
+    if(readingOffsets.size>60)readingOffsets.delete(readingOffsets.keys().next().value!);
+  }
+  useLayoutEffect(()=>{
+    const el=log.current;
+    if(!el)return;
+    const observer=new ResizeObserver(()=>{if(follow.current)el.scrollTop=el.scrollHeight;});
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[id]);
   const lastTyping = useRef(0);
   const docInput = useRef<HTMLInputElement>(null);
 
@@ -347,8 +373,16 @@ export function ChatPage({ id }: { id: number }) {
     return () => { offReconnect(); offRead(); offMsg(); offTyping(); clearTimeout(t); };
   }, [id]);
 
+  useLayoutEffect(()=>{
+    const el=log.current;
+    if (!el || !msgs)return;
+    if (initial.current || follow.current) {
+      el.scrollTop=follow.current?el.scrollHeight:(readingOffsets.get(chatKey)??0);
+      initial.current=false;
+      rememberOffset();
+    }
+  },[msgs?.length]);
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
     const last = msgs?.[msgs.length - 1];
     if (last && last.sender_id !== me()?.id) post(`/conversations/${id}/read`, { up_to: last.id }).catch(() => {});
   }, [msgs?.length]);
@@ -375,6 +409,7 @@ export function ChatPage({ id }: { id: number }) {
       const payload=JSON.stringify({id,body,attachments,reply_to_id});
       if(delivery.current?.payload!==payload)delivery.current={payload,id:crypto.randomUUID()};
       const m = await post<Message>(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id:delivery.current.id });
+      follow.current=true;readingOffsets.delete(chatKey);
       setSent(m.id);
       files.clear();delivery.current=null;setTrack(null);setVoice(null);setVideo(null);
       setReply(null);
@@ -408,7 +443,8 @@ export function ChatPage({ id }: { id: number }) {
 
   return (
     <section class="chat">
-      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1>{conv ? title(conv) : "Диалог"}</h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" aria-expanded={showSearch} onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
+      <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1><button type="button" class="chat-title-toggle" aria-expanded={titleOpen}
+        title={conv?title(conv):"Диалог"} onClick={()=>expandTitle(!titleOpen)}>{conv?title(conv):"Диалог"}</button></h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" aria-expanded={showSearch} onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
       {translator.banner}
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<div class="chat-search-box"><input autoFocus type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)} onKeyDown={e=>{if(e.key==="Escape"&&!search)setShowSearch(false)}}/>
@@ -420,7 +456,9 @@ export function ChatPage({ id }: { id: number }) {
       {legacyStars.length>0&&<p>{t("stars.local")}: {legacyStars.length}. <button disabled={!stars.ready||stars.migrating} onClick={()=>void stars.migrate(legacyStars)}>{stars.migrating?t("stars.moving"):t("stars.import")}</button></p>}
       {notice&&<p role="status">{notice} <button class="link" onClick={()=>setNotice("")}>Закрыть</button></p>}
       {linksToCopy&&<ChatDialog title="Ссылки в сообщении" close={()=>setLinksToCopy(null)}>{copyManually?<><p>Браузер не разрешил копирование. Выделите ссылку и скопируйте её вручную.</p><input aria-label="Ссылка для копирования" readOnly value={linksToCopy[0]} onFocus={e=>e.currentTarget.select()}/></>:<div class="chat-choice-list">{linksToCopy.map(link=><button key={link} onClick={()=>void copyLink(link)} aria-label={`Копировать ссылку ${link}`} style="text-align:left;overflow-wrap:anywhere"><span>{link}</span></button>)}</div>}</ChatDialog>}
-      {selected.length>0&&<div class="message-selection"><strong>Выбрано: {selected.length}</strong><button class="primary" onClick={()=>copy((msgs||[]).filter(m=>selected.includes(m.id)).map(m=>m.body||"").join("\n"))}>Копировать текст</button><button class="ghost" onClick={()=>setSelected([])}>Отменить выбор</button></div>}
+      {selected.length>0&&<div class="message-selection"><strong>Выбрано: {selected.length}</strong><button class="primary" onClick={()=>copy((msgs||[]).filter(m=>selected.includes(m.id)).map(m=>m.body||"").join("\n"))}>Копировать текст</button>
+        {!encrypted&&selected.length===1&&msgs?.some(m=>selected.includes(m.id)&&m.body&&!m.encrypted&&!m.deleted_at)&&<button class="ghost" onClick={()=>openBotPanel(msgs?.find(m=>selected.includes(m.id)&&!m.encrypted&&!m.deleted_at)?.body||"")}>В задачу Mango</button>}
+        <button class="ghost" onClick={()=>setSelected([])}>Отменить выбор</button></div>}
       {forward&&<MessageForward key={`${id}:${forward.id}`} message={forward} close={()=>setForward(null)} sent={m=>{
         if(currentConversation.current!==id)return;
         setForward(null);setNotice("Сообщение переслано");
@@ -429,7 +467,7 @@ export function ChatPage({ id }: { id: number }) {
       {conv?.event_id && <p class="muted">Чат похода: в нём все, кто идёт. <a href={`/events/${conv.event_id}`}>Страница похода</a></p>}
       <ErrorLine error={error} />
       {pinned&&<aside class="music-panel"><strong>Закреплённое сообщение</strong><p>{preview(pinned)}</p>{pinned.attachments.filter(a=>a.kind==="photo").map(a=><img src={a.thumb_url??a.url} alt="" style="max-height:100px"/>)}<button class="link" onClick={()=>document.getElementById(`message-${pinned.id}`)?.scrollIntoView({block:"center"})}>Перейти</button><button class="link" onClick={()=>pin(0)}>Открепить</button></aside>}
-      <div class="chat-log" role="log" aria-live="polite">
+      <div ref={log} class="chat-log" tabIndex={0} role="log" aria-label="История сообщений" aria-live="polite" onScroll={rememberOffset}>
         {msgs === null ? <Loading /> : visibleMessages.map((m,index) => (
           m.kind === "service" ? <p key={m.id} class="msg-service">{m.body}</p> : (
             <div tabIndex={-1} id={`message-${m.id}`} key={m.id} class={m.sender_id === self ? "msg mine" : "msg"}>
@@ -472,7 +510,6 @@ export function ChatPage({ id }: { id: number }) {
           )
         ))}
         {typing && <p class="muted typing">печатает…</p>}
-        <div ref={end} />
       </div>
       {readonly&&<p class="chat-feedback">Это канал. Публиковать могут только администраторы.</p>}
       <fieldset class="chat-composer" hidden={readonly} disabled={submitting||readonly}>
@@ -510,7 +547,18 @@ export function ChatPage({ id }: { id: number }) {
       {servicePicker&&<ChatDialog title="Поделиться сервисом" close={()=>setServicePicker(false)} back={()=>{setServicePicker(false);setAttachMenu(true);}}><p class="chat-picker-intro">Что хотите показать собеседнику?</p><div class="chat-service-icons">{chatServices.map(s=><button type="button" class="chat-service-icon" aria-label={s.name} title={s.name} data-label={s.name} onClick={()=>{setText(t=>`${t?t+"\n":""}Сервис socialnet: ${s.name}\n${s.path}`);setServicePicker(false);}}><Icon name={navIcon(s.path)}/></button>)}</div><p class="chat-picker-hint">Ссылка отправится вместе с вашим сообщением.</p></ChatDialog>}
       {voice&&<div class="chat-draft-attachment" role="group" aria-label="Прикреплённое голосовое сообщение"><span class="chat-tool-symbol"><Icon name="message"/></span><div><strong>Голосовое сообщение</strong><small>{duration(voice.duration_sec)} · Готово к отправке</small></div><button type="button" class="icon-btn" aria-label="Удалить голосовое из черновика" onClick={()=>setVoice(null)}><Icon name="trash"/></button><div class="voice-preview"><VoiceNote key={voice.id} url={voice.url} seconds={voice.duration_sec}/></div></div>}
       {musicChoices.length>0&&<ChatDialog title="Прикрепить музыку" close={()=>setMusicChoices([])}><div class="chat-choice-list">{musicChoices.map(t=><button onClick={()=>{setTrack(t);setMusicChoices([]);}}><Icon name="music"/>{t.title}</button>)}</div></ChatDialog>}
-      {emoji&&<div class="chat-emoji" aria-label="Эмодзи">{["😀","😂","😊","😍","😮","😢","😡","👍","❤️","🔥","🎉","🙏"].map(x=><button onClick={()=>{setText(t=>t+x);setEmoji(false);}}>{x}</button>)}</div>}
+      {emoji&&<section class="mango-emoji-panel" aria-label="Эмодзи">
+       <div class="emoji-groups">{(Object.keys(emojiSections) as (keyof typeof emojiSections)[]).map(group=>
+        <button key={group} type="button" aria-pressed={emojiGroup===group} onClick={()=>setEmojiGroup(group)}>{group}</button>)}</div>
+       <div key={emojiGroup} class="mango-emoji-grid">{emojiSections[emojiGroup].split(" ").map(icon=>
+        <button type="button" key={icon} onClick={e=>{
+          const field=e.currentTarget.closest(".mango-emoji-panel")?.parentElement?.querySelector<HTMLTextAreaElement>(".chat-form textarea");
+          const from=field?.selectionStart??text.length,to=field?.selectionEnd??from;
+          if(text.length+icon.length-(to-from)>4000){setNotice("Не хватает места для эмодзи");return}
+          setText(text.slice(0,from)+icon+text.slice(to));setEmoji(false);
+          requestAnimationFrame(()=>{if(field?.isConnected){field.focus();field.setSelectionRange(from+icon.length,from+icon.length)}});
+        }}>{icon}</button>)}</div>
+      </section>}
       {sticker&&<DraftAttachment title={sticker.title} image={sticker.url} remove={()=>setSticker(null)}/>}
       <form class="chat-form" onSubmit={send} {...fileDrop(selected=>{
         if(!sending.current)void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);

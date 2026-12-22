@@ -59,6 +59,7 @@ func scanVideos(rows pgx.Rows) ([]Video, error) {
 }
 
 type NewVideo struct {
+	StoryOnly              bool
 	AutoCaptions           bool
 	Audience               string
 	ID, Title, Description string
@@ -70,14 +71,16 @@ type NewVideo struct {
 // CreateVideo создаёт видео в статусе processing и ставит задачу на обработку —
 // в одной транзакции, чтобы видео не «зависло» без задачи.
 func (s *Store) CreateVideo(ctx context.Context, v NewVideo) error {
-	if v.Audience == "" {
+	if v.StoryOnly {
+		v.Audience = "only_me"
+	} else if v.Audience == "" {
 		v.Audience = "everyone"
 	}
 	payload, _ := json.Marshal(map[string]string{"video_id": v.ID, "format": v.Format})
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO videos (id, owner_id, title, description, source_sha256, audience,auto_captions)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6,$7)`, v.ID, v.OwnerID, v.Title, v.Description, v.SourceSHA, v.Audience, v.AutoCaptions); err != nil {
+			INSERT INTO videos (id, owner_id, title, description, source_sha256, audience,auto_captions,story_only)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6,$7,$8)`, v.ID, v.OwnerID, v.Title, v.Description, v.SourceSHA, v.Audience, v.AutoCaptions, v.StoryOnly); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO jobs (kind, payload) VALUES ('video_transcode', $1)`, payload)
@@ -104,7 +107,7 @@ func (s *Store) Video(ctx context.Context, id string) (*Video, error) {
 func (s *Store) UserVideos(ctx context.Context, owner int64, self bool, limit int) ([]Video, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+videoCols+` FROM videos
-		WHERE owner_id = $1 AND (status = 'ready' OR ($2 AND status <> 'removed'))
+		WHERE owner_id = $1 AND NOT story_only AND (status = 'ready' OR ($2 AND status <> 'removed'))
 		ORDER BY created_at DESC LIMIT $3`, owner, self, limit)
 	if err != nil {
 		return nil, err

@@ -1,3 +1,4 @@
+import { FamilyPlans, Plan } from "./plans.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, put, del, Photo } from "./api.js";
@@ -6,7 +7,7 @@ import { translate as t, useLocale } from "./i18n.js";
 import { useMe } from "./session.js";
 
 interface Album {id:number;title:string;owner_id:number}
-interface Shared {owner_id:number;members:number[];items:{media_id:string;url:string;caption:string;author_id:number;can_edit:boolean}[];
+interface Shared {plans?:Plan[];owner_id:number;members:number[];items:{media_id:string;url:string;caption:string;author_id:number;can_edit:boolean}[];
   history:{id:number;action:string;actor_id:number;created_at:string}[]}
 
 export function SharedAlbums({photos}:{photos:Photo[]}) {
@@ -40,11 +41,14 @@ function Contributions({id,photos}:{id:number;photos:Photo[]}) {
       setUser("");setPhoto("");setCaption("");album.reload();
     }catch(e){setError(e);}finally{setBusy(false);}
   }
+  if(album.error)return <div><ErrorLine error={album.error}/><button type="button" onClick={album.reload}>Обновить альбом</button></div>;
   if(!album.data)return <ErrorLine error={album.error}/>;
   const owner=album.data.owner_id===me?.id;
   return <fieldset disabled={busy}>
     <ErrorLine error={error||album.error}/>
     <p>{t("album.notice")}</p>
+    <FamilyPlans path={path} plans={album.data.plans||[]} reload={album.reload}/>
+    {owner&&<small>Новые участники увидят семейный календарь и список покупок этого альбома.</small>}
     {owner&&<form onSubmit={e=>{e.preventDefault();void change("/members/"+user);}}>
       <input type="number" min="1" required placeholder={t("album.user")} value={user} onInput={e=>setUser(e.currentTarget.value)}/>
       <button>{t("album.invite")}</button>

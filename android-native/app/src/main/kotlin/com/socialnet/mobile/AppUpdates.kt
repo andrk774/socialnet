@@ -125,7 +125,7 @@ internal class UpdateRepository(private val context:Context) {
     }
 }
 
-class AppUpdateModel(app:Application):AndroidViewModel(app) {
+class AppUpdateModel @JvmOverloads constructor(app:Application, autoCheck:Boolean=true):AndroidViewModel(app) {
     private val repository=UpdateRepository(app)
     internal var release by mutableStateOf<AppRelease?>(null);private set
     var busy by mutableStateOf(false);private set
@@ -134,7 +134,17 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
     var ready by mutableStateOf(false);private set
     var status by mutableStateOf("Проверьте, доступна ли новая версия");private set
     private var job:Job?=null
-    init { checkUpdate() }
+    init { if(autoCheck) checkUpdate() }
+    internal fun beginInline(value:AppRelease){
+        if(busy || value.code<=BuildConfig.VERSION_CODE)return
+        release=value
+        resumable=false
+        ready=false
+        download()
+    }
+    internal fun dismissInline(){
+        if(!busy && release?.mandatory!=true) release=null
+    }
     fun checkUpdate(){if(busy)return;job=viewModelScope.launch{
         busy=true;ready=false;release=null;status="Проверяем обновления…"
         try{val result=repository.latest();release=result?.takeIf{it.code>BuildConfig.VERSION_CODE}
@@ -154,8 +164,15 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
     override fun onCleared(){repository.cancelDownload();super.onCleared()}
     fun install(context:Context){val selected=release?:return;if(busy||!ready)return
         job=viewModelScope.launch{busy=true
+            var verified=false
             try{
                 withContext(Dispatchers.IO){repository.verify(repository.downloaded(selected),selected)}
+                verified=true
+                if(context is androidx.lifecycle.LifecycleOwner &&
+                    !context.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+                    status="Вернитесь в приложение и нажмите «Установить»"
+                    return@launch
+                }
                 if(!context.packageManager.canRequestPackageInstalls()){
                     status="Разрешите установку обновлений для SocialNet, затем вернитесь и нажмите «Установить»"
                     context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+context.packageName)))
@@ -164,7 +181,10 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
                     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     status="Подтвердите обновление в окне Android. При отмене можно повторить установку"
                 }
-            }catch(e:CancellationException){throw e}catch(e:Exception){status=e.message?:"Не удалось открыть установку"}finally{busy=false}
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(!verified){ready=false;resumable=false}
+                status=if(verified)"Не удалось открыть установку" else "Не удалось проверить файл. Скачайте обновление ещё раз"
+            }finally{busy=false}
         }
     }
 }

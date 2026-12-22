@@ -40,6 +40,10 @@ internal object AutoDiagnostics {
         catch (_: Exception) { /* A later launch may report startup. */ }
     }
     fun install(c: Context) {
+        if (!prefs(c).getBoolean("on-demand-v1", false)) {
+            WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-periodic")
+            prefs(c).edit().putBoolean("on-demand-v1", true).apply()
+        }
         if (enabled(c)) schedule(c)
         else if (!prefs(c).getBoolean("migrated-v2", false)) {
             // Stop periodic jobs left by older versions that did not require consent.
@@ -80,8 +84,7 @@ internal object AutoDiagnostics {
         val f=file(c);val output=f.startWrite();try{output.write(cipher().encrypt(p.toString().toByteArray(),binding));f.finishWrite(output)}catch(e:Throwable){f.failWrite(output);throw e}
     }
     @Synchronized fun sent(c:Context,id:String){if(pending(c)?.optString("id")==id)clear(c);prefs(c).edit().putLong("sent_at",System.currentTimeMillis()).putString("sent_id",id).commit()}
-    fun schedule(c:Context){if(!enabled(c))return;val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();val manager=WorkManager.getInstance(c)
-        manager.enqueueUniquePeriodicWork("auto-diagnostics-periodic",ExistingPeriodicWorkPolicy.KEEP,PeriodicWorkRequestBuilder<AutoDiagnosticsWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).build())
+    fun schedule(c:Context){if(!enabled(c)||!file(c).baseFile.exists())return;val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();val manager=WorkManager.getInstance(c)
         manager.enqueueUniqueWork("auto-diagnostics-now",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<AutoDiagnosticsWorker>().setConstraints(constraints).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build())
     }
 }

@@ -37,7 +37,9 @@ try{
  await a.goto(base+'/live');await a.getByRole('button',{name:'Создать эфир',exact:true}).click();await a.getByLabel('Название эфира',{exact:true}).fill('External browser live');
  await a.getByLabel('Источник',{exact:true}).selectOption('external');await a.getByLabel('Ссылка на трансляцию',{exact:true}).fill('https://example.com/live');
  await a.getByRole('button',{name:'Создать страницу эфира',exact:true}).click();
- await a.getByRole('link',{name:'Открыть внешнюю трансляцию ↗',exact:true}).waitFor();
+ const external=a.getByRole('link',{name:'Открыть на сайте трансляции ↗',exact:true});
+ await external.waitFor();
+ assert.equal(await external.getAttribute('href'),'https://example.com/live');
  assert.equal(await a.locator('video').count(),0);
  await a.getByRole('button',{name:'Начать трансляцию',exact:true}).click();await a.getByRole('button',{name:'Завершить эфир',exact:true}).waitFor();
  await b.goto(a.url());await b.getByRole('button',{name:'Присоединиться к обсуждению',exact:true}).click();await b.getByRole('button',{name:'Отключиться',exact:true}).waitFor();

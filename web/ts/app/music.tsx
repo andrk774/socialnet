@@ -32,7 +32,7 @@ const discoveryTabs = [
   ["browse", "Обзор", "grid"], ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
 ] as const;
 const extraTabs = [
-  ["playlists", "Плейлисты", "feeds"], ["offline", "Офлайн", "download"], ["year", "Мой год в музыке", "calendar"],
+  ["playlists", "Плейлисты", "feeds"], ["offline", "Офлайн", "download"], ["year", "Музыкальный профиль", "calendar"],
 ] as const;
 const mainTabs = [...primaryTabs,...discoveryTabs] as const;
 type Tab = typeof mainTabs[number][0] | typeof extraTabs[number][0];
@@ -74,7 +74,7 @@ function MusicTabs({tab, select, listen}: {tab: Tab; select: (id: Tab) => void; 
     }}>
       <summary class={current ? "music-tab active" : compact ? "music-tab compact-current" : "music-tab"}
         aria-label={current ? "Ещё разделы музыки · " + current[1] : "Ещё"}>
-        <span class="more-tab-name">{current ? (tab==="year"?"Итоги":current[1]) : "Ещё"}</span>
+        <span class="more-tab-name">{current ? (tab==="year"?"Профиль":current[1]) : "Ещё"}</span>
         {compact&&<span class="compact-tab-name">{compact[1]}</span>}
         <Icon name="chevron"/>
       </summary>
@@ -251,6 +251,20 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
   useEffect(()=>()=>publishPlayback(null),[]);
   useEffect(()=>{onPlayerChange?.(playing?{id:playing.id,title:playing.title,artist:playing.artist,paused,previousEnabled:position>0,nextEnabled:position+1<queue.length||repeat==="queue",previous:()=>choosePosition(Math.max(0,position-1)),toggle:()=>toggleTrack(queue,position),next:nextTrack}:null);},[queue,position,paused,shuffle,repeat,onPlayerChange]);
   useEffect(()=>()=>onPlayerChange?.(null),[onPlayerChange]);
+  useEffect(()=>{
+    if(!playing)return;
+    const onCommand=(event:Event)=>{
+      const {op,report}=(event as CustomEvent<{op:string;report:(name:string)=>void}>).detail;
+      if(op==="toggle")toggleTrack(queue,position);
+      if(op==="previous"&&position>0)choosePosition(position-1);
+      if(op==="next")nextTrack();
+      const index=op==="next"?(queue[position+1]?position+1:repeat==="queue"?0:position):op==="previous"?Math.max(0,position-1):position;
+      const track=queue[index]||playing;
+      report(track.artist+" · "+track.title);
+    };
+    window.addEventListener("mango-player-command",onCommand);
+    return ()=>window.removeEventListener("mango-player-command",onCommand);
+  },[playing,queue,position,repeat,paused]);
   useEffect(()=>{if(!active){for(const ref of [uploadDialog,transferDialog,createDialog,mixDialog,addDialog])ref.current?.close();}},[active]);
   async function mix() {
     setBusy(true); setError(null);
@@ -403,7 +417,7 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
     </div>
     {tab !== "offline" && (error ? <ErrorLine error={error}/> : <ErrorLine page="music" retry={()=>{results.reload();playlists.reload()}} error={results.error ?? playlists.error}/>)}
     {sharedLinkError&&<MangoStatus kind="music" detail={sharedLinkError}/>}
-    {active && !query && tab === "year" && <YearInMusic/>}
+    {active && !query && tab === "year" && <><section class="music-panel"><h2>Музыкальный профиль</h2><p>Любимые исполнители по числу треков в вашей музыке</p><ol>{Array.from(tracks.reduce((artists,t)=>artists.set(t.artist,(artists.get(t.artist)||0)+1),new Map<string,number>())).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,n])=><li key={name}>{name} · {n}</li>)}</ol></section><MusicFriends mine={tracks} userId={userId} rows={rows}/><YearInMusic/></>}
     {active&&!query&&tab==="home"&&<HomeTracks tracks={tracks} current={playing?.id} paused={paused} busy={busy}
       showAll={()=>changeTab("mine")} toggle={toggleTrack} actions={trackCommands}/>}
     {tab === "mine" && !query && recent.length>0 && <div class="music-panel music-history"><div class="music-section-head"><h2>Недавно прослушанные</h2><button class="link" onClick={()=>{setRecent([]);try{localStorage.removeItem(`sn-listening-${userId}`);}catch{}}}>Очистить историю</button></div>{rows(recent)}</div>}

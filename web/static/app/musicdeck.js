@@ -4,7 +4,7 @@ import { FragmentLink, MotionCover, presets } from "./musicextras.js";
 import { patch } from "./api.js";
 import { TvOutput } from "./tvoutput.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState, useMemo } from "../vendor/preact/hooks.js";
 import { ArtistLink } from "./musicartist.js";
 import { MusicEngine } from "./musicengine.js";
 import { MusicTimeline, MusicAnimationPicker } from "./musictimeline.js";
@@ -18,11 +18,70 @@ const playerPaths = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", previou
 function PlayerGlyph({ name }) { return h("svg", { class: "deck-glyph deck-glyph-" + name, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" },
     h("path", { d: playerPaths[name] })); }
 function Artwork({ url, title }) { const [failed, setFailed] = useState(false); useEffect(() => setFailed(false), [url]); return url && !failed ? h("img", { key: url, src: url, alt: "Обложка: " + title, onError: () => setFailed(true) }) : h("span", { class: "deck-art-placeholder", "aria-label": "\u041D\u0435\u0442 \u043E\u0431\u043B\u043E\u0436\u043A\u0438" }, "\u266B"); }
+function LiveSpectrum({ engine, paused }) {
+    const canvas = useRef(null);
+    const [enabled, setEnabled] = useState(false), [unavailable, failed] = useState(false);
+    const tap = useRef(null);
+    useEffect(() => () => tap.current?.close(), []);
+    useEffect(() => {
+        const ctx = canvas.current?.getContext("2d"), node = tap.current?.analyser;
+        if (!ctx || !node || paused || !enabled)
+            return;
+        const data = new Uint8Array(node.frequencyBinCount);
+        const gradient = ctx.createLinearGradient(0, 0, 0, 100);
+        gradient.addColorStop(0, "#ffc46f");
+        gradient.addColorStop(1, "#44dcb8");
+        const frame = () => {
+            if (document.hidden)
+                return;
+            node.getByteFrequencyData(data);
+            ctx.clearRect(0, 0, 640, 100);
+            ctx.fillStyle = gradient;
+            for (let i = 0; i < 64; i++) {
+                const from = Math.floor(Math.pow(i / 64, 2) * data.length);
+                const to = Math.max(from + 1, Math.floor(Math.pow((i + 1) / 64, 2) * data.length));
+                let peak = 0;
+                for (let j = from; j < to; j++)
+                    peak = Math.max(peak, data[j]);
+                ctx.fillRect(i * 10, 100, 7, -peak * 100 / 255);
+            }
+        };
+        frame();
+        const id = window.setInterval(frame, matchMedia("(prefers-reduced-motion: reduce)").matches ? 300 : 50);
+        return () => clearInterval(id);
+    }, [enabled, paused]);
+    return h("div", { style: { width: "100%" } },
+        h("button", { class: "ghost", type: "button", "aria-pressed": enabled, onClick: () => {
+                if (enabled) {
+                    tap.current?.close();
+                    tap.current = null;
+                    setEnabled(false);
+                    return;
+                }
+                try {
+                    tap.current = engine.current?.spectrum() ?? null;
+                }
+                catch {
+                    tap.current = null;
+                }
+                failed(!tap.current);
+                setEnabled(!!tap.current);
+            } }, "\u0416\u0438\u0432\u043E\u0439 \u0441\u043F\u0435\u043A\u0442\u0440"),
+        enabled && h("canvas", { width: "640", height: "100", "aria-label": "\u0421\u043F\u0435\u043A\u0442\u0440 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u0442\u0440\u0435\u043A\u0430", ref: canvas, style: { width: "100%", display: "block" } }),
+        unavailable && h("small", { role: "status" }, "\u0421\u043F\u0435\u043A\u0442\u0440 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0434\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0438\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0430 \u0438\u043B\u0438 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430."));
+}
 export function MusicDeck(p) {
     useEffect(() => animateTargets("music", ".deck-cover,.deck-large-cover,.deck-track-open"), [p.track.id]);
     const engine = useRef(null), latest = useRef(p);
     latest.current = p;
     const [state, setState] = useState({ paused: true, elapsed: 0, length: p.track.duration_sec, status: "paused", message: "" });
+    const [queueFilter, searchQueue] = useState("");
+    const remaining = useMemo(() => p.queue.slice(p.position).reduce((s, t) => s + (t.duration_sec || 0), 0), [p.queue, p.position]);
+    const matching = useMemo(() => {
+        const q = queueFilter.trim().toLowerCase();
+        return p.queue.map((t, i) => ({ t, i })).filter(({ t }) => !q || (t.title + " " + t.artist).toLowerCase().includes(q));
+    }, [p.queue, queueFilter]);
+    useEffect(() => searchQueue(""), [p.userId]);
     const [panel, setPanel] = useState(null), [volume, setVolume] = useState(1), [crossfade, setCrossfade] = useState(0), [gains, setGains] = useState([0, 0, 0]), [eq, setEQ] = useState(false), [sleep, setSleep] = useState(0), [retrying, setRetrying] = useState(false);
     const [leveling, setLeveling] = useState(false), [publishing, setPublishing] = useState(false), [status, setStatus] = useState("");
     async function musicStatus() {
@@ -148,7 +207,9 @@ export function MusicDeck(p) {
                 "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u00B7 ",
                 sleep,
                 " \u043C\u0438\u043D")),
-        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist }) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h(FragmentLink, { key: p.track.id, track: p.track, elapsed: state.elapsed }) : panel === "more" ? h("div", { class: "deck-more-menu" },
+        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(Fragment, null,
+            transport,
+            h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist })) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h(FragmentLink, { key: p.track.id, track: p.track, elapsed: state.elapsed }) : panel === "more" ? h("div", { class: "deck-more-menu" },
             h("div", { class: "deck-menu-track" },
                 h("span", { class: "deck-cover" }, cover),
                 h("div", null,
@@ -187,8 +248,17 @@ export function MusicDeck(p) {
                 h(Icon, { name: "music" }),
                 h("span", null, "\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F"),
                 h("span", { "aria-hidden": "true" }, "\u203A"))) : panel === "animation" ? h(MusicAnimationPicker, null) : panel === "queue" ? h("div", { class: "deck-queue" },
+            h("div", { class: "deck-queue-search" },
+                h("input", { type: "search", placeholder: "\u0422\u0440\u0435\u043A \u0438\u043B\u0438 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438", value: queueFilter, onInput: e => searchQueue(e.currentTarget.value) }),
+                h("button", { type: "button", onClick: () => { searchQueue(""); requestAnimationFrame(() => document.querySelector(".deck-queue .current")?.scrollIntoView({ block: "nearest" })); } }, "\u041A \u0442\u0435\u043A\u0443\u0449\u0435\u043C\u0443")),
+            h("output", null,
+                "\u0412 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u00B7 ",
+                p.queue.length,
+                " \u00B7 \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 ",
+                duration(Math.max(0, remaining - state.elapsed))),
             h("p", { class: "muted" }, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u043D\u0438\u0436\u0435 \u2014 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0435 \u0443\u0434\u0430\u043B\u044F\u044E\u0442 \u043C\u0443\u0437\u044B\u043A\u0443 \u0438\u0437 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438."),
-            p.queue.map((t, i) => h("article", { key: i, "data-position": i, class: i === p.position ? "current" : "" },
+            queueFilter.trim() && !matching.length && h("p", { role: "status" }, "\u0412 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439 \u043D\u0435\u0442"),
+            matching.map(({ t, i }) => h("article", { key: i, "data-position": i, class: i === p.position ? "current" : "" },
                 h(QueueGrip, { index: i, move: p.move }),
                 h("button", { class: "deck-queue-title", onClick: () => p.choose(i) },
                     h("small", null,
@@ -247,6 +317,7 @@ export function MusicDeck(p) {
                 h(MotionCover, { key: p.track.id, user: p.userId, track: p.track.id, playing: !state.paused, poster: artwork.cover_large_url || artwork.cover_url },
                     h("div", { class: "deck-large-cover" },
                         h(Artwork, { url: artwork.cover_large_url || artwork.cover_original_url || artwork.cover_url, title: p.track.title }))),
+                h(LiveSpectrum, { key: p.track.id + p.track.url, engine: engine, paused: state.paused }),
                 h("h2", null, p.track.title),
                 h("p", null,
                     h(ArtistLink, { name: p.track.artist, onOpen: () => setPanel(null) })),

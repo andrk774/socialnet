@@ -22,6 +22,14 @@ function PreferenceForm({ initial, onSaved, source }: { source?:Post; initial: P
  const [authors,setAuthors] = useState(initial.hidden_authors.join(", "));
  const tags=[...new Set(Array.from((source?.text??"").matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,64})(?![\p{L}\p{N}_])/gu),x=>x[1].toLowerCase()))];
  const matched=tags.filter(tag=>initial.topics.some(x=>x.replace(/^#/,"").toLowerCase()===tag));
+ const reasons:Record<string,string>={
+   source:"Вы ставили реакции на записи этого автора или сообщества.",
+   similar_tags:"Темы этой публикации встречались в записях, которые вам понравились.",
+   learned_up:"Модель подняла запись в ленте по вашим реакциям и отметкам «Не интересно» на записи с похожими темами или из этого источника.",
+   learned_down:"Модель понизила приоритет этой записи с учётом ваших реакций и отметок «Не интересно».",
+   seen:"Вы уже видели эту запись, поэтому её приоритет ниже."
+ };
+ const factors=source?.recommendation_factors?.map(key=>reasons[key]).filter(Boolean)??[];
  const explanation:Record<string,string>={
    "По вашим интересам":matched.length?"В записи есть выбранные вами темы — "+matched.map(tag=>"#"+tag).join(", ")+".":"При подборе учитывались сохранённые интересы.",
    "Похоже на понравившееся":"Вы отмечали похожие темы, записи этого автора или сообщества.",
@@ -54,6 +62,7 @@ function PreferenceForm({ initial, onSaved, source }: { source?:Post; initial: P
   {source&&<fieldset disabled={busy}>
     <legend>{t("feed.why")}</legend>
     <p><strong>{reasonText(source.recommendation_reason??"")}</strong></p>
+    {factors.length>0&&<ul>{factors.map(text=><li key={text}>{text}</li>)}</ul>}
     <p class="feed-explanation">{explanation[source.recommendation_reason??""]??"Запись доступна в выбранной ленте."} Можно изменить список тем или скрыть автора из рекомендаций.</p>
     <button type="button" class="chip" aria-pressed={excluded} onClick={()=>setAuthors((excluded?terms(authors).filter(x=>x!==author):[...terms(authors),author]).join(", "))}>
       {t(excluded?"feed.restoreAuthor":"feed.hideAuthor")} @{source.author.username}

@@ -15,7 +15,7 @@ const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+req.url.split('?')[0]);if(!file.startsWith(root+path.sep)){res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
 });
-(async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;const browser=await chromium.launch({channel:'chrome',headless:true});try{
+(async()=>{await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${server.address().port}`;const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});try{
  const page=await browser.newPage();let httpsCalls=0,cleartextCalls=0;
  await page.route('https://cdn.example.test/**',route=>{httpsCalls++;const css=route.request().url().endsWith('.css');return route.fulfill({status:200,contentType:css?'text/css':'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:css?'main{border:3px solid blue}':'document.body.dataset.library="loaded"'})});
  await page.route('https://api.example.test/**',route=>{httpsCalls++;assert.equal(route.request().headers().authorization,undefined);return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:'{"message":"connected"}'})});

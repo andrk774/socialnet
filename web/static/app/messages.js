@@ -1,3 +1,5 @@
+import { openBotPanel } from "./botpanel.js";
+import { emojiSections } from "./emoji-catalog.js";
 import { SearchLens } from "./searchlens.js";
 import { animateSocial, SocialGlyph } from "./socialmotion.js";
 import { fileDrop } from "./file-drop.js";
@@ -30,7 +32,7 @@ import { DocList } from "./posts.js";
 import { startCall } from "./calls.js";
 import { on, sendTyping } from "./realtime.js";
 import { navigate } from "./router.js";
-import { me } from "./session.js";
+import { me, sectionState } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
 // A first message opens a new route. Keep only its identifiers until the chat mounts.
 let firstSent = null;
@@ -67,7 +69,8 @@ function MessageField({ value, onInput }) {
 const folders = [["", "Все"], ["personal", "Личные"], ["work", "Работа"], ["groups", "Группы"], ["channels", "Каналы"], ["drafts", "Черновики"]];
 export function ConversationsPage() {
     useChatDesign();
-    const [folder, setFolder] = useState("");
+    const [folder, changeFolder] = useState(sectionState.folder);
+    function setFolder(next) { sectionState.folder = next; changeFolder(next); }
     return h("section", null,
         h("h1", null, "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F"),
         h("div", { class: "chat-library" },
@@ -75,6 +78,7 @@ export function ConversationsPage() {
             h("a", { class: "chip", href: "/collections" }, "\u0418\u0437\u0431\u0440\u0430\u043D\u043D\u044B\u0435 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
             h(BusinessPanel, null)),
         h(AIChatEntry, null),
+        h("button", { type: "button", class: "bot-launch", onClick: () => openBotPanel() }, "\u2726 \u0427\u0430\u0442\u044B \u0441 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A\u0430\u043C\u0438 Mango"),
         h("div", { role: "group", "aria-label": "\u041F\u0430\u043F\u043A\u0438 \u0447\u0430\u0442\u043E\u0432", class: "chat-folders" }, folders.map(([value, name]) => h("button", { type: "button", key: value, "aria-pressed": folder === value, onClick: () => setFolder(value) }, name))),
         h(Folder, { key: `${me()?.id}:${folder}`, folder: folder }));
 }
@@ -188,12 +192,15 @@ export function DirectPage({ userId }) {
             h("button", { class: "primary", disabled: !text.trim() }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C")),
         h(ErrorLine, { error: error })));
 }
+// No message bodies or search strings are stored. Keep a bounded set of offsets.
+const readingOffsets = sectionState.chatOffsets;
 export function ChatPage({ id }) {
     useChatDesign();
     const [editing, setEditing] = useState(null);
     const [reply, setReply] = useState(null);
     const [menu, setMenu] = useState(null);
     const [selected, setSelected] = useState([]);
+    const [titleOpen, expandTitle] = useState(false);
     const stars = useMessageStars(id);
     const [notice, setNotice] = useState("");
     const [linksToCopy, setLinksToCopy] = useState(null);
@@ -220,6 +227,7 @@ export function ChatPage({ id }) {
     const [voice, setVoice] = useState(null);
     const [musicChoices, setMusicChoices] = useState([]);
     const [emoji, setEmoji] = useState(false);
+    const [emojiGroup, setEmojiGroup] = useState("Лица");
     const [suggestions, setSuggestions] = useState([]);
     const photoInput = useRef(null);
     const recorder = useRef(null);
@@ -413,7 +421,30 @@ export function ChatPage({ id }) {
     const setText = editing ? setEditText : cloud.setText;
     const [error, setError] = useState(null);
     const [typing, setTyping] = useState(false);
-    const end = useRef(null);
+    const log = useRef(null);
+    const chatKey = me()?.id + "/" + id;
+    const follow = useRef(!readingOffsets.has(chatKey));
+    const initial = useRef(true);
+    function rememberOffset() {
+        const el = log.current;
+        if (!el || !msgs || el.clientHeight === 0)
+            return;
+        follow.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 32;
+        readingOffsets.delete(chatKey);
+        if (!follow.current)
+            readingOffsets.set(chatKey, el.scrollTop);
+        if (readingOffsets.size > 60)
+            readingOffsets.delete(readingOffsets.keys().next().value);
+    }
+    useLayoutEffect(() => {
+        const el = log.current;
+        if (!el)
+            return;
+        const observer = new ResizeObserver(() => { if (follow.current)
+            el.scrollTop = el.scrollHeight; });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [id]);
     const lastTyping = useRef(0);
     const docInput = useRef(null);
     const [sticker, setSticker] = useState(null);
@@ -469,8 +500,17 @@ export function ChatPage({ id }) {
         });
         return () => { offReconnect(); offRead(); offMsg(); offTyping(); clearTimeout(t); };
     }, [id]);
+    useLayoutEffect(() => {
+        const el = log.current;
+        if (!el || !msgs)
+            return;
+        if (initial.current || follow.current) {
+            el.scrollTop = follow.current ? el.scrollHeight : (readingOffsets.get(chatKey) ?? 0);
+            initial.current = false;
+            rememberOffset();
+        }
+    }, [msgs?.length]);
     useEffect(() => {
-        end.current?.scrollIntoView({ block: "end" });
         const last = msgs?.[msgs.length - 1];
         if (last && last.sender_id !== me()?.id)
             post(`/conversations/${id}/read`, { up_to: last.id }).catch(() => { });
@@ -507,6 +547,8 @@ export function ChatPage({ id }) {
             if (delivery.current?.payload !== payload)
                 delivery.current = { payload, id: crypto.randomUUID() };
             const m = await post(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id: delivery.current.id });
+            follow.current = true;
+            readingOffsets.delete(chatKey);
             setSent(m.id);
             files.clear();
             delivery.current = null;
@@ -561,7 +603,8 @@ export function ChatPage({ id }) {
                 h(Icon, { name: "close" })),
             conv?.peer && h(Avatar, { user: conv.peer }),
             h("div", { class: "chat-identity" },
-                h("h1", null, conv ? title(conv) : "Диалог"),
+                h("h1", null,
+                    h("button", { type: "button", class: "chat-title-toggle", "aria-expanded": titleOpen, title: conv ? title(conv) : "Диалог", onClick: () => expandTitle(!titleOpen) }, conv ? title(conv) : "Диалог")),
                 h(AccountBadge, { id: conv?.peer?.id, compact: true }),
                 h(AccountSubtitle, { id: conv?.peer?.id })),
             conv?.peer && h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C", onClick: () => startCall(conv.peer) },
@@ -605,6 +648,7 @@ export function ChatPage({ id }) {
                 "\u0412\u044B\u0431\u0440\u0430\u043D\u043E: ",
                 selected.length),
             h("button", { class: "primary", onClick: () => copy((msgs || []).filter(m => selected.includes(m.id)).map(m => m.body || "").join("\n")) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
+            !encrypted && selected.length === 1 && msgs?.some(m => selected.includes(m.id) && m.body && !m.encrypted && !m.deleted_at) && h("button", { class: "ghost", onClick: () => openBotPanel(msgs?.find(m => selected.includes(m.id) && !m.encrypted && !m.deleted_at)?.body || "") }, "\u0412 \u0437\u0430\u0434\u0430\u0447\u0443 Mango"),
             h("button", { class: "ghost", onClick: () => setSelected([]) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440")),
         forward && h(MessageForward, { key: `${id}:${forward.id}`, message: forward, close: () => setForward(null), sent: m => {
                 if (currentConversation.current !== id)
@@ -624,7 +668,7 @@ export function ChatPage({ id }) {
             pinned.attachments.filter(a => a.kind === "photo").map(a => h("img", { src: a.thumb_url ?? a.url, alt: "", style: "max-height:100px" })),
             h("button", { class: "link", onClick: () => document.getElementById(`message-${pinned.id}`)?.scrollIntoView({ block: "center" }) }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438"),
             h("button", { class: "link", onClick: () => pin(0) }, "\u041E\u0442\u043A\u0440\u0435\u043F\u0438\u0442\u044C")),
-        h("div", { class: "chat-log", role: "log", "aria-live": "polite" },
+        h("div", { ref: log, class: "chat-log", tabIndex: 0, role: "log", "aria-label": "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439", "aria-live": "polite", onScroll: rememberOffset },
             msgs === null ? h(Loading, null) : visibleMessages.map((m, index) => (m.kind === "service" ? h("p", { key: m.id, class: "msg-service" }, m.body) : (h("div", { tabIndex: -1, id: `message-${m.id}`, key: m.id, class: m.sender_id === self ? "msg mine" : "msg" },
                 (index === 0 || new Date(visibleMessages[index - 1]?.created_at).toDateString() !== new Date(m.created_at).toDateString()) && h("div", { class: "chat-day" }, new Date(m.created_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })),
                 h("div", { class: "message-author" },
@@ -686,8 +730,7 @@ export function ChatPage({ id }) {
                             "\u0423\u0434\u0430\u043B\u0438\u0442\u044C"),
                         h("button", { onClick: () => { setSelected(xs => xs.includes(m.id) ? xs.filter(x => x !== m.id) : [...xs, m.id]); setMenu(null); } }, "\u0412\u044B\u0431\u0440\u0430\u0442\u044C"),
                         h("button", { onClick: () => { void pin(m.id); setMenu(null); } }, "\u0417\u0430\u043A\u0440\u0435\u043F\u0438\u0442\u044C"))))))),
-            typing && h("p", { class: "muted typing" }, "\u043F\u0435\u0447\u0430\u0442\u0430\u0435\u0442\u2026"),
-            h("div", { ref: end })),
+            typing && h("p", { class: "muted typing" }, "\u043F\u0435\u0447\u0430\u0442\u0430\u0435\u0442\u2026")),
         readonly && h("p", { class: "chat-feedback" }, "\u042D\u0442\u043E \u043A\u0430\u043D\u0430\u043B. \u041F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C \u043C\u043E\u0433\u0443\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u044B."),
         h("fieldset", { class: "chat-composer", hidden: readonly, disabled: submitting || readonly },
             !editing && (cloud.controls || canSchedule) && h("div", { class: "chat-compose-tools" },
@@ -748,7 +791,22 @@ export function ChatPage({ id }) {
                 h("div", { class: "chat-choice-list" }, musicChoices.map(t => h("button", { onClick: () => { setTrack(t); setMusicChoices([]); } },
                     h(Icon, { name: "music" }),
                     t.title)))),
-            emoji && h("div", { class: "chat-emoji", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438" }, ["😀", "😂", "😊", "😍", "😮", "😢", "😡", "👍", "❤️", "🔥", "🎉", "🙏"].map(x => h("button", { onClick: () => { setText(t => t + x); setEmoji(false); } }, x))),
+            emoji && h("section", { class: "mango-emoji-panel", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438" },
+                h("div", { class: "emoji-groups" }, Object.keys(emojiSections).map(group => h("button", { key: group, type: "button", "aria-pressed": emojiGroup === group, onClick: () => setEmojiGroup(group) }, group))),
+                h("div", { key: emojiGroup, class: "mango-emoji-grid" }, emojiSections[emojiGroup].split(" ").map(icon => h("button", { type: "button", key: icon, onClick: e => {
+                        const field = e.currentTarget.closest(".mango-emoji-panel")?.parentElement?.querySelector(".chat-form textarea");
+                        const from = field?.selectionStart ?? text.length, to = field?.selectionEnd ?? from;
+                        if (text.length + icon.length - (to - from) > 4000) {
+                            setNotice("Не хватает места для эмодзи");
+                            return;
+                        }
+                        setText(text.slice(0, from) + icon + text.slice(to));
+                        setEmoji(false);
+                        requestAnimationFrame(() => { if (field?.isConnected) {
+                            field.focus();
+                            field.setSelectionRange(from + icon.length, from + icon.length);
+                        } });
+                    } }, icon)))),
             sticker && h(DraftAttachment, { title: sticker.title, image: sticker.url, remove: () => setSticker(null) }),
             h("form", { class: "chat-form", onSubmit: send, ...fileDrop(selected => {
                     if (!sending.current)

@@ -26,7 +26,7 @@ async function mount(){await page.goto(base);await page.evaluate(async()=>{const
 try{
 await mount();await page.locator('.discovery-card').filter({hasText:'Микс по артисту'}).first().click();
 await page.locator('.music-selection-close').waitFor();await page.setViewportSize({width:390,height:900});
-await page.locator('.music-selection').scrollIntoViewIfNeeded();await page.screenshot({path:out+'/music-selection-mobile.png'});
+await page.locator('.music-selection').scrollIntoViewIfNeeded();await page.screenshot({animations:'disabled',path:out+'/music-selection-mobile.png'});
 assert(await page.locator('.music-selection').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
 await page.getByRole('button',{name:'Слушать всё',exact:true}).click();await page.getByRole('button',{name:'Пауза',exact:true}).waitFor();
 await page.getByRole('button',{name:'Закрыть подборку',exact:true}).click();await page.locator('.music-selection').waitFor({state:'detached'});await page.getByRole('button',{name:'Пауза',exact:true}).click();
@@ -40,14 +40,23 @@ for(const [style,name] of [['line','Обычная линия'],['wave','Син�
 await page.getByRole('button',{name:'Синусоидальная волна',exact:true}).click();
 assert.equal(await page.locator('.animation-preview .music-visualizer-art').count(),6);
 assert.notEqual(await page.locator('.animation-preview[data-style="wave"] path').first().getAttribute('d'),await page.locator('.animation-preview[data-style="pulse"] path').first().getAttribute('d'));
-await page.screenshot({path:out+'/music-animation-menu.png'});
-await page.setViewportSize({width:390,height:900});await page.screenshot({path:out+'/music-animation-mobile.png'});
+await page.screenshot({animations:'disabled',path:out+'/music-animation-menu.png'});
+await page.setViewportSize({width:390,height:900});await page.screenshot({animations:'disabled',path:out+'/music-animation-mobile.png'});
 assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
 await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.animation-preview[data-style="wave"] .wave-fill').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
 await page.setViewportSize({width:1200,height:950});await page.keyboard.press('Escape');
 await page.getByRole('slider',{name:'Позиция воспроизведения'}).fill('4.2');await page.getByRole('slider',{name:'Позиция воспроизведения'}).dispatchEvent('input');
 await page.getByRole('button',{name:'Повтор выключен'}).click();await page.getByRole('button',{name:'Повтор всей очереди'}).waitFor();
-await page.getByRole('button',{name:'Очередь воспроизведения'}).click();assert.equal(await page.locator('.deck-queue article').count(),3);await page.getByRole('button',{name:'Поднять трек 3'}).click();assert.match(await page.locator('.deck-queue article').nth(1).innerText(),/Вечерний маршрут/);await page.getByRole('button',{name:'Убрать из очереди трек 3'}).click();assert.equal(await page.locator('.deck-queue article').count(),2);await page.screenshot({animations:'disabled',path:out+'/music-queue-desktop.png'});await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Очередь воспроизведения'}).click();assert.equal(await page.locator('.deck-queue article').count(),3);const filter=page.getByLabel('Поиск в очереди');
+await filter.fill('  РАССВЕТ ');
+await page.locator('.deck-queue article[data-position="1"]').waitFor();
+assert.equal(await page.locator('.deck-queue article').count(),1);
+await filter.fill('неизвестный трек');
+await page.waitForFunction(()=>!document.querySelector('.deck-queue article'));
+await page.getByRole('button',{name:'К текущему',exact:true}).click();
+await page.locator('.deck-queue .current').waitFor();
+assert.equal(await page.locator('.deck-queue article').count(),3);
+await page.getByRole('button',{name:'Поднять трек 3'}).click();assert.match(await page.locator('.deck-queue article').nth(1).innerText(),/Вечерний маршрут/);await page.getByRole('button',{name:'Убрать из очереди трек 3'}).click();assert.equal(await page.locator('.deck-queue article').count(),2);await page.screenshot({animations:'disabled',path:out+'/music-queue-desktop.png'});await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Вперемешку',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Вперемешку',exact:true}).getAttribute('aria-pressed'),'true');
 await page.getByRole('button',{name:'Настройки плеера'}).click();await page.getByLabel('Таймер сна',{exact:true}).selectOption('15');await page.getByLabel('Плавный переход',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Эквалайзер: выключен'}).click();await page.getByRole('slider',{name:'Низкие',exact:true}).fill('3');await page.getByRole('slider',{name:'Низкие',exact:true}).dispatchEvent('input');await page.screenshot({animations:'disabled',path:out+'/music-settings-desktop.png'});await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();
@@ -170,4 +179,7 @@ assert.equal(saves.at(-2).poll,undefined);
 assert.equal(saves.at(-1).sharing,false);
 assert.deepEqual(errors,[]);
 console.log('PASS: host opens and closes a ballot without ending the room or taking over another device.');
-}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});
+}catch(error){
+  await page.screenshot({path:path.join(out,'failure.png'),timeout:2500}).catch(()=>{});
+  throw error;
+ }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

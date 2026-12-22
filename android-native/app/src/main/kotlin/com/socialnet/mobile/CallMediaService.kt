@@ -46,6 +46,12 @@ internal fun incomingNotification(context: Context, show: Boolean) {
 class CallMediaService : Service() {
     companion object {
         private var active: String? = null
+        private var running: CallMediaService? = null
+        fun projection(id: String, enabled: Boolean): Boolean {
+            val service = running ?: return false
+            if (active != id || service.started != id || !service.videoCall) return false
+            return runCatching { service.publish(id, enabled) }.isSuccess
+        }
         private var hangUp: (() -> Unit)? = null
         fun start(context: Context, id: String, video: Boolean, onEnd: () -> Unit) {
             check(active == null) { "Завершите текущий звонок" }
@@ -63,6 +69,7 @@ class CallMediaService : Service() {
     }
 
     private var started: String? = null
+    private var videoCall = false
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -76,17 +83,10 @@ class CallMediaService : Service() {
             return START_NOT_STICKY
         }
         started = key
-        val video = intent.getBooleanExtra("video", false)
-        val end = PendingIntent.getService(this, key.hashCode(),
-            Intent(this, CallMediaService::class.java).setAction("hang-up").putExtra("call", key),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
-        val note = callNotification(this, false, video)
-            .addAction(android.R.drawable.sym_call_missed, "Завершить", end).build()
+        videoCall = intent.getBooleanExtra("video", false)
         try {
-            if (Build.VERSION.SDK_INT >= 30) {
-                val camera = if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
-                startForeground(ACTIVE_CALL, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or camera)
-            } else startForeground(ACTIVE_CALL, note)
+            publish(key, false)
+            running = this
         } catch (_: RuntimeException) {
             hangUp?.invoke()
             stopSelf(startId)
@@ -94,7 +94,26 @@ class CallMediaService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun publish(key: String, sharing: Boolean) {
+        val video = videoCall
+        val end = PendingIntent.getService(this, key.hashCode(),
+            Intent(this, CallMediaService::class.java).setAction("hang-up").putExtra("call", key),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+        val note = callNotification(this, false, video)
+            .apply { if (sharing) setContentTitle("Идёт показ экрана") }
+            .addAction(android.R.drawable.sym_call_missed, "Завершить", end).build()
+        if (Build.VERSION.SDK_INT >= 29) {
+            var types = if (sharing) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+            if (Build.VERSION.SDK_INT >= 30) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                if (video) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            }
+            startForeground(ACTIVE_CALL, note, types)
+        } else startForeground(ACTIVE_CALL, note)
+    }
+
     override fun onDestroy() {
+        if (running === this) running = null
         if (started != null && active == started) hangUp?.invoke()
         super.onDestroy()
     }

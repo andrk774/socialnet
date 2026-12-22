@@ -10,7 +10,7 @@ const card=(page,kind)=>page.locator('.for-'+kind);
 const option=(page,kind,id)=>card(page,kind).locator('[data-choice="'+id+'"]');
 const chosen=(page,kind,id)=>card(page,kind).locator('[data-choice="'+id+'"][aria-pressed=true]').waitFor();
 const save=async page=>{
-  await page.locator('.effect-save').click();
+  await page.locator('.effect-footer .effect-save').click();
   await page.locator('.effect-footer [role=status]').filter({hasText:'Сохранено'}).waitFor();
 };
 const shots=process.env.EFFECT_SHOTS;
@@ -395,7 +395,7 @@ async function verifyMotion(desktop,phone) {
   }
   await desktop.route('**/users/me/animations',r=>r.request().method()==='PATCH'?r.fulfill({status:503,json:{error:'retry'}}):r.continue());
   await option(desktop,'bookmark','glow').click();
-  await desktop.locator('.effect-save').click();
+  await desktop.locator('.effect-footer .effect-save').click();
   await desktop.locator('.animation-settings [role=alert]').waitFor();
   await chosen(phone,'bookmark','spark');
   await desktop.unroute('**/users/me/animations');

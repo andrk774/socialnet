@@ -1,0 +1,61 @@
+const assert = require("node:assert/strict");
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const [base,id,owner,member] = process.argv.slice(2);
+assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
+const token=require("node:fs").readFileSync(0,"utf8").trim();
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || "/usr/bin/chromium"});
+ try {
+  const page=await browser.newPage({viewport:{width:360,height:780},serviceWorkers:"block"});
+  page.setDefaultTimeout(7500);
+  const requests=[],statuses=[],errors=[];
+  page.on("pageerror",err=>errors.push(err.message.slice(0,90)));
+  await page.route("**/*",async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin!==base)return route.abort();
+   if(u.pathname==="/test")return route.fulfill({contentType:"text/html",body:'<meta charset="utf-8"><link rel="stylesheet" href="/static/entry.css"><main></main>'});
+   if(!u.pathname.startsWith("/api/v1/"))return route.continue();
+   const headers={...req.headers(),authorization:"Bearer "+token};
+   if(!u.pathname.endsWith("/payout"))return route.continue({headers});
+   requests.push(req.postDataJSON());
+   const result=await route.fetch({headers,maxRedirects:0});
+   statuses.push(result.status());
+   if(requests.length===1)return route.abort("connectionreset");
+   return route.fulfill({response:result});
+  });
+  await page.goto(base+"/test");
+  await page.evaluate(async ([id,owner])=>{
+   const {h,render}=await import("/static/vendor/preact/index.js");
+   const {CommunitySupport}=await import("/static/app/supportcoins.js");
+   const {setMe}=await import("/static/app/session.js");
+   setMe({id:+owner,email_verified:true,username:"anna",first_name:"Анна",last_name:""});
+   window.show=role=>render(h(CommunitySupport,{id:+id,admin:true,name:"Клуб",owner:role}),document.querySelector("main"));
+   window.show(false);
+  },[id,owner]);
+  const btn=name=>page.getByRole("button",{name,exact:true});
+  await btn("Кошелёк и донаты сообщества").click();
+  await page.getByText("60 монет",{exact:true}).first().waitFor();
+  assert.equal(await btn("Выплата участнику").count(),0);
+  await page.evaluate(()=>window.show(true));
+  await btn("Выплата участнику").click();
+  await page.locator("select").selectOption(member);
+  const form=page.locator("form").filter({has:page.getByText("Количество монет")});
+  await form.locator("input").fill("15");
+  page.once("dialog",d=>d.dismiss());
+  await form.getByRole("button",{name:"Выплатить монеты"}).click();
+  assert.equal(requests.length,0);
+  page.on("dialog",d=>d.accept());
+  await form.getByRole("button",{name:"Выплатить монеты"}).click();
+  await btn("Повторить запрос").waitFor();
+  await btn("Кошелёк и донаты сообщества").click();
+  await btn("Кошелёк и донаты сообщества").click();
+  await btn("Повторить запрос").click();
+  await page.getByText(/Перевод уже учтён/).waitFor();
+  await page.getByText("45 монет",{exact:true}).first().waitFor();
+  assert.deepEqual(statuses,[201,200]);
+  assert.deepEqual(requests[0],requests[1]);
+  assert.equal(requests[0].to_user_id,Number(member));
+  assert.deepEqual(errors,[]);
+  console.log("PASS owner-only, cancel, retry after lost response and exact balance");
+ } finally {await browser.close()}
+})().catch(e=>{console.error(String(e).slice(0,430));process.exitCode=1});

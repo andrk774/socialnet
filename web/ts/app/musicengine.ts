@@ -24,7 +24,7 @@ export class MusicEngine {
  private emit(patch:Partial<EngineState>={}){this.state={...this.state,...patch};this.onState({...this.state})}
  private stop(channel:Channel|null){if(!channel)return;channel.audio.onended=null;channel.audio.onpause=null;channel.audio.onplay=null;channel.audio.ontimeupdate=null;channel.audio.onerror=null;channel.audio.pause();channel.audio.removeAttribute("src");channel.audio.load();channel.source?.disconnect();channel.filters.forEach(x=>x.disconnect());channel.preamp?.disconnect();channel.compressor?.disconnect();channel.meter?.node.disconnect();channel.meter?.gain.disconnect()}
  private cancelFade(){this.generation++;this.stop(this.incoming);this.incoming=null;this.fadePending=false;if(this.current){this.current.gain=1;this.current.audio.volume=this.volume}}
- private connectEQ(c:Channel){if(c.source||(!this.eqEnabled&&!this.leveling))return;const url=new URL(c.track.url,location.href);if(url.protocol!=="blob:"&&url.origin!==location.origin)return;
+ private connectEQ(c:Channel,visual=false){if(c.source||(!this.eqEnabled&&!this.leveling&&!visual))return;const url=new URL(c.track.url,location.href);if(url.protocol!=="blob:"&&url.origin!==location.origin)return;
   this.context??=new AudioContext();c.source=this.context.createMediaElementSource(c.audio);
   c.filters=[160,1000,6000].map((f,i)=>{const node=this.context!.createBiquadFilter();node.type=i===0?"lowshelf":i===2?"highshelf":"peaking";node.frequency.value=f;node.Q.value=.7;return node});
   c.preamp=this.context.createGain();let node:AudioNode=c.source;for(const filter of c.filters){node.connect(filter);node=filter}node.connect(c.preamp);
@@ -32,6 +32,19 @@ export class MusicEngine {
   c.compressor.threshold.value=-18;c.compressor.knee.value=12;c.compressor.ratio.value=3;
   c.compressor.attack.value=.008;c.compressor.release.value=.25;
   this.routeOutput(c);this.applyEQ(c)
+ }
+ // Tap the current source in parallel, leaving EQ and leveling independent.
+ spectrum(){
+  const c=this.current;
+  if(!c)return null;
+  this.connectEQ(c,true);
+  if(!c.source||!this.context)return null;
+  void this.context.resume().catch(()=>{});
+  const analyser=this.context.createAnalyser();
+  analyser.fftSize=1024;analyser.smoothingTimeConstant=.76;
+  const source=c.source;
+  source.connect(analyser);
+  return {analyser,close:()=>{try{source.disconnect(analyser)}catch{/* Track already released. */}analyser.disconnect()}};
  }
  private routeOutput(c:Channel){
   if(!c.preamp||!this.context||!c.compressor)return;

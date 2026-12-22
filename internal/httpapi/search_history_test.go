@@ -143,3 +143,33 @@ func TestQuickSearch(t *testing.T) {
 		t.Fatal("autocomplete stored an unsubmitted query")
 	}
 }
+
+func TestSearchStatistics(t *testing.T) {
+	ts, s, _ := setupFull(t, 1000)
+	boss, other := register(t, ts, "search_stats_admin"), register(t, ts, "search_stats_other")
+	if err := setTestRole(t, s, boss.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/staff/search/statistics"
+	other.req("GET", path, nil, 403)
+	boss.req("GET", path+"?user_id=1", nil, 400)
+	for i := 0; i < 5; i++ {
+		person := register(t, ts, "stats_fixture_"+jsonNumber(int64(i)))
+		person.req("POST", p("/search/history"), map[string]any{"query": "пример"}, 204)
+		if i == 0 {
+			for j := 0; j < 6; j++ {
+				person.req("POST", p("/search/history"), map[string]any{"query": "пример"}, 204)
+			}
+		}
+		out := boss.req("GET", path, nil, 200)
+		if len(out) != 3 {
+			t.Fatalf("extra fields: %v", out)
+		}
+		if i < 4 && (out["suppressed"] != true || out["accounts_min"] != float64(0) || out["searches_min"] != float64(0)) {
+			t.Fatal("small group", out)
+		}
+		if i == 4 && (out["suppressed"] != false || out["accounts_min"] != float64(5) || out["searches_min"] != float64(10)) {
+			t.Fatal("rounded totals", out)
+		}
+	}
+}

@@ -1,9 +1,13 @@
+// Camera processing and recording stay in the browser. No camera frames are uploaded to an AI service.
+import { FaceOverlay } from "./face-overlay.js";
 export class ConferenceMedia {
     name;
     report;
     screenEnded;
     canvas = document.createElement("canvas");
     stream;
+    face = new FaceOverlay("/static/call-effects/face-worker.js", message => this.faceMessage(message));
+    faceMessage = (message) => this.report(message);
     ctx;
     audio = new AudioContext();
     output;
@@ -100,6 +104,7 @@ export class ConferenceMedia {
         this.microphone = null;
     } }
     async setCamera(value, id = "") {
+        this.face.reset();
         const operation = ++this.cameraOperation;
         if (!value) {
             this.cameraOn = false;
@@ -130,6 +135,7 @@ export class ConferenceMedia {
             media.getTracks().forEach(t => t.stop());
             return;
         }
+        this.face.reset();
         this.screen = media;
         this.screenVideo.srcObject = media;
         await this.screenVideo.play();
@@ -159,6 +165,8 @@ export class ConferenceMedia {
     setEffect(effect) {
         if (effect === "image" && !this.image)
             throw new Error("Сначала выберите изображение фона");
+        if (effect === "avatar")
+            this.face.reset();
         this.effect = effect;
         if ((effect === "blur" || effect === "image") && !this.worker) {
             const worker = new Worker("/static/call-effects/segment-worker.js");
@@ -181,8 +189,10 @@ export class ConferenceMedia {
         const c = this.ctx;
         c.fillStyle = "#172129";
         c.fillRect(0, 0, 960, 540);
-        if (this.screenOn && this.screenVideo.readyState >= 2)
-            this.fit(c, this.screenVideo);
+        if (this.screenOn) {
+            if (this.screenVideo.readyState >= 2)
+                this.fit(c, this.screenVideo);
+        }
         else if (this.effect === "avatar") {
             this.analyser.getByteFrequencyData(this.bins);
             const level = this.bins.reduce((a, b) => a + b, 0) / this.bins.length / 255;
@@ -229,6 +239,7 @@ export class ConferenceMedia {
             }
             else
                 this.fit(c, this.video);
+            this.face.draw(c, this.video);
             c.restore();
             if (this.worker && !this.segmenting && (this.effect === "blur" || this.effect === "image")) {
                 this.segmenting = true;
@@ -252,7 +263,7 @@ export class ConferenceMedia {
         }
         this.timer = window.setTimeout(this.draw, 1000 / 24);
     };
-    stop() { this.dead = true; clearTimeout(this.timer); this.worker?.terminate(); this.worker = null; this.mask?.close(); this.stopShare(); this.camera?.getTracks().forEach(t => t.stop()); this.microphone?.getTracks().forEach(t => t.stop()); this.stream.getTracks().forEach(t => t.stop()); this.video.srcObject = null; void this.audio.close(); }
+    stop() { this.face.reset(); this.dead = true; clearTimeout(this.timer); this.worker?.terminate(); this.worker = null; this.mask?.close(); this.stopShare(); this.camera?.getTracks().forEach(t => t.stop()); this.microphone?.getTracks().forEach(t => t.stop()); this.stream.getTracks().forEach(t => t.stop()); this.video.srcObject = null; void this.audio.close(); }
 }
 // A single composed stream is used for local recording and private broadcast viewers.
 export class ConferenceMix {

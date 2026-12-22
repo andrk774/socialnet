@@ -21,6 +21,10 @@ internal class ClipCoverage {
     private var reached = 0
     fun interrupt() { last = -1 }
 
+    // Match the web player: report 1-based seconds whose midpoint was played.
+    // Don't include skipped ranges, or repeat samples when a clip loops.
+    fun playedSeconds(): List<Int> = (1..180).filter { watched[it * 1000 - 500] }
+
     fun sample(position: Int, duration: Int): Int {
         if (duration !in 1..180_999 || position !in 0..duration) {
             interrupt()

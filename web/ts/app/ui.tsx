@@ -178,7 +178,8 @@ export function Empty({ children }: { children: ComponentChildren }) {
 }
 
 export function Loading() {
-  return <p class="loading sn-page-loading" aria-live="polite"><Loader style={activeAnimations(useMe()).page_loader}/>{tr("Загрузка…")}</p>;
+  const style=activeAnimations(useMe()).page_loader;
+  return <p class={"loading sn-page-loading"+(style==="off"?"":" mu-skeleton")} role="status" aria-live="polite"><Loader style={style}/>{tr("Загрузка…")}</p>;
 }
 
 export const duration = (s: number) => {

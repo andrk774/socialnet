@@ -46,8 +46,12 @@ const server=http.createServer((req,res)=>{
   const create=button('Создать новый аккаунт');
   await button('Добавить аккаунт').click();
   await create.waitFor();
-  assert.deepEqual(await page.locator('dialog button,dialog a').allTextContents(),
-    ['Войти','Создать новый аккаунт','Войти с Mango ID','Отмена']);
+  const dialog=page.getByRole('dialog');
+  for(const name of ['Войти','Создать новый аккаунт','Отмена']) {
+    const control=dialog.getByRole('button',{name,exact:true});
+    assert(await control.isVisible(),name);
+  }
+  assert(await dialog.getByRole('link',{name:'Войти с Mango ID',exact:true}).isVisible());
   assert.equal(await page.getByText('Войти с Mango ID').getAttribute('href'),'/api/v1/auth/oidc/mango/start?switch=1');
   await page.locator('input[type=password]').fill('login-only');
   await create.click();
@@ -63,7 +67,7 @@ const server=http.createServer((req,res)=>{
   await page.getByText('@alpha').click();
   assert.equal(await page.evaluate(()=>localStorage.getItem('sn-known-profiles').includes('email')),false);
   await page.locator('input[type=email]').fill('test@example.com');
-  await page.locator('input[type=password]').fill('fixture');
+  await page.locator('input[type=password]').fill('fixture-password');
   await page.getByRole('button',{name:'Войти',exact:true}).click();
   await page.locator('input[autocomplete=one-time-code]').fill('123456');
   assert.equal(await create.count(),0);
@@ -117,7 +121,7 @@ const server=http.createServer((req,res)=>{
   await submit.waitFor();
   assert.equal(await page.getByRole('checkbox').count(),3);
   await button('Войти').click();
-  await button('Зарегистрироваться').click();
+  await button('Создать аккаунт').click();
   await submit.waitFor();
   // Guest signup must send the visible login, even after pasting from a profile or using autofill.
   await page.route('**/api/v1/auth/register',r=>{

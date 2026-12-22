@@ -676,3 +676,29 @@ img[data-swipe=true] {touch-action:pan-y pinch-zoom}
 .admin .city-options small{margin-inline-start:auto;font-variant-numeric:tabular-nums}
 .admin .city-tools .city-chip,.admin .admin-notify-recipient .muted{overflow-wrap:anywhere;white-space:normal;max-width:100%}
 .admin .admin-person-city{display:block;overflow-wrap:anywhere}
+
+/* Keep the dock and modal inside the visual viewport above the keyboard. */
+.shell dialog.more-sheet:not([open]) {display:none}
+.shell dialog.more-sheet::backdrop {background:#0d1b3652}
+.shell dialog.more-sheet[open] {
+ width:calc(100% - 20px);color:var(--ink);box-sizing:border-box;
+ bottom:calc(var(--mu-obscured,0px) + max(10px,env(safe-area-inset-bottom)));
+ max-height:calc(var(--mu-height,100dvh) - 24px - env(safe-area-inset-bottom));
+}
+.shell dialog.chat-dialog:modal {
+ top:var(--mu-top,0px);bottom:var(--mu-obscured,0px);
+ max-height:calc(var(--mu-height,100dvh) - 24px)
+}
+.sn-page-loading.mu-skeleton {flex-wrap:wrap;max-width:100%}
+.sn-page-loading.mu-skeleton::after {flex-basis:min(100%,22rem)}
+.sn-mini-notice {position:sticky;top:calc(64px + var(--mu-top,0px));z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+.sn-mini-notice button {min-height:44px}
+@media(max-width:760px) {
+ .shell #main.content:has(> .chat) {height:calc(var(--mu-height,100dvh) - 58px);padding-bottom:calc(var(--dock-space,5rem) + 4px);min-height:0}
+ .shell #main.content>.chat,.shell #main.content>.chat .chat-log {min-height:0}
+ .shell #main.content>.chat .chat-composer {max-height:calc(var(--mu-height,100dvh)*.45);overflow-y:auto;overscroll-behavior:contain}
+ .shell:has(#main > .chat) .tabbar {bottom:var(--mu-obscured,0px)}
+ .shell .mango-toast,.shell .sn-error-stack {top:calc(var(--mu-top,0px) + 64px);max-height:calc(var(--mu-height,100dvh)*.35);overflow:auto;overflow-wrap:anywhere}
+}
+.shell #sn-more .more-item:is(:hover,:focus-visible,[aria-current=page]) {color:var(--ink);font-weight:650}
+.shell #sn-more .more-item[aria-current=page] {box-shadow:inset 3px 0 var(--malachite)}

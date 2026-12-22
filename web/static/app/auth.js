@@ -148,7 +148,7 @@ export function RegistrationForm({ onSubmit, busy, error }) {
         h(SubmitButton, { busy: busy, disabled: !ready, label: tr("Создать аккаунт") })));
 }
 export function AuthPage() {
-    useLocale();
+    const en = useLocale() === "en";
     const design = useNetwork();
     const feedback = useFieldFeedback();
     const [identity, setIdentity] = useState(null);
@@ -212,8 +212,22 @@ export function AuthPage() {
             h("a", { class: "sn-wordmark", href: "/" },
                 h("span", { class: "sn-logo", "aria-hidden": "true" }, design.mark),
                 brand),
-            h(LanguagePicker, null)),
+            h("div", { class: "sn-start-tools" },
+                h("a", { class: "sn-help", href: "/help" },
+                    h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round" },
+                        h("circle", { cx: "12", cy: "12", r: "9.5" }),
+                        h("path", { d: "M9 9a3 3 0 1 1 5 2.3c-1 .8-2 1.2-2 2.6M12 17h.01" })),
+                    h("span", null, tr("Помощь"))),
+                h(LanguagePicker, null))),
         h("div", { class: "sn-entry-stage" },
+            h("aside", { class: "sn-intro", "aria-label": en ? "About " + brand : "О " + brand },
+                h("div", { class: "sn-intro-text" },
+                    h("p", { class: "sn-intro-title" },
+                        en ? "Stay close" : "Ближе к тем,",
+                        h("br", null),
+                        h("span", null, en ? "to your people" : "кто вам дорог")),
+                    h("p", { class: "sn-intro-copy" }, en ? "Share photos, chat with friends and listen to music together." : "Делитесь фотографиями, общайтесь с друзьями и слушайте музыку вместе.")),
+                h("img", { class: "sn-intro-art", src: "/static/entry-art.svg", alt: "", width: "560", height: "316" })),
             h("section", { key: mfa ? "mfa" : qr ? "qr" : mode, class: "sn-access" + (registering ? " sn-signup" : ""), "aria-busy": busy },
                 !qr && h("div", { class: "sn-title" },
                     h("span", { class: "sn-logo", "aria-hidden": "true" }, design.mark),
@@ -225,7 +239,7 @@ export function AuthPage() {
                     h(ErrorLine, { error: error }),
                     error && h("button", { class: "ghost", onClick: () => location.reload() }, tr("Повторить"))),
                 identity?.local && h(Fragment, null,
-                    qr ? h(QRLoginBox, { onCancel: () => changeView("login") }) : registering ? (h(RegistrationForm, { onSubmit: submit, busy: busy, error: error })) : h("form", { class: "auth-form", noValidate: true, onInput: feedback.edit, onSubmit: e => {
+                    qr ? h(QRLoginBox, { brand: brand, mark: design.mark, onRegister: () => changeView("register"), onCancel: () => changeView("login") }) : registering ? (h(RegistrationForm, { onSubmit: submit, busy: busy, error: error })) : h("form", { class: "auth-form", noValidate: true, onInput: feedback.edit, onSubmit: e => {
                             e.preventDefault();
                             if (feedback.validate(e.currentTarget))
                                 void submit(undefined, new FormData(e.currentTarget));
@@ -239,7 +253,9 @@ export function AuthPage() {
                                 h("label", null,
                                     tr("Почта или логин"),
                                     h(FieldIcon, { name: "mail" },
-                                        h("input", { ...field("email"), ...feedback.attrs("identifier"), name: "identifier", autoComplete: "username", autoCapitalize: "none", placeholder: "name@example.com", spellcheck: false, required: true })),
+                                        h("input", { ...field("email"), ...feedback.attrs("identifier"), name: "identifier", autoComplete: "username", autoCapitalize: "none", placeholder: "name@example.com", spellcheck: false, required: true }),
+                                        h("svg", { class: "sn-login-person", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "aria-hidden": "true", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" },
+                                            h("path", { d: fieldIcons.person }))),
                                     feedback.note("identifier")),
                                 h(PasswordField, { ...field("password"), feedback: feedback }),
                                 h("div", { class: "sn-options" },
@@ -255,7 +271,7 @@ export function AuthPage() {
                             tr("Уже есть аккаунт?"),
                             " ",
                             h("button", { class: "link", disabled: busy, onClick: () => changeView("login") }, tr("Войти")))
-                            : h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("register") }, tr("Создать аккаунт"))),
+                            : !qr && h("button", { class: "sn-alt", disabled: busy, onClick: () => changeView("register") }, tr("Создать аккаунт"))),
                 identity && !mfa && !qr && h(Fragment, null,
                     identity.local && (!registering || identity.providers.length > 0) && h("div", { class: "sn-or" }, tr(registering ? "Или зарегистрируйтесь через" : "Или войдите через")),
                     h("div", { class: "sn-methods" },
@@ -267,7 +283,7 @@ export function AuthPage() {
                                 h("path", { d: "M14 13v5h4v4m0-9v2h4m0 3v5m-8-3v3" })),
                             tr("QR-код")),
                         identity.providers.map(p => h("a", { key: p.id, class: "sn-alt", "data-external": true, href: p.url, "aria-label": p.label }, p.id === "mango" ? h(Fragment, null,
-                            h("span", { class: "sn-mango", "aria-hidden": "true" }, "M"),
+                            h("span", { class: "sn-mango", "aria-hidden": "true" }),
                             "Mango ID") : p.label)))),
                 !registering && !qr && !mfa && h("p", { class: "sn-terms" },
                     tr("Нажимая «Войти», вы принимаете"),
@@ -276,8 +292,7 @@ export function AuthPage() {
                     " ",
                     tr("и"),
                     " ",
-                    h("a", { href: "/legal/privacy" }, tr("политику конфиденциальности")))),
-            h("a", { class: "sn-help", href: "/help" }, tr("Помощь")))));
+                    h("a", { href: "/legal/privacy" }, tr("политику конфиденциальности")))))));
 }
 export function PasswordField({ fresh = false, value, onInput, feedback }) {
     const [show, setShow] = useState(false);

@@ -1,8 +1,9 @@
 import { ccPreference, saveCC, transcript } from "./videopanel.js";
 import { TvOutput } from "./tvoutput.js";
 import { Credit } from "./studio.js";
+import { similarClips } from "./clipranking.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState, useMemo } from "../vendor/preact/hooks.js";
 import { del, fullName, get, post, put } from "./api.js";
 import { Avatar, ErrorLine, RichText, Time, UserLink, duration } from "./ui.js";
 import { Icon } from "./shellparts.js";
@@ -35,20 +36,31 @@ export function ClipsPage() {
             h("button", { type: "submit" }, "\u041D\u0430\u0439\u0442\u0438")),
         h(ClipsFeed, { key: `${mode}:${search}:${revision}`, refresh: () => refresh(v => v + 1), mode: mode, search: search, navigation: navigation }));
 }
-// Preserve the clip endpoint's visibility, duration filters and cursor. Only
-// re-order matching items within the page using the personalised video ranking.
+// The server ranks only the visible short videos, preserving the chronological cursor.
 async function clipPage(mode, search, cursor) {
     const before = cursor === undefined ? "" : `&before=${cursor}`;
-    const request = get(`/clips?limit=10&mode=${mode === "search" ? "all" : mode}&q=${encodeURIComponent(search)}${before}`);
-    if (mode !== "all" || search)
-        return request;
-    const [page, ranked] = await Promise.all([request, get("/video-feed?mode=recommended&limit=24" + before).catch(() => null)]);
-    if (!ranked?.items?.length)
-        return page;
-    const rank = new Map(ranked.items.map((p, i) => [p.id, { i, reason: p.recommendation_reason }]));
-    const items = page.items.map(p => ({ ...p, recommendation_reason: rank.get(p.id)?.reason }));
-    items.sort((a, b) => (rank.get(a.id)?.i ?? Infinity) - (rank.get(b.id)?.i ?? Infinity));
-    return { ...page, items };
+    const rank = mode === "all" && !search ? "&rank=watch" : "";
+    return get(`/clips?limit=10&mode=${mode === "search" ? "all" : mode}&q=${encodeURIComponent(search)}${rank}${before}`);
+}
+function useNextClipMetadata() {
+    const net = navigator.connection;
+    const eligible = () => !document.hidden && navigator.onLine && !net?.saveData && net?.type !== "cellular"
+        && !["slow-2g", "2g", "3g"].includes(net?.effectiveType ?? "");
+    const [enabled, setEnabled] = useState(eligible);
+    useEffect(() => {
+        const update = () => setEnabled(eligible());
+        document.addEventListener("visibilitychange", update);
+        net?.addEventListener("change", update);
+        window.addEventListener("offline", update);
+        window.addEventListener("online", update);
+        return () => {
+            document.removeEventListener("visibilitychange", update);
+            net?.removeEventListener("change", update);
+            window.removeEventListener("offline", update);
+            window.removeEventListener("online", update);
+        };
+    }, [net]);
+    return enabled;
 }
 function ClipsFeed({ mode, search, navigation, refresh }) {
     const [items, setItems] = useState([]), [cursor, setCursor] = useState(undefined);
@@ -61,8 +73,47 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
     useEffect(() => { if (tuning)
         settings.current?.showModal(); }, [tuning]);
     const root = useRef(null), loading = useRef(false), alive = useRef(true), commentsDialog = useRef(null), menuRef = useRef(null);
-    const clips = items.filter(p => !skipped.includes(p.id)).flatMap(p => p.videos.map(v => ({ p, v, key: `${p.id}:${v.id}` })));
+    const clips = useMemo(() => {
+        const hidden = new Set(skipped);
+        return items.filter(p => !hidden.has(p.id)).flatMap(p => p.videos.map(v => ({ p, v, key: p.id + ":" + v.id })));
+    }, [items, skipped]);
+    const prefetch = useNextClipMetadata();
     const current = clips.find(c => c.key === active) ?? clips[0], index = clips.findIndex(c => c.key === active);
+    const viewer = useRef(null);
+    const [expanded, expand] = useState(false);
+    const ranked = useMemo(() => {
+        if (!menu)
+            return [];
+        const entries = clips.map(({ p, v }) => ({
+            key: p.id + ":" + v.id, author: p.author.id, description: v.title + " " + p.text
+        }));
+        const selected = entries.find(e => e.key === active) ?? entries[0];
+        return selected ? similarClips(selected, entries) : [];
+    }, [menu, active, clips]);
+    useEffect(() => {
+        const update = () => expand(!!viewer.current && document.fullscreenElement === viewer.current);
+        document.addEventListener("fullscreenchange", update);
+        return () => document.removeEventListener("fullscreenchange", update);
+    }, []);
+    async function fullscreen() {
+        setMenu(false);
+        try {
+            if (document.fullscreenElement === viewer.current)
+                await document.exitFullscreen();
+            else
+                await viewer.current?.requestFullscreen();
+        }
+        catch {
+            setNotice("Полноэкранный режим недоступен в этом браузере");
+        }
+    }
+    function jump(key) {
+        const n = clips.findIndex(item => item.key === key);
+        setMenu(false);
+        root.current?.querySelectorAll("[data-clip]")[n]?.scrollIntoView({
+            block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+        });
+    }
     async function more() {
         if (loading.current || cursor === null)
             return;
@@ -73,7 +124,11 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
             const page = await clipPage(mode, search, cursor);
             if (!alive.current)
                 return;
-            setItems(old => [...old, ...page.items.filter(p => !old.some(o => o.id === p.id))]);
+            setItems(old => {
+                const seen = new Set(old.map(p => p.id));
+                return [...old, ...page.items.filter(p => { if (seen.has(p.id))
+                        return false; seen.add(p.id); return true; })];
+            });
             setCursor(page.next_cursor);
         }
         catch (e) {
@@ -194,14 +249,14 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
     }
     const discussionBody = current && h(Comments, { key: current.p.id, post: { ...current.p, discussion: { length: current.v.duration_sec, seek } }, onCount: n => update({ ...current.p, comments_count: n }), onReport: c => setReport({ type: "comment", id: c.id, text: c.text, author: c.author }) });
     return h(Fragment, null,
-        h("div", { class: "clips-workspace" },
+        h("div", { class: "clips-workspace", ref: viewer },
             h("div", { class: "clips-viewer" },
                 h("div", { class: "clips-feed", ref: root, tabIndex: 0, "aria-label": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u0430\u044F \u043B\u0435\u043D\u0442\u0430 \u043A\u043B\u0438\u043F\u043E\u0432", onKeyDown: e => { if (e.target !== e.currentTarget)
                         return; if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                         e.preventDefault();
                         step(e.key === "ArrowDown" ? 1 : -1);
                     } } },
-                    clips.map(({ p, v, key }) => h(Clip, { key: key, clipKey: key, item: p, video: v, active: active === key && !report && !tuning && !(narrow && discussion), muted: muted })),
+                    clips.map(({ p, v, key }, n) => h(Clip, { key: key, warm: prefetch && index >= 0 && n === index + 1 && !report && !tuning && !(narrow && discussion), clipKey: key, item: p, video: v, active: active === key && !report && !tuning && !(narrow && discussion), muted: muted })),
                     h("div", { class: "clips-end", role: "status" },
                         h(Icon, { name: "clips" }),
                         h("strong", null, busy ? "Загружаем клипы…" : !clips.length ? mode === "mine" ? "Ваши клипы будут здесь" : mode === "subscriptions" ? "Пока нет клипов от подписок" : search ? "Клипы не найдены" : "Пока нет клипов" : "Вы посмотрели доступные клипы"),
@@ -232,6 +287,15 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
                                 h("span", null,
                                     h(Icon, { name: "more" }))),
                             menu && h("div", { class: "clip-menu-panel" },
+                                document.fullscreenEnabled && h("button", { onClick: () => void fullscreen() }, expanded ? "Свернуть экран" : "На весь экран"),
+                                ranked.length > 0 && h("div", { class: "clips-related" },
+                                    h("strong", null, "\u041F\u043E\u0445\u043E\u0436\u0435\u0435 \u0432 \u043B\u0435\u043D\u0442\u0435"),
+                                    ranked.map(r => h("button", { key: r.key, onClick: () => jump(r.key) },
+                                        h("span", null,
+                                            r.description.trim().slice(0, 48),
+                                            h("small", null,
+                                                "\u041E\u0431\u0449\u0430\u044F \u0442\u0435\u043C\u0430 \u00B7 ",
+                                                r.shared.slice(0, 2).join(", ")))))),
                                 h(TvOutput, { key: current.key, element: () => root.current?.querySelectorAll("[data-clip] video")[Math.max(0, index)] }),
                                 h("button", { disabled: actionBusy, "aria-pressed": !!current.p.bookmarked, onClick: () => void bookmark() },
                                     h(ActionMark, { kind: "bookmark", item: current.p.id, active: !!current.p.bookmarked }),
@@ -318,7 +382,7 @@ function ClipAuthor({ item, video }) {
                 " \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432")),
         item.recommendation_reason && h("small", { class: "clip-reason" }, reasonText(item.recommendation_reason)));
 }
-function Clip({ item, video, active, muted, clipKey }) {
+function Clip({ item, video, active, muted, clipKey, warm }) {
     const ref = useRef(null), viewed = useRef(false), reported = useRef(0);
     const [cc, setCC] = useState(ccPreference);
     const [lines, setLines] = useState([]);
@@ -412,7 +476,7 @@ function Clip({ item, video, active, muted, clipKey }) {
     else
         v.pause(); }
     return h("article", { class: "clip-card", "data-clip": clipKey, "aria-label": video.title || "Клип" },
-        h("video", { ref: ref, src: src, poster: video.poster_url, muted: muted, loop: true, playsInline: true, preload: active ? "auto" : "none", onPlay: () => { setPaused(false); if (!viewed.current) {
+        h("video", { ref: ref, src: src, poster: video.poster_url, muted: muted, loop: true, playsInline: true, preload: active ? "auto" : warm ? "metadata" : "none", onPlay: () => { setPaused(false); if (!viewed.current) {
                 viewed.current = true;
                 void post(`/videos/${video.id}/view`).catch(() => { });
             } }, onPause: () => { setPaused(true); if (ref.current)

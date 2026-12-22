@@ -25,12 +25,14 @@ internal fun parseChatLine(m:JSONObject,owner:Long):Line{
 // message before committing the refreshed window; never leave a silent gap.
 internal suspend fun refreshChatWindow(api:SocialnetApi,id:Long,knownNewest:Long?):JSONObject {
  var page=api.request("/conversations/$id/messages?limit=50",allowOffline=false)
+ require(page.optJSONArray("items")!=null){"Нет данных переписки"}
  val rows=page.objectItems().toMutableList();var cursor=page.pageCursor();val seen=mutableSetOf<String>()
  require(rows.isNotEmpty()||cursor==null){"Сервер вернул пустую страницу истории с продолжением."}
  while(knownNewest!=null&&cursor!=null&&rows.minOfOrNull{it.getLong("id")}?.let{it>knownNewest}==true){
   currentCoroutineContext().ensureActive()
   require(seen.add(cursor)){"Сервер повторил страницу истории. Повторите синхронизацию."}
   page=api.request("/conversations/$id/messages?limit=50&before=$cursor",allowOffline=false)
+  require(page.optJSONArray("items")!=null){"Нет данных переписки"}
   val older=page.objectItems();rows.addAll(older);cursor=page.pageCursor()
   require(older.isNotEmpty()||cursor==null){"Сервер вернул пустую страницу истории с продолжением."}
  }
@@ -43,4 +45,29 @@ internal suspend fun scanChat(api:SocialnetApi,id:Long,onPage:(List<JSONObject>,
   require(next==null||seen.add(next)){"Сервер повторил страницу истории. Повторите поиск."}
   onPage(page.objectItems(),next==null);cursor=next
  }while(cursor!=null)
+}
+
+// The on-screen queue must belong to both the current account and the open chat.
+internal fun pendingForChat(state:JSONObject, owner:Long, chat:Long?):List<Pending> {
+ if(chat==null || owner<=0L || state.optJSONObject("user")?.optLong("id")!=owner)return emptyList()
+ return state.objectItems("queue").filter{it.optLong("conversation")==chat}.map { op ->
+  Pending(op.getString("id"),op.optString("body").ifBlank{op.optString("name","Вложение")},
+   op.optString("status"),op.optString("error"))
+ }
+}
+
+internal fun chatPreview(last:JSONObject?):String = when {
+ last==null -> ""
+ !last.isNull("deleted_at") -> "Сообщение удалено"
+ last.optBoolean("encrypted") -> "Зашифрованное сообщение"
+ last.isNull("body") -> ""
+ else -> last.optString("body")
+}
+
+internal fun chatPageLines(page:JSONObject,owner:Long,chat:Long):List<Line> {
+ require(page.optJSONArray("items")!=null) { "Не удалось загрузить сообщения" }
+ return page.objectItems().map { message ->
+  require(!message.has("conversation_id") || message.optLong("conversation_id")==chat) { "Беседа изменилась" }
+  parseChatLine(message,owner)
+ }
 }

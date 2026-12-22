@@ -13,7 +13,23 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONObject
 
-class ApiFailure(val status: Int, message: String) : Exception(message)
+class ApiFailure(val status: Int, message: String, val retryAfter: Boolean = false, val retrySeconds: Long? = null) : Exception(message)
+
+// Retry once only on a transient read failure. Credential refresh, body writes,
+// upload and payment calls never pass through this helper.
+internal fun <T> readScreen(path:String,fetch:()->T):T {
+ if(!path.startsWith("/") || path.startsWith("/auth/"))return fetch()
+ try { return fetch() } catch(e:Exception) {
+  val temporary=when(e){
+   is ApiFailure -> !e.retryAfter && e.status in listOf(502,503,504)
+   is java.net.UnknownHostException,is java.net.SocketException,
+   is java.net.SocketTimeoutException,is java.io.EOFException -> true
+   else -> false
+  }
+  if(!temporary||Thread.currentThread().isInterrupted)throw e
+ }
+ return fetch()
+}
 class SocialnetApi(context: Context, internal val profile: String = "session") {
  @Volatile private var retired = false
  private fun requireActive() = check(!retired) { "Аккаунт изменился" }
@@ -130,7 +146,8 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
     428->"Примите актуальные условия в настройках аккаунта."
     else->"Не удалось выполнить запрос (код "+response.code+")"
     }
-    throw ApiFailure(response.code,message)
+    val hint = response.header("Retry-After")
+    throw ApiFailure(response.code, message, hint != null, hint?.trim()?.toLongOrNull())
    }
    return json
   }
@@ -173,7 +190,8 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
  private fun refresh(){try{token=raw("/auth/refresh",JSONObject()).getString("access_token")}catch(e:ApiFailure){if(e.status==401){token="";saveCookie("")};throw e}}
  suspend fun request(path:String,body:JSONObject?=null,allowOffline:Boolean=true):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   requireActive()
-  fun fetch():JSONObject{if(token.isEmpty())refresh();return try{raw(path,body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,body)}}
+  fun load():JSONObject = if(body==null&&allowOffline)readScreen(path){raw(path)} else raw(path,body)
+  fun fetch():JSONObject{if(token.isEmpty())refresh();return try{load()}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();load()}}
   if(body==null&&allowOffline)JSONObject(String(cachedRead("api:$path"){fetch().toString().toByteArray()},Charsets.UTF_8)) else fetch()
  }}
  internal suspend fun updateLyrics(path: String, text: String): JSONObject {
@@ -228,6 +246,16 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
   if(token.isEmpty())refresh()
   val body=attachmentForm(path,name,bytes.toRequestBody(mime.toMediaType()),purpose)
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
+ }}
+ internal suspend fun extractAssistantFile(owner:Long, bytes:ByteArray):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+  requireActive()
+  require(owner>0 && bytes.size in 1..12*1024*1024)
+  if(token.isEmpty())refresh()
+  val current=try{raw("/users/me")}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw("/users/me")}
+  check(current.getLong("id")==owner)
+  val body=MultipartBody.Builder().setType(MultipartBody.FORM)
+   .addFormDataPart("file","source",bytes.toRequestBody("application/octet-stream".toMediaType())).build()
+  raw("/ai/extract",upload=body)
  }}
  internal suspend fun uploadAttachment(path:String,name:String,mime:String,size:Long,write:(java.io.OutputStream)->Unit):JSONObject=withContext(Dispatchers.IO){lock.withLock{
   require(path in setOf("/media","/documents","/video-messages","/voice"))

@@ -29,6 +29,7 @@ func TestComposeClip(t *testing.T) {
 	for _, mix := range []ClipMix{
 		{Layout: "soundtrack", Music: music, Start: .2, End: 1.2, MusicStart: .3},
 		{Layout: "duet", Second: other, End: 1},
+		{Layout: "mirror", End: 1}, {Layout: "portrait", End: 1}, {Layout: "mono", End: 1},
 		{Layout: "reaction", Second: other, Music: music, End: 1},
 	} {
 		t.Run(mix.Layout, func(t *testing.T) {
@@ -39,6 +40,9 @@ func TestComposeClip(t *testing.T) {
 			result, err := ProbeFile(t.Context(), output)
 			if err != nil || result.Video() == nil || result.Audio() == nil || result.Seconds < .8 || result.Seconds > 1.3 {
 				t.Fatalf("clip %+v %v", result, err)
+			}
+			if mix.Layout == "portrait" && (result.Video().Width != 720 || result.Video().Height != 1280) {
+				t.Fatal("wrong crop")
 			}
 		})
 	}

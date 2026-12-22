@@ -151,6 +151,7 @@ const anna = await newUser("anna");
     await p.getByRole("button", { name: "Моя музыка", exact: true }).click();
   await p.getByRole("button", { name: "Добавить в плейлист: Проверка музыки", exact: true }).first().click();
     await p.getByRole("button", { name: "Мой тестовый плейлист", exact: true }).click();
+    await p.locator("summary.music-tab").click();
     await p.getByRole("button", { name: "Плейлисты", exact: true }).click();
     await p.locator('.playlist-card').filter({ hasText: "Мой тестовый плейлист" }).click();
     await p.locator('.tracks').getByText("Проверка музыки", { exact: true }).waitFor();
@@ -158,7 +159,7 @@ const anna = await newUser("anna");
     await p.getByRole("heading", { name: "Результаты поиска" }).waitFor();
     await p.locator('.tracks').getByText("Проверка музыки", { exact: true }).waitFor();
     await p.getByRole("button", { name: "Главная", exact: true }).click();
-    await p.getByRole("button", { name: "☷ Настроить", exact: true }).click();
+    await p.locator(".music-mix").getByRole("button", { name: "Настроить", exact: true }).click();
     await p.getByLabel("Мой тестовый плейлист", { exact: true }).check();
     await p.getByRole("button", { name: "По списку", exact: true }).click();
     await p.getByRole("button", { name: "Применить", exact: true }).click();
@@ -816,7 +817,7 @@ await anna.page.getByRole("tab", { name: "Пользователи" }).click();
 await anna.page.getByPlaceholder(/id, почта/).fill("bob");
 await anna.page.getByRole("button", { name: "Найти" }).click();
 await anna.page.getByRole("link", { name: "Борис" }).click();
-await anna.page.getByText("Журнал безопасности").waitFor();
+await anna.page.getByRole("heading",{name:"Журнал безопасности",exact:true}).waitFor();
 await anna.page.locator(".admin-card").getByText(/Текущий пароль посмотреть нельзя/).waitFor();
 await anna.page.getByRole("button", { name: "Отправить ссылку для сброса пароля" }).click();
 await anna.page.getByText(/Письмо со ссылкой отправлено/).waitFor();
@@ -1028,8 +1029,9 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await p.getByRole('heading', {name:'Пока ничего не нашлось', exact:true}).waitFor();
   assert.equal(await p.locator('.help-question').count(),0);
   await p.goto(base+'/legal-info');
-  await p.locator('.info-links a').first().waitFor();
-  for(const a of await p.locator('.info-links a').all()) {
+  await p.locator('.sg-list a').first().waitFor();
+  assert.equal(await p.locator('.sg-list a').count(),5);
+  for(const a of await p.locator('.sg-list a').all()) {
     const response=await p.request.get(new URL(await a.getAttribute('href'),base).href);
     assert.equal(response.status(),200,'legal document link');
   }

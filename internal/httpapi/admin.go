@@ -55,6 +55,14 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	// Viewing a basic user card does not grant access to network metadata.
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !viewerFrom(r.Context()).Can("security.read") {
+		for i := range card.Events {
+			card.Events[i].IP = nil
+			card.Events[i].UserAgent = ""
+		}
+	}
 	writeJSON(w, http.StatusOK, card)
 }
 

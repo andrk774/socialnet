@@ -29,7 +29,7 @@ android {
  sourceSets.getByName("test").resources.srcDir(rootProject.file("../testdata"))
  compileSdk { version = release(37) { minorApiLevel = 1 } }
  buildToolsVersion = "36.0.0"
- defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("38").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.23").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
+ defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("39").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.24").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
  buildFeatures { compose = true; buildConfig = true }
  defaultConfig { manifestPlaceholders["musicLinkHost"] = URI(serverUrl ?: "https://social.mangoecosystem.ru/").host }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -55,6 +55,7 @@ dependencies {
  implementation("androidx.camera:camera-video:1.4.2")
  implementation("androidx.exifinterface:exifinterface:1.3.7")
  implementation("com.google.mlkit:face-detection:16.1.7")
+ implementation("com.google.mlkit:image-labeling:17.0.9")
  implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
  implementation("com.google.zxing:core:3.5.3")
  implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
@@ -91,5 +92,13 @@ if (providers.gradleProperty("socialnetStartupTests").orNull == "true") {
   testImplementation("androidx.compose.ui:ui-test-junit4:1.10.6")
   debugImplementation("androidx.compose.ui:ui-test-manifest:1.10.6")
   testImplementation("androidx.work:work-testing:2.10.1")
+ }
+}
+
+// Optional official Compose reports use the same Kotlin compiler as the app.
+if (providers.gradleProperty("mangoComposeMetrics").orNull == "true") {
+ composeCompiler {
+  reportsDestination.set(layout.buildDirectory.dir("compose/reports"))
+  metricsDestination.set(layout.buildDirectory.dir("compose/metrics"))
  }
 }

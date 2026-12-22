@@ -1,5 +1,6 @@
 // socialnet's own preset format. Third-party mask.json packages are not compatible.
-export const maskKinds = ['glasses', 'cat', 'crown', 'hearts'];
+import { maskCatalog } from "./mask-art.js";
+export const maskKinds = maskCatalog.map(([id]) => id);
 export function parseMaskPreset(text) {
     if (text.length > 16384)
         throw new Error('Файл настроек слишком большой (максимум 16 КБ).');

@@ -229,14 +229,20 @@ private val record=Color(0xFFFF484F)
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
             var lastFocus:CameraPoint?=null
             var lastTime=0L
+            var previousFaces = emptyList<StoryFace>()
+            var lastFrame = 0L
             while(isActive){
                 val snap=view.bitmap
                 if(snap!=null)try{
                     val scale=min(1f,560f/max(snap.width,snap.height))
                     val small=Bitmap.createScaledBitmap(snap,max(1,(snap.width*scale).roundToInt()),max(1,(snap.height*scale).roundToInt()),true)
                     if(small!==snap)snap.recycle()
-                    val result=processor.process(small,latest,false)
-                    small.recycle()
+                    val raw=try { processor.process(small,latest,false) } finally { small.recycle() }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val result = if (now-lastFrame <= 350 && decor.value.hasFaceLayer)
+                        raw.copy(faces=steadyMasks(previousFaces,raw.faces)) else raw
+                    previousFaces=result.faces
+                    lastFrame=now
                     frame=result
                     val face=result.faces.maxByOrNull{it.width}
                     if(face!=null && manual==null){
@@ -250,7 +256,7 @@ private val record=Color(0xFFFF484F)
                         }
                     }
                 }catch(e:CancellationException){throw e}catch(_:Exception){frame=null}
-                delay(if(video)260L else if(tuning.processed)55L else 145L)
+                delay(if(video)260L else if(tuning.processed || decor.value.hasFaceLayer)55L else 145L)
             }
         }
     }

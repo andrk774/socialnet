@@ -179,8 +179,9 @@ export function Empty({ children }) {
     return h("p", { class: "empty" }, children);
 }
 export function Loading() {
-    return h("p", { class: "loading sn-page-loading", "aria-live": "polite" },
-        h(Loader, { style: activeAnimations(useMe()).page_loader }),
+    const style = activeAnimations(useMe()).page_loader;
+    return h("p", { class: "loading sn-page-loading" + (style === "off" ? "" : " mu-skeleton"), role: "status", "aria-live": "polite" },
+        h(Loader, { style: style }),
         tr("Загрузка…"));
 }
 export const duration = (s) => {

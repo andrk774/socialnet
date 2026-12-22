@@ -338,6 +338,26 @@ export function FinanceTab() {
             setBusy("");
         }
     }
+    const pendingOrders = (report?.orders || []).filter(item => item.status === "pending" && item.provider_id);
+    async function comparePending() {
+        if (lock.current || !pendingOrders.length)
+            return;
+        lock.current = true;
+        setBusy("compare");
+        resetFeedback();
+        try {
+            const ids = pendingOrders.slice(0, 10).map(item => item.id);
+            const counts = await post(endpoint + "/compare", { ids });
+            setNote(`Сверено с ЮKassa на этой странице · ${ids.length}. Оплачено · ${counts.paid}. Ожидают · ${counts.pending}. Отменено · ${counts.canceled}. Расхождения · ${counts.mismatch}. Уже изменены · ${counts.changed}. Нет ответа · ${counts.unknown}. Балансы не менялись.`);
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            lock.current = false;
+            setBusy("");
+        }
+    }
     async function change(item, action, confirmID = "") {
         if (lock.current || !report)
             return;
@@ -385,6 +405,7 @@ export function FinanceTab() {
                             setFilters({ ...filters, page: 1 });
                         } }, periods.map(([n, label]) => h("option", { value: n, key: n }, label)))),
                 h("button", { type: "button", class: "ghost", disabled: !ready || !!busy, onClick: () => { resetFeedback(); setRevision(n => n + 1); } }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C"),
+                pendingOrders.length > 0 && h("button", { type: "button", class: "ghost", disabled: !!busy, onClick: comparePending, title: "\u0421\u0440\u0430\u0432\u043D\u0438\u0442\u044C \u043F\u0435\u0440\u0432\u044B\u0435 10 \u043E\u0436\u0438\u0434\u0430\u044E\u0449\u0438\u0445 \u0437\u0430\u043A\u0430\u0437\u043E\u0432 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \u0441 \u042EKassa \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0431\u0430\u043B\u0430\u043D\u0441\u043E\u0432" }, busy === "compare" ? "Сверяем…" : "Сверить с ЮKassa · " + Math.min(10, pendingOrders.length)),
                 h("button", { type: "button", class: "ghost", disabled: !report || !!busy, onClick: () => window.print() }, "\u041F\u0435\u0447\u0430\u0442\u044C / PDF"))),
         !ready && h(Loading, null),
         ready && h(ErrorLine, { error: result.error }),

@@ -20,6 +20,10 @@ const maxVideoBytes = 1 << 30 // 1 ГБ
 // handleUploadVideo: POST /api/v1/videos (multipart: file, title, description).
 // Быстрая проверка — сразу, перекодирование — в фоне. Ответ 202, статус processing.
 func (s *Server) handleUploadVideo(w http.ResponseWriter, r *http.Request) {
+	s.receiveVideo(w, r, false)
+}
+
+func (s *Server) receiveVideo(w http.ResponseWriter, r *http.Request, storyOnly bool) {
 	if !av.Available() {
 		writeError(w, http.StatusServiceUnavailable, "media_disabled", "media processing is not available on this server")
 		return
@@ -29,7 +33,11 @@ func (s *Server) handleUploadVideo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many uploads, slow down")
 		return
 	}
-	up, ok := s.receiveUpload(w, r, maxVideoBytes)
+	limit := int64(maxVideoBytes)
+	if storyOnly {
+		limit = 20 << 20
+	}
+	up, ok := s.receiveUpload(w, r, limit)
 	if !ok {
 		return
 	}
@@ -62,6 +70,10 @@ func (s *Server) handleUploadVideo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "bad_file", "resolution above 8K is not supported")
 		return
 	}
+	if storyOnly && (probe.Seconds < 1 || probe.Seconds > 31) {
+		writeError(w, http.StatusUnprocessableEntity, "bad_duration", "story recording must be 1 to 30 seconds")
+		return
+	}
 	if probe.Seconds < 1 || probe.Seconds > worker.MaxVideoSeconds {
 		writeError(w, http.StatusUnprocessableEntity, "bad_duration", "video must be 1 second to 30 minutes long")
 		return
@@ -87,8 +99,8 @@ func (s *Server) handleUploadVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	settings, settingsErr := s.loadAI(r.Context())
-	autoCaptions := settingsErr == nil && captionProviderReady(settings) && (settings.AllowUsers || viewerFrom(r.Context()).Can("system.manage")) && up.Fields["auto_captions"] != "false"
-	if err := s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, Title: title, Description: desc, AutoCaptions: autoCaptions,
+	autoCaptions := !storyOnly && settingsErr == nil && captionProviderReady(settings) && (settings.AllowUsers || viewerFrom(r.Context()).Can("system.manage")) && up.Fields["auto_captions"] != "false"
+	if err := s.store.CreateVideo(r.Context(), store.NewVideo{StoryOnly: storyOnly, ID: id, Title: title, Description: desc, AutoCaptions: autoCaptions,
 		OwnerID: me, SourceSHA: up.SHA, Format: probe.Format}); err != nil {
 		_ = os.Remove(src)
 		s.internalError(w, r, err)

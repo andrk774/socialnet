@@ -188,7 +188,7 @@ func (s *Store) AdminUserCard(ctx context.Context, id int64) (*AdminUserCard, er
 		  (SELECT count(*) FROM reports WHERE reporter_id = $1),
 		  COALESCE((SELECT balance FROM accounts WHERE kind = 'user' AND owner_id = $1), 0),
 		  COALESCE((SELECT amount FROM wallet_debts WHERE user_id = $1), 0),
-		  (SELECT max(created_at) FROM security_events WHERE user_id = $1 AND type = 'login')`, id).
+		  (SELECT max(created_at) FROM security_events WHERE user_id = $1 AND cleared_at IS NULL AND type IN ('login','login_new_device','login_oidc','login_mobile'))`, id).
 		Scan(&c.TwoFactor, &c.Sessions, &c.Posts, &c.Comments, &c.Friends, &c.ReportsAgainst, &c.ReportsFiled,
 			&c.Balance, &c.Debt, &c.LastLoginAt)
 	if err != nil {

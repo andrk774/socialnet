@@ -1,33 +1,49 @@
+import {LearnMedia} from "./learn-media.js";
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {get,put,post} from "./api.js";
 import {useLocale} from "./i18n.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
 
+import {Performance,lyricWord} from "./music-performance.js";
 type Cue={ms:number;line:string};
 type Lyrics={text:string;can_edit:boolean;lookup_status?:string;source?:string;cues?:Cue[]};
 
 function TimedLines({cues,elapsed,seek}:{cues:Cue[];elapsed:number;seek:(seconds:number)=>void}) {
  const ref=useRef<HTMLDivElement>(null);
  const [follow,setFollow]=useState(true);
+ const [karaoke,toggle]=useState(false),[offset,shift]=useState(0);
  const en=useLocale()==="en";
  let active=-1;
- for(let i=0;i<cues.length&&cues[i].ms<=elapsed*1000;i++)active=i;
+ for(let i=0;i<cues.length&&cues[i].ms<=elapsed*1000+(karaoke?offset:0);i++)active=i;
  useEffect(()=>{
   const list=ref.current;
   if(!list||!follow||active<0)return;
   const row=list.children[active] as HTMLElement;
   if(row)list.scrollTop=row.offsetTop-(list.clientHeight-row.clientHeight)/2;
- },[active,follow,cues]);
+ },[active,follow,cues,karaoke]);
+ const current=cues[active],next=cues[active+1];
  return <>
-  <div class="lyrics-timed" ref={ref} onWheel={()=>setFollow(false)} onTouchMove={()=>setFollow(false)}
+  <button type="button" class="ghost" aria-pressed={karaoke} onClick={()=>{toggle(!karaoke);setFollow(true)}}>{en?"Karaoke":"Караоке"}</button>
+  {karaoke?<section class="karaoke-stage" style={{padding:"1rem",marginBlock:".75rem",background:"#132a31",color:"white",textAlign:"center",borderRadius:"16px",overflowWrap:"anywhere"}}>
+   <small>{en?"Sing along with the original recording":"Пойте вместе с оригинальной записью"}</small>
+   <p style={{fontSize:"clamp(22px,4vw,34px)",fontWeight:700,lineHeight:1.3,color:"#7af1cd"}}>{current?.line?lyricWord(current.line,(elapsed*1000+offset-current.ms)/Math.max(1,(next?.ms??current.ms+4000)-current.ms)):"♫"}</p>
+   <Performance en={en}/>
+   {current&&next&&<progress style={{width:"100%"}} aria-label={en?"Line progress":"Время строки"} max={Math.max(1,next.ms-current.ms)} value={Math.max(0,elapsed*1000+offset-current.ms)}/>}
+   {next&&<p style={{fontSize:"1.12rem"}}>{next.line||"♫"} · {Math.ceil((next.ms-offset)/1000-elapsed)} {en?"s":"с"}</p>}
+   <div class="row">
+    <button type="button" class="ghost" disabled={active<0} onClick={()=>seek(Math.max(0,(current.ms-offset)/1000))}>{en?"Repeat line":"Повторить строку"}</button>
+    <button type="button" class="ghost" disabled={!next} onClick={()=>seek(Math.max(0,(next.ms-offset)/1000))}>{en?"Next":"Дальше"}</button>
+   </div>
+   <label style={{color:"white"}}>{en?"Lyrics advance":"Опережение текста"} · {offset} {en?"ms":"мс"}<input type="range" min="-2000" max="2000" step="100" value={offset} onInput={e=>shift(+e.currentTarget.value)}/></label>
+  </section>:<div class="lyrics-timed" ref={ref} onWheel={()=>setFollow(false)} onTouchMove={()=>setFollow(false)}
    onKeyDown={e=>{if(["ArrowUp","ArrowDown","PageUp","PageDown","Tab"].includes(e.key))setFollow(false);}}>
    {cues.map((cue,i)=>cue.line?
     <button key={cue.ms} type="button" aria-current={i===active?"true":undefined}
      onClick={()=>{seek(cue.ms/1000);setFollow(true);}}>{cue.line}</button>:
     <div key={cue.ms} aria-hidden="true" class="lyrics-pause"/>)}
-  </div>
-  {!follow&&<button class="ghost" onClick={()=>setFollow(true)}>{en?"Follow lyrics":"Следить за текстом"}</button>}
+  </div>}
+  {!karaoke&&!follow&&<button class="ghost" onClick={()=>setFollow(true)}>{en?"Follow lyrics":"Следить за текстом"}</button>}
  </>;
 }
 
@@ -55,6 +71,8 @@ export function MusicLyrics({id,title,artist,elapsed,seek}:{id:string;title:stri
     <button class="primary" disabled={busy}>{busy?t("Сохраняем…","Saving…"):t("Сохранить текст","Save lyrics")}</button>
     <button type="button" class="ghost" disabled={busy} onClick={()=>setEditing(false)}>{t("Отмена","Cancel")}</button>
    </form>:<>
+    {(song.text||song.cues?.length)&&<LearnMedia key={id} source="песне" seek={seek}
+      lines={song.cues?.length?song.cues.map(c=>({from:c.ms/1000,text:c.line})):song.text.split("\n").map(text=>({text}))}/>}
     {song.text&&<LyricsTranslation key={song.text} text={song.cues?.length?song.cues.map(c=>c.line).join("\n"):song.text}/>}
     {song.cues?.length?<TimedLines cues={song.cues} elapsed={elapsed} seek={seek}/>:
      song.text?<div class="music-lyrics-text">{song.text}</div>:<p>{status[song.lookup_status||""]||t("Текст этой песни пока не добавлен.","No lyrics added yet.")}</p>}

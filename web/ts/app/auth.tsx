@@ -142,7 +142,7 @@ export function RegistrationForm({onSubmit, busy, error}: {
 }
 
 export function AuthPage() {
-  useLocale();
+  const en=useLocale()==="en";
   const design=useNetwork();
   const feedback = useFieldFeedback();
   const [identity,setIdentity]=useState<{local:boolean;providers:{id:string;label:string;url:string}[]}|null>(null);
@@ -185,9 +185,24 @@ export function AuthPage() {
     <main class="sn-entry" id="main" tabIndex={-1}>
       <header class="sn-entry-bar">
         <a class="sn-wordmark" href="/"><span class="sn-logo" aria-hidden="true">{design.mark}</span>{brand}</a>
-        <LanguagePicker/>
+        <div class="sn-start-tools">
+          <a class="sn-help" href="/help">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.3c-1 .8-2 1.2-2 2.6M12 17h.01"/>
+            </svg>
+            <span>{tr("Помощь")}</span>
+          </a>
+          <LanguagePicker/>
+        </div>
       </header>
       <div class="sn-entry-stage">
+        <aside class="sn-intro" aria-label={en?"About "+brand:"О "+brand}>
+          <div class="sn-intro-text">
+            <p class="sn-intro-title">{en?"Stay close":"Ближе к тем,"}<br/><span>{en?"to your people":"кто вам дорог"}</span></p>
+            <p class="sn-intro-copy">{en?"Share photos, chat with friends and listen to music together.":"Делитесь фотографиями, общайтесь с друзьями и слушайте музыку вместе."}</p>
+          </div>
+          <img class="sn-intro-art" src="/static/entry-art.svg" alt="" width="560" height="316"/>
+        </aside>
         <section key={mfa?"mfa":qr?"qr":mode} class={"sn-access" + (registering ? " sn-signup" : "")} aria-busy={busy}>
           {!qr && <div class="sn-title">
             <span class="sn-logo" aria-hidden="true">{design.mark}</span>
@@ -196,7 +211,7 @@ export function AuthPage() {
           </div>}
           {!identity && <div class="auth-pending" role="status" aria-live="polite"><span class="auth-loading-mark" aria-hidden="true"/><p>{tr(error ? "Не удалось загрузить способы входа." : "Готовим вход в SocialNet…")}</p><ErrorLine error={error}/>{error && <button class="ghost" onClick={()=>location.reload()}>{tr("Повторить")}</button>}</div>}
           {identity?.local && <>
-            {qr ? <QRLoginBox onCancel={() => changeView("login")}/> : registering ? (
+            {qr ? <QRLoginBox brand={brand} mark={design.mark} onRegister={() => changeView("register")} onCancel={() => changeView("login")}/> : registering ? (
               <RegistrationForm onSubmit={submit} busy={busy} error={error} />
             ) : <form class="auth-form" noValidate onInput={feedback.edit} onSubmit={e => {
               e.preventDefault();
@@ -211,6 +226,8 @@ export function AuthPage() {
                     <FieldIcon name="mail">
                       <input {...field("email")} {...feedback.attrs("identifier")} name="identifier" autoComplete="username" autoCapitalize="none"
                         placeholder="name@example.com" spellcheck={false} required />
+                      <svg class="sn-login-person" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        aria-hidden="true" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d={fieldIcons.person}/></svg>
                     </FieldIcon>
                     {feedback.note("identifier")}
                   </label>
@@ -227,7 +244,7 @@ export function AuthPage() {
             </form>}
             {mfa ? <button class="sn-alt" disabled={busy} onClick={()=>changeView("login")}>{tr("Назад")}</button>
               : registering ? <p class="sn-return">{tr("Уже есть аккаунт?")} <button class="link" disabled={busy} onClick={()=>changeView("login")}>{tr("Войти")}</button></p>
-              : <button class="sn-alt" disabled={busy} onClick={()=>changeView("register")}>{tr("Создать аккаунт")}</button>}
+              : !qr && <button class="sn-alt" disabled={busy} onClick={()=>changeView("register")}>{tr("Создать аккаунт")}</button>}
           </>}
           {identity && !mfa && !qr && <>
             {identity.local && (!registering || identity.providers.length>0) && <div class="sn-or">{tr(registering?"Или зарегистрируйтесь через":"Или войдите через")}</div>}
@@ -237,13 +254,12 @@ export function AuthPage() {
               {tr("QR-код")}
             </button>}
             {identity.providers.map(p=><a key={p.id} class="sn-alt" data-external href={p.url} aria-label={p.label}>
-              {p.id==="mango" ? <><span class="sn-mango" aria-hidden="true">M</span>Mango ID</> : p.label}
+              {p.id==="mango" ? <><span class="sn-mango" aria-hidden="true" />Mango ID</> : p.label}
             </a>)}
             </div>
           </>}
           {!registering && !qr && !mfa && <p class="sn-terms">{tr("Нажимая «Войти», вы принимаете")} <a href="/legal/terms">{tr("пользовательское соглашение")}</a> {tr("и")} <a href="/legal/privacy">{tr("политику конфиденциальности")}</a></p>}
         </section>
-        <a class="sn-help" href="/help">{tr("Помощь")}</a>
       </div>
     </main>
   );

@@ -8,6 +8,25 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONObject
+
+private val lineBreaks = Regex("[\\r\\n\\t\\u2028\\u2029]+")
+
+private fun JSONObject.trackLabel(key: String): String? {
+    val text = (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (lineBreaks.containsMatchIn(text)) lineBreaks.replace(text, " ") else text
+}
+
+/** SystemUI may read either the track tags or the display fields of the platform session. */
+internal fun playbackMetadata(track: JSONObject): MediaMetadata.Builder {
+    val title = track.trackLabel("title") ?: "Без названия"
+    val artist = track.trackLabel("artist")
+    return MediaMetadata.Builder()
+        .setTitle(title).setDisplayTitle(title)
+        .setArtist(artist).setSubtitle(artist)
+        .setIsPlayable(true).setIsBrowsable(false)
+        .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+}
 
 /** Exposes the existing queue/crossfade as one logical Media3 player to every controller. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -30,10 +49,7 @@ internal class MusicSessionPlayer(private val music: MusicSession) : SimpleBaseP
             val id = track.optString("id")
             val occurrence = occurrences.getOrDefault(id, 0)
             occurrences[id] = occurrence + 1
-            val metadata = MediaMetadata.Builder().setTitle(track.optString("title"))
-                .setArtist(track.optString("artist"))
-                .setIsPlayable(true).setIsBrowsable(false)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            val metadata = playbackMetadata(track)
             if (index == music.index) artwork?.let { metadata.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             val duration = if (index == music.index) music.duration.toLong()
                 else track.optLong("duration_sec", track.optLong("duration", 0)).coerceIn(0, 604800) * 1000

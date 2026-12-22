@@ -90,6 +90,13 @@ internal fun discoveryScore(id:String,seed:String):Long{var n=2166136261L;for(c 
    mode=it
    prefs.edit().putString("mix-mode-$user",it.name).apply()
   },onPlay={session.start(mix.shuffled(),0,source=context.getString(when(mode){MixMode.BLEND->R.string.player_personal_mix;MixMode.SAVED->R.string.player_saved_mix;MixMode.DISCOVER->R.string.library_discoveries}));onFull()})
+  if (session.radioActive || mix.size > 1) {
+   OutlinedButton(
+    enabled=session.radioActive || (!busy && error.isBlank()),
+    modifier=Modifier.fillMaxWidth(),
+    onClick={ if(session.radioActive) session.stopRadio() else { session.startRadio(mix); onFull() } }
+   ) { Text(if(session.radioActive) "Не добавлять новые треки" else "Непрерывный микс") }
+  }
   MusicShortcuts(api,mine,recent,session.downloads,onTracks,{selected=recentTitle to recent},onPlaylists,onDownloads)
  }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(horizontal=16.dp,vertical=12.dp)){

@@ -1,13 +1,13 @@
 import { tr, translate, useLocale } from "./i18n.js";
 // Вход по QR-коду: на новом устройстве — код и ожидание, на телефоне, где
 // вы уже вошли, — подтверждение с описанием устройства.
-import { h, Fragment } from "../vendor/preact/index.js";
+import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post, qrLoginPoll, qrLoginStart } from "./api.js";
 import { navigate, query } from "./router.js";
 import { ErrorLine, Loading } from "./ui.js";
-// QRLoginBox — на странице входа: код обновляется сам, пока его не подтвердят.
-export function QRLoginBox({ onCancel }) {
+// Refresh only on request, so a discarded code cannot start a new sign-in.
+export function QRLoginBox({ onCancel, onRegister, brand, mark }) {
     useLocale();
     const [start, setStart] = useState(null);
     const [left, setLeft] = useState(0);
@@ -28,12 +28,18 @@ export function QRLoginBox({ onCancel }) {
             const tick = async () => {
                 if (stop)
                     return;
-                setLeft(Math.max(0, Math.round((until - Date.now()) / 1000)));
+                setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+                if (Date.now() >= until) {
+                    setState("expired");
+                    return;
+                }
                 try {
                     if (await qrLoginPoll(s.id, s.poll_token))
                         return; // вошли: App переключится сам
                 }
                 catch (e) {
+                    if (stop)
+                        return;
                     if (e instanceof ApiError && e.code === "qr_rejected") {
                         setState("rejected");
                         return;
@@ -51,28 +57,34 @@ export function QRLoginBox({ onCancel }) {
                     timer = window.setTimeout(tick, 2000);
             };
             tick();
-        }, setError);
+        }, e => { if (!stop)
+            setError(e); });
         return () => { stop = true; clearTimeout(timer); };
     }, [round]);
     const src = start ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(start.qr_svg) : "";
-    return (h("section", { class: "qr-login", "aria-live": "polite" },
-        state === "wait" && !error && (start ? h("img", { class: "sn-code", src: src, width: 220, height: 220, alt: tr("QR-код для входа") }) : h(Loading, null)),
-        h("h1", null, tr("Вход по QR-коду")),
-        state === "wait" && !error && h(Fragment, null,
-            h("p", { class: "muted" }, tr("Наведите камеру телефона на QR-код")),
-            start && h("small", null, translate("auth.qrExpiry", { seconds: left })),
-            h("details", null,
-                h("summary", null, tr("Как войти по QR-коду")),
-                h("ol", null,
-                    h("li", null, tr("Откройте камеру телефона, где вы уже вошли в SocialNet.")),
-                    h("li", null, tr("Наведите на код и откройте ссылку.")),
-                    h("li", null, tr("Проверьте устройство и нажмите «Подтвердить вход»."))))),
-        state === "expired" && h("p", null, tr("Код устарел.")),
-        state === "rejected" && h("p", null, tr("Вход отклонён на телефоне.")),
-        h(ErrorLine, { error: error }),
-        h("div", { class: "row" },
-            (state !== "wait" || !!error) && h("button", { class: "primary", onClick: () => setRound(round + 1) }, tr("Новый код")),
-            h("button", { class: "ghost", onClick: onCancel }, tr("Войти другим способом")))));
+    const inactive = state !== "wait" || !!error;
+    return (h("section", { class: "qr-login" },
+        h("div", { class: "sn-qr-preview" },
+            start && h("img", { class: "sn-code", src: src, width: 246, height: 246, "aria-hidden": inactive, alt: tr("QR-код для входа") }),
+            inactive ? (h("button", { type: "button", class: "sn-qr-refresh", "aria-label": tr("Новый код"), title: tr("Новый код"), onClick: () => setRound(round + 1) },
+                h("svg", { viewBox: "0 0 24 24", width: "28", height: "28", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+                    h("path", { d: "M12 4a9 9 0 1 1-8.7 6M15 1l-3 3 3 3" })))) : start ? h("span", { class: "sn-qr-mark", "aria-hidden": "true" }, mark) : h(Loading, null)),
+        h("h1", null, translate("auth.screen.signInTo", { name: brand })),
+        h("p", { class: "muted" }, tr("Наведите камеру телефона на QR-код")),
+        h("details", null,
+            h("summary", null, tr("Как войти по QR-коду")),
+            h("ol", null,
+                h("li", null, tr("Откройте камеру телефона, где вы уже вошли в SocialNet.")),
+                h("li", null, tr("Наведите на код и откройте ссылку.")),
+                h("li", null, tr("Проверьте устройство и нажмите «Подтвердить вход».")))),
+        start && !inactive && h("small", { role: "timer" }, translate("auth.qrExpiry", { seconds: left })),
+        h("div", { role: "status", class: "sn-qr-status" },
+            state === "expired" && tr("Код устарел."),
+            state === "rejected" && tr("Вход отклонён на телефоне."),
+            h(ErrorLine, { error: error })),
+        h("div", { class: "sn-qr-actions" },
+            h("button", { type: "button", onClick: onCancel }, tr("Войти другим способом")),
+            h("button", { type: "button", onClick: onRegister }, tr("Создать аккаунт")))));
 }
 // describeUA — коротко: браузер и система, без разбора всех вариантов.
 export function describeUA(ua) {

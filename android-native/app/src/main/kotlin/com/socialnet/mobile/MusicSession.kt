@@ -35,6 +35,34 @@ class MusicSession private constructor(private val context:Context){
  var duration by mutableStateOf(0);private set
  var error by mutableStateOf("");private set
  private val shuffledPlayed=mutableSetOf<String>()
+ private var radioPool = emptyList<JSONObject>()
+ var radioActive by mutableStateOf(false)
+  private set
+ fun stopRadio() {
+  radioPool = emptyList()
+  radioActive = false
+ }
+ fun startRadio(pool: List<JSONObject>) {
+  val candidates = pool.distinctBy { it.optString("id") }.filter { it.optString("id").isNotBlank() }
+  val batch = radioBatch(candidates.shuffled(),emptyList(),{ it.optString("id") },{ it.optString("artist").lowercase().trim() })
+  if (batch.isEmpty()) return
+  shuffle=false; repeat=false; repeatAll=false
+  start(batch,0,source="Непрерывный микс")
+  radioPool=candidates
+  radioActive=true
+  extendRadio()
+ }
+ private fun extendRadio() {
+  if (!radioActive || queue.size-index>3) return
+  val batch = radioBatch(radioPool.shuffled(),queue,{ it.optString("id") },{ it.optString("artist").lowercase().trim() })
+  if (batch.isEmpty()) { stopRadio();return }
+  val trim=(index-40).coerceAtLeast(0)
+  queue=queue.drop(trim)+batch
+  index-=trim
+  shuffledPlayed.clear()
+  persistQueue(true)
+  changed?.invoke()
+ }
  private var selectionEpoch=0L
  private var pendingSeek=0
  private var startPaused=false
@@ -57,7 +85,7 @@ class MusicSession private constructor(private val context:Context){
  }
  private var lastPersist=0L
  var shuffle by mutableStateOf(false)
- fun changeShuffle(value:Boolean){shuffle=value;shuffledPlayed.clear();current?.optString("id")?.let{shuffledPlayed.add(it)};cancelIncoming();persistQueue(true);changed?.invoke()}
+ fun changeShuffle(value:Boolean){stopRadio();shuffle=value;shuffledPlayed.clear();current?.optString("id")?.let{shuffledPlayed.add(it)};cancelIncoming();persistQueue(true);changed?.invoke()}
  private fun persistQueue(force:Boolean=false){
   val owner=offline?.owner?:return
   val now=android.os.SystemClock.elapsedRealtime();if(!force&&now-lastPersist<5000)return;lastPersist=now
@@ -91,7 +119,7 @@ class MusicSession private constructor(private val context:Context){
  var repeat by mutableStateOf(false)
  var repeatAll by mutableStateOf(false);private set
  fun cycleRepeat(){setRepeatMode(when{repeat->Player.REPEAT_MODE_OFF;repeatAll->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_ALL})}
- internal fun setRepeatMode(mode:Int){repeat=mode==Player.REPEAT_MODE_ONE;repeatAll=mode==Player.REPEAT_MODE_ALL;cancelIncoming();persistQueue(true);changed?.invoke()}
+ internal fun setRepeatMode(mode:Int){stopRadio();repeat=mode==Player.REPEAT_MODE_ONE;repeatAll=mode==Player.REPEAT_MODE_ALL;cancelIncoming();persistQueue(true);changed?.invoke()}
  var volume by mutableStateOf(1f);private set
  private val prefs=context.getSharedPreferences("music-player",Context.MODE_PRIVATE)
  var eqRequested by mutableStateOf(prefs.getBoolean("eq-enabled",false));private set
@@ -108,8 +136,8 @@ class MusicSession private constructor(private val context:Context){
  val saved get()=current?.let{savedOverrides[it.optString("id")]?:it.optBoolean("in_my_music",true)}?:false
  fun toggleSaved(){val track=current?:return;if(saving)return;val id=track.getString("id");val wasSaved=saved;saving=true;scope.launch{try{if(wasSaved)api.update("/tracks/$id/my-music",JSONObject(),"DELETE")else api.request("/tracks/$id/my-music",JSONObject());savedOverrides=savedOverrides+(id to !wasSaved)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось изменить медиатеку"}finally{saving=false}}}
  var analysisEnabled by mutableStateOf(prefs.getBoolean("analysis-enabled",false));private set
- var animationStyle by mutableStateOf(prefs.getString("animation-style","line")?.takeIf{it in listOf("line","wave","spectrum","glow","gradient","pulse")}?:"wave");private set
- fun changeAnimationStyle(value:String){if(value !in listOf("line","wave","spectrum","glow","gradient","pulse"))return;animationStyle=value;prefs.edit().putString("animation-style",value).apply();changeSpectrumMode(value=="spectrum")}
+ var animationStyle by mutableStateOf(playerStyle(prefs.getString("animation-style",null)));private set
+ fun changeAnimationStyle(value:String){if(value !in playerStyles)return;animationStyle=value;prefs.edit().putString("animation-style",value).apply();changeSpectrumMode(value=="spectrum")}
  var spectrumMode by mutableStateOf(prefs.getBoolean("spectrum-mode",false));private set
  var waveAmplitude by mutableStateOf(prefs.getFloat("wave-amplitude",1f).coerceIn(0f,2f));private set
  var waveFrequency by mutableStateOf(prefs.getFloat("wave-frequency",1f).coerceIn(.5f,3f));private set
@@ -210,7 +238,7 @@ class MusicSession private constructor(private val context:Context){
  fun changeWifiDownloads(value:Boolean)=downloadAction{it.setWifiOnly(value)}
  private var fragmentEnd=0
  fun openShared(track:JSONObject,clip:Pair<Int,Int>?=null){
-  selectionEpoch++;releasePlayer();job?.cancel();queueTitle=context.getString(R.string.player_shared_track);queue=listOf(track);index=0;elapsed=(clip?.first?:0)*1000;pendingSeek=elapsed;fragmentEnd=(clip?.second?:0)*1000;duration=track.optInt("duration_sec")*1000
+  stopRadio();selectionEpoch++;releasePlayer();job?.cancel();queueTitle=context.getString(R.string.player_shared_track);queue=listOf(track);index=0;elapsed=(clip?.first?:0)*1000;pendingSeek=elapsed;fragmentEnd=(clip?.second?:0)*1000;duration=track.optInt("duration_sec")*1000
   startPaused=true;playRequested=false;loading=false;error="";playbackFailure=null;shuffle=false;repeat=false;repeatAll=false
   persistQueue(true);changed?.invoke()
  }
@@ -242,18 +270,19 @@ class MusicSession private constructor(private val context:Context){
  }
  fun start(list:List<JSONObject>,position:Int,preserveHistory:Boolean=false,source:String=if(list===queue)queueTitle else "",resumeMs:Int=0,autoplay:Boolean=true){
   if(position !in list.indices)return
+  if(list !== queue) stopRadio()
   fragmentEnd=0;selectionEpoch++;pendingSeek=resumeMs.coerceAtLeast(0);startPaused=!autoplay;authorizationRetried=false
   if(!preserveHistory)shuffledPlayed.clear()
   shuffledPlayed.add(list[position].optString("id"));job?.cancel();releasePlayer()
   queueTitle=source.trim().take(180);queue=list.toList();index=position;loading=true;playRequested=autoplay;playbackFailure=null
-  error="";elapsed=pendingSeek;duration=0;persistQueue(true);changed?.invoke()
+  error="";elapsed=pendingSeek;duration=0;extendRadio();persistQueue(true);changed?.invoke()
   if(hosted)load()else service("load")
  }
  internal fun useTrackMix(seed:JSONObject,mix:List<JSONObject>){
   if(current!==seed||mix.firstOrNull()!==seed||mix.size<2)return
   cancelIncoming()
   queueTitle=context.getString(R.string.player_seed_mix,seed.optString("title")).take(180)
-  queue=mix;index=0;shuffledPlayed.clear();shuffledPlayed.add(seed.optString("id"))
+  stopRadio();queue=mix;index=0;shuffledPlayed.clear();shuffledPlayed.add(seed.optString("id"))
   persistQueue(true);changed?.invoke()
  }
  internal fun load(){
@@ -361,17 +390,20 @@ class MusicSession private constructor(private val context:Context){
   return candidates.randomOrNull()?:-1
  }
  fun next(){if(!transport.send(Player.COMMAND_SEEK_TO_NEXT){it.seekToNext()})nextPlayback()}
- internal fun nextPlayback(){val n=if(incomingIndex>=0)incomingIndex else nextIndex();if(n>=0)start(queue,n,true)else pausePlayback()}
+ internal fun nextPlayback(){val n=if(incomingIndex>=0)incomingIndex else nextIndex();if(n>=0)start(queue,n,true,autoplay=playRequested)else pausePlayback()}
  fun enqueue(track:JSONObject,next:Boolean=false){if(queue.isEmpty()){start(listOf(track),0);return};cancelIncoming();val list=queue.toMutableList();list.add(if(next)index+1 else list.size,track);queue=list;persistQueue(true);changed?.invoke()}
  fun moveTrack(from:Int,to:Int){if(from !in queue.indices||to !in queue.indices||from==to)return;cancelIncoming();val list=queue.toMutableList();list.add(to,list.removeAt(from));index=movedPlaybackIndex(index,from,to);queue=list;persistQueue(true);changed?.invoke()}
- fun removeTrack(at:Int){if(at !in queue.indices)return;val list=queue.toMutableList();list.removeAt(at);if(list.isEmpty()){close();return};if(at==index){start(list,at.coerceAtMost(list.lastIndex),source=queueTitle);return};cancelIncoming();if(at<index)index--;queue=list;persistQueue(true);changed?.invoke()}
+ fun removeTrack(at:Int){if(at !in queue.indices)return;stopRadio();val list=queue.toMutableList();list.removeAt(at);if(list.isEmpty()){close();return};if(at==index){start(list,at.coerceAtMost(list.lastIndex),source=queueTitle,autoplay=playRequested);return};cancelIncoming();if(at<index)index--;queue=list;persistQueue(true);changed?.invoke()}
  fun previous(){if(!transport.send(Player.COMMAND_SEEK_TO_PREVIOUS){it.seekToPrevious()})previousPlayback()}
- internal fun previousPlayback(){if(positionMs>3000)seekPlayback(index,0)else if(index>0)start(queue,index-1)}
+ internal fun previousPlayback(){if(positionMs>3000)seekPlayback(index,0)else if(index>0)start(queue,index-1,autoplay=playRequested)}
  fun seek(ms:Int){if(!transport.send(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM){it.seekTo(ms.toLong())})seekPlayback(index,ms.toLong())}
  internal fun seekPlayback(target:Int,ms:Long){
   if(target !in queue.indices)return
-  if(target!=index){val playAfterSeek=playRequested;start(queue,target);pendingSeek=ms.coerceIn(0,Int.MAX_VALUE.toLong()).toInt();if(!playAfterSeek)pausePlayback();return}
-  if(duration>0){analysis.stop();cancelIncoming();elapsed=ms.coerceIn(0,duration.toLong()).toInt();player?.seekTo(elapsed.toLong());if(player==null)pendingSeek=elapsed;persistQueue(true);syncAnalysis();changed?.invoke()}
+  if(target!=index){
+   start(queue,target,resumeMs=seekPosition(ms,0),autoplay=playRequested)
+   return
+  }
+  if(duration>0){analysis.stop();cancelIncoming();elapsed=seekPosition(ms,duration);player?.seekTo(elapsed.toLong());if(player==null)pendingSeek=elapsed;persistQueue(true);syncAnalysis();changed?.invoke()}
  }
  fun setLoudness(value:Float){volume=if(value.isFinite())value.coerceIn(0f,1f)else 1f;applyVolumes();changed?.invoke()}
  private fun applyVolumes(){player?.volume=volume*(1-fadeFraction);incoming?.volume=volume*fadeFraction}
@@ -455,7 +487,7 @@ class MusicSession private constructor(private val context:Context){
   old?.release();duration=p.duration.coerceIn(0,Int.MAX_VALUE.toLong()).toInt();elapsed=p.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
   loading=p.playbackState==Player.STATE_BUFFERING;playing=p.isPlaying
   current?.optString("id")?.let{shuffledPlayed.add(it)};persistQueue(true);p.volume=volume;attachEqualizer(p)
-  current?.let{cacheTrack(it)};syncAnalysis();changed?.invoke()
+  extendRadio();current?.let{cacheTrack(it)};syncAnalysis();changed?.invoke()
  }
  private fun cancelIncoming(){
   preload?.cancel();preload=null;val previous=incoming;incoming=null;previous?.release()
@@ -470,7 +502,7 @@ class MusicSession private constructor(private val context:Context){
   selectionEpoch++;elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
   if(preserveResume&&queue.isNotEmpty())persistQueue(true)
   job?.cancel();releasePlayer();loading=false;playRequested=false;playbackFailure=null
-  queueTitle="";queue=emptyList();duration=0;elapsed=0;sleepAt=0
+  stopRadio();queueTitle="";queue=emptyList();duration=0;elapsed=0;sleepAt=0
   if(!preserveResume)persistQueue(true)
   listenProgress=ListenProgress()
   changed?.invoke()
@@ -478,3 +510,7 @@ class MusicSession private constructor(private val context:Context){
  }
  fun logout(preserveResume:Boolean=false){ScreenLink.clear();if (TvSender.session() != null) TvSender.stop();close(preserveResume);MusicWidgetProvider.clear(context);transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
 }
+
+/** Media3 treats a seek to duration as ended, potentially advancing the queue. */
+internal fun seekPosition(ms:Long, duration:Int):Int =
+ ms.coerceIn(0, if(duration>0) duration-1L else Int.MAX_VALUE.toLong()).toInt()

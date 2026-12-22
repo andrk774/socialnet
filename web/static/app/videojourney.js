@@ -6,6 +6,8 @@ import { me } from "./session.js";
 import { Video } from "./posts.js";
 import { duration, ErrorLine, useLoad } from "./ui.js";
 import { reasonText } from "./feedprefs.js";
+import { autoChapters } from "./discoverytools.js";
+import { transcript } from "./videopanel.js";
 import { chapters } from "./videodiscussion.js";
 export function FollowSource({ item }) {
     const community = item.community, author = item.author;
@@ -47,8 +49,9 @@ export function FollowSource({ item }) {
         h("button", { type: "button", class: "chip", disabled: busy, onClick: () => void follow() }, community ? "Подписаться" : status === "request_received" ? "Принять заявку в друзья" : "Подписаться и добавить в друзья"),
         h(ErrorLine, { error: error }));
 }
-export function ChapterList({ text, video, player }) {
-    const list = chapters(text, video.length);
+export function ChapterList({ text, video, player, captions = "" }) {
+    const manual = chapters(text, video.length);
+    const list = manual.length ? manual : autoChapters(transcript(captions), video.length);
     const [time, setTime] = useState(0);
     useEffect(() => {
         const el = player();
@@ -62,7 +65,7 @@ export function ChapterList({ text, video, player }) {
     if (!list.length)
         return null;
     return h("nav", { class: "video-chapters", "aria-label": "\u0413\u043B\u0430\u0432\u044B \u0432\u0438\u0434\u0435\u043E" },
-        h("strong", null, "\u0413\u043B\u0430\u0432\u044B"),
+        h("strong", null, manual.length ? "Главы" : "Главы по субтитрам"),
         h("div", null, list.map(([t, label], i) => h("button", { type: "button", key: t, "aria-current": time >= t && time < (list[i + 1]?.[0] ?? Infinity) ? "true" : undefined, onClick: () => video.seek(t) },
             h("time", null, duration(t)),
             h("span", null, label)))));

@@ -1,3 +1,4 @@
+import { spreadSources } from "./discoverytools.js";
 export function dailyScore(id, seed) {
     let n = 2166136261;
     for (const c of seed + id)
@@ -27,6 +28,25 @@ function listenerProfile(mine, recent, preferences) {
     }
     return { hidden, heard, known, affinity };
 }
+// Alternate familiar tracks with unheard picks. Use a stable weekly seed
+// and avoid adjacent tracks by the same artist whenever another is available.
+export function weeklyPlaylist(catalog, mine, recent, preferences, seed) {
+    const { hidden, known, affinity } = listenerProfile(mine, recent, preferences);
+    const sorted = [...new Map(catalog.filter(t => !hidden.has(t.id)).map(t => [t.id, t])).values()]
+        .map(t => ({ t, weight: affinity(t) + dailyScore(t.id, seed) / 4294967296 * 4 }))
+        .sort((a, b) => b.weight - a.weight).map(x => x.t);
+    const result = [];
+    while (sorted.length && result.length < 30) {
+        const last = result.at(-1);
+        const different = (t) => !last || artistKey(t) !== artistKey(last);
+        const fresh = result.length % 2 === 0;
+        let i = sorted.findIndex(t => different(t) && known(t) !== fresh);
+        if (i < 0)
+            i = sorted.findIndex(different);
+        result.push(sorted.splice(Math.max(i, 0), 1)[0]);
+    }
+    return result;
+}
 export function recommend(catalog, mine, recent, seed, preferences = { genres: {}, hidden: [], subscriptions: [] }) {
     const { hidden, heard, known, affinity } = listenerProfile(mine, recent, preferences);
     const unique = [...new Map(catalog.filter(t => !hidden.has(t.id)).map(t => [t.id, t])).values()];
@@ -35,7 +55,8 @@ export function recommend(catalog, mine, recent, seed, preferences = { genres: {
     // A pure shuffle loses all personalization for catalogs smaller than 80.
     const daily = ranked.slice(0, 80).map(t => ({ t, score: affinity(t) - (heard.has(t.id) ? 3 : 0) + dailyScore(t.id, "daily:" + seed) / 4294967296 * 6 }))
         .sort((a, b) => b.score - a.score).map(x => x.t);
-    return { forYou: ranked.slice(0, 30), discover: ranked.filter(t => !known(t)).slice(0, 30), daily: daily.slice(0, 30) };
+    const mix = (songs) => spreadSources(songs.slice(0, 36), artistKey).slice(0, 30);
+    return { forYou: mix(ranked), discover: mix(ranked.filter(t => !known(t))), daily: mix(daily) };
 }
 function artistKey(t) { return t.artist.trim().toLowerCase(); }
 export function compatibility(a, b) {
@@ -51,7 +72,9 @@ export const moods = [
     { title: "Для отдыха", pattern: /chill|acoustic|акустик|relax|lounge|джаз|jazz|lo[ -]?fi|спокой|тиши[нт]|колыбель/iu },
     { title: "Для тренировки", pattern: /workout|energy|метал|рок|rock|metal|hardstyle|спорт|драйв|drum.?&.?bass/iu },
     { title: "Для танцев", pattern: /dance|remix|ремикс|танц|дискотек|house|disco|клубн|электроника/iu },
-    { title: "Для концентрации", pattern: /instrumental|инструментал|классик|piano|пианино|сонат|ambient|эмбиент|фортепиано|study/iu }
+    { title: "Для концентрации", pattern: /instrumental|инструментал|классик|piano|пианино|сонат|ambient|эмбиент|фортепиано|study/iu },
+    { title: "В дорогу", pattern: /road.?trip|highway|drive|дорог|трасс|авто|путешеств|за рул[её]м/iu },
+    { title: "Для вечера вдвоём", pattern: /романт|любов|баллад|влюбл|romance|love song|slow jam/iu }
 ];
 // Refresh the ranking when the queue runs low. Penalize recently played
 // tracks and rotate artists, even for a library dominated by a single album.
@@ -81,7 +104,7 @@ export function byDescription(tracks, genres, description) {
     const query = normal(description.slice(0, 800));
     const ignore = new Set(["для", "под", "или", "как", "музыку", "музыка", "что", "что-то", "трек", "песни", "песня", "the", "for", "and"]);
     const keywords = [...new Set(query.match(/[\p{L}\p{N}]{3,}/gu) ?? [])].filter(w => !ignore.has(w)).slice(0, 24);
-    const contexts = [/отдых|сна|уснуть|расслаб|вечер|спокой|sleep|relax/u, /трениров|пробеж|бег|спорт|энерги|размин|gym|workout/u, /танц|вечерин|дискотек|party|dance/u, /концентр|фокус|учеб|работ|чтени|focus|study/u];
+    const contexts = [/отдых|сна|уснуть|расслаб|вечер|спокой|sleep|relax/u, /трениров|пробеж|бег|спорт|энерги|размин|gym|workout/u, /танц|вечерин|дискотек|party|dance/u, /концентр|фокус|учеб|работ|чтени|focus|study/u, /поездк|дорог|рулем|авто|drive|trip/u, /свидан|романт|вдвоем|любов|date night/u];
     const selected = moods.filter((_, i) => contexts[i]?.test(query));
     return tracks.map(track => {
         const value = normal([track.artist, track.title, genres[track.id] ?? ""].join(" "));

@@ -65,3 +65,31 @@
 .admin-timeline time { font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .announcement-builder > * + * { margin-top: .8rem; }
 .announcement-builder small { display: block; }
+
+/* Account review and the user's time-limited media sharing controls */
+.sn-activity {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0;
+  margin:16px 0; padding:clamp(12px,2vw,22px); border:1px solid var(--line);
+  border-radius:18px; background:var(--surface); color:var(--ink); overflow-wrap:anywhere;
+}
+.sn-activity :is(h2,h3,p,form,label,ol,small) { margin:0; min-width:0; }
+.sn-activity :is(p,small) { line-height:1.5; }
+.sn-activity small { color:var(--ink-2); font-size:.85rem; display:block; }
+.sn-activity :is(form,label) { display:grid; gap:8px; grid-template-columns:minmax(0,1fr); }
+.sn-activity :is(textarea,input) { width:100%; min-width:0; padding:12px; margin:0; box-sizing:border-box; font:inherit; }
+.sn-activity textarea { min-height:80px; resize:vertical; }
+.sn-activity form button { justify-self:start; }
+.sn-activity button { min-height:44px; white-space:normal; max-width:100%; margin:0; }
+.sn-activity :focus-visible { outline:2px solid var(--malachite-2); outline-offset:2px; }
+.sn-activity .activity-picker,.sn-activity .activity-grant { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.sn-activity .activity-grant { border-top:1px solid var(--line); padding-top:12px; justify-content:space-between; }
+.sn-activity .activity-picker button[aria-pressed="true"] { background:var(--tint); border-color:var(--malachite-2); color:var(--ink); font-weight:700; }
+.sn-activity .activity-now { background:var(--tint); padding:12px; border-radius:12px; }
+.sn-activity .activity-records { list-style:none; padding:0; max-height:26rem; overflow-y:auto; overscroll-behavior:contain; }
+.sn-activity .activity-records li { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:12px 2px; border-top:1px solid var(--line); }
+.sn-activity .activity-records summary { font-size:.9rem; color:var(--malachite-2); cursor:pointer; }
+.sn-activity .activity-records bdi { font-family:ui-monospace,monospace; font-size:.92em; }
+@media(max-width:520px) {
+  .sn-activity .activity-picker { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr)); }
+  .sn-activity .activity-picker button { padding:8px 5px; }
+}

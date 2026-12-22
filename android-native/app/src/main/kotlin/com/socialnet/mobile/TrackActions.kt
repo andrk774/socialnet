@@ -134,6 +134,7 @@ internal data class TrackFeedback(val label:String,val hidden:Boolean,val enable
             TrackAction("Поделиться",Icons.Outlined.Share){shareMusic(context,t)}
             SectionRule()
             TrackAction(if(artistCount>1)"Выбрать исполнителя" else "Перейти к исполнителю",Icons.Outlined.Mic,artistCount>0,openArtist)
+            TrackAction("Смотреть обложку",Icons.Outlined.OpenInFull){navigate("cover")}
             TrackAction("Перейти к альбому",Icons.Outlined.Album,album.isNotBlank()){navigate("album")}
             SectionRule()
             TrackAction("Настройки воспроизведения",Icons.Outlined.Settings){navigate("settings")}

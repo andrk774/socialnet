@@ -42,6 +42,8 @@ func (m ClipMix) Valid() bool {
 		return false
 	}
 	switch m.Layout {
+	case "mirror", "mono", "portrait":
+		return m.Second == "" && m.Music == ""
 	case "duet", "reaction":
 		return m.Second != ""
 	case "soundtrack":
@@ -65,6 +67,13 @@ func ComposeClip(ctx context.Context, in, out string, m ClipMix) error {
 		args = append(args, "-protocol_whitelist", "file", "-ss", seconds(m.MusicStart), "-f", "mp3", "-i", "file:"+m.Music)
 	}
 	switch m.Layout {
+	case "mirror", "mono", "portrait":
+		filters := map[string]string{
+			"mirror":   "hflip",
+			"mono":     "hue=s=0",
+			"portrait": "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1",
+		}
+		args = append(args, "-map", "0:v:0", "-vf", filters[m.Layout])
 	case "duet":
 		const fit = "scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2,setsar=1"
 		args = append(args, "-filter_complex", "[0:v:0]"+fit+"[left];[1:v:0]"+fit+"[right];[left][right]hstack=inputs=2:shortest=1[v]", "-map", "[v]")
@@ -75,6 +84,8 @@ func ComposeClip(ctx context.Context, in, out string, m ClipMix) error {
 	}
 	if m.Music != "" {
 		args = append(args, "-map", strconv.Itoa(musicIndex)+":a:0")
+	} else if m.Second == "" {
+		args = append(args, "-map", "0:a:0?")
 	} else {
 		// Retain a voice from either video even when one was recorded silently.
 		first, err := ProbeFile(ctx, in)

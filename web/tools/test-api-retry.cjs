@@ -7,7 +7,7 @@ const events = [];
 const requests = [];
 const server = http.createServer(async (req, res) => {
   if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<title>API retry test</title>'); return; }
-  if (req.url === '/api.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(fs.readFileSync(path.resolve(__dirname, '../static/app/api.js'))); return; }
+  if (['/api.js','/entry-source.js'].includes(req.url)) { res.setHeader('Content-Type', 'text/javascript'); res.end(fs.readFileSync(path.join(__dirname, '../static/app', req.url))); return; }
   if (req.url === '/api/v1/auth/refresh') {
     events.push('refresh');
     res.setHeader('Content-Type', 'application/json');

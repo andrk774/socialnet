@@ -1,6 +1,8 @@
 // Маршрут из GPX: сводка, схема трека, профиль высот и карта. Схема и профиль
 // рисуются в SVG без внешних запросов. OSM проходит через серверный прокси;
 // подключённые 2ГИС и Яндекс загружают тайлы напрямую у провайдера.
+import {TrailGuide} from "./guide.js";
+import { Directions } from "./travel.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import * as L from "../vendor/leaflet/leaflet-src.esm.js";
@@ -111,6 +113,7 @@ export function RouteCard({ route }: { route: Route }) {
           <button class="link" onClick={() => saveFile(route.gpx_url, `${route.title}.gpx`).catch(setError)}>Скачать GPX</button>
         </span>
       </header>
+      <Directions key={route.id} route={route}/>
       <dl class="route-stats">
         {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
@@ -221,7 +224,7 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
   }, [full]);
 
   return (
-    <div class={full ? "route-map-wrap route-map-full" : printMode ? "route-map-wrap route-map-print" : "route-map-wrap"} role={full ? "dialog" : undefined} aria-label={full ? `Карта: ${route.title}` : undefined}>
+    <div><div class={full ? "route-map-wrap route-map-full" : printMode ? "route-map-wrap route-map-print" : "route-map-wrap"} role={full ? "dialog" : undefined} aria-label={full ? `Карта: ${route.title}` : undefined}>
       {!detail && !error && <Loading />}
       <ErrorLine error={error} />
       <div ref={box} class="route-map" aria-label="Карта маршрута" />
@@ -232,6 +235,8 @@ export function RouteMap({ route, printMode = false, onPick, picked }: {
         {mapSettings && !mapSettings.twogis_tiles && <small>2ГИС пока не подключён</small>}
       </div>}
       {detail && !printMode && <button class="map-full-toggle" onClick={() => setFull(!full)}>{full ? "Закрыть" : "Во весь экран"}</button>}
+    </div>
+      {!printMode&&!onPick&&detail&&mapSettings&&mapRef.current&&<TrailGuide key={detail.id} route={detail} map={mapRef.current}/>}
     </div>
   );
 }

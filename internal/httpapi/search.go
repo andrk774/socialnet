@@ -53,6 +53,11 @@ func (s *Server) searchHiking(w http.ResponseWriter, r *http.Request, typ, q str
 			out["posts"] = nonNil(v)
 		}
 	}
+	if err == nil && typ == "all" {
+		var matches []store.Post
+		matches, err = s.store.SearchPosts(ctx, me, q, limit, true)
+		out["clips"] = nonNil(matches)
+	}
 	if err == nil && (typ == "videos" || typ == "all") {
 		var v []store.Video
 		v, err = s.store.SearchVideos(ctx, me, q, limit)

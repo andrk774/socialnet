@@ -60,3 +60,10 @@
  .chat-compose-tools .chat-sync>button, .chat-compose-tools .chip {padding-inline:8px}
  .chat-compose-tools .chip.schedule-draft {padding-inline:0;width:44px}
 }
+
+dialog.mango-bot-panel{padding:0;width:min(1050px,96vw);max-width:96vw;height:min(830px,94dvh);max-height:94dvh;border:1px solid #78978f55;border-radius:20px;overflow:hidden;background:Canvas;color:CanvasText}
+dialog.mango-bot-panel::backdrop{background:#09282480}
+dialog.mango-bot-panel>div{height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;gap:12px}
+dialog.mango-bot-panel>div a{color:inherit;text-decoration:underline}
+dialog.mango-bot-panel iframe{display:block;width:100%;height:calc(100% - 54px);border:0}
+button.bot-launch{width:100%;background:#16825612;color:inherit;min-height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0;font:600 14px system-ui;border:1px solid #79897b33;flex-shrink:0}

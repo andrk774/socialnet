@@ -1,0 +1,19 @@
+import { h } from "../vendor/preact/index.js";
+// iOS does not expose beforeinstallprompt. Keep the user in control of installation.
+export function InstallSocialNet() {
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!apple || navigator.standalone ||
+        matchMedia("(display-mode: standalone)").matches)
+        return null;
+    return h("details", { class: "settings-install" },
+        h("summary", null, "SocialNet \u043D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \u00AB\u0414\u043E\u043C\u043E\u0439\u00BB"),
+        h("ol", null,
+            h("li", null,
+                "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 ",
+                h("a", { href: "/" }, "\u0433\u043B\u0430\u0432\u043D\u0443\u044E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443 SocialNet"),
+                " \u0432 Safari."),
+            h("li", null, "\u0412 \u043C\u0435\u043D\u044E \u00AB\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F\u00BB \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u00AB\u041D\u0430 \u044D\u043A\u0440\u0430\u043D \u201E\u0414\u043E\u043C\u043E\u0439\u201C\u00BB."),
+            h("li", null, "\u0415\u0441\u043B\u0438 \u0435\u0441\u0442\u044C \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0430\u0442\u0435\u043B\u044C \u00AB\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C \u043A\u0430\u043A \u0432\u0435\u0431-\u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435\u00BB, \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0435\u0433\u043E \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \u00AB\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C\u00BB.")),
+        h("small", null, "\u0421 \u044F\u0440\u043B\u044B\u043A\u0430 \u043E\u0442\u043A\u0440\u043E\u0435\u0442\u0441\u044F \u0432\u0435\u0431-\u0432\u0435\u0440\u0441\u0438\u044F. \u041C\u043E\u0436\u0435\u0442 \u043F\u043E\u043D\u0430\u0434\u043E\u0431\u0438\u0442\u044C\u0441\u044F \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u044B\u0439 \u0432\u0445\u043E\u0434."));
+}

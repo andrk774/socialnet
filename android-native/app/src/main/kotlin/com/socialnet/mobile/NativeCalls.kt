@@ -170,7 +170,7 @@ private fun CallHistory(vm: MobileModel, tab: Int) {
         text = { Text("Завершённые звонки исчезнут только у вас.") },
         confirmButton = { TextButton(onClick = { clear = false; scope.launch { load(delete = true) } }) { Text("Очистить") } },
         dismissButton = { TextButton(onClick = { clear = false }) { Text("Отмена") } })
-    val shown = page.filter { it.visible(owner, tab) }
+    val shown = remember(page, owner, tab) { page.filter { it.visible(owner, tab) } }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,16 +183,9 @@ private fun CallHistory(vm: MobileModel, tab: Int) {
             else if (!busy && shown.isEmpty()) Text("Звонков пока нет", Modifier.padding(vertical = 20.dp))
         }
         items(shown, key = { it.id }) { call ->
-            val incoming = call.callee == owner
-            val label = when (call.status) {
-                "ringing" -> "Вызов"
-                "active" -> "Разговор"
-                "declined" -> "Отклонён"
-                "missed" -> if (incoming) "Пропущен" else "Нет ответа"
-                else -> if (incoming) "Входящий" else "Исходящий"
+            RecentCall(vm.api, call, owner, Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) { video ->
+                vm.calls.dial(owner, call.peer, video)
             }
-            val type = if (call.video) "Видео" else "Аудио"
-            CallRow(vm, call.peer, "$label · $type · ${chatTime(call.date)}")
         }
         if (cursor != null) item {
             TextButton(onClick = { scope.launch { load(cursor) } }, enabled = !busy) { Text("Показать ещё") }
@@ -346,6 +339,18 @@ private fun ActiveCall(vm: MobileModel, call: CallSession) {
     val media = call.media
     val room = call.room
     val incoming = call.step == CallStep.Incoming
+    val context = LocalContext.current
+    var grantFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val requested = grantFor
+        grantFor = null
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null &&
+            requested == call.key && vm.calls.current === call && call.step == CallStep.Connected &&
+            media != null && !media.shareScreen(call.key, data)) {
+            android.widget.Toast.makeText(context, "Не удалось начать показ экрана", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     var elapsed by remember { mutableLongStateOf(0) }
     LaunchedEffect(call.connectedAt) {
         if (call.connectedAt > 0) while (true) {
@@ -363,50 +368,61 @@ private fun ActiveCall(vm: MobileModel, call: CallSession) {
         CallStep.Connected -> "%02d:%02d".format(elapsed / 60, elapsed % 60)
     }
     val red = Color(0xFFC93644)
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF111D2E), contentColor = Color.White) {
-        Column(Modifier.safeDrawingPadding().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(call.contact.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(status, color = Color(0xFFC3D5F0))
-            if (call.interrupted) Text("Обновляем статус звонка…")
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                if (room != null && media != null) {
-                    RoomPanel(room, media)
-                } else if (media == null || !call.video || !media.hasRemote) {
-                    SocialAvatar(vm.api, call.contact.avatar, call.contact.name, 108.dp)
-                }
-                if (media != null && call.video && room == null) {
-                    if (media.hasRemote) CallSurface(media, false, Modifier.fillMaxSize())
-                    if (media.cameraOn) CallSurface(media, true, Modifier.align(Alignment.BottomEnd).size(106.dp, 148.dp))
-                }
-            }
-            if (incoming) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(onClick = { vm.calls.finish(call) }, colors = ButtonDefaults.buttonColors(containerColor = red)) { Text("Отклонить") }
-                    Button(onClick = { vm.calls.accept(call) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF14784E))) { Text("Принять") }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (media != null) {
-                            fun control(block: () -> Unit) {
-                                if (vm.calls.current !== call) return
-                                try { block() } catch (_: Exception) { vm.calls.finish(call, "Не удалось переключить устройство") }
-                            }
-                            CallButton(if (media.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                                if (media.muted) "Включить микрофон" else "Выключить микрофон") { control { media.mute(); room?.updateMedia() } }
-                            CallButton(if (media.speaker) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeDown,
-                                if (media.speaker) "Выключить громкую связь" else "Включить громкую связь") { control { media.route(!media.speaker) } }
-                            if (call.video) {
-                                CallButton(if (media.cameraOn) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,
-                                    if (media.cameraOn) "Выключить камеру" else "Включить камеру") { control { media.toggleCamera(); room?.updateMedia() } }
-                                if (media.cameraOn) CallButton(Icons.Outlined.Cameraswitch, "Сменить камеру") { control { media.switchCamera() } }
+    CallStage(call.contact.name, if (media?.sharing == true) "Показ экрана · $status" else status, call.video, call.interrupted, controls = {
+        if (incoming) {
+            IncomingActions(reject = { vm.calls.finish(call) }, accept = { vm.calls.accept(call) })
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (media != null) {
+                        fun control(block: () -> Unit) {
+                            if (vm.calls.current !== call) return
+                            try { block() } catch (_: Exception) { vm.calls.finish(call, "Не удалось переключить устройство") }
+                        }
+                        CallButton(if (media.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                            if (media.muted) "Включить микрофон" else "Выключить микрофон") { control { media.mute(); room?.updateMedia() } }
+                        CallButton(if (media.speaker) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeDown,
+                            if (media.speaker) "Выключить громкую связь" else "Включить громкую связь") { control { media.route(!media.speaker) } }
+                        if (call.video && room == null && (media.sharing || call.step == CallStep.Connected)) {
+                            if (media.sharing) {
+                                CallButton(Icons.Outlined.StopScreenShare, "Остановить показ экрана", red) { media.stopScreen() }
+                            } else {
+                                CallButton(Icons.Outlined.ScreenShare, "Показать экран") {
+                                    if (grantFor == null && vm.calls.current === call) {
+                                        grantFor = call.key
+                                        try {
+                                            capture.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java)!!.createScreenCaptureIntent())
+                                        } catch (_: Exception) {
+                                            grantFor = null
+                                            android.widget.Toast.makeText(context, "Показ экрана недоступен", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
                             }
                         }
+                        if (call.video && !media.sharing) {
+                            CallButton(if (media.cameraOn) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,
+                                if (media.cameraOn) "Выключить камеру" else "Включить камеру") { control { media.toggleCamera(); room?.updateMedia() } }
+                            if (media.cameraOn) CallButton(Icons.Outlined.Cameraswitch, "Сменить камеру") { control { media.switchCamera() } }
+                        }
                     }
-                    CallButton(Icons.Outlined.CallEnd, "Завершить звонок", red) { vm.calls.finish(call) }
                 }
+                CallButton(Icons.Outlined.CallEnd, "Завершить звонок", red) { vm.calls.finish(call) }
             }
+        }
+    }) {
+        if (room != null && media != null) {
+            RoomPanel(room, media)
+        } else if (media == null || !call.video || !media.hasRemote) {
+            Box(Modifier.background(Color.White.copy(alpha = .07f), androidx.compose.foundation.shape.CircleShape)
+                .padding(14.dp), contentAlignment = Alignment.Center) {
+                SocialAvatar(vm.api, call.contact.avatar, call.contact.name, 108.dp, round = true)
+            }
+        }
+        if (media != null && call.video && room == null) {
+            if (media.hasRemote) CallSurface(media, false, Modifier.fillMaxSize())
+            if (media.cameraOn) CallSurface(media, true, Modifier.align(Alignment.BottomEnd)
+                .widthIn(max = 106.dp).aspectRatio(106f / 148f))
         }
     }
 }

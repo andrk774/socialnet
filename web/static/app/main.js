@@ -1,3 +1,4 @@
+import { LearnPage } from "./learn.js";
 import { animateTargets, ActionFlourish, useSectionMotion } from "./socialmotion.js";
 import { activeAnimations } from "./api.js";
 import { DownloadTray } from "./loaders.js";
@@ -51,7 +52,7 @@ import { MusicPage } from "./music.js";
 import { MiniPlayer } from "./miniplayer.js";
 import { PhotosPage } from "./photos.js";
 import { h, Fragment, render } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, logout, onAuthChange, post, refresh, signedIn } from "./api.js";
 import { AuthPage } from "./auth.js";
 import { ChatPage, ConversationsPage, DirectPage } from "./messages.js";
@@ -74,7 +75,7 @@ import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accoun
 import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
-import { match, query, usePath } from "./router.js";
+import { match, query, usePath, resetPositions } from "./router.js";
 import { applyAnimations, loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, ErrorToasts, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
@@ -99,6 +100,8 @@ function routes(path, onRead, myId) {
         return h(MarketPage, { key: myId });
     if (match("/spoken", path))
         return h(SpokenPage, { key: myId });
+    if (match("/learn", path))
+        return h(LearnPage, { key: myId, userId: myId });
     if (match("/games", path))
         return h(GamesPage, { key: myId });
     if (match("/loyalty", path))
@@ -251,7 +254,7 @@ const navGroups = [
     ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
     ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
     ["Ещё", [["/studio", "Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
-            ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],
+            ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/learn", "Mango Learn"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label
 const tabs = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
@@ -271,6 +274,7 @@ function Shell() {
     const design = useNetwork();
     const path = usePath();
     const user = useMe();
+    useLayoutEffect(() => resetPositions, [user?.id]);
     const motion = activeAnimations(user);
     useSectionMotion(path, motion.enabled);
     useCursorTrail(motion.cursor_trail, motion.cursor_style);
@@ -295,28 +299,21 @@ function Shell() {
         setSectionQuery(""); }, [more]);
     const moreButton = useRef(null);
     const sheet = useRef(null);
-    function closeMore() { setMore(false); moreButton.current?.focus({ preventScroll: true }); }
-    useEffect(() => {
-        if (!more)
+    function closeMore() { setMore(false); }
+    useLayoutEffect(() => {
+        const dialog = sheet.current;
+        if (!more || !dialog)
             return;
         const small = matchMedia("(max-width:760px)");
         const dismiss = () => setMore(false);
-        const key = (e) => { if (e.key === "Escape") {
-            e.preventDefault();
-            closeMore();
-        } };
-        const outside = (e) => {
-            if (!sheet.current?.contains(e.target) && !moreButton.current?.contains(e.target))
-                dismiss();
-        };
-        document.addEventListener("keydown", key);
-        document.addEventListener("focusin", outside);
+        const back = moreButton.current;
+        dialog.showModal();
         small.addEventListener("change", dismiss);
-        sheet.current?.focus({ preventScroll: true });
         return () => {
-            document.removeEventListener("keydown", key);
-            document.removeEventListener("focusin", outside);
+            dialog.close();
             small.removeEventListener("change", dismiss);
+            if (back?.isConnected && small.matches)
+                back.focus({ preventScroll: true });
         };
     }, [more]);
     const musicActive = ["/music", "/music/artist"].includes(path.split("?")[0]);
@@ -402,31 +399,39 @@ function Shell() {
                 h(SidebarFooter, null)),
             h("nav", { class: more ? "tabbar open-more" : "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
                 tabs.filter(([url]) => !blocked(design, url)).map(([href, label, full]) => link(href, label, "tab", full)),
-                h("button", { ref: moreButton, class: more ? "tab active" : "tab", "aria-controls": more ? "sn-more" : undefined, "aria-expanded": more, onClick: () => setMore(!more) },
+                h("button", { ref: moreButton, "aria-haspopup": "dialog", class: more ? "tab active" : "tab", "aria-controls": more ? "sn-more" : undefined, "aria-expanded": more, onClick: () => setMore(!more) },
                     h(DockIcon, { href: "more" }),
                     h("span", null, tr("Ещё")))),
-            more && (h(Fragment, null,
-                h("div", { class: "sn-more-shade", "aria-hidden": "true", onClick: closeMore }),
-                h("div", { ref: sheet, id: "sn-more", tabIndex: -1, class: "more-sheet", role: "dialog", "aria-label": "\u0412\u0441\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B", onClick: (e) => { if (e.target.closest("a"))
-                        setMore(false); } },
-                    h("div", { class: "sn-sheet-head" },
-                        h("h2", null, tr("Все разделы")),
-                        h("button", { class: "sn-dismiss", "aria-label": tr("Закрыть меню"), onClick: closeMore },
-                            h("svg", { viewBox: "0 0 24 24", width: "20", height: "20", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
-                                h("path", { d: "m6 6 12 12M18 6 6 18" })))),
-                    h("label", { class: "section-lookup" },
-                        h(Icon, { name: "search" }),
-                        h("input", { type: "search", "aria-label": englishSections ? "Find a section" : "Найти раздел", placeholder: englishSections ? "Find a section" : "Найти раздел", value: sectionQuery, onInput: event => setSectionQuery(event.currentTarget.value) })),
-                    visibleGroups.map(({ title, links }) => (h("section", { key: title },
-                        h("h2", { class: "nav-title" },
-                            tr(title),
-                            h("span", null, links.length)),
-                        h("div", { class: "more-grid" }, links.map(([href, label]) => link(href, label, "more-item")))))),
-                    !visibleGroups.length && h("p", { class: "section-empty", role: "status" },
-                        englishSections ? "No matching sections" : "Разделы не найдены",
-                        h("button", { class: "link", onClick: () => setSectionQuery("") }, englishSections ? "Clear search" : "Сбросить поиск")),
-                    h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
-                    h(SidebarFooter, null)))),
+            more && (h("dialog", { ref: sheet, id: "sn-more", class: "more-sheet", "aria-label": tr("Все разделы"), onCancel: event => { event.preventDefault(); closeMore(); }, onClick: event => {
+                    const target = event.target;
+                    if (target.closest("a")) {
+                        closeMore();
+                        return;
+                    }
+                    if (target !== sheet.current)
+                        return;
+                    const box = target.getBoundingClientRect();
+                    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+                        closeMore();
+                } },
+                h("div", { class: "sn-sheet-head" },
+                    h("h2", null, tr("Все разделы")),
+                    h("button", { class: "sn-dismiss", "aria-label": tr("Закрыть меню"), onClick: closeMore },
+                        h("svg", { viewBox: "0 0 24 24", width: "20", height: "20", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
+                            h("path", { d: "m6 6 12 12M18 6 6 18" })))),
+                h("label", { class: "section-lookup" },
+                    h(Icon, { name: "search" }),
+                    h("input", { type: "search", "aria-label": englishSections ? "Find a section" : "Найти раздел", placeholder: englishSections ? "Find a section" : "Найти раздел", value: sectionQuery, onInput: event => setSectionQuery(event.currentTarget.value) })),
+                visibleGroups.map(({ title, links }) => (h("section", { key: title },
+                    h("h2", { class: "nav-title" },
+                        tr(title),
+                        h("span", null, links.length)),
+                    h("div", { class: "more-grid" }, links.map(([href, label]) => link(href, label, "more-item")))))),
+                !visibleGroups.length && h("p", { class: "section-empty", role: "status" },
+                    englishSections ? "No matching sections" : "Разделы не найдены",
+                    h("button", { class: "link", onClick: () => setSectionQuery("") }, englishSections ? "Clear search" : "Сбросить поиск")),
+                h("button", { class: "ghost", onClick: () => void logout().catch(() => { }) }, tr("Выйти")),
+                h(SidebarFooter, null))),
             h("main", { class: "content", id: "main", tabIndex: -1 },
                 h(Calendar, { key: user.id, due: true }),
                 !user.email_verified && h(VerifyBanner, { email: user.email }),

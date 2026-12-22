@@ -168,7 +168,7 @@ class MobileSync private constructor(private val context:Context){
   if(replyId!=null){require(replyId>0);op.put("reply_to_id",replyId)}
   if(photoId!=null){require(uploads.isEmpty());require(UUID.fromString(photoId).toString()==photoId);op.put("attachment",JSONObject().put("kind","photo").put("id",photoId)).put("name","Стикер")}
   require(text.isNotBlank()||uploads.isNotEmpty()||photoId!=null){"Сообщение пустое"}
-  q.put(op);drafts(s).remove(conversation.toString());write(key(),s);outboxChanged();schedule()
+  q.put(op);drafts(s).remove(conversation.toString());write(key(),s);outboxChanged();schedule(changed=true)
  }}
  suspend fun enqueue(conversation:Long,text:String,uri:Uri?,photoId:String?=null,expectedOwner:Long?=null,replyId:Long?=null):Unit=withContext(Dispatchers.IO){mutex.withLock{
   check(expectedOwner==null||expectedOwner==active){"Аккаунт изменился"}
@@ -188,7 +188,7 @@ class MobileSync private constructor(private val context:Context){
     op.put("file_size",size).put("name",name).put("mime",kind.mime)
    }catch(e:Exception){saved.delete();throw e}
   }
-  try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};outboxChanged();schedule()
+  try{check(s.toString().length+op.toString().length<=40*1024*1024){"Очередь вложений заполнена. Дождитесь отправки."};q.put(op);write(key(),s)}catch(e:Exception){if(op.has("file_size"))attachmentFile(op).delete();throw e};outboxChanged();schedule(changed=true)
  }}
  suspend fun enqueueNotificationReply(owner:Long,conversation:Long,id:String,text:String)=withContext(Dispatchers.IO){mutex.withLock{
   check(owner>0&&owner==active&&api.hasSession()){"Аккаунт изменился"}
@@ -198,9 +198,9 @@ class MobileSync private constructor(private val context:Context){
   check(q.length()<100){"Очередь заполнена"}
   q.put(JSONObject().put("id",id).put("conversation",conversation).put("body",text).put("status","pending").put("attempt",0).put("next",0))
   val recent=JSONArray();for(i in maxOf(0,seen.length()-255) until seen.length())recent.put(seen.getString(i));recent.put(id);s.put("notification_replies",recent)
-  write(key(),s);outboxChanged();schedule()
+  write(key(),s);outboxChanged();schedule(changed=true)
  }}
- suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0).remove("error")}};write(key(),s);outboxChanged();schedule()}}
+ suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0).remove("error")}};write(key(),s);outboxChanged();schedule(changed=true)}}
  suspend fun enqueueForwards(owner:Long,conversation:Long,rows:List<Line>)=withContext(Dispatchers.IO){mutex.withLock{
   check(owner>0 && owner==active && conversation>0)
   val s=state()
@@ -214,13 +214,20 @@ class MobileSync private constructor(private val context:Context){
   }
   write(key(),s)
   outboxChanged()
-  schedule()
+  schedule(changed=true)
  }}
  suspend fun flush()=withContext(Dispatchers.IO){mutex.withLock{
   if(active<=0||!api.hasSession())return@withLock
+  var s=state();var q=queue(s);var i=0;val blocked=mutableSetOf<Long>()
+  // Leave deferred work on disk without waking the radio for an account check.
+  val now = System.currentTimeMillis()
+  val heads = mutableSetOf<Long>()
+  if ((0 until q.length()).none { index ->
+    val op = q.getJSONObject(index)
+    heads.add(op.getLong("conversation")) && op.optString("status") != "failed" && op.optLong("next") <= now
+  }) return@withLock
   // Never send cached operations until the server confirms the current account.
   val me=api.request("/users/me",allowOffline=false);check(me.getLong("id")==active){"Аккаунт изменился. Войдите снова, чтобы продолжить отправку."}
-  var s=state();var q=queue(s);var i=0;val blocked=mutableSetOf<Long>()
   while(i<q.length()){
    val op=q.getJSONObject(i)
    val conversation=op.getLong("conversation")
@@ -254,24 +261,37 @@ class MobileSync private constructor(private val context:Context){
      // An expired login is not a failed message; keep its key and retry budget.
      op.put("status","pending").put("next",0).put("error",mobileOperationError(e));write(key(),s);throw e
     }
-    val error=when(e){is ApiFailure->when(e.status){401->AppError.Unauthorized;403->AppError.Forbidden;404->AppError.NotFound();409->AppError.Conflict();429->AppError.RateLimited();in 500..599->AppError.Server(e.status);else->AppError.Validation(emptyMap())};is java.io.IOException->AppError.Network(e);else->AppError.Storage(e)}
+    val error=when(e){is ApiFailure->when(e.status){401->AppError.Unauthorized;403->AppError.Forbidden;404->AppError.NotFound();409->AppError.Conflict();408->AppError.Timeout();429->AppError.RateLimited(e.retrySeconds);in 500..599->AppError.Server(e.status);else->AppError.Validation(emptyMap())};is java.io.IOException->AppError.Network(e);else->AppError.Storage(e)}
     val attempt=op.optInt("attempt")+1;op.put("attempt",attempt).put("error",mobileOperationError(e))
     op.put("status",if(policy.shouldRetry(error,attempt))"pending" else "failed")
-    op.put("next",System.currentTimeMillis()+policy.effectiveDelayMillis(error,attempt))
+    op.put("next",policy.retryAt(System.currentTimeMillis(),error,attempt))
     blocked.add(conversation);write(key(),s);if(error is AppError.Network||error is AppError.Unauthorized)throw e;i++
    }
   }
  }}
- suspend fun hasPending():Boolean=withContext(Dispatchers.IO){mutex.withLock{if(active<=0)false else {val q=queue(state());(0 until q.length()).any{q.getJSONObject(it).optString("status")=="pending"}}}}
+ suspend fun hasPending(): Boolean = withContext(Dispatchers.IO) { mutex.withLock {
+  if (active <= 0 || !api.hasSession()) return@withLock false
+  val q = queue(state())
+  val heads = mutableSetOf<Long>()
+  // A permanent failure blocks later messages in that chat until manual retry.
+  (0 until q.length()).any { index ->
+   val op = q.getJSONObject(index)
+   heads.add(op.getLong("conversation")) && op.optString("status") == "pending"
+  }
+ }}
  suspend fun logout()=withContext(Dispatchers.IO){mutex.withLock{try{FirebasePush.disconnect(context);api.logout()}finally{
   BackgroundNotifications.clear(context)
   if(active>0){file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;persistSelection(0, api.profile, saved);File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
  }}}
- fun schedule(){
+ fun schedule(changed: Boolean = false){
   val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
   val manager=WorkManager.getInstance(context)
-  manager.enqueueUniqueWork("socialnet-outbox",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<MobileSyncWorker>().setConstraints(constraints).build())
-  manager.enqueueUniquePeriodicWork("socialnet-sync",ExistingPeriodicWorkPolicy.KEEP,PeriodicWorkRequestBuilder<MobileSyncWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).build())
+  // Closing the race with a worker finishing just after a new commit requires
+  // one follow-up. A normal launch still preserves an existing backoff.
+  val mode = if (changed) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+  manager.enqueueUniqueWork("socialnet-outbox",mode,OneTimeWorkRequestBuilder<MobileSyncWorker>()
+   .setConstraints(constraints).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS).build())
+  if (!changed) manager.cancelUniqueWork("socialnet-sync") // obsolete 15-minute polling job
  }
  companion object{ @Volatile private var instance:MobileSync?=null
  fun get(context:Context):MobileSync=instance?:synchronized(this){instance?:MobileSync(context.applicationContext).also{instance=it}}

@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,9 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  if(u!=null){val id=u.getLong("id");val rel=u.optJSONObject("relationship")?:JSONObject();val status=rel.optString("status");val name="${u.profileText("first_name")} ${u.profileText("last_name")}".trim().ifBlank{username}
  val header:@Composable ()->Unit={Column(Modifier.fillMaxWidth()){
  Box(Modifier.fillMaxWidth().height(224.dp)){
- Box(Modifier.fillMaxWidth().height(180.dp).background(MaterialTheme.colorScheme.primaryContainer)){if(cover.isNotBlank())RemoteArtwork(api,cover,Modifier.fillMaxSize())}
+ Box(Modifier.fillMaxWidth().height(180.dp).background(Brush.linearGradient(listOf(
+     MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary.copy(alpha=.36f),
+     MaterialTheme.colorScheme.secondaryContainer)))){if(cover.isNotBlank())RemoteArtwork(api,cover,Modifier.fillMaxSize())}
  Box(Modifier.align(Alignment.BottomCenter).size(112.dp).background(MaterialTheme.colorScheme.surface,CircleShape).padding(4.dp).clip(CircleShape),contentAlignment=Alignment.Center){if(u.profileText("avatar_url").isNotBlank())RemoteArtwork(api,u.profileText("avatar_url"),Modifier.fillMaxSize())else Icon(Icons.Outlined.Person,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)}
  }
  Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -63,9 +66,9 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
   }}
  }
  }
- if(status!="self")Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
- Button(enabled=!busy,onClick={busy=true;scope.launch{try{if(status in listOf("none","request_received"))api.request("/users/$id/friend",JSONObject())else api.update("/users/$id/friend",JSONObject(),"DELETE");revision++}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}){Text(when(status){"friends"->"Удалить из друзей";"request_sent"->"Отменить заявку";"request_received"->"Принять заявку";else->"Добавить в друзья"})}
- if(rel.optBoolean("can_write"))OutlinedButton(onClick={openSection(context,"im/u/$id")}){Icon(Icons.Outlined.ChatBubbleOutline,"Написать")}
+ if(status!="self")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+ Button(modifier=Modifier.weight(1f),enabled=!busy,onClick={busy=true;scope.launch{try{if(status in listOf("none","request_received"))api.request("/users/$id/friend",JSONObject())else api.update("/users/$id/friend",JSONObject(),"DELETE");revision++}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}){Text(when(status){"friends"->"Удалить из друзей";"request_sent"->"Отменить заявку";"request_received"->"Принять заявку";else->"Добавить в друзья"})}
+ if(rel.optBoolean("can_write"))FilledTonalIconButton(onClick={openSection(context,"im/u/$id")}){Icon(Icons.Outlined.ChatBubbleOutline,"Написать")}
  }
  }
  val tabs=if(status=="self")listOf("Записи","Фото","Музыка","Друзья","Видео")else listOf("Записи","Музыка","Друзья","Видео")

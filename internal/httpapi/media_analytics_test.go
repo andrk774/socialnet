@@ -31,7 +31,7 @@ func TestMediaAnalyticsAndSummaryPermissions(t *testing.T) {
 	}
 	b.req("POST", p("/tracks/%s/listen", track), map[string]any{}, 204)
 	b.req("POST", p("/videos/%s/summary", video), map[string]any{}, 404)
-	a.req("POST", p("/videos/%s/summary", video), map[string]any{}, 422)
+	a.req("POST", p("/videos/%s/summary", video), map[string]any{}, 403)
 	if _, err := pool.Exec(t.Context(), `INSERT INTO video_captions(video_id,content) VALUES($1,$2)`, video, "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello world"); err != nil {
 		t.Fatal(err)
 	}

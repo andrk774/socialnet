@@ -38,6 +38,16 @@ var ErrTooManyScheduled = errors.New("too many scheduled posts")
 const MaxScheduled = 100
 
 func (s *Store) CreateScheduled(ctx context.Context, author int64, community *int64, at time.Time, payload []byte) (*ScheduledPost, error) {
+	return s.CreateScheduledSeries(ctx, author, community, at, payload, 0)
+}
+func (s *Store) CreateScheduledSeries(ctx context.Context, author int64, community *int64, at time.Time, payload []byte, days int) (*ScheduledPost, error) {
+	count := 1
+	if days != 0 {
+		if (days != 1 && days != 7) || community == nil {
+			return nil, errors.New("invalid series")
+		}
+		count = 4
+	}
 	var out *ScheduledPost
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		// блокировка строки автора — чтобы параллельные запросы не обошли лимит
@@ -49,20 +59,28 @@ func (s *Store) CreateScheduled(ctx context.Context, author int64, community *in
 			author).Scan(&n); err != nil {
 			return err
 		}
-		if n >= MaxScheduled {
+		if n+count > MaxScheduled {
 			return ErrTooManyScheduled
 		}
-		rows, err := tx.Query(ctx, `
+		for i := 0; i < count; i++ {
+			rows, err := tx.Query(ctx, `
 			INSERT INTO scheduled_posts (author_id, community_id, publish_at, payload) VALUES ($1, $2, $3, $4)
-			RETURNING `+scheduledCols, author, community, at, payload)
-		if err != nil {
-			return err
+			RETURNING `+scheduledCols, author, community, at.AddDate(0, 0, i*days), payload)
+			if err != nil {
+				return err
+			}
+			list, err := scanScheduled(rows)
+			if err != nil {
+				return err
+			}
+			if len(list) != 1 {
+				return errors.New("series insert failed")
+			}
+			if i == 0 {
+				out = &list[0]
+			}
 		}
-		list, err := scanScheduled(rows)
-		if err == nil && len(list) == 1 {
-			out = &list[0]
-		}
-		return err
+		return nil
 	})
 	return out, err
 }

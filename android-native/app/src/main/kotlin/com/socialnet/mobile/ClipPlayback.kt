@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Crop the video to the portrait viewport, like a full-screen short-video feed. */
@@ -79,6 +80,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     }
     LaunchedEffect(active) { if (!active) { player?.pause(); playing = false; paused = false } }
     LaunchedEffect(shouldPlay, ready) {
+        if (!shouldPlay) playing = false
         if (ready) { if (shouldPlay) player?.start() else player?.pause() }
     }
     LaunchedEffect(muted, ready) { media?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) }
@@ -90,7 +92,8 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         if (milestone > 0 && postId > 0 && videoId.isNotBlank()) {
             try {
                 api.request("/studio", JSONObject().put("action", "progress")
-                    .put("post_id", postId).put("video_id", videoId).put("percent", milestone))
+                    .put("post_id", postId).put("video_id", videoId).put("percent", milestone)
+                    .put("played_seconds", JSONArray(coverage.playedSeconds())))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -98,9 +101,9 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
             }
         }
     }
-    LaunchedEffect(active, ready, coverage) {
+    LaunchedEffect(shouldPlay, ready, coverage) {
         coverage.interrupt()
-        while (active && ready) {
+        while (shouldPlay && ready) {
             player?.let { position = it.currentPosition; playing = it.isPlaying }
             if (playing && shouldPlay && !scrubbing && !buffering && firstFrame) {
                 val next = coverage.sample(position, duration)

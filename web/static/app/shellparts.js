@@ -72,7 +72,7 @@ export function Icon({ name }) {
 export function navIcon(href) {
     if (href.startsWith("/u/"))
         return "profile";
-    return { "/": "feed", "/feeds": "feeds", "/im": "message", "/nearby": "nearby", "/calls": "phone", "/notifications": "bell", "/communities": "people", "/friends": "people", "/hikes": "hike", "/record": "route", "/companions": "people", "/rides": "car", "/articles": "file", "/fundraisers": "heart", "/offline": "offline", "/photos": "photo", "/music": "music", "/videos": "video", "/clips": "clips", "/bookmarks": "bookmark", "/documents": "file", "/scheduled": "clock", "/dating": "heart", "/market": "bag", "/spoken": "music", "/games": "game", "/loyalty": "diamond", "/ads": "ads", "/services": "grid", "/wallet": "wallet", "/plus": "plus", "/settings": "settings", "/search": "search", "/admin": "shield", "/help": "help", "/maps": "map" }[href] ?? "grid";
+    return { "/": "feed", "/feeds": "feeds", "/im": "message", "/nearby": "nearby", "/calls": "phone", "/notifications": "bell", "/communities": "people", "/friends": "people", "/hikes": "hike", "/record": "route", "/companions": "people", "/rides": "car", "/articles": "file", "/fundraisers": "heart", "/offline": "offline", "/photos": "photo", "/music": "music", "/videos": "video", "/clips": "clips", "/bookmarks": "bookmark", "/documents": "file", "/scheduled": "clock", "/dating": "heart", "/market": "bag", "/spoken": "music", "/games": "game", "/learn": "file", "/loyalty": "diamond", "/ads": "ads", "/services": "grid", "/wallet": "wallet", "/plus": "plus", "/settings": "settings", "/search": "search", "/admin": "shield", "/help": "help", "/maps": "map" }[href] ?? "grid";
 }
 export function AccountMenu({ user }) {
     const qrHelp = useRef(null);

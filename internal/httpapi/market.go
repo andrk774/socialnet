@@ -19,6 +19,7 @@ func (s *Server) marketList(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) marketSave(w http.ResponseWriter, r *http.Request) {
 	var v struct {
+		Service     bool   `json:"is_service"`
 		Title       string `json:"title"`
 		Description string `json:"description"`
 		Category    string `json:"category"`
@@ -35,7 +36,7 @@ func (s *Server) marketSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" {
 		var id int64
-		err := s.store.Pool().QueryRow(r.Context(), `INSERT INTO market_products(seller_id,title,description,category,price,stock,active) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, userIDFrom(r.Context()), v.Title, v.Description, v.Category, v.Price, v.Stock, v.Active).Scan(&id)
+		err := s.store.Pool().QueryRow(r.Context(), `INSERT INTO market_products(seller_id,title,description,category,price,stock,active,is_service) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, userIDFrom(r.Context()), v.Title, v.Description, v.Category, v.Price, v.Stock, v.Active, v.Service).Scan(&id)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -97,10 +98,10 @@ func (s *Server) marketCart(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	s.discoveryJSON(w, r, `SELECT jsonb_build_object('payment_mode','coins','items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT p.id,p.title,p.price,p.stock,p.active,c.quantity,p.seller_id FROM market_cart c JOIN market_products p ON p.id=c.product_id WHERE c.user_id=$1 ORDER BY p.id) x`, uid)
+	s.discoveryJSON(w, r, `SELECT jsonb_build_object('payment_mode','coins','items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT p.id,p.title,p.price,p.stock,p.active,p.is_service,c.quantity,p.seller_id FROM market_cart c JOIN market_products p ON p.id=c.product_id WHERE c.user_id=$1 ORDER BY p.id) x`, uid)
 }
 func (s *Server) marketOrders(w http.ResponseWriter, r *http.Request) {
-	s.discoveryJSON(w, r, `SELECT jsonb_build_object('items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT o.*,b.username AS buyer,s.username AS seller FROM market_orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.buyer_id=$1 OR o.seller_id=$1 ORDER BY o.id DESC LIMIT 100) x`, userIDFrom(r.Context()))
+	s.discoveryJSON(w, r, `SELECT jsonb_build_object('items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT o.*,p.is_service,b.username AS buyer,s.username AS seller FROM market_orders o JOIN market_products p ON p.id=o.product_id JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.buyer_id=$1 OR o.seller_id=$1 ORDER BY o.id DESC LIMIT 100) x`, userIDFrom(r.Context()))
 }
 func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireVerified(w, r); !ok {

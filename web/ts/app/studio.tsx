@@ -24,6 +24,24 @@ function useAction(done:()=>void){
  return {send,busy,result:<div role="status"><ErrorLine error={error}/>{note}</div>};
 }
 const pct=(n:number,total:number)=>total?Math.round(n*100/total):0;
+export function retentionAdvice(v:Video){
+ if(v.plays<10)return "Для подсказки нужно хотя бы 10 зрителей.";
+ // Compare adjacent windows, to reduce noise from isolated skipped seconds.
+ if(v.measured>=10&&v.seconds.length>=6){
+  const width=Math.min(5,Math.floor(v.seconds.length/3));
+  const mean=(at:number)=>v.seconds.slice(at,at+width).reduce((a,b)=>a+b,0)/width;
+  let drop=0,at=0;
+  for(let i=width;i<=v.seconds.length-width;i++){
+   const change=mean(i-width)-mean(i);
+   if(change>drop){drop=change;at=i}
+  }
+  if(drop/v.measured>=.15)return "На "+(at+1)+"-й секунде доля зрителей в среднем на "+pct(drop,v.measured)+" п. п. ниже, чем за предыдущие "+width+" с. Проверьте этот переход и попробуйте сократить паузу перед ним.";
+ }
+ if(v.quarter/v.plays<.6)return "Первую четверть посмотрели "+pct(v.quarter,v.plays)+"% зрителей. Попробуйте показать результат в начале и сократить вступление.";
+ if(v.finish/v.plays<.4)return "До конца дошли "+pct(v.finish,v.plays)+"% зрителей. Попробуйте более короткий монтаж и сравните долю досмотров.";
+ if(v.converted===0)return "После просмотра пока нет новых подписок. Расскажите в финале, когда выйдет продолжение.";
+ return "Досмотрели "+pct(v.finish,v.plays)+"% зрителей. Сравните с другим клипом той же длины, меняя только первые кадры.";
+}
 function Retention({video:v}:{video:Video}){
  const [second,pick]=useState(1);
  const series:[string,number][]=[["Начали",v.plays],["25%",v.quarter],["50%",v.half],["75%",v.three],["Досмотрели",v.finish]];
@@ -36,8 +54,26 @@ function Retention({video:v}:{video:Video}){
  <input aria-label="Секунда клипа" type="range" min="1" max={v.seconds.length} value={second} onInput={e=>pick(+e.currentTarget.value)}/>
  <output>{second} с · {v.seconds[second-1]} зр. · {pct(v.seconds[second-1],v.measured)}%</output>
  </details>}
+ <p><strong>Подсказка автору</strong> · {retentionAdvice(v)}</p>
  <small>Подписались за сутки после просмотра · {v.converted}</small></section>;
 }
+function TrialComparison({rows}:{rows:Entry[]}){
+ const trials=rows.filter(x=>x.trial),published=rows.filter(x=>!x.trial&&x.clips?.length);
+ if(!trials.length)return null;
+ const rate=(items:Entry[])=>{
+  const views=items.reduce((s,r)=>s+r.reach,0);
+  const events=items.reduce((s,r)=>s+r.likes+r.comments+r.shares,0);
+  return views? (100*events/views).toLocaleString("ru",{maximumFractionDigits:1}):"—";
+ };
+ return <section class="sn-trial-comparison"><h2>Как идут пробные показы</h2>
+  <p>Реакции, комментарии и пересылки на 100 просмотров. Сравнение по загруженным публикациям без поправки на возраст клипа.</p>
+  <p>У опубликованных клипов · {rate(published)} (записей {published.length})</p>
+  {trials.map(t=><article key={t.id}><a href={"/p/"+t.id}>{t.title||"Клип №"+t.id}</a>
+   <strong>{rate([t])}</strong><span>{t.reach} просм.</span></article>)}
+  <small>Проба длится до 24 часов. Затем клип появится в основной ленте. Открыть его раньше можно в карточке ниже.</small>
+ </section>
+}
+
 export function Studio(){
  const creator=useMe();
  const [cid,group]=useState(0),[area,search]=useState("");
@@ -50,6 +86,7 @@ export function Studio(){
  <label>Публикации<select value={cid} onChange={e=>group(+e.currentTarget.value)}><option value="0">Личные записи</option>{d?.groups?.map(g=><option value={g.id}>{g.name}</option>)}</select></label>
  <div class="sn-summary">{(["reach","likes","comments","shares"] as const).map((k,i)=><div><b>{sum(k).toLocaleString("ru")}</b>{["Просмотры","Реакции","Комментарии","Пересылки"][i]}</div>)}</div>
  <small>Последние 100 записей. Просмотры считаются по уникальным зрителям каждой записи. Удержание клипов за 30 дней. Досмотром считается воспроизведение от 95% ролика.</small></section>
+ <TrialComparison rows={rows}/>
  <ErrorLine error={data.error}/>{result}{!d&&!data.error&&<Loading/>}
  {!!d?.invites?.length&&<section><h2>Приглашения в соавторы</h2>{d.invites.map(x=><article>
  <a href={"/p/"+x.id}>@{x.username} · {x.title||"Публикация"}</a><p>После согласия запись появится в вашем профиле и ленте подписчиков.</p>

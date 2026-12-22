@@ -2,6 +2,7 @@
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, patch, post } from "./api.js";
+import { calendarEvent } from "./calendar-event.js";
 import { coins } from "./coins.js";
 import { loadMe, useMe } from "./session.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
@@ -14,6 +15,20 @@ const limitNames: Record<string, string> = {
 };
 const dateFmt = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric" });
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+export function premiumCalendar(expiresAt:string){
+  const when=Date.parse(expiresAt);
+  if(!Number.isFinite(when)||when<=Date.now())return;
+  const body=calendarEvent({
+    category:"premium",id:when,title:"Проверить подписку SocialNet Premium",
+    starts_at:expiresAt,ends_at:new Date(when+15*60000).toISOString(),
+    notifyDayBefore:when-Date.now()>86400000,
+  },location.hostname);
+  const url=URL.createObjectURL(new Blob([body],{type:"text/calendar;charset=utf-8"}));
+  const link=document.createElement("a");
+  link.href=url; link.download="socialnet-premium.ics"; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
 
 export function PlusPage() {
   const me = useMe();
@@ -53,6 +68,10 @@ export function PlusPage() {
         <p>Подписка «Плюс» · {coins(p.price)} за {p.days} дней</p>
         {p.active && <strong>Действует до {dateFmt.format(new Date(p.expires_at!))}</strong>}
         <p>{terms}</p>
+        {p.active && p.expires_at && Date.parse(p.expires_at)>Date.now() &&
+          <button class="ghost" type="button" onClick={()=>premiumCalendar(p.expires_at!)}>
+            Сохранить дату окончания в календарь (.ics)
+          </button>}
         {p.expires_at && (p.active || p.auto_renew) && <button class="ghost" disabled={busy} onClick={() => renew(!p.auto_renew)}>
           {p.auto_renew ? "Отключить автопродление" : "Включить автопродление"}
         </button>}

@@ -1,5 +1,49 @@
-export const shellVersion="31e55340e78c";
+export const shellVersion="9399f3ccd905";
 export const games=[
+  {
+    "id": "fleet",
+    "name": "Ледовый рейд",
+    "symbol": "⚓",
+    "description": "Морской бой с сонаром и залпом. Против компьютера или вдвоём на одном экране.",
+    "version": "2f6ec7cc41f2",
+    "files": [
+      {
+        "path": "fleet/index.html",
+        "size": 8966,
+        "sha256": "eff1df986e13b1e140cb9f1ec2424393bf5eca1785eeb3770bfea4b4a895cc3f"
+      },
+      {
+        "path": "fleet/game.mjs",
+        "size": 17220,
+        "sha256": "24a07d46d186e2cd5aa947770a4ff5682b9b5cd41ef27c05ae2a96c2539618ab"
+      },
+      {
+        "path": "fleet/engine.mjs",
+        "size": 7007,
+        "sha256": "d2bfc9aa76ac068377dc8babad5ca88e8e1f9cff08f0cd0734b33d8d4ae0695c"
+      },
+      {
+        "path": "fleet/style.css",
+        "size": 13802,
+        "sha256": "7a9a13290c550efb5c1abe72d7ad00434815096360288701bcd00a1d55b82b86"
+      },
+      {
+        "path": "fleet/art.mjs",
+        "size": 7544,
+        "sha256": "ad2aa713453bca9e0a8092e4bec23d4daa9860493ac2aac26e65160c2c5d3066"
+      },
+      {
+        "path": "fleet/icon.svg",
+        "size": 374,
+        "sha256": "b34b1a90b5981ca0a8e462e8e9cdc5fb7d7694a3915e0beca38a3def94cbdd3c"
+      },
+      {
+        "path": "fleet/sound.mjs",
+        "size": 3218,
+        "sha256": "9225298331b3ff55d1ec194c43340d5b4b25e7d4a451769c09c983e44ab5bc48"
+      }
+    ]
+  },
   {
     "id": "tetris",
     "name": "Тетрис",
@@ -34,7 +78,7 @@ export const games=[
     "name": "Змейка",
     "symbol": "↗",
     "description": "Собирайте еду. Оставляйте место для манёвра.",
-    "version": "88a223690d6b",
+    "version": "5540978ba8de",
     "files": [
       {
         "path": "snake/index.html",
@@ -43,13 +87,13 @@ export const games=[
       },
       {
         "path": "snake/game.mjs",
-        "size": 104,
-        "sha256": "ed59809650ca3e5b5072baa81f2575736fa9761b38784732afdecb3c84020a67"
+        "size": 101,
+        "sha256": "749c36057cff869cf13ee33c8596f21b83965dc371af03d98f3881d88a3e1ae9"
       },
       {
         "path": "snake/engine.mjs",
-        "size": 1780,
-        "sha256": "3338bb87dce934a7e91ea77c3baf6b84160fd08334591b46058a17f062d75697"
+        "size": 1772,
+        "sha256": "618fe77fe68d1adbaded465a3ed444760881866ffa4b01ab29fb1256b8118933"
       }
     ]
   },
@@ -58,7 +102,7 @@ export const games=[
     "name": "2048",
     "symbol": "2048",
     "description": "Соединяйте одинаковые числа и стройте большие.",
-    "version": "10eefe8b2b89",
+    "version": "4fa2b1fc2c10",
     "files": [
       {
         "path": "merge/index.html",
@@ -67,13 +111,13 @@ export const games=[
       },
       {
         "path": "merge/game.mjs",
-        "size": 104,
-        "sha256": "5dddbb40259ef3a1d7ba4db2f91595a7b9e81c73b186ca1255a4a5eb1bce2c57"
+        "size": 101,
+        "sha256": "5c88be7b69a91a5a726a400f7592facca0214d2bf6f32d78c2493cd4ab85a72f"
       },
       {
         "path": "merge/engine.mjs",
-        "size": 1593,
-        "sha256": "bc81bde166a4438c7096702415aba079f98a9245df6c45c14ad61e7ad33e0d18"
+        "size": 1585,
+        "sha256": "05d6b8f6469e77ab3116347a3e83ae3c48989dce9b51ff1648ed017b61d98fa6"
       }
     ]
   },
@@ -82,7 +126,7 @@ export const games=[
     "name": "Сапёр",
     "symbol": "✦",
     "description": "Девять на девять. Десять мин. Только логика.",
-    "version": "09035c160e10",
+    "version": "a99b7a7a620d",
     "files": [
       {
         "path": "mines/index.html",
@@ -91,13 +135,13 @@ export const games=[
       },
       {
         "path": "mines/game.mjs",
-        "size": 104,
-        "sha256": "2bf7b064edbe0744333fe74cf3603f214f7dc5769589680102a995b53ed3d50c"
+        "size": 101,
+        "sha256": "570225af1e486bf1a5367af37563f58b7f71277101421971a46f5287f6ee0e3e"
       },
       {
         "path": "mines/engine.mjs",
-        "size": 1788,
-        "sha256": "78020771a4b70abfb611db7688c77d202a922793e0cb285d612f529ac91b3315"
+        "size": 1778,
+        "sha256": "0af4a0b7f5b3b5688b7c6a073f5273e3dd91dd49786a3e103b76134c3011d2bf"
       }
     ]
   },
@@ -106,7 +150,7 @@ export const games=[
     "name": "Судоку",
     "symbol": "1 2 3",
     "description": "Заполняйте поле без повторений. Каждая задача с единственным решением.",
-    "version": "60345a374dda",
+    "version": "e9dc93f7e219",
     "files": [
       {
         "path": "sudoku/index.html",
@@ -115,13 +159,13 @@ export const games=[
       },
       {
         "path": "sudoku/game.mjs",
-        "size": 107,
-        "sha256": "cf12e63c68ec3dbbc2a91ddb241bba957eb9d81fa676a90154df67e107f68449"
+        "size": 104,
+        "sha256": "47d881e3743635def5a084fab68bcd861cc8742987e09fd5f5bcfdf7643cc626"
       },
       {
         "path": "sudoku/engine.mjs",
-        "size": 2232,
-        "sha256": "7516589e80fd9abbb3ed685ab439a32750d21cc8be3c6075eafd534152978194"
+        "size": 2223,
+        "sha256": "53a382df1f0ba5da50c433248e5d1efa31bf3c0be0e9de4590f2ebc99f2c8b09"
       }
     ]
   }

@@ -1,3 +1,4 @@
+import { Travel } from "./travel.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, put, del, post, saveFile, upload, Photo, Route } from "./api.js";
@@ -41,6 +42,7 @@ export function RouteTeam({id}:{id:string}) {
     {route.data&&<RouteCard route={route.data}/>}
     <ErrorLine error={error||route.error}/>
     <button onClick={()=>void saveFile(team.gpx_url,"route.gpx").catch(setError)}>GPX</button>
+    <Travel key={path} path={path} items={team.items} edit={team.role!=="viewer"} reload={data.reload}/>
     <fieldset disabled={busy}>
       {owner&&<form onSubmit={e=>{e.preventDefault();void act(()=>put(path+"/team/members/"+user,{role}));}}>
         <input type="number" min="1" required placeholder={t("album.user")} value={user} onInput={e=>setUser(e.currentTarget.value)}/>

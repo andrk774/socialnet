@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const source=await readFile(new URL('../static/app/musicrecommendations.js',import.meta.url),'utf8');
-const {recommend}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const music = await import('../static/app/musicrecommendations.js');
+const {recommend}=music;
 const tracks=[{id:'a',artist:'A',in_my_music:true},{id:'b',artist:'A',in_my_music:false},{id:'c',artist:'B',in_my_music:false}];
 test('affinity promotes related artist and discoveries exclude known tracks',()=>{
  const result=recommend(tracks,[tracks[0]],[tracks[0]],'user:day');
@@ -15,7 +15,7 @@ test('daily selection is stable, deduplicated and empty catalog is supported',()
  assert.deepEqual(a.daily,recommend(tracks,[],[],'day').daily);
  assert.deepEqual(recommend([],[],[],'day'),{forYou:[],discover:[],daily:[]});
 });
-const {waveBatch,compatibility,moods}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {waveBatch,compatibility,moods}=music;
 test('wave respects exclusions and advances without repeating the last track',()=>{
  const w={catalog:[...tracks,tracks[0]],genres:{},subscriptions:['A'],hidden:['c'],mode:'discover',seed:'test'};
  const first=waveBatch(w,[tracks[0]],[],[],0);
@@ -54,7 +54,7 @@ test('crossfade maintains equal power through the transition',()=>{
  }
 });
 test('description selects genres and artist matches, with a bounded collection',async()=>{
- const {byDescription}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const {byDescription}=music;
  const library=[{id:"1",artist:"Мария",title:"Ночь"},{id:"2",artist:"Трио",title:"Утро"}];
  assert.deepEqual(byDescription(library,{"1":"Рок","2":"Джаз"},"спокойная музыка для отдыха"),[library[1]]);
  assert.deepEqual(byDescription(library,{},"МАРИЯ"),[library[0]]);

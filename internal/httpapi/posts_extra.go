@@ -257,13 +257,15 @@ func (s *Server) schedulePost(w http.ResponseWriter, r *http.Request, me int64, 
 		return
 	}
 	at := req.PublishAt.UTC().Truncate(time.Second)
+	days := req.RepeatDays
+	req.RepeatDays = 0
 	req.PublishAt = nil
 	payload, err := json.Marshal(req)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	sp, err := s.store.CreateScheduled(r.Context(), me, req.CommunityID, at, payload)
+	sp, err := s.store.CreateScheduledSeries(r.Context(), me, req.CommunityID, at, payload, days)
 	if errors.Is(err, store.ErrTooManyScheduled) {
 		writeError(w, http.StatusConflict, "limit_reached", "too many scheduled posts")
 		return

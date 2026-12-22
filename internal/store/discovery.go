@@ -8,8 +8,13 @@ import (
 // Search keeps the same visibility predicate as the normal post reader.
 func (s *Store) SearchPosts(ctx context.Context, viewer int64, q string, limit int, clips bool) ([]Post, error) {
 	ids := s.searchCandidates(ctx, "posts", q, limit)
-	return s.queryPosts(ctx, postSelect+` WHERE `+postVisible+`
- AND (($5::text[] IS NULL AND lower(p.text) LIKE $2) OR p.id::text=ANY($5) OR EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id WHERE pv.post_id=p.id AND video_visible_to($1,v.id) AND lower(v.title) LIKE $2))
+	selectSQL := postSelect
+	if clips {
+		// Only return playable short videos, including in mixed-media posts.
+		selectSQL = strings.Replace(selectSQL, "pv.post_id = p.id AND v.status = 'ready'", "pv.post_id = p.id AND v.status = 'ready' AND v.duration_sec BETWEEN 1 AND 180", 1)
+	}
+	return s.queryPosts(ctx, selectSQL+` WHERE `+postVisible+`
+ AND (($5::text[] IS NULL AND lower(p.text) LIKE $2) OR p.id::text=ANY($5) OR EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id WHERE pv.post_id=p.id AND video_visible_to($1,v.id) AND v.status='ready' AND (NOT $4 OR v.duration_sec BETWEEN 1 AND 180) AND lower(v.title) LIKE $2))
  AND (NOT $4 OR EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id WHERE pv.post_id=p.id AND video_visible_to($1,v.id) AND v.status='ready' AND v.duration_sec BETWEEN 1 AND 180))
  ORDER BY array_position($5::text[],p.id::text),p.id DESC LIMIT $3`, viewer, likePattern(q), limit, clips, ids)
 }
@@ -59,7 +64,7 @@ func (s *Store) VideoFeed(ctx context.Context, viewer, before int64, limit int, 
 	if err != nil || mode != "recommended" || len(posts) == 0 {
 		return posts, err
 	}
-	return s.rankVideoPage(ctx, viewer, posts)
+	return s.rankVideoPage(ctx, viewer, posts, false)
 }
 
 func (s *Store) DiscoverCommunities(ctx context.Context, viewer int64) ([]Community, error) {

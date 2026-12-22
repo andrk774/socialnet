@@ -1,6 +1,7 @@
 import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
-import { AdminSearchHistory } from "./searchhistory.js";
+import { StaffActivity } from "./staffactivity.js";
+import { SearchStatistics } from "./searchhistory.js";
 import { translate as t } from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -49,6 +50,20 @@ export function AdminPage() {
     const requested = query("tab");
     const tab = available.find(([key]) => key === requested)?.[0] ?? available[0]?.[0];
     const user = query("user");
+    const [linkError, setLinkError] = useState("");
+    useEffect(() => {
+        if (tab !== "users" || user || !/^#mango=[0-9a-f]{64}$/.test(location.hash))
+            return;
+        const link = location.hash.slice(7);
+        history.replaceState(history.state, "", location.pathname + location.search);
+        let active = true;
+        post("/staff/activity/resolve", { link }).then(row => {
+            if (active && Number.isSafeInteger(row.id) && row.id > 0)
+                navigate("/admin?tab=users&user=" + row.id, true);
+        }).catch(() => { if (active)
+            setLinkError("Связанный аккаунт не найден или недостаточно полномочий SocialNet."); });
+        return () => { active = false; };
+    }, [tab, user]);
     if (!available.length)
         return h("section", null,
             h("h1", null, "\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430"));
@@ -82,6 +97,7 @@ export function AdminPage() {
             tab === "errors" && h(ErrorTrackerPage, null),
             tab === "roles" && h(StaffAccessPanel, null),
             tab === "private" && h(PrivateReviewPanel, null),
+            tab === "users" && !user && linkError && h("p", { role: "alert" }, linkError),
             tab === "users" && (user ? h(UserCardView, { key: user, id: +user }) : h(UsersTab, null)),
             tab === "reports" && h(ReportsTab, null),
             tab === "notices" && h(NoticesTab, null),
@@ -106,6 +122,7 @@ export function UsersTab() {
             h("div", null,
                 h("h2", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438"),
                 h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0435\u0439 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \u043D\u0430 \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A \u0434\u043B\u044F \u043B\u0438\u0447\u043D\u043E\u0433\u043E \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F."))),
+        h(SearchStatistics, null),
         h("form", { class: "row admin-search", onSubmit: (e) => { e.preventDefault(); setApplied({ ...applied, q }); } },
             h("label", { class: "sr-only", for: "admin-q" }, "\u041F\u043E\u0438\u0441\u043A"),
             h("input", { id: "admin-q", type: "search", placeholder: "id, \u043F\u043E\u0447\u0442\u0430, \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u0438\u043C\u044F", value: q, maxLength: 100, onInput: (e) => setQ(e.target.value) }),
@@ -449,6 +466,7 @@ function AdminProfileEditor({ user: u, onSaved }) {
         note && h("p", { class: "note", role: "status" }, note));
 }
 const eventLabel = {
+    login_oidc: "Вход через Mango ID", login_mobile: "Вход через Mango ID с телефона",
     register: "Регистрация", login: "Вход", login_new_device: "Вход с нового устройства", login_failed: "Неудачный вход", qr_login_approved: "Подтвердил вход по QR-коду",
     "2fa_failed": "Неверный код 2FA", "2fa_enabled": "Включена 2FA", "2fa_disabled": "Отключена 2FA",
     backup_code_used: "Вход по резервному коду", backup_codes_regenerated: "Новые резервные коды",
@@ -582,8 +600,8 @@ function UserCardView({ id }) {
                     " \u043C\u043E\u043D\u0435\u0442",
                     u.debt > 0 && `, долг ${u.debt}`))),
         h(UserTimeline, { key: u.id, user: u }),
+        !u.is_bot && !u.deleted && h(StaffActivity, { key: u.id, id: u.id }),
         can("analytics.read") && !u.is_bot && h(UserAudience, { key: id, id: id }),
-        h(AdminSearchHistory, { key: id, id: id }),
         h(AdminSubscription, { subscription: u.subscription }),
         can("finance.manage") && h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
         can("users.manage") && h(AdminProfileEditor, { key: id, user: u, onSaved: () => card.reload() }),
@@ -668,9 +686,14 @@ function reportHint(reason) {
     return groups.find(([match]) => match.test(reason))?.[1] ?? "Тема не определена. Проверьте материал вручную.";
 }
 function ReportsTab() {
+    const [urgentOnly, setUrgentOnly] = useState(false);
     const [status, setStatus] = useState("open");
     const list = useLoad(() => get(`/mod/reports?status=${status}&limit=50`), [status]);
     const [error, setError] = useState(null);
+    const rows = list.data?.items ?? [];
+    const urgent = rows.filter(r => r.review?.urgent);
+    const assisted = status === "open" && rows.some(r => r.review);
+    const visible = assisted && urgentOnly ? urgent : rows;
     const resolve = (r, action) => {
         const note = action === "dismiss" ? "" : prompt(action === "ban" ? "Причина блокировки" : "Комментарий (необязательно)") ?? null;
         if (note === null || (action === "ban" && !note))
@@ -685,10 +708,24 @@ function ReportsTab() {
                 h("option", { value: "open" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0435"),
                 h("option", { value: "resolved" }, "\u0420\u0435\u0448\u0451\u043D\u043D\u044B\u0435"),
                 h("option", { value: "dismissed" }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0451\u043D\u043D\u044B\u0435"))),
+        assisted && h("section", { class: "card" },
+            h("strong", null, "Mango Moderator"),
+            h("p", null,
+                "\u0422\u0440\u0435\u0431\u0443\u044E\u0442 \u0432\u043D\u0438\u043C\u0430\u043D\u0438\u044F \u043D\u0430 \u044D\u0442\u043E\u0439 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \u00B7 ",
+                urgent.length,
+                " \u0438\u0437 ",
+                rows.length,
+                ". \u041F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043D \u043F\u043E \u043F\u0440\u0430\u0432\u0438\u043B\u0430\u043C. \u0420\u0435\u0448\u0435\u043D\u0438\u0435 \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u0435\u0442 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440."),
+            h("label", null,
+                h("input", { type: "checkbox", checked: urgentOnly, onChange: () => setUrgentOnly(v => !v) }),
+                " \u0422\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u043D\u044B\u0435")),
         h(ErrorLine, { error: error ?? list.error }),
-        !list.data ? h(Loading, null) : list.data.items.length === 0 ? h(Empty, null, "\u0416\u0430\u043B\u043E\u0431 \u043D\u0435\u0442.") : (h("ul", { class: "plain-list reports" }, list.data.items.map((r) => (h("li", { key: r.id, "data-type": r.target_type },
+        !list.data ? h(Loading, null) : visible.length === 0 ? h(Empty, null, assisted && urgentOnly ? "Приоритетных жалоб на этой странице нет." : "Жалоб нет.") : (h("ul", { class: "plain-list reports" }, visible.map((r) => (h("li", { key: r.id, "data-type": r.target_type },
             h("span", null,
                 h(ReportCard, { r: r }),
+                r.automatic && h("p", null,
+                    h("strong", null, "\u0410\u0432\u0442\u043E\u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430"),
+                    " \u00B7 \u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u043C \u0434\u043E \u0440\u0435\u0448\u0435\u043D\u0438\u044F \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442 \u043F\u0435\u0440\u0435\u0434 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435\u043C."),
                 r.submitted_excerpt && h("div", { class: "card" },
                     h("strong", null, t("report.unverified")),
                     h("blockquote", { class: "staff-message-text" }, r.submitted_excerpt)),
@@ -696,7 +733,9 @@ function ReportsTab() {
                 r.reason,
                 "\u00BB",
                 h("br", null),
-                h("small", { class: "muted" },
+                r.review ? h("p", null,
+                    r.review.urgent && h("strong", null, "\u0412 \u043F\u0435\u0440\u0432\u0443\u044E \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u00B7 "),
+                    r.review.advice) : h("small", { class: "muted" },
                     "\u041F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0430 \u043F\u043E \u0442\u0435\u043A\u0441\u0442\u0443 \u0436\u0430\u043B\u043E\u0431\u044B \u00B7 ",
                     reportHint(r.reason)),
                 h("br", null),

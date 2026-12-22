@@ -185,3 +185,11 @@
  .clip-card .clip-sound-label { flex-wrap:nowrap }
  .clip-sound-label a { padding:3px 7px }
 }
+.clips-workspace:fullscreen{background:#080b11;display:flex;justify-content:center;align-items:center;width:100%;height:100dvh;max-width:none;padding:0}
+.clips-workspace:fullscreen .clips-side{display:none}
+.clips-workspace:fullscreen :is(.clips-viewer,.clips-feed,[data-clip]){height:100dvh;max-height:100dvh}
+.clips-workspace:fullscreen .clips-viewer{width:min(100vw,66dvh);max-width:none}
+.clip-menu .clip-menu-panel{max-height:65dvh;overflow:auto;overscroll-behavior:contain}
+.clips-related{padding:8px;border-block:1px solid #8885}
+.clips-related strong,.clips-related small{display:block;opacity:.82;font-size:12px}
+.clips-related button span{min-width:0;text-align:left;overflow-wrap:anywhere}

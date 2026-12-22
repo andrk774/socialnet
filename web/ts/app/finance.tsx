@@ -322,6 +322,23 @@ export function FinanceTab() {
     } catch (e) { setError(e); }
     finally { lock.current = false; setBusy(""); }
   }
+  const pendingOrders = (report?.orders || []).filter(item => item.status === "pending" && item.provider_id);
+  async function comparePending() {
+    if (lock.current || !pendingOrders.length) return;
+    lock.current = true;
+    setBusy("compare");
+    resetFeedback();
+    try {
+      const ids = pendingOrders.slice(0, 10).map(item => item.id);
+      const counts = await post<Record<string, number>>(endpoint + "/compare", { ids });
+      setNote(`Сверено с ЮKassa на этой странице · ${ids.length}. Оплачено · ${counts.paid}. Ожидают · ${counts.pending}. Отменено · ${counts.canceled}. Расхождения · ${counts.mismatch}. Уже изменены · ${counts.changed}. Нет ответа · ${counts.unknown}. Балансы не менялись.`);
+    } catch (e) {
+      setError(e);
+    } finally {
+      lock.current = false;
+      setBusy("");
+    }
+  }
   async function change(item: Order, action: "sync" | "refund", confirmID = "") {
     if (lock.current || !report) return;
     const refund = action === "refund";
@@ -362,6 +379,10 @@ export function FinanceTab() {
           </select>
         </label>
         <button type="button" class="ghost" disabled={!ready || !!busy} onClick={() => { resetFeedback(); setRevision(n => n + 1); }}>Обновить</button>
+        {pendingOrders.length > 0 && <button type="button" class="ghost" disabled={!!busy} onClick={comparePending}
+          title="Сравнить первые 10 ожидающих заказов на странице с ЮKassa без изменения балансов">
+          {busy === "compare" ? "Сверяем…" : "Сверить с ЮKassa · " + Math.min(10, pendingOrders.length)}
+        </button>}
         <button type="button" class="ghost" disabled={!report || !!busy} onClick={() => window.print()}>Печать / PDF</button>
       </div>
     </header>

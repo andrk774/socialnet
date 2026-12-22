@@ -1,3 +1,4 @@
+try { if (localStorage.getItem("sn-classic")==="1") document.documentElement.dataset.layout="classic"; } catch {}
 // This small module stays independent of the application so a failed bundle
 // download leaves a useful retry screen instead of an endless loading message.
 const boot = document.querySelector('.app-boot');

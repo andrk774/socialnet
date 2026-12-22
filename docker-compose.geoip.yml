@@ -1,0 +1,12 @@
+# Optional, local-only city/country lookup for audited sign-in history.
+services:
+  api:
+    environment:
+      SOCIAL_LOGIN_GEOIP_MMDB: /run/socialnet/login-city.mmdb
+    volumes:
+      - type: bind
+        source: ${SOCIAL_LOGIN_GEOIP_FILE:?Specify an absolute path to a licensed City MMDB file}
+        target: /run/socialnet/login-city.mmdb
+        read_only: true
+        bind:
+          create_host_path: false

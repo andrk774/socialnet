@@ -1,3 +1,4 @@
+import { useAITextAvailable } from "./ai-availability.js";
 import { translate as t, tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -6,13 +7,15 @@ import { ErrorLine } from "./ui.js";
 import { Graffiti, drawingFile } from "./graffiti.js";
 import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
-interface Settings{pdf_ready?:boolean;doc_ready?:boolean;rag_local:boolean;rag_limit:number;rag_mode:string;rag_no_files:boolean;rag_input_usd_million:number;rag_output_usd_million:number;auto_captions:boolean;speech_model:string;mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
+interface Settings{managed_gateway?:boolean;pdf_ready?:boolean;doc_ready?:boolean;rag_local:boolean;rag_limit:number;rag_mode:string;rag_no_files:boolean;rag_input_usd_million:number;rag_output_usd_million:number;auto_captions:boolean;speech_model:string;mode:string;provider:string;monthly_microusd:number;request_microusd:number;enabled:boolean;allow_users:boolean;base_url:string;text_model:string;image_model:string;key_set:boolean}
 export function AIPanel(){
  const en=useLocale()==="en";
  const [data,setData]=useState<Settings>();const [key,setKey]=useState("");const [clear,setClear]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState<unknown>(null);const [saved,setSaved]=useState(false);
  useEffect(()=>{void get<Settings>("/admin/ai").then(setData).catch(setError)},[]);
+ const managed=data?.managed_gateway&&data.mode==="gateway";
  function change(k:keyof Settings,v:string|boolean|number){if(data)setData({...data,[k]:v});setSaved(false)}
- return <section class="music-panel"><h2>{tr("Искусственный интеллект")}</h2><ErrorLine error={error}/>{data&&<form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError(null);setSaved(false);try{await put("/admin/ai",{...data,pdf_ready:undefined,doc_ready:undefined,api_key:key,clear_key:clear});setKey("");setClear(false);setData(await get<Settings>("/admin/ai"));setSaved(true)}catch(e){setError(e)}finally{setBusy(false)}}}><fieldset disabled={busy} style="display:grid;gap:14px;border:0;padding:0;min-width:0">
+ return <section class="music-panel"><h2>{tr("Искусственный интеллект")}</h2><ErrorLine error={error}/>{data&&<form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError(null);setSaved(false);try{await put("/admin/ai",{...data,managed_gateway:undefined,pdf_ready:undefined,doc_ready:undefined,api_key:managed?"":key,clear_key:clear});setKey("");setClear(false);setData(await get<Settings>("/admin/ai"));setSaved(true)}catch(e){setError(e)}finally{setBusy(false)}}}><fieldset disabled={busy} style="display:grid;gap:14px;border:0;padding:0;min-width:0">
+ {data.managed_gateway&&<p class="muted">{en?"When enabled, administrators use Mango AI for text. Keep the direct connection for other users and media. Gateway mode is for administrators only and uses a key on the server.":"При включённой генерации текстовые запросы администраторов идут через Mango AI. Для остальных пользователей и медиа сохраните прямое подключение. Режим шлюза доступен только администраторам и использует серверный ключ."}</p>}
  <details class="card"><summary>{t("answers.wizard")}</summary><div class="stack">
  <label>{t("answers.mode")}<select value={data.rag_mode||"hybrid"} onChange={e=>change("rag_mode",e.currentTarget.value)}>{["hybrid","keyword","off"].map(m=><option value={m}>{t("answers."+m)}</option>)}</select></label>
  <label><input type="checkbox" checked={!data.rag_no_files} onChange={e=>change("rag_no_files",!e.currentTarget.checked)}/>{t("answers.docs")}</label>
@@ -20,17 +23,17 @@ export function AIPanel(){
  <label>{t("answers.count")}<input type="number" min={1} max={10} value={data.rag_limit||6} onInput={e=>change("rag_limit",Number(e.currentTarget.value))}/></label>
  <label><input type="checkbox" checked={data.rag_local} onChange={e=>change("rag_local",e.currentTarget.checked)}/>{t("answers.local")}</label>
  {!data.rag_local&&(["input","output"] as const).map(side=>{const name=`rag_${side}_usd_million` as const;return <label>{t("answers."+side)}<input type="number" min={0} max={100000} step="any" value={data[name]||0} onInput={e=>change(name,Number(e.currentTarget.value))}/></label>})}
- <p role="status">{t(data.rag_mode==="off"?"answers.off":"answers.ready")} {!data.rag_local&&data.rag_mode!=="off"&&(!data.text_model||data.mode==="off"||!data.key_set||clear)&&t("answers.provider")}</p>
+ <p role="status">{t(data.rag_mode==="off"?"answers.off":"answers.ready")} {!data.rag_local&&data.rag_mode!=="off"&&(!data.text_model||data.mode==="off"||(!managed&&(!data.key_set||clear)))&&t("answers.provider")}</p>
  </div></details>
- <label>{tr("Режим подключения")}<select value={data.mode} onChange={e=>change("mode",e.currentTarget.value)}><option value="off">{tr("Выключено")}</option><option value="direct">{tr("Прямое подключение")}</option><option value="gateway">{tr("Через Mango AI")}</option></select></label>
+ <label>{tr("Режим подключения")}<select value={data.mode} onChange={e=>{const mode=e.currentTarget.value;if(mode==="gateway"&&data.managed_gateway){setKey("");setSaved(false);setData({...data,mode,allow_users:false,text_model:"mango-text",auto_captions:false})}else change("mode",mode)}}><option value="off">{tr("Выключено")}</option><option value="direct">{tr("Прямое подключение")}</option><option value="gateway">{tr("Через Mango AI")}</option></select></label>
  <label>{tr("Формат провайдера")}<select value={data.provider} onChange={e=>{const provider=e.currentTarget.value;setData({...data,provider,base_url:provider==="yandex"?"https://ai.api.cloud.yandex.net/v1":provider==="openai"?"https://api.openai.com/v1":data.base_url});setSaved(false)}}><option value="openai">OpenAI</option><option value="yandex">Yandex AI Studio (Api-Key)</option><option value="compatible">{tr("Совместимый API (Bearer)")}</option></select></label>
- <label><input type="checkbox" checked={data.allow_users} onChange={e=>change("allow_users",e.currentTarget.checked)}/> {tr("Разрешить всем пользователям (иначе только администраторам)")}</label>
- <label>{tr("Адрес API (прямое подключение — HTTPS)")}<input type="url" required maxLength={512} value={data.base_url} onInput={e=>change("base_url",e.currentTarget.value)}/></label>
- <label>{tr("Модель текста")}<input maxLength={128} value={data.text_model} placeholder={tr("Идентификатор модели у провайдера")} onInput={e=>change("text_model",e.currentTarget.value)}/></label>
+ <label><input type="checkbox" disabled={managed} checked={data.allow_users} onChange={e=>change("allow_users",e.currentTarget.checked)}/> {tr("Разрешить всем пользователям (иначе только администраторам)")}</label>
+ <label>{tr("Адрес API (прямое подключение — HTTPS)")}<input type="url" disabled={managed} required maxLength={512} value={data.base_url} onInput={e=>change("base_url",e.currentTarget.value)}/></label>
+ <label>{tr("Модель текста")}<input maxLength={128} disabled={managed} value={managed?"mango-text":data.text_model} placeholder={tr("Идентификатор модели у провайдера")} onInput={e=>change("text_model",e.currentTarget.value)}/></label>
  <label>{tr("Модель изображений")}<input maxLength={128} value={data.image_model} placeholder={tr("Оставьте пустым, чтобы отключить генерацию стикеров")} onInput={e=>change("image_model",e.currentTarget.value)}/></label>
  <label><input type="checkbox" checked={data.auto_captions??false} onChange={e=>change("auto_captions",e.currentTarget.checked)}/> {tr("Автоматически создавать субтитры новых видео")}</label>
  <label>{tr("Модель распознавания с временными метками")}<input maxLength={128} value={data.speech_model??""} placeholder={tr("Модель с verbose_json и segments")} onInput={e=>change("speech_model",e.currentTarget.value)}/></label><p class="muted">{tr("Аудиодорожка новых видео передаётся настроенному провайдеру. Нужен совместимый audio/transcriptions API с временными метками. На каждые начатые 5 минут видео резервируется один запрос; максимум 6 резервов. Исправления автора сохраняются.")}</p>
- <label>{tr("API-ключ")}<input type="password" autoComplete="new-password" maxLength={4096} disabled={clear} value={key} placeholder={data.key_set?tr("Сохранён — пустое поле не меняет ключ"):tr("Введите ключ провайдера")} onInput={e=>{setKey(e.currentTarget.value);setSaved(false)}}/></label>
+ <label>{tr("API-ключ")}<input type="password" autoComplete="new-password" maxLength={4096} disabled={managed||clear} value={key} placeholder={data.key_set?tr("Сохранён — пустое поле не меняет ключ"):tr("Введите ключ провайдера")} onInput={e=>{setKey(e.currentTarget.value);setSaved(false)}}/></label>
  <label><input type="checkbox" checked={clear} onChange={e=>{setClear(e.currentTarget.checked);setSaved(false)}}/> {tr("Удалить ключ")}</label>
  <p class="muted">{data.mode==="gateway"?(en?"30 text requests per person per day, including failed attempts. Calls may incur charges. The provider receives the selected task and text, or the AI chat question with up to ten prior exchanges. Translating new incoming messages requires both the sender’s permission and the reader’s opt-in. Links, attachments and encrypted chats are excluded from automatic translation.":"Лимит на человека — 30 текстовых запросов в сутки с учётом неудачных попыток. Запрос может быть платным. Провайдер получает выбранное задание и текст, в чате с ИИ — вопрос и до 10 последних пар сообщений. Для перевода новых входящих сообщений нужно согласие автора и читателя. Ссылки, вложения и зашифрованные чаты из автоперевода исключены."):tr("Лимит на пользователя в сутки: 30 запросов текста (включая чат с ИИ) и 5 изображений, включая неудачные попытки. Провайдер может списывать оплату за запросы. При редактировании отправляется выбранный текст; в чате с ИИ — вопрос и до 10 последних пар сообщений этого диалога. Личная переписка с другими пользователями не передаётся.")}</p>
 <label>{tr("Месячный резерв, USD")}<input type="number" min="0.01" max="1000" step="0.01" value={data.monthly_microusd/1000000} onInput={e=>change("monthly_microusd",Math.round(Number(e.currentTarget.value)*1000000))}/></label>
@@ -40,11 +43,10 @@ export function AIPanel(){
 }
 export function AIText({text,apply,publication=false,disabled=false}:{text:string;apply:(v:string)=>void;publication?:boolean;disabled?:boolean}){
  const en=useLocale()==="en";
- const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false);
+ const enabled=useAITextAvailable(),[busy,setBusy]=useState(false);
  const [brief,setBrief]=useState(""),[tone,setTone]=useState("neutral"),[size,setSize]=useState("short");
  const [reply,setReply]=useState<{text:string;source:string}|null>(null),[error,setError]=useState<unknown>(null);
  const inFlight=useRef(false);
- useEffect(()=>{const c=new AbortController();void get<{text:boolean}>("/ai/status",c.signal).then(x=>setEnabled(x.text)).catch(()=>{});return()=>c.abort()},[]);
  if(!enabled)return null;
  const limit=publication?10000:4000;
  const locked=busy||disabled;

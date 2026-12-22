@@ -9,6 +9,10 @@ internal val fixedTabs = setOf("Главная", "Чаты", "Меню")
 internal val tabDirectories = mapOf("Друзья" to "friends", "Уведомления" to "notifications", "Музыка" to "music")
 internal val mainDestinations = defaultTabs.toSet() + tabDirectories.keys
 
+// Only named navigation destinations may survive a cold launch. Never persist
+// a search query, private conversation, or arbitrary deep link here.
+internal fun restoredSection(stored: String?) = stored?.takeIf { it in mainDestinations } ?: "Главная"
+
 internal fun parseTabs(stored: String): List<String> = stored.split("|").takeIf { tabs ->
     tabs.size == defaultTabs.size && tabs.distinct().size == tabs.size &&
         tabs.containsAll(fixedTabs) && mainDestinations.containsAll(tabs)

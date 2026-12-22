@@ -101,15 +101,14 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun PlaybackSheet(
     api: SocialnetApi, session: MusicSession, track: JSONObject, tint: Color,
-    lyrics: Boolean, select: (Boolean) -> Unit, savePlaylist: () -> Unit, dismiss: () -> Unit
+    lyrics: Boolean, select: (Boolean) -> Unit, savePlaylist: () -> Unit, dismiss: () -> Unit,
+    loadLyrics: suspend (String, Boolean) -> JSONObject = { path, offline -> api.request(path, allowOffline=offline) }
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val background by androidx.compose.animation.animateColorAsState(
         androidx.compose.ui.graphics.lerp(Color(0xFF373434),tint,.36f),label="Фон текста песни")
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, shape=RoundedCornerShape(0.dp),
-        containerColor = Color(0xFF111113), contentColor = Color.White, dragHandle = null) {
+    Surface(Modifier.fillMaxSize(),color=Color(0xFF111113),contentColor=Color.White) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101012),tint.copy(alpha=.42f)),endY=370f))
-            .imePadding()) {
+            .systemBarsPadding().imePadding()) {
             CompactPlayback(api,track,session,dismiss)
             Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .background(background)) {
@@ -121,7 +120,7 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
                 val queueState=rememberLazyListState(initialFirstVisibleItemIndex=session.index.coerceAtLeast(0))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (lyrics) {
-                        MusicLyrics(api,track,session)
+                        MusicLyrics(api,track,session,loadLyrics)
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp)
                             .background(Brush.verticalGradient(listOf(Color.Transparent,background))))
                     } else {

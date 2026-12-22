@@ -1,3 +1,4 @@
+import { LearnPage } from "./learn.js";
 import { animateTargets, ActionFlourish, useSectionMotion } from "./socialmotion.js";
 import { activeAnimations } from "./api.js";
 import { DownloadTray } from "./loaders.js";
@@ -51,7 +52,7 @@ import { MusicPage } from "./music.js";
 import { MiniPlayer, MiniPlayerState } from "./miniplayer.js";
 import { PhotosPage } from "./photos.js";
 import { h, Fragment, render, ComponentChildren } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ActionAnimations, get, logout, onAuthChange, post, refresh, signedIn } from "./api.js";
 import { AuthPage } from "./auth.js";
 import { ChatPage, ConversationsPage, DirectPage } from "./messages.js";
@@ -75,7 +76,7 @@ import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from "./accoun
 import { AdminPage } from "./admin.js";
 import { BookmarksPage, ScheduledPage } from "./library.js";
 import { on, startRealtime, stopRealtime } from "./realtime.js";
-import { match, query, usePath } from "./router.js";
+import { match, query, usePath, resetPositions } from "./router.js";
 import { applyAnimations, loadMe, me, setMe, useMe, isStaff } from "./session.js";
 import { ErrorLine, ErrorToasts, Loading } from "./ui.js";
 import { RecordPage } from "./record.js";
@@ -94,6 +95,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/dating", path)) return <DatingPage key={myId}/>;
   if (match("/market", path)) return <MarketPage key={myId}/>;
   if (match("/spoken", path)) return <SpokenPage key={myId}/>;
+  if (match("/learn", path)) return <LearnPage key={myId} userId={myId}/>;
   if (match("/games", path)) return <GamesPage key={myId}/>;
   if (match("/loyalty", path)) return <LoyaltyPage key={myId}/>;
   if (match("/nearby", path)) return <NearbyPage />;
@@ -176,7 +178,7 @@ const navGroups: [string, NavItem[]][] = [
   ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
   ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
   ["Ещё", [["/studio","Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
-    ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],
+    ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/learn", "Mango Learn"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],
 ];
 // короткие подписи для узкой панели; полные — в aria-label
 const tabs: [string, string, string][] = [["/", "Лента", "Лента"], ["/clips", "Клипы", "Клипы"], ["/im", "Чаты", "Сообщения"], ["/notifications", "Новое", "Уведомления"]];
@@ -197,6 +199,7 @@ function Shell() {
   const design=useNetwork();
   const path = usePath();
   const user = useMe();
+  useLayoutEffect(()=>resetPositions,[user?.id]);
   const motion=activeAnimations(user);
   useSectionMotion(path,motion.enabled);
   useCursorTrail(motion.cursor_trail,motion.cursor_style);
@@ -217,24 +220,20 @@ function Shell() {
   const englishSections = useLocale() === "en";
   useEffect(() => { if (!more) setSectionQuery(""); }, [more]);
   const moreButton=useRef<HTMLButtonElement>(null);
-  const sheet=useRef<HTMLDivElement>(null);
-  function closeMore(){ setMore(false); moreButton.current?.focus({preventScroll:true}); }
-  useEffect(()=>{
-    if(!more) return;
+  const sheet=useRef<HTMLDialogElement>(null);
+  function closeMore(){ setMore(false); }
+  useLayoutEffect(()=>{
+    const dialog=sheet.current;
+    if(!more || !dialog)return;
     const small=matchMedia("(max-width:760px)");
     const dismiss=()=>setMore(false);
-    const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();closeMore();}};
-    const outside=(e:Event)=>{
-      if(!sheet.current?.contains(e.target as Node) && !moreButton.current?.contains(e.target as Node))dismiss();
-    };
-    document.addEventListener("keydown",key);
-    document.addEventListener("focusin",outside);
+    const back=moreButton.current;
+    dialog.showModal();
     small.addEventListener("change",dismiss);
-    sheet.current?.focus({preventScroll:true});
     return ()=>{
-      document.removeEventListener("keydown",key);
-      document.removeEventListener("focusin",outside);
+      dialog.close();
       small.removeEventListener("change",dismiss);
+      if(back?.isConnected && small.matches) back.focus({preventScroll:true});
     };
   },[more]);
   const musicActive=["/music","/music/artist"].includes(path.split("?")[0]);
@@ -302,14 +301,20 @@ function Shell() {
       </nav>
       <nav class={more?"tabbar open-more":"tabbar"} aria-label="Главные разделы">
         {tabs.filter(([url])=>!blocked(design,url)).map(([href, label, full]) => link(href, label, "tab", full))}
-        <button ref={moreButton} class={more ? "tab active" : "tab"} aria-controls={more?"sn-more":undefined} aria-expanded={more} onClick={() => setMore(!more)}>
+        <button ref={moreButton} aria-haspopup="dialog" class={more ? "tab active" : "tab"} aria-controls={more?"sn-more":undefined} aria-expanded={more} onClick={() => setMore(!more)}>
           <DockIcon href="more"/><span>{tr("Ещё")}</span>
         </button>
       </nav>
       {more && (
-        <>
-        <div class="sn-more-shade" aria-hidden="true" onClick={closeMore}/>
-        <div ref={sheet} id="sn-more" tabIndex={-1} class="more-sheet" role="dialog" aria-label="Все разделы" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMore(false); }}>
+        <dialog ref={sheet} id="sn-more" class="more-sheet" aria-label={tr("Все разделы")}
+          onCancel={event=>{event.preventDefault();closeMore();}}
+          onClick={event=>{
+            const target=event.target as HTMLElement;
+            if(target.closest("a")){closeMore();return;}
+            if(target!==sheet.current)return;
+            const box=target.getBoundingClientRect();
+            if(event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)closeMore();
+          }}>
           <div class="sn-sheet-head"><h2>{tr("Все разделы")}</h2>
             <button class="sn-dismiss" aria-label={tr("Закрыть меню")} onClick={closeMore}>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -332,8 +337,7 @@ function Shell() {
           </p>}
           <button class="ghost" onClick={() => void logout().catch(() => {})}>{tr("Выйти")}</button>
           <SidebarFooter/>
-        </div>
-        </>
+        </dialog>
       )}
       <main class="content" id="main" tabIndex={-1}>
         <Calendar key={user.id} due/>

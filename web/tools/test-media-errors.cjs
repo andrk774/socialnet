@@ -64,10 +64,9 @@ const key={name:'frame.png',mimeType:'image/png',buffer:fs.readFileSync(path.joi
  await btn('Скрыть ошибку').click();assert.equal(await alerts.count(),0);
  console.log('PASS',width,'error popups, wrapping, keyboard dismissal, duplicate prevention');
  await btn('Слушать: Memories').click();await btn('Пауза: Memories').waitFor();
- await btn('Добавить в плейлист: Memories').click();await btn('Поездка').click();await q('dialog[open]').waitFor({state:'detached'});
- if(width===320){await btn('Действия: Memories').click();await btn('Микс по треку').click()}
- else await btn('Микс по треку: Memories').click();
- await btn('Действия: Memories').click();await btn('Воспроизвести следующим').click();
+ await q('.profile-track').hover();await btn('Действия: Memories').click();await btn('Добавить в плейлист').click();await btn('Поездка').click();await q('dialog[open]').waitFor({state:'detached'});
+ await q('.profile-track').hover();await btn('Действия: Memories').click();await btn('Микс по треку').click();
+ await q('.profile-track').hover();await btn('Действия: Memories').click();await btn('Воспроизвести следующим').click();
  assert.deepEqual(await p.evaluate(()=>calls),['play','playlist','mix','next']);assert.deepEqual(playlists,[{track_id:'alpha'}]);
  await btn('Музыка').click();await q('.sn-audio-list button').waitFor();await q('dialog input[type=search]').fill('Vinyl');assert.equal(await p.locator('.sn-audio-list button').count(),1);
  await q('.sn-audio-list button').click();await btn('Закрыть вложения').click();

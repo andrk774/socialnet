@@ -184,6 +184,15 @@ func (s *Server) handleModReports(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	if status == "open" && moderatorEnabled(r.Context(), len(items)) {
+		reviews := make([]assistedReport, len(items))
+		now := time.Now()
+		for i, r := range items {
+			reviews[i] = assistedReport{Report: r, Review: reviewFor(r, now)}
+		}
+		writeJSON(w, http.StatusOK, list(reviews, p.Limit, func(x assistedReport) int64 { return x.ID }))
+		return
+	}
 	writeJSON(w, http.StatusOK, list(items, p.Limit, func(x store.Report) int64 { return x.ID }))
 }
 

@@ -10,8 +10,9 @@ import {AndroidLabPanel,androidLabService,useAndroidLab} from "./androidlab.js";
 import {appColor,StoreBrand,StoreCard,StoreFacts,StoreGlyph,StoreIcon,StoreListing,storeKinds} from "./storeparts.js";
 
 const tabs=[["home","Для вас"],["miniapp","Приложения"],["game","Игры"],["plugin","Плагины"],["saved","Избранное"]];
+const fleetURL="/static/games/fleet/index.html";
 const serviceUrl=(url:string)=>`/services/${url.slice(1)}`;
-function read(key:string):string[]{try{const a:unknown=JSON.parse(localStorage.getItem(key)??"[]");return Array.isArray(a)?a.filter((v):v is string=>typeof v==="string"&&(builtinServices.some(s=>s.url===v)||v===androidLabService.url||/^\/mini-apps\/\d+$/.test(v))):[]}catch{return []}}
+function read(key:string):string[]{try{const a:unknown=JSON.parse(localStorage.getItem(key)??"[]");return Array.isArray(a)?a.filter((v):v is string=>typeof v==="string"&&(builtinServices.some(s=>s.url===v)||v===androidLabService.url||v===fleetURL||/^\/mini-apps\/\d+$/.test(v))):[]}catch{return []}}
 
 export function ServicesPage({slug}:{slug?:string}){
  const design=useNetwork();
@@ -42,9 +43,11 @@ export function ServicesPage({slug}:{slug?:string}){
  function save(key:string,value:string[]){try{localStorage.setItem(prefix+key,JSON.stringify(value))}catch{setNotice("Не удалось сохранить выбор на этом устройстве.")}}
  function favorite(url:string){const next=favorites.includes(url)?favorites.filter(x=>x!==url):[...favorites,url];setFavorites(next);save("-favorites",next)}
  function visit(url:string){const next=[url,...recent.filter(x=>x!==url)].slice(0,6);setRecent(next);save("-recent",next)}
- const availableCategories=Array.from(new Set([...(tab==="home"||tab==="saved"||tab==="miniapp"?services.map(s=>s.category):[]),...(kind?categories.data?.[kind]??[]:Object.values(categories.data??{}).flat())]));
+ const availableCategories=Array.from(new Set([...(tab==="game"||tab==="home"?["Стратегии","Головоломки"]:[]),...(tab==="home"||tab==="saved"||tab==="miniapp"?services.map(s=>s.category):[]),...(kind?categories.data?.[kind]??[]:Object.values(categories.data??{}).flat())]));
  const builtins=services.filter(s=>(tab==="home"||tab==="miniapp"||tab==="saved"&&favorites.includes(s.url))&&(!category||category===s.category)&&matches(s.name,s.text,s.category));
  const apps=(current?.items??[]).filter(a=>tab!=="saved"||favorites.includes(`/mini-apps/${a.id}`));
+ const showFleet=(tab==="home"||tab==="game"||tab==="saved"&&favorites.includes(fleetURL))&&
+  (!category||category==="Стратегии")&&matches("Ледовый рейд","Морской бой Battleships Дуэль Сонар Офлайн","Стратегии");
  const offlineGame=(tab==="home"||tab==="game")&&(!category||category==="Головоломки")&&matches("Офлайн-игры: Тетрис, Змейка, 2048, Сапёр, Судоку","Игры без интернета, скачивание и сохранение партий","Головоломки");
  const serviceCard=(s:typeof services[number])=><StoreCard key={s.url} name={s.name} description={s.text} category={s.category} url={serviceUrl(s.url)} icon={s.icon} color={s.color} saved={favorites.includes(s.url)} onSave={()=>favorite(s.url)} onVisit={()=>visit(s.url)} tag={s.url===androidLabService.url?"Mango · устройство подключено":"От socialnet"}/>;
  const appCard=(a:StoreListing)=><StoreCard key={a.id} name={a.name} description={a.description} category={a.category} url={`/mini-apps/${a.id}`} icon={a.kind==="game"?"game":a.kind==="plugin"?"plugin":"apps"} color={appColor(a.id)} saved={favorites.includes(`/mini-apps/${a.id}`)} onSave={()=>favorite(`/mini-apps/${a.id}`)} tag={storeKinds[a.kind]??"Приложение"}/>;
@@ -71,10 +74,12 @@ export function ServicesPage({slug}:{slug?:string}){
    {recent.length>0&&<section class="store-section"><div class="store-section-heading"><h2>Недавно открывали</h2><span>Продолжайте с того же места</span></div><div class="store-grid">{recent.map(url=>services.find(s=>s.url===url)).filter((s):s is typeof services[number]=>!!s).map(serviceCard)}</div></section>}
   </>}
   <section class="store-section"><div class="store-section-heading"><div><h2>{q?`Результаты поиска «${q}»`:category|| (tab==="saved"?"Ваше избранное":tab==="game"?"Игры":tab==="plugin"?"Плагины для сообществ":"Приложения на каждый день")}</h2><p>{browsing?"Полезное, интересное и просто нужное":tab==="saved"?"Сохранено на этом устройстве":"Найдите то, что подходит именно вам"}</p></div>{(q||category)&&<button class="store-text-button" onClick={()=>{setDraft("");filter({category:"",q:""})}}>Сбросить фильтры</button>}</div>
-   <div class="store-grid">{offlineGame&&<article class="store-card"><a class="store-card-link" data-external href="/static/games/index.html"><StoreIcon name="game" color="#bda04d"/><div class="store-card-copy"><h3>Офлайн-игры</h3><span class="store-card-category">Головоломки</span><p>Тетрис, Змейка, 2048, Сапёр и Судоку. Скачайте любимые игры, чтобы играть даже без интернета.</p><span class="store-card-tag">5 игр · сохранение партий · управление загрузками</span></div></a></article>}{builtins.map(serviceCard)}{!browsing&&apps.map(appCard)}</div>
+   <div class="store-grid">
+    {showFleet&&<StoreCard name="Ледовый рейд" description="Морской бой с сонаром и залпом. Против компьютера или вдвоём на одном устройстве." category="Стратегии" url={fleetURL} icon="game" color="#126588" saved={favorites.includes(fleetURL)} onSave={()=>favorite(fleetURL)} tag="Играть · доступно офлайн"/>}
+    {offlineGame&&<article class="store-card"><a class="store-card-link" data-external href="/static/games/index.html"><StoreIcon name="game" color="#bda04d"/><div class="store-card-copy"><h3>Офлайн-игры</h3><span class="store-card-category">Головоломки</span><p>Ледовый рейд, Тетрис, Змейка, 2048, Сапёр и Судоку. Скачайте игры для запуска без интернета.</p><span class="store-card-tag">6 игр · сохранение партий · управление загрузками</span></div></a></article>}{builtins.map(serviceCard)}{!browsing&&apps.map(appCard)}</div>
    {!current&&<Loading/>}
    {current?.error&&<div class="store-notice"><ErrorLine error={current.error}/><button class="store-secondary" onClick={()=>setAttempt(x=>x+1)}>Повторить загрузку каталога</button></div>}
-   {current&&!current.error&&!offlineGame&&!builtins.length&&!apps.length&&<div class="store-empty"><StoreGlyph name={tab==="saved"?"bookmark":"search"}/><h3>{tab==="saved"&&!q&&!category?"Соберите свою коллекцию":"Пока ничего не найдено"}</h3><p>{tab==="saved"&&!q&&!category?"Нажмите на закладку рядом с приложением, чтобы сохранить его здесь.":"Попробуйте другой запрос или выберите другую категорию."}</p>{(q||category)&&<button class="store-secondary" onClick={()=>{setDraft("");filter({q:"",category:""})}}>Показать все</button>}</div>}
+   {current&&!current.error&&!showFleet&&!offlineGame&&!builtins.length&&!apps.length&&<div class="store-empty"><StoreGlyph name={tab==="saved"?"bookmark":"search"}/><h3>{tab==="saved"&&!q&&!category?"Соберите свою коллекцию":"Пока ничего не найдено"}</h3><p>{tab==="saved"&&!q&&!category?"Нажмите на закладку рядом с приложением, чтобы сохранить его здесь.":"Попробуйте другой запрос или выберите другую категорию."}</p>{(q||category)&&<button class="store-secondary" onClick={()=>{setDraft("");filter({q:"",category:""})}}>Показать все</button>}</div>}
   </section>
   {browsing&&apps.length>0&&<section class="store-section"><div class="store-section-heading"><div><h2>Открывайте новые приложения</h2><p>От разработчиков сообщества</p></div><a href="/services?tab=miniapp">Все приложения</a></div><div class="store-grid">{apps.slice(0,6).map(appCard)}</div></section>}
   <footer class="store-footer"><StoreGlyph name="apps"/><div><strong>Есть идея для приложения?</strong><p>Создайте свой сервис для сообщества socialnet.</p></div><a href="/developers?tab=apps">Кабинет разработчика</a></footer>

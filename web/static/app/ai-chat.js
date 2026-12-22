@@ -1,3 +1,4 @@
+import { useAITextAvailable } from "./ai-availability.js";
 import { h, Fragment } from '../vendor/preact/index.js';
 import { useEffect, useRef, useState } from '../vendor/preact/hooks.js';
 import { ApiError, get, post } from './api.js';
@@ -27,14 +28,7 @@ function contextFor(messages) {
     return result;
 }
 export function AIChatEntry() {
-    const [cloud, setCloud] = useState(false);
-    useEffect(() => {
-        const controller = new AbortController();
-        if (navigator.onLine)
-            void get('/ai/status', controller.signal).then(x => { if (!controller.signal.aborted)
-                setCloud(x.text); }, () => { });
-        return () => controller.abort();
-    }, []);
+    const cloud = useAITextAvailable();
     return h("a", { class: cloud ? 'ai-chat-entry' : 'ai-device-entry', href: cloud ? '/assistant' : '/assistant?mode=device' },
         h("span", { class: "ai-chat-mark", "aria-hidden": "true" }, "\u2726"),
         h("span", null,

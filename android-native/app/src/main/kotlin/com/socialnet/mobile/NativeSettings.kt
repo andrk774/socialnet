@@ -28,7 +28,9 @@ import org.json.JSONObject
  }
 }
 
-@Composable fun NativeSettings(api:SocialnetApi,onBack:()->Unit,onLogout:()->Unit){
+@Composable fun NativeSettings(api:SocialnetApi,ownerId:Long=0,onBack:()->Unit,onLogout:()->Unit){
+ var commands by remember(ownerId){mutableStateOf(false)}
+ if(commands && ownerId>0) AssistantCommands(ownerId,onClose={commands=false})
  var page by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Настройки")};var user by remember{mutableStateOf<JSONObject?>(null)}
  var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope();val context=LocalContext.current
@@ -54,6 +56,7 @@ import org.json.JSONObject
  SettingsRow("Уведомления",icon=Icons.Outlined.Notifications){page="Уведомления"}
  HorizontalDivider()
  SettingsRow("Аккаунт",icon=Icons.Outlined.Person){page="Аккаунт"}
+ if(ownerId>0) SettingsRow("Сценарии и команды","Иду на работу · Иду спать · За рулём",Icons.Outlined.Mic){commands=true}
  SettingsRow("Приложение",icon=Icons.Outlined.Settings){page="Приложение"}
  SettingsRow("Данные и память","Экономия трафика, кэш и подключение",Icons.Outlined.Storage){page="Данные и память"}
  SettingsRow("Подключение",icon=Icons.Outlined.Settings){page="Подключение"}

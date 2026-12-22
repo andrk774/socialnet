@@ -1,3 +1,4 @@
+import { WelcomeChannels } from "./interest-channels.js";
 import { Discussions } from "./discussions.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
@@ -6,11 +7,13 @@ import { ErrorLine, RichText, useLoad } from "./ui.js";
 const sections = [["wiki", "Wiki"], ["discussions", "Обсуждения"], ["photos", "Фото"], ["videos", "Видео"], ["files", "Файлы"], ["events", "События"]];
 const roles = [["everyone", "Все"], ["member", "Участник"], ["editor", "Редактор"], ["moderator", "Модератор"], ["admin", "Администратор"], ["owner", "Владелец"]];
 export function CommunitySections({ id, role }) {
+    const [channel, setChannel] = useState(0);
     const [section, setSection] = useState(() => new URLSearchParams(location.search).get("section") === "files" ? "files" : "wiki");
     return h("section", null,
         ["owner", "admin"].includes(role) && h(CommunityEditors, { id: id, role: role }),
-        h("div", { class: "row" }, sections.map(([key, title]) => h("button", { class: section === key ? "chip active" : "chip", onClick: () => setSection(key) }, title))),
-        section === "discussions" && h(Discussions, { key: id, id: id }),
+        h("div", { class: "row" }, sections.map(([key, title]) => h("button", { class: section === key ? "chip active" : "chip", onClick: () => { setSection(key); setChannel(0); } }, title))),
+        section !== "discussions" && role && h(WelcomeChannels, { key: id, id: id, open: value => { setSection("discussions"); setChannel(value); } }),
+        section === "discussions" && h(Discussions, { key: id, id: id, initial: channel }),
         h(SectionContent, { key: `${id}:${section}`, id: id, section: section }));
 }
 function CommunityEditors({ id, role }) {

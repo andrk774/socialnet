@@ -1,3 +1,4 @@
+import { useAITextAvailable } from "./ai-availability.js";
 import { translate as t, tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -15,6 +16,7 @@ export function AIPanel() {
     const [error, setError] = useState(null);
     const [saved, setSaved] = useState(false);
     useEffect(() => { void get("/admin/ai").then(setData).catch(setError); }, []);
+    const managed = data?.managed_gateway && data.mode === "gateway";
     function change(k, v) { if (data)
         setData({ ...data, [k]: v }); setSaved(false); }
     return h("section", { class: "music-panel" },
@@ -22,7 +24,7 @@ export function AIPanel() {
         h(ErrorLine, { error: error }),
         data && h("form", { onSubmit: async (e) => { e.preventDefault(); if (busy)
                 return; setBusy(true); setError(null); setSaved(false); try {
-                await put("/admin/ai", { ...data, pdf_ready: undefined, doc_ready: undefined, api_key: key, clear_key: clear });
+                await put("/admin/ai", { ...data, managed_gateway: undefined, pdf_ready: undefined, doc_ready: undefined, api_key: managed ? "" : key, clear_key: clear });
                 setKey("");
                 setClear(false);
                 setData(await get("/admin/ai"));
@@ -35,6 +37,7 @@ export function AIPanel() {
                 setBusy(false);
             } } },
             h("fieldset", { disabled: busy, style: "display:grid;gap:14px;border:0;padding:0;min-width:0" },
+                data.managed_gateway && h("p", { class: "muted" }, en ? "When enabled, administrators use Mango AI for text. Keep the direct connection for other users and media. Gateway mode is for administrators only and uses a key on the server." : "При включённой генерации текстовые запросы администраторов идут через Mango AI. Для остальных пользователей и медиа сохраните прямое подключение. Режим шлюза доступен только администраторам и использует серверный ключ."),
                 h("details", { class: "card" },
                     h("summary", null, t("answers.wizard")),
                     h("div", { class: "stack" },
@@ -61,10 +64,16 @@ export function AIPanel() {
                         h("p", { role: "status" },
                             t(data.rag_mode === "off" ? "answers.off" : "answers.ready"),
                             " ",
-                            !data.rag_local && data.rag_mode !== "off" && (!data.text_model || data.mode === "off" || !data.key_set || clear) && t("answers.provider")))),
+                            !data.rag_local && data.rag_mode !== "off" && (!data.text_model || data.mode === "off" || (!managed && (!data.key_set || clear))) && t("answers.provider")))),
                 h("label", null,
                     tr("Режим подключения"),
-                    h("select", { value: data.mode, onChange: e => change("mode", e.currentTarget.value) },
+                    h("select", { value: data.mode, onChange: e => { const mode = e.currentTarget.value; if (mode === "gateway" && data.managed_gateway) {
+                            setKey("");
+                            setSaved(false);
+                            setData({ ...data, mode, allow_users: false, text_model: "mango-text", auto_captions: false });
+                        }
+                        else
+                            change("mode", mode); } },
                         h("option", { value: "off" }, tr("Выключено")),
                         h("option", { value: "direct" }, tr("Прямое подключение")),
                         h("option", { value: "gateway" }, tr("Через Mango AI")))),
@@ -75,15 +84,15 @@ export function AIPanel() {
                         h("option", { value: "yandex" }, "Yandex AI Studio (Api-Key)"),
                         h("option", { value: "compatible" }, tr("Совместимый API (Bearer)")))),
                 h("label", null,
-                    h("input", { type: "checkbox", checked: data.allow_users, onChange: e => change("allow_users", e.currentTarget.checked) }),
+                    h("input", { type: "checkbox", disabled: managed, checked: data.allow_users, onChange: e => change("allow_users", e.currentTarget.checked) }),
                     " ",
                     tr("Разрешить всем пользователям (иначе только администраторам)")),
                 h("label", null,
                     tr("Адрес API (прямое подключение — HTTPS)"),
-                    h("input", { type: "url", required: true, maxLength: 512, value: data.base_url, onInput: e => change("base_url", e.currentTarget.value) })),
+                    h("input", { type: "url", disabled: managed, required: true, maxLength: 512, value: data.base_url, onInput: e => change("base_url", e.currentTarget.value) })),
                 h("label", null,
                     tr("Модель текста"),
-                    h("input", { maxLength: 128, value: data.text_model, placeholder: tr("Идентификатор модели у провайдера"), onInput: e => change("text_model", e.currentTarget.value) })),
+                    h("input", { maxLength: 128, disabled: managed, value: managed ? "mango-text" : data.text_model, placeholder: tr("Идентификатор модели у провайдера"), onInput: e => change("text_model", e.currentTarget.value) })),
                 h("label", null,
                     tr("Модель изображений"),
                     h("input", { maxLength: 128, value: data.image_model, placeholder: tr("Оставьте пустым, чтобы отключить генерацию стикеров"), onInput: e => change("image_model", e.currentTarget.value) })),
@@ -97,7 +106,7 @@ export function AIPanel() {
                 h("p", { class: "muted" }, tr("Аудиодорожка новых видео передаётся настроенному провайдеру. Нужен совместимый audio/transcriptions API с временными метками. На каждые начатые 5 минут видео резервируется один запрос; максимум 6 резервов. Исправления автора сохраняются.")),
                 h("label", null,
                     tr("API-ключ"),
-                    h("input", { type: "password", autoComplete: "new-password", maxLength: 4096, disabled: clear, value: key, placeholder: data.key_set ? tr("Сохранён — пустое поле не меняет ключ") : tr("Введите ключ провайдера"), onInput: e => { setKey(e.currentTarget.value); setSaved(false); } })),
+                    h("input", { type: "password", autoComplete: "new-password", maxLength: 4096, disabled: managed || clear, value: key, placeholder: data.key_set ? tr("Сохранён — пустое поле не меняет ключ") : tr("Введите ключ провайдера"), onInput: e => { setKey(e.currentTarget.value); setSaved(false); } })),
                 h("label", null,
                     h("input", { type: "checkbox", checked: clear, onChange: e => { setClear(e.currentTarget.checked); setSaved(false); } }),
                     " ",
@@ -125,11 +134,10 @@ export function AIPanel() {
 }
 export function AIText({ text, apply, publication = false, disabled = false }) {
     const en = useLocale() === "en";
-    const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false);
+    const enabled = useAITextAvailable(), [busy, setBusy] = useState(false);
     const [brief, setBrief] = useState(""), [tone, setTone] = useState("neutral"), [size, setSize] = useState("short");
     const [reply, setReply] = useState(null), [error, setError] = useState(null);
     const inFlight = useRef(false);
-    useEffect(() => { const c = new AbortController(); void get("/ai/status", c.signal).then(x => setEnabled(x.text)).catch(() => { }); return () => c.abort(); }, []);
     if (!enabled)
         return null;
     const limit = publication ? 10000 : 4000;

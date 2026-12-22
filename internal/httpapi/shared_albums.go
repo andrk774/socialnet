@@ -66,6 +66,10 @@ func (s *Server) sharedAlbum(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "not_found", "album unavailable")
 		return
 	}
+	if r.Method == http.MethodPost {
+		s.albumPlan(w, r, tx, id, owner, me)
+		return
+	}
 	if r.Method == http.MethodGet {
 		rows, err := tx.Query(ctx, `SELECT ac.media_id::text,ac.author_id,ac.caption FROM album_contributions ac JOIN media m ON ac.media_id=m.id
  WHERE ac.album_id=$1 AND NOT m.archived AND NOT m.is_sticker AND m.upload_purpose<>'message' ORDER BY m.created_at DESC`, id)
@@ -93,7 +97,18 @@ func (s *Server) sharedAlbum(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"owner_id": owner, "members": members, "items": photos, "history": history})
+		rows, err = tx.Query(ctx, `SELECT json_build_object('id',id,'title',title,'event_at',event_at,'done',done,'revision',revision,'editable',author_id=$2 OR $3) FROM album_plans WHERE album_id=$1 ORDER BY event_at NULLS LAST,done,id`, id, me, me == owner)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		plans, err := pgx.CollectRows(rows, pgx.RowTo[map[string]any])
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, map[string]any{"plans": plans, "owner_id": owner, "members": members, "items": photos, "history": history})
 		return
 	}
 	action := ""

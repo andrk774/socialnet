@@ -9,7 +9,7 @@ import { NotificationActions } from "./notificationactions.js";
 import { AdvertisementSlot } from "./advertising.js";
 export { CommunitiesPage } from "./communities.js";
 import { rememberCommunity } from "./communities.js";
-import { useMe } from "./session.js";
+import { sectionState, useMe } from "./session.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, get, post, upload } from "./api.js";
@@ -30,7 +30,8 @@ import { Icon } from "./shellparts.js";
 const feedLabels = { recommendations: "Умная лента", subscriptions: "По времени", interests: "По интересам", friends: "Друзья", communities: "Сообщества" };
 export function FeedPage() {
     const appendPost = useRef();
-    const [mode, setMode] = useState("recommendations");
+    const [mode, changeMode] = useState(sectionState.feed);
+    function setMode(next) { sectionState.feed = next; changeMode(next); }
     const [revision, setRevision] = useState(0);
     const [settingsVersion, bumpSettings] = useState(0);
     useEffect(() => {
@@ -209,7 +210,7 @@ export function CommunityPage({ slug }) {
             h("a", { href: "#community-materials", "data-external": true }, "\u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
             h("a", { href: "#community-apps", "data-external": true }, "\u041F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F")),
         h(StudioGroup, { key: com.id + com.my_role, id: com.id }),
-        (com.my_role || com.visibility === "open") && h(CommunitySupport, { key: com.id, id: com.id, name: com.name, admin: ["admin", "owner"].includes(com.my_role) }),
+        (com.my_role || com.visibility === "open") && h(CommunitySupport, { owner: com.my_role === "owner", key: com.id, id: com.id, name: com.name, admin: ["admin", "owner"].includes(com.my_role) }),
         h(CommunityFundraisers, { communityId: com.id, admin: ["admin", "owner"].includes(com.my_role) }),
         h(CommunityAnswers, { key: com.id, id: com.id }),
         h(Calendar, { community: com.id }),
@@ -269,7 +270,7 @@ function EmojiManager({ communityId }) {
 import { productEvent } from "./productevents.js";
 import { startPurchase, trackPurchase, finishPurchase } from "./purchase-attempt.js";
 import { coins, rubles, PurchaseHistory, paymentLabel } from "./coins.js";
-const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Зачисление за заказ", refund: "Возврат платежа", debt: "Погашение долга" };
+const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Выплата из сообщества", refund: "Возврат платежа", debt: "Погашение долга" };
 export function WalletPage() {
     useEffect(() => { productEvent("store_view"); }, []);
     const w = useLoad(() => get("/wallet"), []);

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"socialnet/internal/emoji"
 )
 
 var ErrForbidden = errors.New("нет доступа к этому действию")
@@ -62,6 +64,9 @@ type Watch struct {
 	Zone     int     `json:"zone"`
 }
 type Room struct {
+	Lobby                bool     `json:"lobby"`
+	Queue                []Ticket `json:"queue,omitempty"`
+	Board                []Card   `json:"board,omitempty"`
 	Revision             int64    `json:"revision"`
 	Title                string   `json:"title"`
 	Owner                int64    `json:"owner"`
@@ -113,6 +118,7 @@ func (r *Room) Person(client string) *Person {
 	return nil
 }
 func (r *Room) Prune(now int64, members []int64) {
+	r.Queue = slices.DeleteFunc(r.Queue, func(t Ticket) bool { return t.Seen < now-45000 || !slices.Contains(members, t.ID) })
 	r.People = slices.DeleteFunc(r.People, func(p Person) bool { return p.Seen < now-30000 || !slices.Contains(members, p.ID) })
 	r.Signals = slices.DeleteFunc(r.Signals, func(s Signal) bool {
 		a, b := r.Person(s.From), r.Person(s.To)
@@ -166,6 +172,16 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 		return ErrInvalid
 	}
 	p := r.Person(a.Client)
+	if a.Action == "request_entry" {
+		return r.ask(uid, session, name, a, now)
+	}
+	if a.Action == "cancel_request" {
+		if r.ticket(uid, session, a.Client) == nil {
+			return ErrForbidden
+		}
+		r.dropTicket(uid)
+		return nil
+	}
 	if a.Action == "join" {
 		if p != nil {
 			if p.ID != uid || p.Session != session {
@@ -173,6 +189,11 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 			}
 			p.Seen = now
 			return nil
+		}
+		if r.Lobby && uid != r.Owner {
+			if t := r.ticket(uid, session, a.Client); t == nil || t.Status != "approved" {
+				return ErrForbidden
+			}
 		}
 		n := 0
 		for _, q := range r.People {
@@ -192,6 +213,7 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 		if !a.Viewer && ((r.Recording != "" && !a.RecordConsent) || (r.Broadcast != "" && !a.BroadcastConsent)) {
 			return errors.New("для входа нужно согласие на текущую запись или эфир")
 		}
+		r.dropTicket(uid)
 		r.People = append(r.People, Person{ID: uid, Name: name, Session: session, Client: a.Client, Seen: now, Viewer: a.Viewer, Mic: a.Mic && !a.Viewer, Camera: a.Camera && !a.Viewer, RecordConsent: a.RecordConsent, BroadcastConsent: a.BroadcastConsent})
 		return nil
 	}
@@ -201,6 +223,13 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 	p.Seen = now
 	host := uid == r.Owner && !p.Viewer
 	switch a.Action {
+	case "admit", "deny":
+		if !host || !r.Lobby {
+			return ErrForbidden
+		}
+		return r.decide(a, now)
+	case "board_add", "board_delete", "board_done":
+		return r.boardAction(p, a)
 	case "heartbeat":
 	case "leave":
 		r.People = slices.DeleteFunc(r.People, func(q Person) bool { return q.Client == a.Client })
@@ -209,6 +238,7 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 			return ErrForbidden
 		}
 		r.Ended = true
+		r.Queue = nil
 		r.People = nil
 		r.Signals = nil
 		r.Recording = ""
@@ -233,7 +263,7 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 			max = 500
 		}
 		if a.Action == "reaction" {
-			if !slices.Contains([]string{"👍", "👎", "❤️", "😄", "😢", "🔥", "👏"}, a.Text) {
+			if !slices.Contains(emoji.Reactions, a.Text) {
 				return ErrInvalid
 			}
 			max = 8
@@ -320,6 +350,7 @@ func (r *Room) ApplyWithLimits(uid int64, session, name string, a Action, now in
 		// Closing a breakout stops capture before returning its participants to the main room.
 		r.Recording = ""
 		r.Broadcast = ""
+		r.Board = slices.DeleteFunc(r.Board, func(c Card) bool { return c.Zone == a.Zone })
 		r.Zones = slices.DeleteFunc(r.Zones, func(z Zone) bool { return z.ID == a.Zone })
 		for i := range r.People {
 			if r.People[i].Zone == a.Zone {
@@ -414,6 +445,25 @@ func (r Room) View(uid int64, session, client string) Room {
 	r.Signals = slices.DeleteFunc(append([]Signal{}, r.Signals...), func(s Signal) bool { return !joined || s.To != client })
 	filter := func(entries []Entry) []Entry {
 		return slices.DeleteFunc(append([]Entry{}, entries...), func(e Entry) bool { return e.Zone != zone })
+	}
+	var tickets []Ticket
+	for _, t := range r.Queue {
+		if (joined && uid == r.Owner && !p.Viewer && t.Status == "pending") || (t.ID == uid && t.Session == session && t.Client == client) {
+			tickets = append(tickets, Ticket{ID: t.ID, Name: t.Name, Status: t.Status})
+		}
+	}
+	r.Queue = tickets
+	r.Board = slices.DeleteFunc(slices.Clone(r.Board), func(c Card) bool { return !joined || p.Viewer || c.Zone != zone })
+	if !joined && r.Lobby && uid != r.Owner {
+		r.People = nil
+		r.Zones = nil
+		r.BroadcastTitle = ""
+		r.BroadcastDescription = ""
+		// Only show the capture indicators to admitted participants.
+		if t := slices.IndexFunc(tickets, func(t Ticket) bool { return t.Status == "approved" }); t < 0 {
+			r.Recording = ""
+			r.Broadcast = ""
+		}
 	}
 	r.Chat = filter(r.Chat)
 	r.Captions = filter(r.Captions)

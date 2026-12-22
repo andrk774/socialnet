@@ -1,14 +1,16 @@
 import {tr,translate,useLocale} from "./i18n.js";
 // Вход по QR-коду: на новом устройстве — код и ожидание, на телефоне, где
 // вы уже вошли, — подтверждение с описанием устройства.
-import { h, Fragment } from "../vendor/preact/index.js";
+import { h } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ApiError, QRLoginStart, get, post, qrLoginPoll, qrLoginStart } from "./api.js";
 import { navigate, query } from "./router.js";
 import { ErrorLine, Loading } from "./ui.js";
 
-// QRLoginBox — на странице входа: код обновляется сам, пока его не подтвердят.
-export function QRLoginBox({ onCancel }: { onCancel: () => void }) {
+// Refresh only on request, so a discarded code cannot start a new sign-in.
+export function QRLoginBox({ onCancel, onRegister, brand, mark }: {
+  onCancel: () => void; onRegister: () => void; brand: string; mark: string;
+}) {
   useLocale();
   const [start, setStart] = useState<QRLoginStart | null>(null);
   const [left, setLeft] = useState(0);
@@ -26,10 +28,12 @@ export function QRLoginBox({ onCancel }: { onCancel: () => void }) {
       const until = new Date(s.expires_at).getTime();
       const tick = async () => {
         if (stop) return;
-        setLeft(Math.max(0, Math.round((until - Date.now()) / 1000)));
+        setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+        if (Date.now() >= until) { setState("expired"); return; }
         try {
           if (await qrLoginPoll(s.id, s.poll_token)) return; // вошли: App переключится сам
         } catch (e) {
+          if (stop) return;
           if (e instanceof ApiError && e.code === "qr_rejected") { setState("rejected"); return; }
           if (e instanceof ApiError && e.code === "qr_expired") { setState("expired"); return; }
           if (!(e instanceof ApiError && e.status === 429)) { setError(e); return; }
@@ -37,30 +41,40 @@ export function QRLoginBox({ onCancel }: { onCancel: () => void }) {
         if (!stop) timer = window.setTimeout(tick, 2000);
       };
       tick();
-    }, setError);
+    }, e => { if (!stop) setError(e); });
     return () => { stop = true; clearTimeout(timer); };
   }, [round]);
 
   const src = start ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(start.qr_svg) : "";
+  const inactive = state !== "wait" || !!error;
   return (
-    <section class="qr-login" aria-live="polite">
-      {state === "wait" && !error && (start ? <img class="sn-code" src={src} width={220} height={220} alt={tr("QR-код для входа")} /> : <Loading />)}
-      <h1>{tr("Вход по QR-коду")}</h1>
-      {state === "wait" && !error && <>
-        <p class="muted">{tr("Наведите камеру телефона на QR-код")}</p>
-        {start && <small>{translate("auth.qrExpiry",{seconds:left})}</small>}
-        <details><summary>{tr("Как войти по QR-коду")}</summary><ol>
-          <li>{tr("Откройте камеру телефона, где вы уже вошли в SocialNet.")}</li>
-          <li>{tr("Наведите на код и откройте ссылку.")}</li>
-          <li>{tr("Проверьте устройство и нажмите «Подтвердить вход».")}</li>
-        </ol></details>
-      </>}
-      {state === "expired" && <p>{tr("Код устарел.")}</p>}
-      {state === "rejected" && <p>{tr("Вход отклонён на телефоне.")}</p>}
-      <ErrorLine error={error} />
-      <div class="row">
-        {(state !== "wait" || !!error) && <button class="primary" onClick={() => setRound(round + 1)}>{tr("Новый код")}</button>}
-        <button class="ghost" onClick={onCancel}>{tr("Войти другим способом")}</button>
+    <section class="qr-login">
+      <div class="sn-qr-preview">
+        {start && <img class="sn-code" src={src} width={246} height={246} aria-hidden={inactive} alt={tr("QR-код для входа")} />}
+        {inactive ? (
+          <button type="button" class="sn-qr-refresh" aria-label={tr("Новый код")} title={tr("Новый код")} onClick={() => setRound(round + 1)}>
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4a9 9 0 1 1-8.7 6M15 1l-3 3 3 3"/>
+            </svg>
+          </button>
+        ) : start ? <span class="sn-qr-mark" aria-hidden="true">{mark}</span> : <Loading />}
+      </div>
+      <h1>{translate("auth.screen.signInTo",{name:brand})}</h1>
+      <p class="muted">{tr("Наведите камеру телефона на QR-код")}</p>
+      <details><summary>{tr("Как войти по QR-коду")}</summary><ol>
+        <li>{tr("Откройте камеру телефона, где вы уже вошли в SocialNet.")}</li>
+        <li>{tr("Наведите на код и откройте ссылку.")}</li>
+        <li>{tr("Проверьте устройство и нажмите «Подтвердить вход».")}</li>
+      </ol></details>
+      {start && !inactive && <small role="timer">{translate("auth.qrExpiry",{seconds:left})}</small>}
+      <div role="status" class="sn-qr-status">
+        {state === "expired" && tr("Код устарел.")}
+        {state === "rejected" && tr("Вход отклонён на телефоне.")}
+        <ErrorLine error={error} />
+      </div>
+      <div class="sn-qr-actions">
+        <button type="button" onClick={onCancel}>{tr("Войти другим способом")}</button>
+        <button type="button" onClick={onRegister}>{tr("Создать аккаунт")}</button>
       </div>
     </section>
   );

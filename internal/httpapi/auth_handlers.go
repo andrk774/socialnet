@@ -302,6 +302,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *stor
 		s.finishMobileLogin(w, r, mobile, refresh)
 		return
 	}
+	if _, ok := r.Context().Value(identityContextKey{}).(identitySession); ok {
+		s.event(r, user.ID, "login_oidc")
+	}
 	s.writeLoginCookies(w, r, refresh, access, false)
 	self := toSelf(user)
 	if status == http.StatusSeeOther {
@@ -312,6 +315,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *stor
 }
 
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	s.refreshLogin(w, r, false)
+}
+
+func (s *Server) refreshLogin(w http.ResponseWriter, r *http.Request, mobileExchange bool) {
 	c, err := r.Cookie(s.refreshCookieName())
 	if err != nil || c.Value == "" {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "missing refresh token")
@@ -359,6 +366,9 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.internalError(w, r, err)
 		return
+	}
+	if mobileExchange {
+		s.event(r, userID, "login_mobile")
 	}
 	s.writeLoginCookies(w, r, newToken, access, true)
 	writeJSON(w, http.StatusOK, authResponse{AccessToken: access, TokenType: "Bearer", ExpiresAt: exp})

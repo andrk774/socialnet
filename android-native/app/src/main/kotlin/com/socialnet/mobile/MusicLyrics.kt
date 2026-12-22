@@ -27,12 +27,16 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** A changed track disposes the pending request, editor and scroll position. */
-@Composable internal fun MusicLyrics(api: SocialnetApi, track: JSONObject, session: MusicSession? = null) {
+@Composable internal fun MusicLyrics(
+    api: SocialnetApi, track: JSONObject, session: MusicSession? = null,
+    load: suspend (String, Boolean) -> JSONObject = { path, offline -> api.request(path, allowOffline=offline) }
+) {
     val id = track.optString("id")
-    key(id) { LyricsContent(api, id, session) }
+    key(id) { LyricsContent(api, id, session, load) }
 }
 
-@Composable private fun LyricsContent(api: SocialnetApi, id: String, session: MusicSession?) {
+@Composable private fun LyricsContent(api: SocialnetApi, id: String, session: MusicSession?,
+    load: suspend (String, Boolean) -> JSONObject) {
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
@@ -55,13 +59,25 @@ import org.json.JSONObject
         result = null
         loading = true
         error = ""
-        try { result = checked(api.request(path, allowOffline = revision == 0)) }
+        try {
+            check(id.isNotBlank()) { context.getString(R.string.player_bad) }
+            val loaded=checked(load(path,revision==0))
+            result=loaded
+        }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = context.getString(R.string.player_load_error, mobileOperationError(e)) }
         finally { loading = false }
     }
 
-    val text = result?.optString("text").orEmpty()
+    val text = remember(result) {
+        val raw = result?.optString("text").orEmpty()
+        raw.ifBlank {
+            result?.optJSONArray("cues")?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("line") }
+                    .joinToString("\n").trim()
+            }.orEmpty()
+        }
+    }
     val duration = session?.duration ?: 0
     val timeline = remember(result, duration) {
         val supplied = runCatching { result?.objectItems("cues")?.map {
@@ -146,7 +162,7 @@ import org.json.JSONObject
                         "missing_metadata" -> R.string.player_metadata
                         "unavailable" -> R.string.player_unavailable
                         else -> R.string.player_empty
-                    }))
+                    }),color=LocalContentColor.current,modifier=Modifier.fillMaxWidth().padding(vertical=12.dp))
                 } else if (cues.isEmpty()) item {
                     SelectionContainer {
                         Text(text, fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
@@ -154,7 +170,7 @@ import org.json.JSONObject
                 } else itemsIndexed(cues) { index, cue ->
                     val canSeek = session != null && !session.loading && cue.ms in 0 until session.duration && cue.line.isNotBlank()
                     val ink by androidx.compose.animation.animateColorAsState(
-                        if(index == active) Color.White else Color.White.copy(alpha=.48f),label="Текущая строка")
+                        if(index == active) Color.White else Color.White.copy(alpha=.78f),label="Текущая строка")
                     val words = timeline.words[index]
                     val word by remember(words, session) {
                         derivedStateOf { session?.let { words.activeWord(it.elapsed) } }
@@ -190,7 +206,7 @@ import org.json.JSONObject
                         Text(stringResource(R.string.player_source))
                     }
                 }
-                if (lyrics.optString("lookup_status") == "unavailable") item {
+                if (!editing && text.isBlank() && lyrics.optString("lookup_status") != "instrumental") item {
                     TextButton(onClick = { revision++ }) { Text(stringResource(R.string.player_search_again)) }
                 }
                 if (lyrics.getBoolean("can_edit")) item {
@@ -214,12 +230,12 @@ import org.json.JSONObject
     var open by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember(lyrics) { mutableStateOf("") }
-    TextButton(onClick = { open = !open }) { Text(if (open) "Скрыть перевод" else "Перевести текст песни") }
+    TextButton(onClick = { open = !open }) { Text(stringResource(if (open) R.string.player_hide_translation else R.string.player_translate)) }
     if (!open) return
-    Text("При выборе языка провайдер Mango AI получит текст песни. Длинные тексты отправляются частями.",
+    Text(stringResource(R.string.player_translation_notice),
         style = MaterialTheme.typography.bodySmall)
-    Row {
-        listOf("Русский", "Английский").forEach { language ->
+    FlowRow {
+        listOf("Русский" to R.string.player_russian, "Английский" to R.string.player_english).forEach { (language, label) ->
             TextButton(enabled = !busy, onClick = {
                 busy = true
                 message = ""
@@ -236,7 +252,7 @@ import org.json.JSONObject
                     catch (e: Exception) { message += mobileOperationError(e) }
                     finally { busy = false }
                 }
-            }) { Text(language) }
+            }) { Text(stringResource(label)) }
         }
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

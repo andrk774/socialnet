@@ -15,12 +15,28 @@ const themes = [
 ];
 export function ThemePicker({ value, onChange }) {
     const en = useLocale() === "en";
-    return h("div", { class: "settings-row appearance-theme" },
-        h("span", { id: "theme-label" }, en ? "Theme" : "Тема"),
-        h("div", { class: "theme-track", role: "group", "aria-labelledby": "theme-label", "data-mode": value }, themes.map(([id, ru, label, path]) => h("button", { type: "button", key: id, "aria-pressed": value === id, onClick: () => onChange(id) },
-            h("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
-                h("path", { d: path })),
-            en ? label : ru))));
+    const [compact, setCompact] = useState(() => document.documentElement.dataset.layout === "classic");
+    function layout(enabled) {
+        setCompact(enabled);
+        if (enabled)
+            document.documentElement.dataset.layout = "classic";
+        else
+            delete document.documentElement.dataset.layout;
+        try {
+            localStorage.setItem("sn-classic", enabled ? "1" : "0");
+        }
+        catch { /* this tab only */ }
+    }
+    return h("div", null,
+        h("div", { class: "settings-row appearance-theme" },
+            h("span", { id: "theme-label" }, en ? "Theme" : "Тема"),
+            h("div", { class: "theme-track", role: "group", "aria-labelledby": "theme-label", "data-mode": value }, themes.map(([id, ru, label, path]) => h("button", { type: "button", key: id, "aria-pressed": value === id, onClick: () => onChange(id) },
+                h("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+                    h("path", { d: path })),
+                en ? label : ru)))),
+        h("label", { class: "settings-row classic-choice" },
+            h("span", null, en ? "Classic 2017 · compact feed" : "Классика 2017 · компактная лента"),
+            h("input", { type: "checkbox", checked: compact, onChange: e => layout(e.currentTarget.checked) })));
 }
 const effects = ["classic", "spark", "glow", "bubbles", "off"];
 function EffectPicker({ kind, value, choose, busy }) {
@@ -177,34 +193,55 @@ function MangoEffects({ values, busy, receive }) {
         });
         if (!valid) {
             say(en ? "Check the copied settings." : "Проверьте скопированные настройки.");
-            return;
+            return false;
         }
         receive(Object.fromEntries(entries));
         if (paste.current)
             paste.current.value = "";
         say(en ? "Settings loaded. Review and save any changes." : "Настройки получены. Проверьте и сохраните изменения.");
+        return true;
     }
     function sync() {
         stop.current?.();
         const origin = "https://mangoecosystem.ru";
         const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, "0")).join("");
         const selected = Object.fromEntries(fields.map(key => [key, values[key]]));
-        const payload = encodeURIComponent(JSON.stringify({ app: "social", challenge, values: selected }));
+        // COOP isolates the ID popup. The callback rejoins this origin, never a URL supplied by the user.
+        let channel;
+        if (location.origin === "https://social.mangoecosystem.ru" && "BroadcastChannel" in window) {
+            try {
+                channel = new BroadcastChannel("mango-effects:" + challenge);
+            }
+            catch { /* Keep the manual import. */ }
+        }
+        const payload = encodeURIComponent(JSON.stringify({ app: "social", challenge, values: selected, reply: channel ? "social-v1" : undefined }));
         const popup = window.open(origin + "/effects#" + payload, "_blank");
         say(popup ? (en ? "Confirm in Mango ID." : "Подтвердите действие в Mango ID.") : (en ? "Allow the Mango ID window to open." : "Разрешите открытие окна Mango ID."));
-        if (!popup)
+        if (!popup) {
+            channel?.close();
             return;
+        }
         function reply(event) {
-            if (event.source !== popup || event.origin !== origin || event.data?.type !== "mango-effects" || event.data.challenge !== challenge)
+            const local = channel && event.currentTarget === channel && event.origin === location.origin;
+            if (!local && (event.source !== popup || event.origin !== origin))
                 return;
-            if (event.data.values)
-                importValues(event.data.values);
-            else if (event.data.ok)
+            if (event.data?.type !== "mango-effects" || event.data.challenge !== challenge)
+                return;
+            if (event.data.values) {
+                if (!importValues(event.data.values))
+                    return;
+            }
+            else if (event.data.ok === true)
                 say(en ? "Saved to Mango ID." : "Сохранено в Mango ID.");
+            else
+                return;
+            if (local)
+                channel?.postMessage({ type: "mango-effects-received", challenge });
             stop.current?.();
         }
-        const timer = window.setTimeout(() => stop.current?.(), 180000);
-        stop.current = () => { window.clearTimeout(timer); window.removeEventListener("message", reply); };
+        const timer = window.setTimeout(() => { stop.current?.(); say(en ? "Open Mango ID again to sync." : "Для синхронизации откройте Mango ID ещё раз."); }, 330000);
+        stop.current = () => { window.clearTimeout(timer); window.removeEventListener("message", reply); channel?.close(); stop.current = null; };
+        channel?.addEventListener("message", reply);
         window.addEventListener("message", reply);
     }
     useEffect(() => { if (busy)

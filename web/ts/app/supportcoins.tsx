@@ -1,3 +1,4 @@
+import { CommunityPayment } from "./communitypayment.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useRef, useState } from "../vendor/preact/hooks.js";
@@ -84,22 +85,24 @@ export function ProfileSupport({ person, self }: { person: UserCard; self: boole
   </div>;
 }
 
-function CommunityBalance({ id }: { id: number }) {
-  const wallet = useLoad(() => get<{balance: number}>(`/communities/${id}/wallet?limit=1`), []);
+function CommunityBalance({ id, owner, revision }: { id: number; owner:boolean; revision:number }) {
+  const wallet = useLoad(() => get<{balance: number}>(`/communities/${id}/wallet?limit=1`), [id,revision]);
   return <div>
     <ErrorLine error={wallet.error} />
     {wallet.data && <p>Кошелёк сообщества · <strong>{coins(wallet.data.balance)}</strong></p>}
     <button class="link" onClick={wallet.reload}>Обновить баланс</button>
+    {owner && wallet.data && <CommunityPayment id={id} balance={wallet.data.balance} update={balance=>wallet.set({balance})}/>}
   </div>;
 }
 
-export function CommunitySupport({ id, name, admin }: { id: number; name: string; admin: boolean }) {
+export function CommunitySupport({ id, name, admin, owner=false }: { id: number; name: string; admin: boolean; owner?:boolean }) {
   const [open, setOpen] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [visited,setVisited]=useState(false);
   return <div class="sn-studio creator-support">
-    <button class="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{admin ? "Кошелёк и донаты сообщества" : "Поддержать сообщество"}</button>
-    {open && <section>
-      {admin && <CommunityBalance key={revision} id={id} />}
+    <button class="ghost" aria-expanded={open} onClick={() => {setVisited(true);setOpen(!open)}}>{admin ? "Кошелёк и донаты сообщества" : "Поддержать сообщество"}</button>
+    {visited && <section hidden={!open}>
+      {admin && <CommunityBalance revision={revision} id={id} owner={owner} />}
       <Donate to={{id, name, community: true}} done={() => setRevision(n => n + 1)} />
     </section>}
   </div>;

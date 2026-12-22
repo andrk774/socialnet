@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.work.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 internal suspend fun callAlertsAllowed(api: SocialnetApi): Boolean {
     val settings = api.request("/users/me/notification-settings", allowOffline = false).getJSONObject("settings")
@@ -21,7 +22,7 @@ class CallPushWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (!matchesPushBinding(FirebasePush.enabled(c), MobileSync.get(c).api.hasSession(),
                     prefs.getString("binding", null), prefs.getString("user", null), data, "socialnet_call")) return
             val request = OneTimeWorkRequestBuilder<CallPushWorker>()
-                .setInputData(workDataOf("binding" to data["binding"], "owner" to data["user_id"]))
+                .setInputData(workDataOf("binding" to data["binding"], "owner" to data["user_id"], "queued" to android.os.SystemClock.elapsedRealtime()))
             if (Build.VERSION.SDK_INT >= 31) request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             WorkManager.getInstance(c).enqueueUniqueWork("socialnet-incoming-call", ExistingWorkPolicy.REPLACE, request.build())
         }
@@ -35,16 +36,27 @@ class CallPushWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val prefs = FirebasePush.prefs(c)
         fun valid() = !isStopped && FirebasePush.enabled(c) && api.hasSession() &&
             prefs.getString("binding", null) == binding && prefs.getString("user", null) == owner.toString()
-        if (!valid()) return Result.success()
-        try {
+        val queued = inputData.getLong("queued", -1)
+        fun timely() = callPushIsFresh(queued, android.os.SystemClock.elapsedRealtime())
+        for (attempt in 0..1) {
+          if (!valid() || !timely()) break
+          try {
             val ringing = api.request("/calls", allowOffline = false).objectItems().any { it.callRecord().incoming(owner) }
             val notify = ringing && callAlertsAllowed(api)
-            if (valid()) incomingNotification(c, notify)
-        } catch (e: CancellationException) {
+            if (valid() && timely()) incomingNotification(c, notify)
+            break
+          } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // A stale retry could ring well after the 60-second call deadline.
+          } catch (_: java.io.IOException) {
+            // One short retry for transient loss of connectivity, never a delayed re-ring.
+            if (attempt == 0 && timely()) delay(1200)
+          } catch (_: Exception) {
+            break
+          }
         }
         return Result.success()
     }
 }
+
+internal fun callPushIsFresh(queued: Long, now: Long) =
+    queued >= 0 && now >= queued && now - queued < 45_000

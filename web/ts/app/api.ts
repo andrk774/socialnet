@@ -77,6 +77,7 @@ export interface Mark {
 export interface ContentLocation { lat:number; lon:number; name:string }
 export interface Post { studio?:{trial?:string;partners?:string[];product?:{id:number;title:string;price:number;stock:number}}; views?: number; shares_count?: number;
  recommendation_reason?: string;
+ recommendation_factors?: string[];
  location?: ContentLocation | null;
   id: number; author: UserCard; community?: { id: number; slug: string; name: string }; text: string;
   photos: Photo[]; tracks: PostTrack[]; videos: PostVideo[]; documents: PostDocument[]; routes: Route[]; poll: Poll | null;

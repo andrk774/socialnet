@@ -6,6 +6,7 @@ import { useMe, loadMe } from "./session.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
 const events = {
     family_invite: "Приглашение в семью", family_accept: "Подключена семейная защита", family_mode: "Изменён режим защиты семьи", family_leave: "Завершена семейная связь",
+    login_oidc: "Вход через Mango ID", login_mobile: "Вход через Mango ID с телефона",
     register: "Регистрация", login: "Вход", login_failed: "Неудачная попытка входа", login_new_device: "Вход с нового устройства",
     email_verified: "Почта подтверждена", password_reset: "Сброс пароля", password_changed: "Изменение пароля",
     qr_login_approved: "Подтверждён вход по QR-коду", identity_linked: "Связан сервис входа", backup_code_used: "Использован резервный код",

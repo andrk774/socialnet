@@ -1,3 +1,4 @@
+import { CommunityPayment } from "./communitypayment.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useRef, useState } from "../vendor/preact/hooks.js";
@@ -95,21 +96,23 @@ export function ProfileSupport({ person, self }) {
             h("h2", null, "\u041F\u043E\u0434\u0430\u0440\u043A\u0438 \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435"),
             h(Gifts, { key: revision, recipient: person.id })));
 }
-function CommunityBalance({ id }) {
-    const wallet = useLoad(() => get(`/communities/${id}/wallet?limit=1`), []);
+function CommunityBalance({ id, owner, revision }) {
+    const wallet = useLoad(() => get(`/communities/${id}/wallet?limit=1`), [id, revision]);
     return h("div", null,
         h(ErrorLine, { error: wallet.error }),
         wallet.data && h("p", null,
             "\u041A\u043E\u0448\u0435\u043B\u0451\u043A \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u00B7 ",
             h("strong", null, coins(wallet.data.balance))),
-        h("button", { class: "link", onClick: wallet.reload }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0431\u0430\u043B\u0430\u043D\u0441"));
+        h("button", { class: "link", onClick: wallet.reload }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0431\u0430\u043B\u0430\u043D\u0441"),
+        owner && wallet.data && h(CommunityPayment, { id: id, balance: wallet.data.balance, update: balance => wallet.set({ balance }) }));
 }
-export function CommunitySupport({ id, name, admin }) {
+export function CommunitySupport({ id, name, admin, owner = false }) {
     const [open, setOpen] = useState(false);
     const [revision, setRevision] = useState(0);
+    const [visited, setVisited] = useState(false);
     return h("div", { class: "sn-studio creator-support" },
-        h("button", { class: "ghost", "aria-expanded": open, onClick: () => setOpen(!open) }, admin ? "Кошелёк и донаты сообщества" : "Поддержать сообщество"),
-        open && h("section", null,
-            admin && h(CommunityBalance, { key: revision, id: id }),
+        h("button", { class: "ghost", "aria-expanded": open, onClick: () => { setVisited(true); setOpen(!open); } }, admin ? "Кошелёк и донаты сообщества" : "Поддержать сообщество"),
+        visited && h("section", { hidden: !open },
+            admin && h(CommunityBalance, { revision: revision, id: id, owner: owner }),
             h(Donate, { to: { id, name, community: true }, done: () => setRevision(n => n + 1) })));
 }

@@ -22,9 +22,13 @@ internal fun AssistantTaskPicker(selected: String, enabled: Boolean, onHealth: (
     val colors = MaterialTheme.colorScheme
     val icons = listOf(Icons.Outlined.EditNote, Icons.Outlined.PhotoCamera,
         Icons.Outlined.Assignment, Icons.Outlined.QuestionAnswer,
-        Icons.Outlined.SentimentSatisfiedAlt, Icons.Outlined.Interests)
+        Icons.Outlined.SentimentSatisfiedAlt, Icons.Outlined.Interests,
+        Icons.Outlined.Edit, Icons.Outlined.Translate, Icons.Outlined.ShortText, Icons.Outlined.TableChart,
+        Icons.Outlined.Event, Icons.Outlined.Code)
     val descriptions = listOf("Текст для вашей ленты", "Слова к яркому моменту",
-        "Вопросы для формы", "Идеи для обсуждения", "Настроение в одной строке", "Темы для общения")
+        "Вопросы для формы", "Идеи для обсуждения", "Настроение в одной строке", "Темы для общения",
+        "Грамматика и стиль", "Текст на другом языке", "Главное из текста",
+        "Различия и выводы по строкам", "Этапы и сроки", "Объяснение и примеры тестов")
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
         SocialTextField(value = selected, onValueChange = {}, readOnly = true, enabled = enabled,
             label = { Text("Задача") }, placeholder = { Text("Выберите задачу") }, singleLine = true,

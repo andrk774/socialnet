@@ -19,6 +19,8 @@ const recommendationExclusions = ` AND NOT (p.author_id=ANY(COALESCE(fp.hidden_a
 
 type recommendationSignal struct {
 	topics, likedTopics int
+	tags                []int64
+	learned             float64
 	familiar, seen      bool
 }
 
@@ -37,7 +39,8 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 	}
 	rows, err := s.pool.Query(ctx, `WITH recent_likes AS MATERIALIZED (
  SELECT p.id,p.author_id,p.community_id FROM post_likes l JOIN posts p ON p.id=l.post_id
- WHERE l.user_id=$1 AND p.deleted_at IS NULL AND p.hidden_at IS NULL ORDER BY l.post_id DESC LIMIT 200
+ JOIN users a ON a.id=p.author_id LEFT JOIN communities c ON c.id=p.community_id
+ WHERE l.user_id=$1 AND `+postVisible+` AND NOT EXISTS(SELECT FROM feed_hidden_posts fh WHERE fh.user_id=$1 AND fh.post_id=p.id) ORDER BY l.post_id DESC LIMIT 200
  ), liked_tags AS (SELECT DISTINCT ph.hashtag_id FROM post_hashtags ph JOIN recent_likes l ON l.id=ph.post_id)
  SELECT p.id,rp.mode,rp.rollout,
  (SELECT count(*) FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
@@ -46,7 +49,8 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
  EXISTS(SELECT 1 FROM recent_likes l WHERE
  (p.community_id IS NOT NULL AND l.community_id=p.community_id) OR
  (p.community_id IS NULL AND l.community_id IS NULL AND l.author_id=p.author_id)),
- EXISTS(SELECT 1 FROM post_views v WHERE v.post_id=p.id AND v.user_id=$1)
+ EXISTS(SELECT 1 FROM post_views v WHERE v.post_id=p.id AND v.user_id=$1),
+ ARRAY(SELECT hashtag_id FROM post_hashtags WHERE post_id=p.id ORDER BY hashtag_id LIMIT 24)
  FROM posts p CROSS JOIN recommendation_policy rp LEFT JOIN feed_preferences fp ON fp.user_id=$1 WHERE p.id=ANY($2)`, viewer, ids)
 	if err != nil {
 		return nil, err
@@ -58,7 +62,7 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 	for rows.Next() {
 		var id int64
 		var v recommendationSignal
-		if err = rows.Scan(&id, &mode, &rollout, &v.topics, &v.likedTopics, &v.familiar, &v.seen); err != nil {
+		if err = rows.Scan(&id, &mode, &rollout, &v.topics, &v.likedTopics, &v.familiar, &v.seen, &v.tags); err != nil {
 			return nil, err
 		}
 		signals[id] = v
@@ -79,6 +83,15 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 		case "diverse":
 			penalty = 12
 		}
+	}
+	model, err := s.viewerFeedModel(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range posts {
+		v := signals[p.ID]
+		v.learned = model.logit(postSource(p), v.tags)
+		signals[p.ID] = v
 	}
 	return s.rankRecommendedPosts(ctx, viewer, posts, signals, time.Now(), penalty)
 }
@@ -119,6 +132,23 @@ func (s *Store) rankRecommendedPosts(ctx context.Context, viewer int64, posts []
 			p.RecommendationReason = "Похоже на понравившееся"
 		default:
 			p.RecommendationReason = "Новое и популярное"
+		}
+		// Bound the learned contribution below an explicit topic or view penalty.
+		score += 3 * math.Tanh(s.learned)
+		if s.familiar {
+			p.RecommendationFactors = append(p.RecommendationFactors, "source")
+		}
+		if s.likedTopics > 0 {
+			p.RecommendationFactors = append(p.RecommendationFactors, "similar_tags")
+		}
+		if s.learned > .001 {
+			p.RecommendationFactors = append(p.RecommendationFactors, "learned_up")
+		}
+		if s.learned < -.001 {
+			p.RecommendationFactors = append(p.RecommendationFactors, "learned_down")
+		}
+		if s.seen {
+			p.RecommendationFactors = append(p.RecommendationFactors, "seen")
 		}
 		scores[p.ID] = score
 	}

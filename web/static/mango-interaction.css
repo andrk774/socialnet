@@ -1,0 +1,36 @@
+/* Common keyboard, loading and motion behaviour. No palette or layout reset. */
+:root { --mu-height:100vh; --mu-top:0px; --mu-obscured:0px }
+@supports(height:100dvh){ :root { --mu-height:100dvh } }
+:root :is(a,button,input,summary,select,textarea,[tabindex],[contenteditable]):focus-visible {
+  outline:3px solid var(--mu-focus,#267fee); outline-offset:2px;
+}
+.mu-skip {
+  position:fixed; z-index:2147483646; left:8px; top:calc(8px + var(--mu-top));
+  padding:12px 16px; border-radius:10px; background:Canvas; color:CanvasText;
+}
+.mu-skip:not(:focus) { clip-path:inset(50%); width:1px; height:1px; overflow:hidden; padding:0 }
+.mu-skeleton::after {
+  content:""; display:block; width:min(100%,22rem); height:3.25rem; margin:.75rem auto;
+  flex:none; border-radius:6px; opacity:.13; pointer-events:none;
+  background:linear-gradient(currentColor 0 0) left top / 64% .72rem,
+             linear-gradient(currentColor 0 0) left center / 100% .72rem,
+             linear-gradient(currentColor 0 0) left bottom / 82% .72rem;
+  background-repeat:no-repeat;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .mu-skeleton::after { animation:mu-breathe 1.3s ease-in-out alternate infinite }
+}
+@keyframes mu-breathe { from {opacity:.09} to {opacity:.19} }
+html:has(dialog:modal),html:has(.mu-modal) { overflow:hidden; overscroll-behavior:none }
+dialog:modal,.mu-modal { overscroll-behavior:contain }
+@media(prefers-reduced-motion:reduce) {
+  :root,:root *,:root *::before,:root *::after {
+    animation-duration:.01ms!important; animation-delay:0s!important; animation-iteration-count:1!important;
+    transition-duration:0s!important; transition-delay:0s!important; scroll-behavior:auto!important;
+  }
+}
+:is(.mfx-paused,[data-motion="off"]),:is(.mfx-paused,[data-motion="off"]) *,
+:is(.mfx-paused,[data-motion="off"]) *::before,:is(.mfx-paused,[data-motion="off"]) *::after {
+  animation-duration:.01ms!important; animation-delay:0s!important; animation-iteration-count:1!important;
+  transition-duration:0s!important; transition-delay:0s!important; scroll-behavior:auto!important;
+}

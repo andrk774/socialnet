@@ -1,6 +1,7 @@
 import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
-import { AdminSearchHistory } from "./searchhistory.js";
+import { StaffActivity } from "./staffactivity.js";
+import { SearchStatistics } from "./searchhistory.js";
 import {translate as t} from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -48,7 +49,7 @@ interface Card extends AdminUser {
   recent_security_events: SecEvent[];
 }
 interface ReportTarget { title: string; snippet: string; author_id: number; author: string; hidden: boolean; ref?: string }
-interface Report { submitted_excerpt?:string; id: number; reporter: UserCard; target_type: string; target_id: number; target_uuid?: string; reason: string; status: string; created_at: string; target?: ReportTarget }
+interface Report { review?: { urgent: boolean; advice: string }; automatic?: boolean; submitted_excerpt?:string; id: number; reporter: UserCard; target_type: string; target_id: number; target_uuid?: string; reason: string; status: string; created_at: string; target?: ReportTarget }
 interface Alert { id: number; rule: string; subject: string; severity: "low" | "medium" | "high"; details: Record<string, unknown>; created_at: string; acknowledged_by: number | null }
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
@@ -71,6 +72,17 @@ export function AdminPage() {
   const requested=query("tab");
   const tab:Tab=available.find(([key])=>key===requested)?.[0] ?? available[0]?.[0];
   const user = query("user");
+  const [linkError,setLinkError]=useState("");
+  useEffect(()=>{
+    if(tab!=="users" || user || !/^#mango=[0-9a-f]{64}$/.test(location.hash))return;
+    const link=location.hash.slice(7);
+    history.replaceState(history.state,"",location.pathname+location.search);
+    let active=true;
+    post<{id:number}>("/staff/activity/resolve",{link}).then(row=>{
+      if(active && Number.isSafeInteger(row.id) && row.id>0) navigate("/admin?tab=users&user="+row.id,true);
+    }).catch(()=>{if(active)setLinkError("Связанный аккаунт не найден или недостаточно полномочий SocialNet.")});
+    return ()=>{active=false};
+  },[tab,user]);
   if (!available.length) return <section><h1>Нет доступа</h1></section>;
   return (
     <section class="admin">
@@ -102,6 +114,7 @@ export function AdminPage() {
       {tab === "errors" && <ErrorTrackerPage />}
       {tab === "roles" && <StaffAccessPanel/>}
       {tab === "private" && <PrivateReviewPanel/>}
+      {tab==="users" && !user && linkError && <p role="alert">{linkError}</p>}
       {tab === "users" && (user ? <UserCardView key={user} id={+user} /> : <UsersTab />)}
       {tab === "reports" && <ReportsTab />}
       {tab === "notices" && <NoticesTab />}
@@ -129,6 +142,7 @@ export function UsersTab() {
   const choices=(places.data?.items||[]).filter(x=>cityName(x.name).toLocaleLowerCase().includes(cityQuery.trim().toLocaleLowerCase()));
   return <section class="admin-user-panel" aria-label="Управление пользователями">
     <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Выберите получателей или нажмите на колокольчик для личного уведомления.</p></div></div>
+      <SearchStatistics/>
       <form class="row admin-search" onSubmit={(e) => { e.preventDefault(); setApplied({ ...applied, q }); }}>
         <label class="sr-only" for="admin-q">Поиск</label>
         <input id="admin-q" type="search" placeholder="id, почта, имя пользователя или имя" value={q} maxLength={100} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
@@ -282,6 +296,7 @@ function AdminProfileEditor({user:u,onSaved}:{user:Card;onSaved:()=>void}){
 }
 
 const eventLabel: Record<string, string> = {
+  login_oidc:"Вход через Mango ID", login_mobile:"Вход через Mango ID с телефона",
   register: "Регистрация", login: "Вход", login_new_device: "Вход с нового устройства", login_failed: "Неудачный вход", qr_login_approved: "Подтвердил вход по QR-коду",
   "2fa_failed": "Неверный код 2FA", "2fa_enabled": "Включена 2FA", "2fa_disabled": "Отключена 2FA",
   backup_code_used: "Вход по резервному коду", backup_codes_regenerated: "Новые резервные коды",
@@ -371,8 +386,8 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
       <UserTimeline key={u.id} user={u}/>
+      {!u.is_bot&&!u.deleted&&<StaffActivity key={u.id} id={u.id}/>}
       {can("analytics.read") && !u.is_bot && <UserAudience key={id} id={id}/> }
-      <AdminSearchHistory key={id} id={id}/>
       <AdminSubscription subscription={u.subscription}/>
       {can("finance.manage") && <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>}
       {can("users.manage") && <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>}
@@ -462,9 +477,14 @@ function reportHint(reason:string):string {
 }
 
 function ReportsTab() {
+  const [urgentOnly, setUrgentOnly] = useState(false);
   const [status, setStatus] = useState("open");
   const list = useLoad(() => get<Page<Report>>(`/mod/reports?status=${status}&limit=50`), [status]);
   const [error, setError] = useState<unknown>(null);
+  const rows = list.data?.items ?? [];
+  const urgent = rows.filter(r => r.review?.urgent);
+  const assisted = status === "open" && rows.some(r => r.review);
+  const visible = assisted && urgentOnly ? urgent : rows;
   const resolve = (r: Report, action: "dismiss" | "hide" | "ban") => {
     const note = action === "dismiss" ? "" : prompt(action === "ban" ? "Причина блокировки" : "Комментарий (необязательно)") ?? null;
     if (note === null || (action === "ban" && !note)) return;
@@ -480,15 +500,21 @@ function ReportsTab() {
           <option value="open">Открытые</option><option value="resolved">Решённые</option><option value="dismissed">Отклонённые</option>
         </select>
       </div>
+      {assisted && <section class="card">
+        <strong>Mango Moderator</strong>
+        <p>Требуют внимания на этой странице · {urgent.length} из {rows.length}. Приоритет рассчитан по правилам. Решение принимает модератор.</p>
+        <label><input type="checkbox" checked={urgentOnly} onChange={() => setUrgentOnly(v => !v)} /> Только приоритетные</label>
+      </section>}
       <ErrorLine error={error ?? list.error} />
-      {!list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>Жалоб нет.</Empty> : (
+      {!list.data ? <Loading /> : visible.length === 0 ? <Empty>{assisted && urgentOnly ? "Приоритетных жалоб на этой странице нет." : "Жалоб нет."}</Empty> : (
         <ul class="plain-list reports">
-          {list.data.items.map((r) => (
+          {visible.map((r) => (
             <li key={r.id} data-type={r.target_type}>
               <span>
                 <ReportCard r={r} />
+                {r.automatic&&<p><strong>Автопроверка</strong> · Материал остаётся доступным до решения модератора. Проверьте контекст перед действием.</p>}
                 {r.submitted_excerpt&&<div class="card"><strong>{t("report.unverified")}</strong><blockquote class="staff-message-text">{r.submitted_excerpt}</blockquote></div>}
-                «{r.reason}»<br /><small class="muted">Подсказка по тексту жалобы · {reportHint(r.reason)}</small><br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
+                «{r.reason}»<br />{r.review ? <p>{r.review.urgent && <strong>В первую очередь · </strong>}{r.review.advice}</p> : <small class="muted">Подсказка по тексту жалобы · {reportHint(r.reason)}</small>}<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
               </span>
               <span class="row tight">
                 {r.status === "open" && r.target_type === "message" && <ReportChat reportId={r.id} />}

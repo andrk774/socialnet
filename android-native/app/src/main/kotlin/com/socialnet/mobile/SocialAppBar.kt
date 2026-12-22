@@ -30,6 +30,14 @@ import androidx.compose.ui.unit.dp
 ) {
     val home = tab == "Главная" && directory.isBlank()
     val chats = tab == "Чаты" && directory.isBlank()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val openBots = {
+        val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://mangoecosystem.ru/bots/chat"))
+        try { context.startActivity(link) }
+        catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Установите браузер для открытия помощников", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     var assistantHelp by remember(directory) { mutableStateOf(false) }
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -74,11 +82,13 @@ import androidx.compose.ui.unit.dp
                 IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Поиск") }
                 IconButton(onClick = onNotifications) { Icon(Icons.Outlined.NotificationsNone, "Уведомления") }
             }
+            if (chats) TextButton(onClick = openBots) { Text("Боты") }
             if (chats) IconButton(onClick = onCreateChat) { Icon(Icons.Outlined.Edit, "Новая беседа") }
         },
     )
     if (assistantHelp) AlertDialog(
         onDismissRequest = { assistantHelp = false },
+        dismissButton = { TextButton(onClick = { assistantHelp = false; openBots() }) { Text("Открыть ботов в браузере") } },
         icon = { Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("Что умеет ассистент") },
         text = { Text("Помогу написать публикацию, подобрать подпись или подготовить вопросы. Выберите задачу или напишите свой запрос.\n\nЗапрос и контекст этого диалога отправляются настроенному ИИ-провайдеру.") },

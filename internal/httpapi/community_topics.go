@@ -49,6 +49,10 @@ func (s *Server) handleCommunityTopics(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "not_found", "section unavailable")
 		return
 	}
+	if strings.Contains(chi.RouteContext(ctx).RoutePattern(), "/channels") {
+		s.communityChannels(w, r, cid, user, c.MyRole)
+		return
+	}
 	write := admin || store.RoleAtLeast(c.MyRole, policy.WriteRole)
 	var tid int64
 	if chi.URLParam(r, "tid") != "" {
@@ -58,15 +62,31 @@ func (s *Server) handleCommunityTopics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == http.MethodPut {
-		if !moderate {
-			writeError(w, 403, "forbidden", "moderator required")
-			return
-		}
 		var in struct {
-			Pinned *bool `json:"pinned"`
-			Closed *bool `json:"closed"`
+			Solution *int64 `json:"solution_id"`
+			Pinned   *bool  `json:"pinned"`
+			Closed   *bool  `json:"closed"`
 		}
 		if !decodeJSON(w, r, &in) {
+			return
+		}
+		if in.Solution != nil && in.Pinned == nil && in.Closed == nil {
+			tag, err := pool.Exec(ctx, `UPDATE community_topics SET solution_id=NULLIF($3::bigint,0)
+    WHERE community_id=$1 AND id=$2 AND (author_id=$4 OR $5) AND tag='question'
+    AND ($3=0 OR EXISTS(SELECT 1 FROM community_topic_replies WHERE id=$3 AND topic_id=$2))`, cid, tid, *in.Solution, user, moderate)
+			if err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+			if tag.RowsAffected() == 0 {
+				writeError(w, 403, "forbidden", "Выбрать ответ может автор вопроса или модератор")
+				return
+			}
+			w.WriteHeader(204)
+			return
+		}
+		if !moderate {
+			writeError(w, 403, "forbidden", "moderator required")
 			return
 		}
 		if in.Pinned == nil && in.Closed == nil {
@@ -91,8 +111,10 @@ func (s *Server) handleCommunityTopics(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var in struct {
-			Title string `json:"title"`
-			Body  string `json:"body"`
+			Title   string `json:"title"`
+			Channel *int64 `json:"channel_id"`
+			Tag     string `json:"tag"`
+			Body    string `json:"body"`
 		}
 		if !decodeJSON(w, r, &in) {
 			return
@@ -105,7 +127,20 @@ func (s *Server) handleCommunityTopics(w http.ResponseWriter, r *http.Request) {
 		}
 		var id int64
 		if tid == 0 {
-			err = pool.QueryRow(ctx, `INSERT INTO community_topics(community_id,author_id,title,body) VALUES($1,$2,$3,$4) RETURNING id`, cid, user, in.Title, in.Body).Scan(&id)
+			if in.Tag == "" {
+				in.Tag = "discussion"
+			}
+			if in.Tag != "question" && in.Tag != "discussion" && in.Tag != "announcement" {
+				writeError(w, 422, "invalid", "Выберите тип темы")
+				return
+			}
+			if in.Tag == "announcement" && !moderate {
+				writeError(w, 403, "forbidden", "Объявления публикуют модераторы")
+				return
+			}
+			err = pool.QueryRow(ctx, `INSERT INTO community_topics(community_id,author_id,title,body,channel_id,tag)
+    SELECT $1,$2,$3,$4,$5::bigint,$6 WHERE $5 IS NULL OR EXISTS(SELECT 1 FROM community_channels WHERE community_id=$1 AND id=$5 FOR KEY SHARE)
+    RETURNING id`, cid, user, in.Title, in.Body, in.Channel, in.Tag).Scan(&id)
 		} else {
 			err = pool.QueryRow(ctx, `INSERT INTO community_topic_replies(topic_id,author_id,body)
  SELECT id,$3,$4 FROM community_topics WHERE community_id=$1 AND id=$2 AND NOT closed FOR SHARE RETURNING id`, cid, tid, user, in.Body).Scan(&id)
@@ -129,7 +164,24 @@ func (s *Server) handleCommunityTopics(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows pgx.Rows
 	if tid == 0 {
-		rows, err = pool.Query(ctx, `SELECT to_jsonb(t)-'community_id' FROM community_topics t WHERE community_id=$1 ORDER BY pinned DESC,id DESC LIMIT $2 OFFSET $3`, cid, limit+1, offset)
+		q := r.URL.Query()
+		channel, _ := strconv.ParseInt(q.Get("channel"), 10, 64)
+		search := strings.TrimSpace(q.Get("q"))
+		if utf8.RuneCountInString(search) > 120 {
+			writeError(w, 422, "invalid", "Слишком длинный запрос")
+			return
+		}
+		rows, err = pool.Query(ctx, `SELECT (to_jsonb(t)-'community_id') || jsonb_build_object(
+    'badge',CASE WHEN i.user_id IS NOT NULL THEN ch.badge END,'solution',ans.body,'can_solve',t.author_id=$4 OR $5)
+   FROM community_topics t LEFT JOIN community_channels ch ON ch.id=t.channel_id
+   LEFT JOIN community_interests i ON i.channel_id=ch.id AND i.user_id=t.author_id
+   LEFT JOIN community_topic_replies ans ON ans.id=t.solution_id AND ans.topic_id=t.id
+   WHERE t.community_id=$1 AND ($6::bigint=0 OR t.channel_id=$6)
+    AND (NOT $7 OR EXISTS(SELECT 1 FROM community_interests sub WHERE sub.user_id=$4 AND sub.channel_id=t.channel_id))
+    AND ($8::text='' OR t.tag=$8 OR ($8='unresolved' AND t.tag='question' AND t.solution_id IS NULL)
+     OR ($8='solved' AND t.solution_id IS NOT NULL))
+    AND ($9::text='' OR strpos(lower(t.title||' '||t.body),lower($9))>0)
+   ORDER BY t.pinned DESC,t.id DESC LIMIT $2 OFFSET $3`, cid, limit+1, offset, user, moderate, channel, q.Get("channel") == "mine", q.Get("tag"), search)
 	} else {
 		var exists bool
 		err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM community_topics WHERE community_id=$1 AND id=$2)`, cid, tid).Scan(&exists)

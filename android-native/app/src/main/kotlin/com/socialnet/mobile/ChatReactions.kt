@@ -1,5 +1,11 @@
 package com.socialnet.mobile
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +31,7 @@ import org.json.JSONObject
 
 internal class ChatReactionState(val owner:Long) {
     var rows by mutableStateOf(emptyMap<Long,List<ChatReaction>>())
+    var palette by mutableStateOf(legacyReactions)
     var dialog by mutableStateOf<Long?>(null)
     var writing by mutableStateOf(false)
     var error by mutableStateOf(false)
@@ -55,14 +62,19 @@ internal class ChatReactionState(val owner:Long) {
         if(state.writing)return@LaunchedEffect
         try{
             val grouped=mutableMapOf<Long,MutableList<ChatReaction>>()
+            var supported=legacyReactions
             for(batch in ids.chunked(100)){
                 val result=vm.api.request("/conversations/$cid/reactions?ids="+batch.joinToString(","),allowOffline=false)
+                result.optJSONArray("palette")?.let { arr ->
+                    supported=supportedReactions((0 until minOf(arr.length(),256)).map { arr.optString(it) }.toSet())
+                }
                 for(item in result.objectItems()){
                     val id=item.getLong("message_id")
                     if(id in batch)grouped.getOrPut(id){mutableListOf()}.add(
                         ChatReaction(item.getLong("user_id"),item.optString("name"),item.getString("emoji")))
                 }
             }
+            state.palette=supported
             state.rows=ids.associateWith{grouped[it].orEmpty()}
             state.error=false
         }catch(e:CancellationException){throw e}
@@ -70,7 +82,7 @@ internal class ChatReactionState(val owner:Long) {
     }
     SideEffect {
         state.choose={mid,emoji->
-            if(!state.writing && state.rows.containsKey(mid) && vm.selected?.id==cid){
+            if(emoji in state.palette && !state.writing && state.rows.containsKey(mid) && vm.selected?.id==cid){
                 val next=reactionChange(state.mine(mid),emoji)
                 state.writing=true
                 state.writeFailed=false
@@ -95,23 +107,39 @@ internal class ChatReactionState(val owner:Long) {
     return state
 }
 
+@Composable private fun ReactionButton(state:ChatReactionState,mid:Long,emoji:String,modifier:Modifier=Modifier){
+    val active=state.mine(mid)==emoji
+    val description=stringResource(if(active)R.string.chat_unreact else R.string.chat_react,emoji)
+    IconToggleButton(checked=active,enabled=state.rows.containsKey(mid) && !state.writing,
+        onCheckedChange={state.choose(mid,emoji)},
+        modifier=modifier.testTag("reaction-$emoji").semantics{contentDescription=description},
+        colors=IconButtonDefaults.iconToggleButtonColors(checkedContainerColor=chatColors().accent.copy(alpha=.25f))){
+        Text(emoji,fontSize=23.sp,maxLines=1)
+    }
+}
+
 @Composable internal fun ReactionPicker(state:ChatReactionState,mid:Long,expanded:Boolean=false){
-    val available=state.rows.containsKey(mid) && !state.writing
+    var showGrid by remember(mid){mutableStateOf(false)}
     val colors=chatColors()
-    Surface(color=colors.glass,shape=CircleShape,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=3.dp),
-            horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-            for(emoji in if(expanded)chatReactions else quickReactions){
-                val active=state.mine(mid)==emoji
-                val description=stringResource(if(active)R.string.chat_unreact else R.string.chat_react,emoji)
-                IconToggleButton(checked=active,enabled=available,onCheckedChange={state.choose(mid,emoji)},
-                    modifier=Modifier.semantics{contentDescription=description},
-                    colors=IconButtonDefaults.iconToggleButtonColors(checkedContainerColor=colors.outgoing)){
-                    Text(emoji,fontSize=23.sp)
+    BackHandler(showGrid && !expanded){showGrid=false}
+    Surface(color=colors.glass.copy(alpha=.97f),contentColor=colors.ink,shadowElevation=4.dp,
+        shape=RoundedCornerShape(24.dp),modifier=Modifier.widthIn(max=360.dp).fillMaxWidth()){
+        if(expanded || showGrid){
+            key(mid) {
+                LazyVerticalGrid(columns=GridCells.Fixed(6),
+                    modifier=Modifier.fillMaxWidth().heightIn(max=168.dp).testTag("reaction-grid"),
+                    contentPadding=PaddingValues(4.dp)){
+                    gridItems(state.palette,key={it}){emoji->
+                        ReactionButton(state,mid,emoji,Modifier.height(48.dp))
+                    }
                 }
             }
-            if(!expanded)IconButton(onClick={state.dialog=mid}){
-                Icon(Icons.Default.MoreHoriz,stringResource(R.string.chat_reactions))
+        }else{
+            Row(Modifier.fillMaxWidth().padding(3.dp),verticalAlignment=Alignment.CenterVertically){
+                for(emoji in quickReactions) ReactionButton(state,mid,emoji,Modifier.weight(1f))
+                IconButton(onClick={showGrid=true},modifier=Modifier.weight(1f).testTag("reaction-more")){
+                    Icon(Icons.Default.MoreHoriz,stringResource(R.string.chat_reactions))
+                }
             }
         }
     }

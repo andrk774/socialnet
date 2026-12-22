@@ -1,3 +1,5 @@
+import {stampFile, stampLabels} from "./emoji-catalog.js";
+import { animateSocial } from "./socialmotion.js";
 import { AISticker } from "./ai.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -20,11 +22,15 @@ export function CustomStickers({select}:{select:(sticker:CustomSticker)=>void}){
  <div class="chat-section-heading"><span class="chat-tool-symbol"><Icon name="photo"/></span><div><h3>Мои стикеры</h3><p class="muted">Ваш набор для любого настроения</p></div><span class="sticker-count">{items.length}</span></div>
  <ErrorLine error={error}/>{notice&&<p class="chat-feedback" role="status">{notice}</p>}
  {loading?<p role="status" class="muted">Загружаем ваш набор…</p>:items.length?<div class="sticker-library">{items.map(x=><article key={x.id}>
- <button type="button" class="sticker-pick" disabled={busy} aria-label={`Выбрать: ${x.title}`} onClick={()=>select(x)}><img src={x.thumb_url} alt=""/><span>{x.title}</span></button>
+ <button type="button" class="sticker-pick" disabled={busy} onPointerEnter={e=>{if(e.pointerType==="mouse")animateSocial(e.currentTarget.querySelector("img"),"messages")}} onFocus={e=>{if(e.currentTarget.matches(":focus-visible"))animateSocial(e.currentTarget.querySelector("img"),"messages")}} aria-label={`Выбрать: ${x.title}`} onClick={()=>select(x)}><img src={x.thumb_url} alt=""/><span>{x.title}</span></button>
  <button type="button" class="sticker-remove" disabled={busy} aria-label={`Удалить стикер ${x.title}`} onClick={async()=>{if(!confirm(`Удалить стикер «${x.title}» из вашего набора?`))return;setBusy(true);setError(null);try{await post("/stickers/remove",{id:x.id});await load()}catch(e){setError(e)}finally{setBusy(false)}}}><Icon name="trash"/></button>
  </article>)}</div>:!error&&<div class="chat-empty"><Icon name="photo"/><strong>Здесь будет ваш первый стикер</strong><p>Выберите картинку ниже и добавьте её в набор.</p></div>}
  <form class="sticker-create" onSubmit={e=>{e.preventDefault();void create()}}>
  <h4>Добавить стикер</h4>
+ <div class="mango-stamps">{Object.entries(stampLabels).map(([icon,label])=>
+  <button type="button" key={icon} disabled={busy} onClick={async()=>{
+    setBusy(true);try{choose(await stampFile(icon,label));setTitle(label)}catch(e){setError(e)}finally{setBusy(false)}
+  }}>{icon} {label}</button>)}</div>
  <label class="sticker-upload">{preview?<img src={preview} alt="Предпросмотр стикера"/>:<Icon name="upload"/>}<strong>{file?file.name:"Выбрать картинку"}</strong><span>{file?`${(file.size/1024/1024).toFixed(2)} МБ · Нажмите, чтобы заменить`:"PNG, JPEG или GIF · до 10 МБ"}</span><input ref={input} type="file" accept="image/png,image/jpeg,image/gif" aria-label="Картинка стикера" disabled={busy} onChange={e=>choose(e.currentTarget.files?.[0])}/></label>
  <label>Название стикера<input required maxLength={64} disabled={busy} value={title} placeholder="Например, отличное настроение" onInput={e=>setTitle(e.currentTarget.value)}/></label>
  <button class="primary" type="submit" disabled={busy||!file||!title.trim()}>{busy?"Добавляем…":"Добавить в мои стикеры"}</button>

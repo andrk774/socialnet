@@ -21,6 +21,7 @@ import (
 )
 
 type aiSettings struct {
+	managed         bool
 	RAGMode         string  `json:"rag_mode"`
 	RAGLimit        int     `json:"rag_limit"`
 	RAGNoFiles      bool    `json:"rag_no_files"`
@@ -89,9 +90,10 @@ func (s *Server) handleGetAI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, struct {
 		aiSettings
-		PDF bool `json:"pdf_ready"`
-		DOC bool `json:"doc_ready"`
-	}{c, pdfErr == nil, docErr == nil})
+		Managed bool `json:"managed_gateway"`
+		PDF     bool `json:"pdf_ready"`
+		DOC     bool `json:"doc_ready"`
+	}{c, os.Getenv("SOCIAL_AI_GATEWAY_KEY_FILE") != "", pdfErr == nil, docErr == nil})
 }
 func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	var c aiSettings
@@ -101,6 +103,15 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	if c.RAGLimit < 0 || c.RAGLimit > 10 || (c.RAGMode != "" && c.RAGMode != "off" && c.RAGMode != "hybrid" && c.RAGMode != "keyword") || c.InputRate < 0 || c.OutputRate < 0 || c.InputRate > 100000 || c.OutputRate > 100000 {
 		writeError(w, 422, "validation", "invalid retrieval settings")
 		return
+	}
+	managedGateway := c.Mode == "gateway" && os.Getenv("SOCIAL_AI_GATEWAY_KEY_FILE") != ""
+	if managedGateway {
+		if c.APIKey != "" || c.AllowUsers {
+			writeError(w, 422, "validation", "Для управляемого шлюза не нужен ключ в форме. Доступ только администраторам.")
+			return
+		}
+		c.BaseURL = os.Getenv("SOCIAL_AI_GATEWAY_URL")
+		c.TextModel = "mango-text"
 	}
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	validEndpoint := validAIURL(c.BaseURL) || (c.Mode == "gateway" && trustedAIGateway(c.BaseURL))
@@ -151,7 +162,17 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	} else if c.APIKey == "" {
 		c.APIKey = old.APIKey
 	}
-	if c.Enabled && (c.APIKey == "" || (c.TextModel == "" && c.ImageModel == "" && c.SpeechModel == "")) {
+	if managedGateway {
+		if !mangoText(r.Context(), c).KeySet {
+			writeError(w, 422, "validation", "Проверьте ключ шлюза на сервере")
+			return
+		}
+		if old.APIKey != "" && !c.ClearKey {
+			writeError(w, 422, "validation", "Для перехода в режим только шлюза подтвердите удаление прежнего ключа или сохраните прямое подключение.")
+			return
+		}
+	}
+	if c.Enabled && !managedGateway && (c.APIKey == "" || (c.TextModel == "" && c.ImageModel == "" && c.SpeechModel == "")) {
 		writeError(w, 422, "validation", "API key and at least one model required")
 		return
 	}
@@ -180,8 +201,13 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	allowed := c.Enabled && c.KeySet && (c.Mode != "gateway" || trustedAIGateway(c.BaseURL)) && (c.AllowUsers || viewerFrom(r.Context()).Can("system.manage"))
+	mediaAllowed := allowed
 	images := allowed && c.ImageModel != "" && c.Mode != "gateway"
-	writeJSON(w, 200, map[string]any{"community_search": c.RAGMode != "off", "community_ai": c.RAGMode != "off" && !c.RAGLocal && allowed && c.TextModel != "", "text": allowed && c.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image"), "auto_captions": allowed && captionProviderReady(c)})
+	text := mangoText(r.Context(), c)
+	if text.managed {
+		allowed = text.KeySet
+	}
+	writeJSON(w, 200, map[string]any{"mango_gateway": text.managed, "community_search": c.RAGMode != "off", "community_ai": c.RAGMode != "off" && !c.RAGLocal && allowed && text.TextModel != "", "text": allowed && text.TextModel != "", "images": images, "image_references": images && strings.HasPrefix(c.ImageModel, "gpt-image"), "auto_captions": mediaAllowed && captionProviderReady(c)})
 }
 func aiRequest(ctx context.Context, c aiSettings, path string, body any, out any) error {
 	raw, e := json.Marshal(body)
@@ -211,6 +237,10 @@ func aiRequestBody(ctx context.Context, c aiSettings, path string, body io.Reade
 		}
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.Proxy = nil
+		if c.managed {
+			mangoSocket(transport)
+			req.Header.Set("X-Mango-Local-Only", "1")
+		}
 		client = &http.Client{Timeout: 150 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		req.Header.Set("X-Mango-User", fmt.Sprint(userIDFrom(ctx)))
 		req.Header.Set("Idempotency-Key", c.RequestID)
@@ -263,6 +293,9 @@ func (s *Server) handleGenerateAI(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		s.internalError(w, r, e)
 		return
+	}
+	if req.Kind != "image" {
+		c = mangoText(r.Context(), c)
 	}
 	if !c.Enabled || !c.KeySet || (c.Mode == "gateway" && !trustedAIGateway(c.BaseURL)) || (!c.AllowUsers && !viewerFrom(r.Context()).Can("system.manage")) {
 		writeError(w, 403, "disabled", "AI is disabled or restricted to administrators")
@@ -444,6 +477,9 @@ func (s *Server) reserveAIUsage(ctx context.Context, c aiSettings, uid int64, id
 	current.APIKey = string(key)
 	current.KeySet = len(key) > 0
 	current.RequestID = c.RequestID
+	if c.managed {
+		current = mangoText(ctx, current)
+	}
 	if current != c || !current.Enabled || current.Mode == "off" {
 		return errors.New("configuration changed")
 	}
@@ -493,6 +529,7 @@ func (s *Server) handleTestAI(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, e)
 		return
 	}
+	c = mangoText(r.Context(), c)
 	if !c.Enabled || !c.KeySet || c.TextModel == "" {
 		writeError(w, 422, "validation", "save enabled text configuration first")
 		return

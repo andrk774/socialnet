@@ -42,7 +42,7 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
   if(p.startsWith("/api/v1/")){
    calls.push([req.method(),p,req.postData()]);
    const v=videos.find(v=>p.includes(v.id));
-   if(p.endsWith("/clips"))return json({items:posts.slice().reverse(),next_cursor:null});
+   if(p.endsWith("/clips"))return json({items:url.searchParams.get("rank")==="watch"?posts:posts.slice().reverse(),next_cursor:null});
    if(p.endsWith("/video-feed"))return json({items:posts,next_cursor:null});
    if(p.endsWith("/comments"))return json({items:comments,next_cursor:null});
    if(p.endsWith("/experience"))return json({video:v,publication:posts.find(x=>x.videos[0]===v),position:0,caption_status:"ready",captions:"WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nАвтоматический текст\n"});
@@ -66,10 +66,17 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
  });
  try{
   const go=p=>page.goto("http://localhost"+p),button=name=>page.getByRole("button",{name,exact:true});
+  const previousCalls=calls.length;
+  await page.addInitScript(()=>Object.defineProperty(navigator,"connection",{configurable:true,value:Object.assign(new EventTarget(),{saveData:false,effectiveType:"4g"})}));
   await go("/clips");
   await page.waitForFunction(()=>document.querySelector("video")?.paused===false);
   assert.equal(await page.locator(".clip-card").first().getAttribute("aria-label"),"Клип 1");
   await page.locator(".sn-clip-cc").waitFor();
+  assert.equal(calls.slice(previousCalls).filter(x=>x[1].endsWith("/video-feed")).length,0);
+  await page.waitForFunction(()=>document.querySelectorAll('.clip-card video[preload="metadata"]').length===1);
+  assert.equal(await page.locator(".clip-card video").nth(1).getAttribute("preload"),"metadata");
+  await page.evaluate(()=>{navigator.connection.saveData=true;navigator.connection.dispatchEvent(new Event("change"))});
+  await page.waitForFunction(()=>!document.querySelector('.clip-card video[preload="metadata"]'));
   for(const [width,height] of [[320,568],[390,844],[1280,850]]){
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

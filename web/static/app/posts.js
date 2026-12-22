@@ -11,13 +11,14 @@ import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { ChatDialog } from "./chatdialog.js";
 import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
+import { TopicMix } from "./topicmix.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { LocationPicker, LocationLink } from "./geopicker.js";
 import { VideoSheet, transcript } from "./videopanel.js";
 import { VideoControls, Glyph } from "./videocontrols.js";
-import { VideoSummary } from "./videosummary.js";
+import { VideoSummary, VideoTranscript } from "./videosummary.js";
 import { useEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
@@ -114,6 +115,8 @@ function PostEditor({ communityId, onPosted, compact = false }) {
     const [picked, setPicked] = useState([]);
     const [trial, setTrial] = useState(false);
     const [when, setWhen] = useState(null);
+    const [series, setSeries] = useState(0);
+    useEffect(() => setSeries(0), [communityId, when === null, !!poll]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [note, setNote] = useState("");
@@ -251,6 +254,8 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
         if (when)
             body.publish_at = new Date(when).toISOString();
+        if (when && communityId && !poll && series)
+            body.repeat_days = series;
         try {
             if (!await draft.pause())
                 return;
@@ -269,7 +274,9 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             setPicked([]);
             setHideEnds("200");
             await draft.clear();
-            if (when)
+            if (body.repeat_days)
+                setNote("Запланировано 4 публикации. Любую можно изменить или отменить в разделе «Отложенные».");
+            else if (when)
                 setNote(`Запись выйдет ${new Date(r.publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
             else
                 onPosted(r);
@@ -353,6 +360,12 @@ function PostEditor({ communityId, onPosted, compact = false }) {
         when !== null && (h("div", { class: "row tight" },
             h("label", { for: "publish-at" }, "\u041E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C"),
             h("input", { id: "publish-at", type: "datetime-local", value: when, min: localInput(new Date()), onInput: (e) => setWhen(e.target.value) }),
+            communityId && !poll && h("label", null,
+                "\u041F\u043E\u0432\u0442\u043E\u0440 ",
+                h("select", { value: series, onChange: e => setSeries(+e.currentTarget.value) },
+                    h("option", { value: 0 }, "\u041E\u0434\u0438\u043D \u0440\u0430\u0437"),
+                    h("option", { value: 1 }, "4 \u0434\u043D\u044F \u043F\u043E\u0434\u0440\u044F\u0434"),
+                    h("option", { value: 7 }, "4 \u043D\u0435\u0434\u0435\u043B\u0438 \u043F\u043E\u0434\u0440\u044F\u0434"))),
             h("button", { type: "button", class: "link", onClick: () => setWhen(null) }, "\u0421\u0435\u0439\u0447\u0430\u0441"))),
         h(ErrorLine, { error: error }),
         note && h("p", { class: "note", role: "status" }, note),
@@ -1106,13 +1119,13 @@ export function Video({ src, mp4, poster, title, onPlay }) {
             message && h("p", { role: "status", class: "video-caption-status" + (cues.length ? " sr-only" : "") }, message),
             panel === "text" && h(VideoSheet, { title: "\u0422\u0435\u043A\u0441\u0442 \u0432\u0438\u0434\u0435\u043E", close: () => openPanel(null) },
                 h("p", { class: "sn-caption-hint" }, cues.length ? (status === "ready" ? "Автоматическая расшифровка. Возможны ошибки." : "Субтитры автора.") : empty),
-                cues.length > 0 && h("div", { class: "sn-transcript" }, cues.map(c => h("button", { type: "button", class: "sn-line", disabled: !canPlay, onClick: () => seekTo(c.from) },
-                    h("time", null, duration(Math.floor(c.from))),
-                    h("span", null, c.text)))),
+                cues.length > 0 && h(VideoTranscript, {
+                    key: id, cues, duration,
+                    seek: canPlay ? seekTo : undefined }),
                 experience.can_edit && h("button", { type: "button", class: "sn-soft", onClick: () => openPanel("captions") },
                     h(Glyph, { name: "edit" }),
                     cues.length ? "Редактировать" : "Добавить субтитры")),
-            h(VideoSummary, { key: id, id: id, captions: experience.captions, open: panel === "summary", close: () => openPanel(null), unavailable: cues.length ? "" : empty }),
+            h(VideoSummary, { key: id, id: id, captions: experience.captions, open: panel === "summary", close: () => openPanel(null), status: status, title: experience.video.title, description: experience.video.description, seek: canPlay ? seekTo : undefined }),
             manage && experience.can_edit && h(VideoSheet, { title: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0432\u0438\u0434\u0435\u043E", close: () => openPanel(null) },
                 h("div", { class: "sn-video-tabs", role: "group", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F" }, ["access", "captions", "edit"].map((tab, i) => h("button", { type: "button", class: "sn-tab", disabled: editBusy, "aria-pressed": panel === tab, onClick: () => openPanel(tab) }, ["Доступ", "Субтитры", "Монтаж"][i]))),
                 panel === "access" && h("div", { class: "sn-permissions" },
@@ -1411,6 +1424,7 @@ export function PostList({ path, empty, header, appendRef, profileWall }) {
                 window.dispatchEvent(new Event("feed-preferences-updated"));
                 void load();
             } }),
+        recommendations && items && key === path && !error && h(TopicMix, { items: items }),
         hidden && h("div", { class: "feed-top-card", role: "status" },
             "\u0417\u0430\u043F\u0438\u0441\u044C \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439. ",
             h("button", { class: "link", onClick: undoHide }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),

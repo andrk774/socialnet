@@ -9,7 +9,7 @@ import { NotificationActions } from "./notificationactions.js";
 import { AdvertisementSlot } from "./advertising.js";
 ﻿export { CommunitiesPage } from "./communities.js";
 import { rememberCommunity } from "./communities.js";
-import { useMe } from "./session.js";
+import { sectionState, useMe } from "./session.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Page, Post, UserCard, del, get, post, upload } from "./api.js";
@@ -32,7 +32,8 @@ import { Icon } from "./shellparts.js";
 const feedLabels:Record<string,string>={recommendations:"Умная лента", subscriptions:"По времени",interests:"По интересам",friends:"Друзья",communities:"Сообщества"};
 export function FeedPage() {
   const appendPost=useRef<(p:Post)=>void>();
-  const [mode, setMode] = useState("recommendations");
+  const [mode, changeMode] = useState(sectionState.feed);
+  function setMode(next:string){sectionState.feed=next;changeMode(next);}
   const [revision, setRevision] = useState(0);
   const [settingsVersion,bumpSettings]=useState(0);
   useEffect(()=>{
@@ -181,7 +182,7 @@ export function CommunityPage({ slug }: { slug: string }) {
       </header>
       <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>
       <StudioGroup key={com.id+com.my_role} id={com.id}/>
-      {(com.my_role || com.visibility === "open") && <CommunitySupport key={com.id} id={com.id} name={com.name} admin={["admin", "owner"].includes(com.my_role)} />}
+      {(com.my_role || com.visibility === "open") && <CommunitySupport owner={com.my_role === "owner"} key={com.id} id={com.id} name={com.name} admin={["admin", "owner"].includes(com.my_role)} />}
       <CommunityFundraisers communityId={com.id} admin={["admin", "owner"].includes(com.my_role)} />
       <CommunityAnswers key={com.id} id={com.id}/>
       <Calendar community={com.id}/>
@@ -236,7 +237,7 @@ interface Tx { id: number; kind: string; direction: "in" | "out"; amount: number
 import { startPurchase, trackPurchase, finishPurchase } from "./purchase-attempt.js";
 import { coins, rubles, Purchase, PurchaseHistory, paymentLabel } from "./coins.js";
 interface Pack { id: string; coins: number; price_kopecks: number }
-const txKind: Record<string, string> = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Зачисление за заказ", refund: "Возврат платежа", debt: "Погашение долга" };
+const txKind: Record<string, string> = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Выплата из сообщества", refund: "Возврат платежа", debt: "Погашение долга" };
 
 export function WalletPage() {
   useEffect(()=>{productEvent("store_view");},[]);

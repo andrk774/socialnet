@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,8 +57,8 @@ import org.json.JSONObject
  }
  fun title(x:JSONObject)=x.optString("name").ifBlank{"${x.optString("first_name")} ${x.optString("last_name")}".trim()}
  if(filters&&isPeople)PeopleFiltersSheet(people,onClose={filters=false},onApply={people=it;filters=false})
- if(filters&&!isPeople)ModalBottomSheet(onDismissRequest={filters=false},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface){
-  Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+ if(filters&&!isPeople)DirectoryFilterDialog(onClose={filters=false}){
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp, vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){Text("Фильтры",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium);IconButton(onClick={filters=false}){Icon(Icons.Outlined.Close,"Закрыть фильтры")}}
    ListItem(headlineContent={Text("По алфавиту")},trailingContent={Switch(alphabetical,{alphabetical=it})})
    ListItem(headlineContent={Text("Только с фотографией")},trailingContent={Switch(withPhoto,{withPhoto=it})})
@@ -74,13 +75,16 @@ import org.json.JSONObject
   Row(verticalAlignment=Alignment.CenterVertically){
    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
    if(section=="search"){FilterChip(kind=="users",{kind="users"},label={Text("Люди")});Spacer(Modifier.width(8.dp));FilterChip(kind=="communities",{kind="communities"},label={Text("Сообщества")})}
-   else if(section=="friends"){FilterChip(!allPeople,{allPeople=false},label={Text(if(!allPeople&&!busy)"Все друзья · ${rows.size}" else "Все друзья")});FilterChip(allPeople,{allPeople=true},label={Text("Найти друзей")})}
+   else if(section=="friends"){FilterChip(!allPeople,{allPeople=false},label={Text("Все друзья")});FilterChip(allPeople,{allPeople=true},label={Text("Найти друзей")})}
    else if(section=="communities"){FilterChip(!managed,{managed=false},label={Text("Все")});Spacer(Modifier.width(8.dp));FilterChip(managed,{managed=true},label={Text("Управляемые")})}
    }
    IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(if(isPeople)people.active else alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
    IconButton(onClick={revision++}){Icon(Icons.Outlined.Refresh,"Обновить")}
   }
-  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+  Box(Modifier.fillMaxWidth().height(20.dp)){
+   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.Center))
+   else if(section=="friends"&&!allPeople&&error.isBlank())Text("Друзей в списке · ${rows.size}",style=MaterialTheme.typography.labelMedium)
+  }
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
   val shown=rows.filter{(isPeople||((!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("username").contains(username,true)))&&(searchMode||(isPeople&&people.serverActive)||title(it).contains(searchText,true)||(isPeople&&it.optString("username").contains(searchText,true)))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(if(isPeople)people.alphabetical else alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
   if(!busy&&shown.isEmpty()&&error.isEmpty())Text(if(searchMode&&!searchReady)"Введите минимум две буквы или выберите фильтры людей" else "Ничего не найдено")

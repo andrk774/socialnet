@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
   // Arcade has its own worker and explicit download lifecycle.
-  if (p.startsWith("/static/games/")) return;
+  if (p.startsWith("/static/games/") || p.startsWith("/static/language/")) return;
   // личное и потоковое — только из сети
   if (p.startsWith("/api/") || p.startsWith("/media/") || p.startsWith("/video/") || p.startsWith("/audio/") || p.startsWith("/mini-app-preview/") || p.startsWith("/mini-app-content/") || p.startsWith("/mini-app-files/")) return;
 

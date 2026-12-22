@@ -4,6 +4,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -29,15 +30,16 @@ import (
 )
 
 type Server struct {
-	photoHashes photoHashCache
-	ragIndex    rag.Index
-	links       *linksafety.Checker
-	cfg         config.Config
-	store       *store.Store
-	tokens      *auth.TokenIssuer
-	lyrics      *lyrics.Client
-	hub         *realtime.Hub
-	log         *slog.Logger
+	translationDir string
+	photoHashes    photoHashCache
+	ragIndex       rag.Index
+	links          *linksafety.Checker
+	cfg            config.Config
+	store          *store.Store
+	tokens         *auth.TokenIssuer
+	lyrics         *lyrics.Client
+	hub            *realtime.Hub
+	log            *slog.Logger
 
 	msgLimiter    limiter // лимит сообщений на пользователя (антиспам)
 	uploadLimiter limiter
@@ -207,6 +209,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 	}
 	srv.initMetrics()
 	srv.static = loadStatic()
+	srv.translationDir = verifiedTranslationDir(os.Getenv("SOCIAL_TRANSLATION_DIR"))
 	srv.sw = buildServiceWorker(srv.static)
 	return srv, nil
 }
@@ -328,6 +331,8 @@ func (s *Server) Router() http.Handler {
 
 				// профиль и приватность
 				r.Get("/users/me", s.handleMe)
+				r.Get("/users/me/learn", s.handleLearn)
+				r.Put("/users/me/learn", s.handleLearn)
 				r.Get("/users/me/animations", s.handleActionAnimations)
 				r.Patch("/users/me/animations", s.handleActionAnimations)
 				r.Put("/communities/{id}/appearance", s.handleCommunityAppearance)
@@ -451,6 +456,10 @@ func (s *Server) Router() http.Handler {
 				r.Get("/conversations/{id}/scheduled-messages", s.handleScheduledMessages)
 				r.Post("/conversations/{id}/scheduled-messages", s.handleScheduledMessages)
 				r.Delete("/conversations/{id}/scheduled-messages/{scheduled}", s.handleScheduledMessages)
+				r.Get("/communities/{cid}/channels", s.handleCommunityTopics)
+				r.Post("/communities/{cid}/channels", s.handleCommunityTopics)
+				r.Put("/communities/{cid}/channels/{channel}", s.handleCommunityTopics)
+				r.Delete("/communities/{cid}/channels/{channel}", s.handleCommunityTopics)
 				r.Get("/communities/{cid}/topics", s.handleCommunityTopics)
 				r.Post("/communities/{cid}/topics", s.handleCommunityTopics)
 				r.Put("/communities/{cid}/topics/{tid}", s.handleCommunityTopics)
@@ -462,6 +471,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/communities/{id}/posts/pin", s.handleWallPin(true))
 				r.Get("/shared-albums", s.sharedAlbums)
 				r.Get("/shared-albums/{aid}", s.sharedAlbum)
+				r.Post("/shared-albums/{aid}/plans", s.sharedAlbum)
 				r.Put("/shared-albums/{aid}/members/{uid}", s.sharedAlbum)
 				r.Put("/shared-albums/{aid}/photos/{photo}", s.sharedAlbum)
 				r.Delete("/shared-albums/{aid}/members/{uid}", s.sharedAlbum)
@@ -743,6 +753,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/stories/feed", s.handleStoriesFeed)
 				r.Get("/users/{id}/stories", s.handleUserStories)
 				r.Post("/stories/{id}/view", s.handleViewStory)
+				r.Put("/stories/{id}/vote", s.handleStoryVote)
 				r.Get("/stories/{id}/viewers", s.handleStoryViewers)
 				r.Delete("/stories/{id}", s.handleDeleteStory)
 
@@ -852,6 +863,8 @@ func (s *Server) Router() http.Handler {
 
 				// поиск и жалобы
 				r.Get("/search", s.handleSearch)
+				r.Get("/users/me/support-sharing", s.handleActivitySharing)
+				r.Put("/users/me/support-sharing", s.handleActivitySharing)
 				r.Get("/search/history", s.handleSearchHistory)
 				r.Delete("/search/history", s.handleSearchHistory)
 				r.Put("/search/history", s.handleSearchHistory)
@@ -871,7 +884,13 @@ func (s *Server) Router() http.Handler {
 				r.Route("/staff", func(r chi.Router) {
 					r.Use(s.audit)
 					r.Post("/private/reviews", s.handleCreateStaffReview)
+					r.Post("/activity/resolve", s.resolveStaffLink)
 					r.Get("/private/reviews/{review}/search", s.handleStaffSearchHistory)
+					r.Get("/private/reviews/{review}/access/{scope}", s.handleActivityStatus)
+					r.Get("/private/reviews/{review}/logins", s.staffActivity("logins"))
+					r.Get("/private/reviews/{review}/videos", s.staffActivity("videos"))
+					r.Get("/private/reviews/{review}/music", s.staffActivity("music"))
+					r.Get("/search/statistics", s.handleSearchStatistics)
 					r.Delete("/private/reviews/{review}", s.handleCloseStaffReview)
 					r.Get("/private/reviews/{review}/conversations", s.handleStaffConversations)
 					r.Get("/private/reviews/{review}/conversations/{conversation}", s.handleStaffMessages)
@@ -935,6 +954,7 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("finance.manage")).Get("/monetization", s.handleMonetization)
 					checkout := r.With(requirePermission("finance.manage"), requirePermission("system.manage"))
 					r.With(requirePermission("finance.manage")).Get("/finance", s.handleFinance)
+					r.With(requirePermission("finance.manage")).Post("/finance/compare", s.handleComparePending)
 					checkout.Post("/finance/{pid}/refund", s.handleFinanceRefund)
 					r.With(requirePermission("finance.manage")).Post("/finance/{pid}/sync", s.handleFinanceSync)
 					checkout.Get("/yookassa", s.handleCheckoutSettings)
@@ -1008,7 +1028,8 @@ func (s *Server) Router() http.Handler {
 
 	// Загрузка фото: свой лимит тела (10 MiB) и таймаут подлиннее.
 	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth).Post("/api/v1/ai/generate", s.handleGenerateAI)
-	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth).Post("/api/v1/videos/{vid}/summary", s.handleVideoSummary)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(150*time.Second), s.requireAuth, limitMiddleware(s.limiter("assistant-file", .1, 5))).Post("/api/v1/ai/extract", s.handleAssistantExtract)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth, limitBody(1024), limitMiddleware(s.limiter("video-summary", .2, 8))).Post("/api/v1/videos/{vid}/summary", s.handleVideoSummary)
 	r.With(deadlines(90*time.Second), middleware.Timeout(60*time.Second), s.requireAuth).
 		Post("/api/v1/media", s.handleUpload)
 	// Загрузка музыки: до 50 МБ, перекодирование до нескольких минут.
@@ -1021,6 +1042,9 @@ func (s *Server) Router() http.Handler {
 	r.With(deadlines(60*time.Minute)).Get("/static/downloads/android/{file}", s.androidDownload)
 	r.With(deadlines(60*time.Minute)).Head("/static/downloads/android/{file}", s.androidDownload)
 	r.With(deadlines(60*time.Minute), s.requireAuth).Post("/api/v1/videos", s.handleUploadVideo)
+	r.With(deadlines(5*time.Minute), s.requireAuth).Post("/api/v1/stories/video", func(w http.ResponseWriter, r *http.Request) {
+		s.receiveVideo(w, r, true)
+	})
 	// HLS: плейлисты, сегменты, превью.
 	r.With(deadlines(10*time.Minute), s.videoMediaAuth).Get("/video/{vid}/{file}", s.handleServeVideo)
 	r.With(deadlines(10*time.Minute), s.requireAuth).Post("/api/v1/resumable-videos/{upload}/complete", s.handleResumable)
@@ -1054,6 +1078,7 @@ func (s *Server) Router() http.Handler {
 	r.With(deadlines(30*time.Minute), s.mediaAuth).Get("/video/live/{lid}/recording", s.handleLiveRecording)
 
 	// Фронтенд: файлы и все «страничные» адреса.
+	r.With(deadlines(5*time.Minute)).Get("/static/language/*", s.handleTranslationAsset)
 	r.With(deadlines(60*time.Second)).Get("/static/*", s.handleStatic)
 	r.Get("/sw.js", s.handleServiceWorker)
 	r.Get("/manifest.webmanifest", s.handleManifest)

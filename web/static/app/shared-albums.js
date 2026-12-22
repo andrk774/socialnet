@@ -1,3 +1,4 @@
+import { FamilyPlans } from "./plans.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, put, del } from "./api.js";
@@ -49,12 +50,18 @@ function Contributions({ id, photos }) {
             setBusy(false);
         }
     }
+    if (album.error)
+        return h("div", null,
+            h(ErrorLine, { error: album.error }),
+            h("button", { type: "button", onClick: album.reload }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0430\u043B\u044C\u0431\u043E\u043C"));
     if (!album.data)
         return h(ErrorLine, { error: album.error });
     const owner = album.data.owner_id === me?.id;
     return h("fieldset", { disabled: busy },
         h(ErrorLine, { error: error || album.error }),
         h("p", null, t("album.notice")),
+        h(FamilyPlans, { path: path, plans: album.data.plans || [], reload: album.reload }),
+        owner && h("small", null, "\u041D\u043E\u0432\u044B\u0435 \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u0438 \u0443\u0432\u0438\u0434\u044F\u0442 \u0441\u0435\u043C\u0435\u0439\u043D\u044B\u0439 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C \u0438 \u0441\u043F\u0438\u0441\u043E\u043A \u043F\u043E\u043A\u0443\u043F\u043E\u043A \u044D\u0442\u043E\u0433\u043E \u0430\u043B\u044C\u0431\u043E\u043C\u0430."),
         owner && h("form", { onSubmit: e => { e.preventDefault(); void change("/members/" + user); } },
             h("input", { type: "number", min: "1", required: true, placeholder: t("album.user"), value: user, onInput: e => setUser(e.currentTarget.value) }),
             h("button", null, t("album.invite"))),

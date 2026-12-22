@@ -17,4 +17,18 @@ class MusicArtworkTest {
   assertEquals(4,artworkSampleSize(8000,8000,1080))
   assertEquals(2,artworkSampleSize(320,320,156))
  }
+ @Test fun originalFailureAndInvalidImageFallBackWithoutRepeatingUrls() {
+  val urls=artworkUrls(ArtworkVariant.ORIGINAL,"large","thumb","large","full")
+  assertEquals(listOf("full","large","thumb"),urls)
+  val result=kotlinx.coroutines.runBlocking {
+   firstAvailableArt(urls) { when(it) { "full" -> throw java.io.IOException(); "large" -> null; else -> it } }
+  }
+  assertEquals("thumb",result)
+ }
+ @Test(expected=kotlinx.coroutines.CancellationException::class)
+ fun switchingTracksCancelsFallback() {
+  kotlinx.coroutines.runBlocking {
+   firstAvailableArt(listOf("full","large")) { if(it=="full")throw kotlinx.coroutines.CancellationException() else it }
+  }
+ }
 }

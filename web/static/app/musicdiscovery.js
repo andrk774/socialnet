@@ -3,7 +3,7 @@ import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
 import { useLoad, Loading, ErrorLine, Empty } from "./ui.js";
-import { recommend, moods } from "./musicrecommendations.js";
+import { recommend, moods, weeklyPlaylist } from "./musicrecommendations.js";
 function SelectionDialog({ selection, play, rows, onClose }) {
     const dialog = useRef(null);
     const backdropPressed = useRef(false);
@@ -170,6 +170,8 @@ export function MusicDiscovery({ userId, mine, recent, tab, play, rows, startWav
         return items.filter(t => !hidden.has(t.id));
     }, [catalog.data, prefs.data]);
     const rec = useMemo(() => recommend(visible, mine, history, `${userId}:${day}`, prefs.data), [visible, mine, recent, prefs.data, userId, day]);
+    const week = Math.floor((Date.now() / 86400000 + 3) / 7);
+    const weekly = useMemo(() => prefs.data ? weeklyPlaylist(visible, mine, history, prefs.data, userId + ":" + week) : [], [visible, mine, recent, prefs.data, userId, week]);
     const updates = items.filter(t => prefs.data?.subscriptions.includes(t.artist.trim().toLowerCase()));
     const availableArtists = new Set(visible.map(t => t.artist).filter(Boolean));
     const artists = [...new Set([...recent, ...mine, ...visible].map(t => t.artist).filter(a => availableArtists.has(a)))].slice(0, 12);
@@ -216,7 +218,8 @@ export function MusicDiscovery({ userId, mine, recent, tab, play, rows, startWav
             h("div", { class: "discovery-cards" },
                 card("Для вас", rec.forYou, "С учётом ваших прослушиваний"),
                 card("Открытия", rec.discover, "Вне библиотеки и недавней истории"),
-                card("Плейлист дня", rec.daily, day))),
+                card("Плейлист дня", rec.daily, day),
+                card("Микс недели", weekly, "Знакомые песни и открытия по очереди"))),
         (tab === "browse" || tab === "updates") && h("section", { class: "music-panel" },
             h("h2", null, tab === "updates" ? "Новые записи подписок" : "Новое в каталоге"),
             h("p", null, "\u041D\u0435\u0434\u0430\u0432\u043D\u043E \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043D\u044B\u0435 \u0432 socialnet \u0437\u0430\u043F\u0438\u0441\u0438; \u0434\u0430\u0442\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u043C\u043E\u0436\u0435\u0442 \u043E\u0442\u043B\u0438\u0447\u0430\u0442\u044C\u0441\u044F \u043E\u0442 \u0434\u0430\u0442\u044B \u0432\u044B\u043F\u0443\u0441\u043A\u0430."),

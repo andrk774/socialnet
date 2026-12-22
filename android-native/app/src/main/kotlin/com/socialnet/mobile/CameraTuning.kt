@@ -11,7 +11,8 @@ internal enum class ShootMode(val label:String) {
     }
 }
 
-internal data class StoryFace(val x:Float,val y:Float,val width:Float,val tilt:Float)
+internal data class StoryFace(val x:Float,val y:Float,val width:Float,val tilt:Float,
+    val eyeGap:Float=.38f,val noseX:Float=0f,val noseY:Float=.19f,val trackId:Int?=null)
 internal data class CameraPoint(val x:Float=.5f, val y:Float=.5f)
 internal data class PhotoTuning(
     val mode:ShootMode=ShootMode.PHOTO,

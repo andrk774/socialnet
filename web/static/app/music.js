@@ -27,7 +27,7 @@ const discoveryTabs = [
     ["browse", "Обзор", "grid"], ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
 ];
 const extraTabs = [
-    ["playlists", "Плейлисты", "feeds"], ["offline", "Офлайн", "download"], ["year", "Мой год в музыке", "calendar"],
+    ["playlists", "Плейлисты", "feeds"], ["offline", "Офлайн", "download"], ["year", "Музыкальный профиль", "calendar"],
 ];
 const mainTabs = [...primaryTabs, ...discoveryTabs];
 function MusicTabs({ tab, select, listen }) {
@@ -66,7 +66,7 @@ function MusicTabs({ tab, select, listen }) {
                 }
             } },
             h("summary", { class: current ? "music-tab active" : compact ? "music-tab compact-current" : "music-tab", "aria-label": current ? "Ещё разделы музыки · " + current[1] : "Ещё" },
-                h("span", { class: "more-tab-name" }, current ? (tab === "year" ? "Итоги" : current[1]) : "Ещё"),
+                h("span", { class: "more-tab-name" }, current ? (tab === "year" ? "Профиль" : current[1]) : "Ещё"),
                 compact && h("span", { class: "compact-tab-name" }, compact[1]),
                 h(Icon, { name: "chevron" })),
             h("div", { class: "music-more-list" },
@@ -390,6 +390,24 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     useEffect(() => () => publishPlayback(null), []);
     useEffect(() => { onPlayerChange?.(playing ? { id: playing.id, title: playing.title, artist: playing.artist, paused, previousEnabled: position > 0, nextEnabled: position + 1 < queue.length || repeat === "queue", previous: () => choosePosition(Math.max(0, position - 1)), toggle: () => toggleTrack(queue, position), next: nextTrack } : null); }, [queue, position, paused, shuffle, repeat, onPlayerChange]);
     useEffect(() => () => onPlayerChange?.(null), [onPlayerChange]);
+    useEffect(() => {
+        if (!playing)
+            return;
+        const onCommand = (event) => {
+            const { op, report } = event.detail;
+            if (op === "toggle")
+                toggleTrack(queue, position);
+            if (op === "previous" && position > 0)
+                choosePosition(position - 1);
+            if (op === "next")
+                nextTrack();
+            const index = op === "next" ? (queue[position + 1] ? position + 1 : repeat === "queue" ? 0 : position) : op === "previous" ? Math.max(0, position - 1) : position;
+            const track = queue[index] || playing;
+            report(track.artist + " · " + track.title);
+        };
+        window.addEventListener("mango-player-command", onCommand);
+        return () => window.removeEventListener("mango-player-command", onCommand);
+    }, [playing, queue, position, repeat, paused]);
     useEffect(() => { if (!active) {
         for (const ref of [uploadDialog, transferDialog, createDialog, mixDialog, addDialog])
             ref.current?.close();
@@ -655,7 +673,16 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                         "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C"))),
             tab !== "offline" && (error ? h(ErrorLine, { error: error }) : h(ErrorLine, { page: "music", retry: () => { results.reload(); playlists.reload(); }, error: results.error ?? playlists.error })),
             sharedLinkError && h(MangoStatus, { kind: "music", detail: sharedLinkError }),
-            active && !query && tab === "year" && h(YearInMusic, null),
+            active && !query && tab === "year" && h(Fragment, null,
+                h("section", { class: "music-panel" },
+                    h("h2", null, "\u041C\u0443\u0437\u044B\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C"),
+                    h("p", null, "\u041B\u044E\u0431\u0438\u043C\u044B\u0435 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u0438 \u043F\u043E \u0447\u0438\u0441\u043B\u0443 \u0442\u0440\u0435\u043A\u043E\u0432 \u0432 \u0432\u0430\u0448\u0435\u0439 \u043C\u0443\u0437\u044B\u043A\u0435"),
+                    h("ol", null, Array.from(tracks.reduce((artists, t) => artists.set(t.artist, (artists.get(t.artist) || 0) + 1), new Map())).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, n]) => h("li", { key: name },
+                        name,
+                        " \u00B7 ",
+                        n)))),
+                h(MusicFriends, { mine: tracks, userId: userId, rows: rows }),
+                h(YearInMusic, null)),
             active && !query && tab === "home" && h(HomeTracks, { tracks: tracks, current: playing?.id, paused: paused, busy: busy, showAll: () => changeTab("mine"), toggle: toggleTrack, actions: trackCommands }),
             tab === "mine" && !query && recent.length > 0 && h("div", { class: "music-panel music-history" },
                 h("div", { class: "music-section-head" },

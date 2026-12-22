@@ -49,4 +49,24 @@
     <string name="player_downloads">Скачанное</string>
     <string name="player_saved_tracks">Мои треки</string>
     <string name="player_named_playlist">Плейлист «%1$s»</string>
+    <string name="player_expand">Развернуть плеер</string>
+    <string name="player_actions">Действия с треком</string>
+    <string name="player_shuffle">Перемешать</string>
+    <string name="player_previous">Предыдущий трек</string>
+    <string name="player_repeat_one">Повтор одного трека</string>
+    <string name="player_repeat_all">Повтор очереди</string>
+    <string name="player_repeat_off">Повтор выключен</string>
+    <string name="player_animation">Анимация</string>
+    <string name="player_download">Скачать</string>
+    <string name="player_downloaded">Скачано</string>
+    <string name="player_playlist">Плейлист</string>
+    <string name="player_to_playlist">В плейлист</string>
+    <string name="player_mix">Микс</string>
+    <string name="player_restore">Вернуть</string>
+    <string name="player_dislike">Не моё</string>
+    <string name="player_hide_translation">Скрыть перевод</string>
+    <string name="player_translate">Перевести текст песни</string>
+    <string name="player_translation_notice">При выборе языка провайдер Mango AI получит текст песни. Длинные тексты отправляются частями.</string>
+    <string name="player_russian">Русский</string>
+    <string name="player_english">Английский</string>
 </resources>

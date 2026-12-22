@@ -167,6 +167,7 @@ function SystemMonitor() {
                     h("a", { href: "/admin?tab=alerts" }, data.queues.open_alerts))) : h("p", { class: "error" }, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043E\u0447\u0435\u0440\u0435\u0434\u0438.")),
         h("div", { class: "music-panel" },
             h("h2", null, "\u0420\u0435\u0437\u0435\u0440\u0432\u043D\u043E\u0435 \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435"),
+            can("system.manage") && h("a", { href: "https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/configuration#project-backups-socialnet", target: "_blank", rel: "noopener noreferrer" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u0438 \u00B7 \u0441\u043A\u0430\u0447\u0430\u0442\u044C \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C"),
             h("p", null, data.backup?.last_run_timestamp ? `Последний запуск: ${new Date(data.backup.last_run_timestamp * 1000).toLocaleString("ru")}` : "Нет данных о запусках."),
             h("p", null, data.backup?.last_success_timestamp ? `Последняя копия с успешной проверкой восстановления: ${new Date(data.backup.last_success_timestamp * 1000).toLocaleString("ru")}` : "Нет подтверждённой проверкой восстановления копии.")),
         can("system.manage") && h(NetworkEditor, null),

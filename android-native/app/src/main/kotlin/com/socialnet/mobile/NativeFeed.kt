@@ -25,6 +25,7 @@ import org.json.JSONObject
 private fun JSONObject.rows(key:String)=objectItems(key)
 fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm",java.util.Locale.forLanguageTag("ru")))}.getOrDefault(value)
 @Composable fun NativeFeed(api:SocialnetApi,clips:Boolean=false,authorId:Long?=null,header:(@Composable ()->Unit)?=null){
+    if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.FEED)
  val context=LocalContext.current
  fun open(path:String){openSection(context,path)}
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
@@ -118,7 +119,8 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  items(posts,key={it.optLong("id")}){p->
  var pending by remember(p){mutableStateOf(false)};var menu by remember{mutableStateOf(false)}
  fun mutate(block:suspend()->JSONObject){if(pending)return;pending=true;scope.launch{try{val updated=block();posts=posts.map{if(it.optLong("id")==p.optLong("id"))updated.put("shares_count",it.optInt("shares_count")) else it}}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте на сайте socialnet."else e.message.orEmpty()}finally{pending=false}}}
- Surface(color=MaterialTheme.colorScheme.surface){Column{
+ Surface(modifier = Modifier.fillMaxWidth().animateItem(placementSpec = null, fadeOutSpec = null),
+     color=MaterialTheme.colorScheme.surface){Column{
  val id=p.getLong("id")
  val author=p.optJSONObject("author")?:JSONObject();val community=p.optJSONObject("community")
  val name=community?.optString("name")?:"${author.optString("first_name")} ${author.optString("last_name")}"

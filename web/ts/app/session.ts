@@ -4,6 +4,8 @@ import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { ActionAnimations, LoaderStyle, Self, get, withSessionDeadline } from "./api.js";
 
 let current: Self | null = null;
+// Tab-only UI state. Never transfer a list selection or reading position between accounts.
+export const sectionState = {feed:"recommendations",folder:"",chatOffsets:new Map<string,number>()};
 let revision = 0;
 const subs = new Set<() => void>();
 
@@ -31,8 +33,13 @@ export function applyAnimations(id: number, animations: ActionAnimations) {
 }
 export function setMe(u: Self | null) {
   // Some profile updates return only the basic Self fields.
-  if (u && current?.id === u.id && current.animations && current.animations.revision > (u.animations?.revision ?? -1)) {
+  if (u && current && current.id === u.id && current.animations && current.animations.revision > (u.animations?.revision ?? -1)) {
     u = {...u, animations: current.animations};
+  }
+  if (u?.id !== current?.id) {
+    sectionState.feed="recommendations";
+    sectionState.folder="";
+    sectionState.chatOffsets.clear();
   }
   ++revision; current = u;
   if (u) rememberLoader(u);

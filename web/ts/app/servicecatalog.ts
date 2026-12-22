@@ -8,6 +8,7 @@ export const services = [
  {url:"/market",name:"Маркет",category:"Инструменты",icon:"bag",color:"#a86432",text:"Товары, покупки за монеты и ваши заказы"},
  {url:"/ads",name:"Реклама",category:"Инструменты",icon:"studio",color:"#6658b4",text:"Кампании, аудитория и отчёты"},
  {url:"/spoken",name:"Подкасты и книги",category:"Медиа",icon:"music",color:"#996336",text:"Серии, эпизоды и подписки на истории"},
+ {url:"/learn",name:"Mango Learn",category:"Инструменты",icon:"file",color:"#126451",text:"Английский по песням и видео, AI Engineer, поиск RAG и личный словарь"},
  {url:"/games",name:"Игровая платформа",category:"Медиа",icon:"game",color:"#6751bb",text:"Игры, достижения и таблицы рекордов"},
  {url:"/loyalty",name:"Бонусы",category:"Инструменты",icon:"gift",color:"#907524",text:"Вознаграждения за покупки и привилегии"},
  {url:"/clips",name:"Клипы",category:"Медиа",icon:"video",color:"#db315e",text:"Короткие видео: листайте, смотрите и делитесь"},

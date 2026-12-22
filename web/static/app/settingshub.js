@@ -1,6 +1,8 @@
 import { AnimationSettings, ThemePicker } from "./animationsettings.js";
+import { InstallSocialNet } from "./install-socialnet.js";
 import { AccountCheck } from "./accountcheck.js";
 import { DigestFields } from "./digest-settings.js";
+import { ActivitySharing } from "./staffactivity.js";
 import { UsagePreference } from "./audience.js";
 import { LanguagePicker } from "./localization.js";
 import { VerificationSettings } from "./verification.js";
@@ -20,7 +22,9 @@ export function SettingsHub() { const tab = query("tab") ?? "general"; return h(
     h("div", { class: "settings-body" }, tab === "verification" ? h(VerificationSettings, null) : tab === "security" ? h("div", null,
         h(AccountCheck, null),
         h(SecuritySettings, null),
-        h(IdentityLinkSettings, null)) : tab === "privacy" ? h(PrivacySettings, null) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
+        h(IdentityLinkSettings, null)) : tab === "privacy" ? h("div", null,
+        h(PrivacySettings, null),
+        h(ActivitySharing, null)) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
     h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },
         h("a", { href: "/data_protection?section=privacy" }, "\u0417\u0430\u0449\u0438\u0442\u0430 \u0434\u0430\u043D\u043D\u044B\u0445"),
         tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, label)))); }
@@ -49,6 +53,7 @@ function AppearanceSettings() {
         document.documentElement.dataset.theme = value; window.dispatchEvent(new Event("sn-theme-change")); }
     return h("section", null,
         h("h1", null, "\u0410\u043A\u043A\u0430\u0443\u043D\u0442 \u0438 \u0432\u043D\u0435\u0448\u043D\u0438\u0439 \u0432\u0438\u0434"),
+        h(InstallSocialNet, null),
         h(LanguagePicker, null),
         h(UsagePreference, { key: me.id, id: me.id }),
         h("p", null,

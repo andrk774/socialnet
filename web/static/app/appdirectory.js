@@ -1,3 +1,4 @@
+import { botDirectory, openBotPanel } from "./botpanel.js";
 import { HostedCreate, HostedEditor } from "./hostedapps.js";
 import { MiniRuntime } from "./miniruntime.js";
 import { AndroidRuntime } from "./androidruntime.js";
@@ -8,6 +9,18 @@ import { get, post, put, del } from "./api.js";
 import { useMe } from "./session.js";
 import { ErrorLine, Loading, useLoad, RichText } from "./ui.js";
 const kinds = { miniapp: "Мини-приложение", game: "Игра", plugin: "Плагин для сообществ" };
+function DirectoryBots() {
+    const [filter, setFilter] = useState("");
+    const matches = botDirectory.filter(b => (b.name + " " + b.about).toLowerCase().includes(filter.trim().toLowerCase()));
+    return h("details", { class: "directory-bots" },
+        h("summary", null, "\u0421\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0431\u043E\u0442\u044B Mango"),
+        h("input", { type: "search", placeholder: "\u041D\u0430\u0439\u0442\u0438 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A\u0430", "aria-label": "\u041D\u0430\u0439\u0442\u0438 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A\u0430", value: filter, onInput: e => setFilter(e.currentTarget.value) }),
+        matches.map(bot => h("button", { key: bot.id, type: "button", onClick: () => openBotPanel("", bot.id) },
+            h("strong", null, bot.name),
+            h("small", null, bot.about))),
+        !matches.length && h("small", null, "\u041D\u0435\u0442 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439"),
+        h("small", null, "\u041E\u0442\u043A\u0440\u043E\u0435\u0442\u0441\u044F \u043F\u0430\u043D\u0435\u043B\u044C \u043F\u043E\u0440\u0442\u0430\u043B\u0430. \u0414\u043E\u0441\u0442\u0443\u043F \u0437\u0430\u0432\u0438\u0441\u0438\u0442 \u043E\u0442 \u0443\u0447\u0451\u0442\u043D\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0438 \u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0431\u043E\u0442\u043E\u0432."));
+}
 export function AppDirectory({ onCreate }) {
     const [view, setView] = useState("all"), [kind, setKind] = useState(""), [category, setCategory] = useState(""), [q, setQ] = useState(""), [selected, setSelected] = useState(0), [creating, setCreating] = useState(false), [hostedCreating, setHostedCreating] = useState(false), [name, setName] = useState(""), [newCategory, setNewCategory] = useState("Другое"), [error, setError] = useState(null), [busy, setBusy] = useState(false);
     const categories = useLoad(() => get("/app-directory/categories"), []);
@@ -18,6 +31,7 @@ export function AppDirectory({ onCreate }) {
             h("nav", null,
                 [["all", "Все приложения"], ["owned", "Созданные"], ["managed", "В управлении"], ["invitations", "Приглашения"], ["catalog", "Каталог приложений"]].map(([v, title]) => h("button", { class: view === v && !kind ? "active" : "", onClick: () => select(v) }, title)),
                 h("button", { onClick: () => select("catalog", "plugin") }, "\u041F\u043B\u0430\u0433\u0438\u043D\u044B \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432")),
+            h(DirectoryBots, null),
             h("hr", null),
             h("button", { class: "primary", onClick: () => { setSelected(0); setCreating(false); setHostedCreating(true); } }, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0441 JavaScript"),
             h("button", { class: "ghost", onClick: onCreate }, "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0432\u043D\u0435\u0448\u043D\u0438\u0439 \u0441\u0430\u0439\u0442"),

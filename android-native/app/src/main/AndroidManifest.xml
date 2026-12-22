@@ -6,7 +6,8 @@
 <uses-permission android:name="android.permission.health.READ_SLEEP"/>
 <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
 <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY"/>
-<queries><package android:name="com.google.android.projection.gearhead"/><package android:name="com.google.android.apps.healthdata"/></queries>
+<uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+<queries><intent><action android:name="android.speech.RecognitionService"/></intent><package android:name="com.google.android.apps.chromecast.app"/><package android:name="com.google.ar.lens"/><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent><package android:name="com.google.android.projection.gearhead"/><package android:name="com.google.android.apps.healthdata"/></queries>
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -27,6 +28,7 @@
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 <uses-feature android:name="android.hardware.microphone" android:required="false"/>
  <application android:name=".SocialnetApplication" android:label="socialnet" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:networkSecurityConfig="@xml/network_security_config">
@@ -44,7 +46,7 @@
  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
  <meta-data android:name="android.appwidget.provider" android:resource="@xml/music_widget_info"/>
 </receiver>
-<service android:name=".CallMediaService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="microphone|camera"/>
+<service android:name=".CallMediaService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="microphone|camera|mediaProjection"/>
 <receiver android:name=".ConversationReplyReceiver" android:exported="false"/>
 <receiver android:name=".ConversationReadReceiver" android:exported="false"/>
 <service android:name=".SocialnetMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
