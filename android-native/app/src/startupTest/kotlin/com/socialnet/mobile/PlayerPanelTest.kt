@@ -1,6 +1,9 @@
 package com.socialnet.mobile
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
@@ -137,5 +140,64 @@ class PlayerPanelTest {
             assertEquals(1,commits.size)
             assertEquals(null,previews.last())
         }
+    }
+
+    @Test fun swipeBetweenPanelsKeepsTheSelectedAnimationAndClosesFromHeader() {
+        var lyrics by mutableStateOf(false)
+        var closed by mutableStateOf(0)
+        lateinit var session: MusicSession
+        ui.setContent {
+            val context=LocalContext.current
+            session=remember { MusicSession.get(context) }
+            val api=remember { SocialnetApi(context,"swipe-fixture") }
+            val song=remember { JSONObject().put("title","Test").put("id","1") }
+            MaterialTheme {
+                PlaybackSheet(api,session,song,Color.Black,lyrics=lyrics,select={lyrics=it},
+                    savePlaylist={},dismiss={closed++},loadLyrics={_,_->JSONObject().put("text","Sample").put("can_edit",false)})
+            }
+        }
+        val tabs=ui.onNodeWithText("Очередь")
+        tabs.performTouchInput { swipeLeft() }
+        ui.waitForIdle()
+        ui.runOnIdle { assertEquals(true,lyrics) }
+        ui.onNodeWithText("Sample").assertIsDisplayed()
+        for((style,name) in playerStyleNames){
+            ui.runOnIdle { session.changeAnimationStyle(style) }
+            ui.onNode(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,name)).assertIsDisplayed()
+        }
+        ui.onNodeWithText("Sample").performTouchInput { swipeRight() }
+        ui.runOnIdle { assertEquals(false,lyrics) }
+        tabs.performTouchInput { swipe(center,center.copy(y=center.y+300f)) }
+        ui.runOnIdle { assertEquals(1,closed);session.changeAnimationStyle("wave") }
+    }
+
+    @Test fun pullDismissesOnlyWhenStartingAtTheTop() {
+        var closed=0
+        ui.setContent {
+            val state=rememberLazyListState(2)
+            Box(Modifier.fillMaxSize().playerPullDown { closed++ }) {
+                LazyColumn(Modifier.fillMaxSize().testTag("playlist"),state=state) {
+                    items(30) { Spacer(Modifier.fillMaxWidth().height(64.dp)) }
+                }
+            }
+        }
+        val list=ui.onNodeWithTag("playlist")
+        list.performTouchInput { swipeDown() }
+        ui.runOnIdle { assertEquals(0,closed) }
+        list.performTouchInput { swipeDown() }
+        ui.runOnIdle { assertEquals(1,closed) }
+    }
+
+    @Test fun equalizerShowsCurrentCurveWithoutPlayingAudio() {
+        ui.setContent {
+            val context=LocalContext.current
+            val session=remember { MusicSession.get(context) }
+            MaterialTheme {
+                Column(Modifier.fillMaxSize()) { MusicEqualizerControls(session) }
+            }
+        }
+        ui.onNodeWithText("Бас").assertIsDisplayed()
+        ui.onNodeWithText("Высокие").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Эквалайзер").assertIsDisplayed()
     }
 }

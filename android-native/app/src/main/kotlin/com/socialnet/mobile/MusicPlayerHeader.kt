@@ -59,7 +59,7 @@ internal fun mediaOutput(context: Context): String {
 internal fun Modifier.playerSwipe(up: Boolean, action: () -> Unit): Modifier {
     val currentAction by rememberUpdatedState(action)
     return pointerInput(up) {
-        val threshold = 44.dp.toPx()
+        val threshold = 32.dp.toPx()
         var distance = 0f
         detectVerticalDragGestures(
             onDragStart = { distance = 0f },

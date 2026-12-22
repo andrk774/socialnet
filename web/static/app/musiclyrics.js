@@ -51,7 +51,12 @@ function TimedLines({ cues, elapsed, seek }) {
         !karaoke && !follow && h("button", { class: "ghost", onClick: () => setFollow(true) }, en ? "Follow lyrics" : "Следить за текстом"));
 }
 export function MusicLyrics({ id, title, artist, elapsed, seek }) {
-    const data = useLoad(() => get(`/tracks/${id}/lyrics`), [id]);
+    const retry = useRef("");
+    const data = useLoad(() => {
+        const manual = retry.current === id;
+        retry.current = "";
+        return get(`/tracks/${encodeURIComponent(id)}/lyrics${manual ? "?retry=1" : ""}`);
+    }, [id]);
     const [editing, setEditing] = useState(false), [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(null), [saved, setSaved] = useState(false);
     const en = useLocale() === "en", t = (ru, eng) => en ? eng : ru;
     const status = {
@@ -98,7 +103,7 @@ export function MusicLyrics({ id, title, artist, elapsed, seek }) {
                 t("Источник", "Source"),
                 " \u00B7 ",
                 h("a", { href: "https://lrclib.net", target: "_blank", rel: "noopener noreferrer" }, "LRCLIB")),
-            song.lookup_status === "unavailable" && h("button", { class: "ghost", onClick: data.reload }, t("Повторить поиск", "Retry lookup")),
+            (song.lookup_status === "unavailable" || song.lookup_status === "not_found") && h("button", { class: "ghost", onClick: () => { retry.current = id; data.reload(); } }, t("Повторить поиск", "Retry lookup")),
             song.can_edit && h("button", { class: "ghost", onClick: () => { setText(song.text); setEditing(true); setSaved(false); } }, song.text ? t("Редактировать текст", "Edit lyrics") : t("Добавить текст", "Add lyrics")),
             saved && h("p", { role: "status" }, t("Текст сохранён.", "Lyrics saved."))));
 }

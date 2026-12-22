@@ -75,11 +75,10 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
                 Column {
                     CompactPlayback(api, track, s, onOpen, mini = true)
                     if (s.duration > 0) {
-                        val progress = (s.elapsed.toFloat() / s.duration).coerceIn(0f, 1f)
-                        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 5.dp)
-                            .height(3.dp).clip(CircleShape).background(colors.primary.copy(alpha = .16f))
-                            .progressSemantics(progress)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).clip(CircleShape).background(colors.primary))
+                        key(track.optString("id")) {
+                            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                                PlayerTimeline(s, colors.primary, compact = true)
+                            }
                         }
                     }
                 }
@@ -99,7 +98,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
         Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
             .clickable(onClickLabel = stringResource(if (mini) R.string.player_expand else R.string.player_back), onClick = onOpen)
             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(api, track, Modifier.size(44.dp), emitColor = false)
+            Cover(api, track, Modifier.size(44.dp), emitColor = false, activeTrack = true)
             Column(Modifier.weight(1f).padding(start = 9.dp, end = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(track.optString("title"), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
@@ -180,7 +179,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  // Render the tabs inside the player window. A second modal can compete with
  // the full-screen dialog for focus, available height and insets.
  if(showPanel && panelTrack!=null){
-  PlaybackSheet(api,s,panelTrack,coverColor,lyrics=sheet=="lyrics",
+  PlaybackSheet(api,s,panelTrack,coverColor,waveColor=waveColor,lyrics=sheet=="lyrics",
    select={sheet=if(it)"lyrics" else "queue"},savePlaylist={playlist=s.queue.toList()},dismiss={sheet=""})
   return@Dialog
  }
@@ -196,13 +195,19 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  val compact=maxHeight<570.dp
  val coverHeight=(maxHeight-(if(compact) 302.dp else 376.dp)).coerceAtLeast(128.dp)
  val gap=if(compact) 6.dp else 12.dp
- Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.SpaceEvenly){
+ Column(Modifier.fillMaxSize().playerPullDown(onClose).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.SpaceEvenly){
  BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=gap),contentAlignment=Alignment.Center){
  val side=minOf(maxWidth*.81f,coverHeight,480.dp)
  val pager=rememberPagerState(initialPage=s.index.coerceAtLeast(0),pageCount={s.queue.size})
- LaunchedEffect(s.index){if(s.index in s.queue.indices&&pager.currentPage!=s.index)pager.animateScrollToPage(s.index)}
- LaunchedEffect(pager){snapshotFlow{pager.settledPage}.collect{page->if(!pager.isScrollInProgress&&page in s.queue.indices&&page!=s.index)s.start(s.queue,page)}}
- HorizontalPager(state=pager,contentPadding=PaddingValues(horizontal=(maxWidth-side)/2),pageSpacing=16.dp,modifier=Modifier.fillMaxWidth(),key={s.queue[it].optString("id")+it}){page->
+ // Finish syncing external track changes before accepting a user swipe.
+ LaunchedEffect(pager,s.index,s.queue){
+  if(s.index !in s.queue.indices)return@LaunchedEffect
+  if(pager.currentPage!=s.index)pager.animateScrollToPage(s.index)
+  snapshotFlow{if(pager.isScrollInProgress)null else pager.settledPage}.collect{page->
+   if(page!=null && page in s.queue.indices && page!=s.index)s.start(s.queue,page)
+  }
+ }
+ HorizontalPager(state=pager,flingBehavior=PagerDefaults.flingBehavior(state=pager,snapPositionalThreshold=.28f),contentPadding=PaddingValues(horizontal=(maxWidth-side)/2),pageSpacing=16.dp,modifier=Modifier.fillMaxWidth(),key={s.queue[it].optString("id")+it}){page->
  val track=s.queue[page]
  Column(Modifier.graphicsLayer {
      val distance=kotlin.math.abs(pager.currentPage-page+pager.currentPageOffsetFraction).coerceAtMost(1f)
@@ -212,7 +217,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  },horizontalAlignment=Alignment.CenterHorizontally){Box{
  Cover(api,track,Modifier.size(side).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel=if(page==s.index)"Увеличить обложку" else "Включить трек"){
      if(page==s.index)sheet="cover" else mixScope.launch{pager.animateScrollToPage(page)}
- },fit=true,animate=s.playing && page==s.index && sheet.isEmpty(),emitColor=page==s.index,onLoaded={preview=it},onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
+ },fit=true,animate=s.animationStyle!="line" && s.playing && page==s.index && sheet.isEmpty(),emitColor=page==s.index,onLoaded={preview=it},onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
  if(page==s.index) CoverExpandButton(Modifier.align(Alignment.BottomEnd).padding(8.dp)){sheet="cover"}
  }
  }
@@ -260,7 +265,10 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  }
  Surface(color=lerp(Color(0xFF21222A),shade,.30f),contentColor=Color.White,shape=RoundedCornerShape(topStart=20.dp,topEnd=20.dp)){
      Column(horizontalAlignment=Alignment.CenterHorizontally){
-         Box(Modifier.padding(top=8.dp).size(36.dp,4.dp).background(Color.White.copy(.24f),RoundedCornerShape(2.dp)))
+         Box(Modifier.fillMaxWidth().height(20.dp).playerSwipe(up=true){sheet="queue"}
+             .clickable(onClickLabel="Открыть очередь"){sheet="queue"},contentAlignment=Alignment.Center){
+             Box(Modifier.size(36.dp,4.dp).background(Color.White.copy(.24f),RoundedCornerShape(2.dp)))
+         }
          Row(Modifier.fillMaxWidth().padding(vertical=4.dp)){
              TextButton(modifier=Modifier.weight(1f).playerSwipe(up=true){sheet="queue"},onClick={sheet="queue"}){
                  Text("Очередь",color=Color.White,style=MaterialTheme.typography.titleMedium)
@@ -299,7 +307,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
    mix={sheet="";makeMix(track)},playlist={playlist=listOf(track);sheet=""},navigate={sheet=it})
  }else if(sheet.isNotBlank())ModalBottomSheet(onDismissRequest={sheet=""},containerColor=Color(0xFF1D2020),contentColor=Color.White){
   Column(Modifier.fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState())){
-   Text(if(sheet=="animation")"Анимация"else "Настройки воспроизведения",style=MaterialTheme.typography.headlineSmall)
+   Text(when(sheet){"animation"->"Анимация";"equalizer"->"Эквалайзер";else->"Настройки воспроизведения"},style=MaterialTheme.typography.headlineSmall)
    if(sheet=="settings"){
     ListenControls(api,s)
     s.current?.let { t ->

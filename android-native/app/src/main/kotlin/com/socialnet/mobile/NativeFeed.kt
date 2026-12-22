@@ -173,6 +173,10 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  comments?.let{FeedComments(api,it,onClose={comments=null},onAdded={revision++})}
  likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated.put("shares_count",p.optInt("shares_count")) else p}})}
 }
+// Keep the full width of panoramas. Extremely tall images fit inside a bounded feed cell.
+internal fun feedPhotoRatio(width:Int, height:Int):Float =
+ (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceAtLeast(.6f)
+
 @Composable private fun NativePhoto(api:SocialnetApi,photos:List<JSONObject>,index:Int){
  val url=photos[index].optString("url")
  var viewing by remember(url){mutableStateOf(false)}
@@ -180,7 +184,11 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var bitmap by remember(url){mutableStateOf<android.graphics.Bitmap?>(null)}
  var failed by remember(url){mutableStateOf(false)}
  LaunchedEffect(url){try{val bytes=api.download(api.mediaPath(url));bitmap=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(bytes,0,bytes.size)};failed=bitmap==null}catch(e:CancellationException){throw e}catch(e:Exception){failed=true}}
- bitmap?.let{Image(it.asImageBitmap(),"Фото публикации",Modifier.fillMaxWidth().aspectRatio((it.width.toFloat()/it.height).coerceIn(.75f,1.8f)).clickable{viewing=true},contentScale=ContentScale.Crop)}
+ bitmap?.let { photo ->
+  Image(photo.asImageBitmap(), "Фото публикации",
+   Modifier.fillMaxWidth().aspectRatio(feedPhotoRatio(photo.width, photo.height)).clickable { viewing=true },
+   contentScale=ContentScale.Fit)
+ }
  if(failed)Text("Фото недоступно",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
  if(bitmap==null&&!failed)Box(Modifier.fillMaxWidth().aspectRatio(1.4f).background(MaterialTheme.colorScheme.surfaceContainerLow),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(28.dp),strokeWidth=2.dp)}
 }

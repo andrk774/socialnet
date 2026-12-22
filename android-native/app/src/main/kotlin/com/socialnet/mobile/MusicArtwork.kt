@@ -59,9 +59,44 @@ internal suspend fun <T : Any> firstAvailableArt(urls: List<String>, fetch: susp
     return null
 }
 
-internal fun musicCoverURL(track:JSONObject?,variant:ArtworkVariant):String = selectMusicArtwork(
- variant,track?.optString("cover_url").orEmpty(),track?.optString("cover_thumb_url").orEmpty(),
- track?.optString("cover_large_url").orEmpty(),track?.optString("cover_original_url").orEmpty())
+internal fun musicArtworkUrls(track: JSONObject?, variant: ArtworkVariant) =
+    artworkUrls(variant, track?.optString("cover_url").orEmpty(), track?.optString("cover_thumb_url").orEmpty(),
+        track?.optString("cover_large_url").orEmpty(), track?.optString("cover_original_url").orEmpty())
+
+internal fun musicCoverURL(track: JSONObject?,variant: ArtworkVariant): String =
+    musicArtworkUrls(track,variant).firstOrNull().orEmpty()
+
+private val trackUUID = Regex("[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}")
+
+// The unversioned route serves the current artwork even for an old queue entry.
+// Only the active player should request it when metadata contains no artwork.
+internal fun playerArtCandidates(id:String, variant:ArtworkVariant, linked:List<String>):List<String> {
+    if (!trackUUID.matches(id)) return linked
+    val base = "/audio-covers/$id.jpg?size="
+    val fallback = if (variant == ArtworkVariant.THUMB) listOf("thumb","large")
+                   else if (variant == ArtworkVariant.ORIGINAL) listOf("original","large","thumb")
+                   else listOf("large","thumb")
+    return (linked + fallback.map { base + it }).distinct()
+}
+
+internal fun temporaryArtFailure(e:Exception) = e is java.io.IOException ||
+    (e is ApiFailure && (e.status in 500..599 || e.status in listOf(408,429)))
+
+internal suspend fun <T : Any> playerArt(
+    urls:List<String>, fetch:suspend (String)->T?
+):T? {
+    var transient:Exception? = null
+    val image = firstAvailableArt(urls) { url ->
+        try { fetch(url) }
+        catch (e:CancellationException) { throw e }
+        catch (e:Exception) {
+            if (temporaryArtFailure(e)) transient=e
+            null
+        }
+    }
+    if (image == null) transient?.let { throw it }
+    return image
+}
 
 // Keep enough pixels for the actual display; bound allocations for huge originals.
 internal fun artworkSampleSize(width:Int,height:Int,target:Int):Int {
@@ -129,7 +164,7 @@ private fun liveArtwork(shade: Color): Modifier {
 internal fun Cover(
     api: SocialnetApi, t: JSONObject?, modifier: Modifier, fit: Boolean = false,
     original: Boolean = false, emitColor: Boolean = true, animate: Boolean = false,
-    preview: Bitmap? = null, onLoaded: (Bitmap) -> Unit = {},
+    activeTrack: Boolean = false, preview: Bitmap? = null, onLoaded: (Bitmap) -> Unit = {},
     onColor: (Color) -> Unit = {}
 ) {
     val variant = when {
@@ -137,11 +172,12 @@ internal fun Cover(
         fit -> ArtworkVariant.LARGE
         else -> ArtworkVariant.THUMB
     }
-    fun urls(track: JSONObject?) = artworkUrls(variant, track?.optString("cover_url").orEmpty(),
-        track?.optString("cover_thumb_url").orEmpty(), track?.optString("cover_large_url").orEmpty(),
-        track?.optString("cover_original_url").orEmpty())
     val id = t?.optString("id").orEmpty()
-    val candidates = urls(t)
+    val linked = musicArtworkUrls(t,variant)
+    val active = activeTrack || original || (fit && emitColor)
+    val candidates = remember(id,variant,linked,active) {
+        if (active) playerArtCandidates(id,variant,linked) else linked
+    }
     var targetPixels by remember { mutableIntStateOf(0) }
     var bitmap by remember(api,id,candidates) { mutableStateOf<Bitmap?>(null) }
     var shade by remember(api,id,candidates) { mutableStateOf(Color(0xFF354B43)) }
@@ -166,16 +202,30 @@ internal fun Cover(
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { it to coverShade(it) }
             }
         }
-        // Try the known URL first. Old queue entries and expired links may need fresh metadata.
-        var result = firstAvailableArt(candidates, ::decode)
-        if (fit && id.isNotBlank() && (result == null || (original && t?.optString("cover_original_url").isNullOrBlank()))) {
-            if (result != null) { bitmap = result.first; shade = result.second }
+        var result: Pair<Bitmap,Color>? = null
+        var failed = false
+        // The offline cache backs off for five seconds after an interrupted download.
+        for (retry in 0..1) {
             try {
-                val fresh = urls(api.request("/tracks/${android.net.Uri.encode(id)}", allowOffline=false))
-                if (fresh.isEmpty() && candidates.isEmpty()) status = "У трека нет обложки"
+                result = playerArt(candidates, ::decode)
+                failed = false
+                break
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                failed = true
+                if (!active || retry != 0 || !temporaryArtFailure(e) || (e is ApiFailure && e.status==429)) break
+                kotlinx.coroutines.delay(5_500)
+            }
+        }
+        if (active && id.isNotBlank() && !failed &&
+            (result == null || (original && t?.optString("cover_original_url").isNullOrBlank()))) {
+            result?.let { bitmap=it.first; shade=it.second }
+            try {
+                val fresh = musicArtworkUrls(api.request("/tracks/"+android.net.Uri.encode(id), allowOffline=false), variant)
+                if (fresh.isEmpty() && result == null) status = "У трека нет обложки"
                 result = firstAvailableArt(fresh - candidates.toSet(), ::decode) ?: result
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* local metadata remains valid */ }
+            catch (_: Exception) { /* keep the local preview */ }
         }
         if (result != null) { bitmap = result.first; shade = result.second }
         else if (status.isEmpty()) status = "Обложку не удалось загрузить"
@@ -187,7 +237,7 @@ internal fun Cover(
             listOf(lerp(shade, Color.White, .16f), lerp(shade, Color.Black, .5f))))),
         contentAlignment = Alignment.Center) {
         val image = bitmap ?: preview
-        if (image == null && original) {
+        if (image == null && (original || (fit && emitColor))) {
             if (status.isEmpty()) CircularProgressIndicator(color = Color.White)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(status, color = Color.White)

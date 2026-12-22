@@ -125,6 +125,7 @@ class MusicSession private constructor(private val context:Context){
  var eqRequested by mutableStateOf(prefs.getBoolean("eq-enabled",false));private set
  var eqMode by mutableStateOf(MusicEqualizer.validMode(prefs.getString("eq-mode","flat")));private set
  private var eqCustom=MusicEqualizer.decodeCustom(prefs.getString("eq-custom",null))
+ internal val equalizerCurve get()=bands.ifEmpty { MusicEqualizer.curve(eqMode,eqCustom) }
  var eqEnabled by mutableStateOf(false);private set
  var eqStatus by mutableStateOf("");private set
  var eqMinimum by mutableStateOf(-1500);private set
@@ -141,6 +142,8 @@ class MusicSession private constructor(private val context:Context){
  var spectrumMode by mutableStateOf(prefs.getBoolean("spectrum-mode",false));private set
  var waveAmplitude by mutableStateOf(prefs.getFloat("wave-amplitude",1f).coerceIn(0f,2f));private set
  var waveFrequency by mutableStateOf(prefs.getFloat("wave-frequency",1f).coerceIn(.5f,3f));private set
+ var showWaveMarker by mutableStateOf(prefs.getBoolean("wave-marker",true));private set
+ fun changeWaveMarker(value:Boolean){showWaveMarker=value;prefs.edit().putBoolean("wave-marker",value).apply()}
  var hapticSeek by mutableStateOf(prefs.getBoolean("haptic-seek",true));private set
  fun changeWaveFrequency(value:Float){waveFrequency=if(value.isFinite())value.coerceIn(.5f,3f)else 1f;prefs.edit().putFloat("wave-frequency",waveFrequency).apply()}
  fun changeHapticSeek(value:Boolean){hapticSeek=value;prefs.edit().putBoolean("haptic-seek",value).apply()}

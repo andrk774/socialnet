@@ -2,7 +2,14 @@ package com.socialnet.mobile
 
 import kotlin.math.*
 
-internal val playerStyles=setOf("line","wave","spectrum","glow","gradient","pulse")
+internal val playerStyleNames = linkedMapOf(
+    "line" to "Обычная линия", "wave" to "Синусоидальная волна",
+    "spectrum" to "Звуковой спектр", "glow" to "Светящийся ползунок",
+    "gradient" to "Градиентная полоса", "pulse" to "Импульсная волна"
+)
+internal val playerStyles = playerStyleNames.keys
+internal fun waveMarkerVisible(style:String, enabled:Boolean) =
+    enabled && (style=="wave" || style=="pulse" || style=="spectrum")
 internal fun playerStyle(stored:String?) = stored?.takeIf { it in playerStyles } ?: "wave"
 
 // A missing capture session is distinct from actual silence on a playing track.

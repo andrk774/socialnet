@@ -29,6 +29,7 @@ import kotlin.math.*
 @Composable fun PlaybackWave(playing:Boolean,modifier:Modifier=Modifier,progress:Float=0f,
     onSeek:((Float)->Unit)?=null,color:Color=Color(0xFF65E5A5),spectrum:MusicSpectrum?=null,
     showSpectrum:Boolean=false,amplitudeScale:Float=1f,bassGain:Float=1f,visualStyle:String=if(showSpectrum)"spectrum" else "wave",frequencyScale:Float=1f,hapticSeek:Boolean=true,
+    showMarker:Boolean=true, compact:Boolean=false, previewOnly:Boolean=false,
     onPreview: ((Float?) -> Unit)? = null) {
     val view=LocalView.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -61,7 +62,9 @@ import kotlin.math.*
         }
     }
     Canvas(modifier.semantics {
-        contentDescription=if(onSeek==null)"Предпросмотр анимации"else seekLabel
+        contentDescription=if(previewOnly)"Предпросмотр анимации" else seekLabel
+        stateDescription=playerStyleNames[visualStyle].orEmpty()
+        if(onSeek==null && !previewOnly) disabled()
         progressBarRangeInfo=ProgressBarRangeInfo(fraction,0f..1f)
         if(onSeek!=null)setProgress{commitSeek(it);true}
     }.pointerInput(onSeek!=null){if(onSeek!=null)detectTapGestures{commitSeek(it.x/size.width.coerceAtLeast(1))}}
@@ -76,7 +79,7 @@ import kotlin.math.*
             if(visualStyle=="gradient")drawLine(Brush.horizontalGradient(0f to waveColor,(.5f+.25f*sin(phase)) to Color(0xFFB49BFF),1f to Color(0xFFFFD45B)),Offset(0f,center),Offset(size.width*fraction,center),thickness,StrokeCap.Round)
             else drawLine(playedColor,Offset(0f,center),Offset(size.width*fraction,center),thickness,StrokeCap.Round)
             val thumb=Offset((size.width*fraction).coerceIn(6.dp.toPx(),(size.width-6.dp.toPx()).coerceAtLeast(6.dp.toPx())),center)
-            if(visualStyle=="glow")for(layer in 1..4)drawCircle(playedColor.copy(alpha=.045f),radius=(6+layer*(3f+sin(phase))).dp.toPx(),center=thumb)
+            if(visualStyle=="glow")for(layer in 1..(if(compact) 2 else 4))drawCircle(playedColor.copy(alpha=.045f),radius=(6+layer*(3f+sin(phase))).dp.toPx(),center=thumb)
             drawCircle(playedColor,if(dragging == null) 6.dp.toPx() else 8.dp.toPx(),thumb)
         } else if(visualStyle=="spectrum") {
             val count = spectrum?.bands?.size ?: 32
@@ -119,8 +122,8 @@ import kotlin.math.*
             }
         }
         // Keep the seek position visible even when audio analysis reports silence.
-        if (visualStyle == "wave" || visualStyle == "pulse" || visualStyle == "spectrum") {
-            val radius = if (dragging == null) 4.dp.toPx() else 6.dp.toPx()
+        if (waveMarkerVisible(visualStyle, showMarker)) {
+            val radius = if (compact) 3.dp.toPx() else if (dragging == null) 4.dp.toPx() else 6.dp.toPx()
             val inset = min(radius, size.width / 2)
             val x = (size.width * fraction).coerceIn(inset, size.width - inset)
             val center = Offset(x, size.height / 2)
