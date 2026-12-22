@@ -70,7 +70,9 @@ internal fun verifyMusicLyrics(i: Instrumentation): String {
     }
     fun waitFor(text: String): AccessibilityNodeInfo {
         repeat(100) { nodes().firstOrNull { it.text?.toString() == text }?.let { return it }; Thread.sleep(100) }
-        error("Missing lyrics UI: $text")
+        error("Missing lyrics UI: $text; visible: " + nodes().joinToString(" | ") {
+            "${it.className}: ${it.text ?: it.contentDescription ?: ""}"
+        })
     }
     fun waitForLyrics(text: String) {
         // Karaoke can expose each line separately. Preserve line order.
