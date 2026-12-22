@@ -7,9 +7,13 @@ const me={id:1,username:"user",first_name:"Татьяна",last_name:"Ивано
 const created_at="2025-09-01T12:00:00Z";
 const makeVideo=n=>{
  const id="11111111-1111-4111-8111-11111111111"+n;
- return {id,title:"Клип "+n,description:"0:00 Введение\n0:02 Глава вторая\n0:17 За пределами",status:"ready",created_at,views:3,duration_sec:4,mp4_url:"/video/"+id+"/720p.mp4",qualities:["720p"],mp4_sources:{},hls_url:"",poster_url:""};
+ return {id,title:"Клип "+n,description:"0:00 Введение\n0:02 Глава вторая\n0:17 За пределами",status:"ready",created_at,views:3,duration_sec:4,mp4_url:"/video/"+id+"/720p.mp4",qualities:["720p"],mp4_sources:{},hls_url:"",poster_url:"/poster-"+n+".svg"};
 };
 const videos=[makeVideo(1),makeVideo(2)];
+const outside=makeVideo(3);
+let failOnce="",emptyFeed=false,oneResult=false,paginate=false;
+const queries=[];
+
 const posts=videos.map((v,i)=>({id:i+1,created_at,text:v.title,author:i?other:me,videos:[v],comments_count:2,likes_count:i,tracks:[],recommendation_reason:"По вашим интересам"}));
 const comments=[1,2].map(id=>({id,post_id:1,author:other,created_at,text:"Момент 0:02",likes_count:id,replies_count:0}));
 const tmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"journey-"));
@@ -19,7 +23,7 @@ const fixture=fs.readFileSync(sample);
 fs.unlinkSync(sample);fs.rmdirSync(tmp);
 const calls=[];
 const shell=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui"].map(f=>'<link rel=stylesheet href="/'+f+'.css">').join("")}
+${["entry"].map(f=>'<link rel=stylesheet href="/'+f+'.css">').join("")}
 <div class="topbar"><div class="topbar-in"></div></div><div class="layout"><aside></aside><main class="content"></main></div><div class="tabbar"></div>
 <script type=module>
  import {h,render} from "/vendor/preact/index.js";
@@ -41,9 +45,19 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
   if(p==="/clips"||p==="/videos")return route.fulfill({contentType:"text/html",body:shell});
   if(p.startsWith("/api/v1/")){
    calls.push([req.method(),p,req.postData()]);
-   const v=videos.find(v=>p.includes(v.id));
+   const v=[...videos,outside].find(v=>p.includes(v.id));
+   if(failOnce&&p.endsWith(failOnce)){failOnce="";return route.fulfill({status:503,json:{error:{code:"temporary",message:"Временно недоступно"}}})}
+   if(p.endsWith("/video-history"))return json({items:videos.map(video=>({video,position:1}))});
+   if(p.endsWith("/feed/preferences"))return json({topics:[],hidden_topics:[],hidden_words:[],hidden_authors:[]});
    if(p.endsWith("/clips"))return json({items:url.searchParams.get("rank")==="watch"?posts:posts.slice().reverse(),next_cursor:null});
-   if(p.endsWith("/video-feed"))return json({items:posts,next_cursor:null});
+   if(p.endsWith("/video-feed")){
+    queries.push(url.searchParams);
+    if(paginate)return json(url.searchParams.has("before")?{items:posts.slice(1),next_cursor:null}:{items:posts.slice(0,1),next_cursor:52});
+    if(emptyFeed&&url.searchParams.get("mode")!=="recommended")return json({items:[],next_cursor:null});
+    const filtered=oneResult||url.searchParams.get("q")==="Клип 1";
+    const items=filtered?posts.slice(0,1):[...posts,{...posts[0],id:27,videos:[videos[0],{...outside,status:"processing"}]}];
+    return json({items,next_cursor:null});
+   }
    if(p.endsWith("/comments"))return json({items:comments,next_cursor:null});
    if(p.endsWith("/experience"))return json({video:v,publication:posts.find(x=>x.videos[0]===v),position:0,caption_status:"ready",captions:"WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nАвтоматический текст\n"});
    if(p.endsWith("/summary"))return json({text:"Тестовый конспект"});
@@ -53,6 +67,7 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
    if(v)return json(v);
    return json({items:[],next_cursor:null});
   }
+  if(p.startsWith("/poster-"))return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#123153"/><circle cx="205" cy="85" r="43" fill="#ffd694"/><path d="M0 80L120 26 310 150V180H0" fill="#326a91"/><path d="M0 158L300 46 320 52V180H0" fill="#498eab"/></svg>'});
   if(p.endsWith(".mp4")){
    const from=req.headers().range?.match(/^bytes=(\d+)-/)?.[1];
    if(from!==undefined)return route.fulfill({status:206,headers:{"Content-Range":"bytes "+from+"-"+(fixture.length-1)+"/"+fixture.length,"Accept-Ranges":"bytes"},contentType:"video/mp4",body:fixture.subarray(+from)});
@@ -95,10 +110,34 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
   await go("/videos?tab=subscriptions");
   await page.locator(".video-creators").getByText("Алина Иванова").click();
   assert.equal(await page.locator(".hub-video-grid .video-card").count(),1);
+  await page.locator(".hub-video-grid .video-thumbnail").click();
+  const modal=page.locator(".hub-viewer[open]"),next=button("Следующее видео"),prev=button("Предыдущее видео");
+  await modal.getByText("Других видео в подборке пока нет").waitFor();
+  assert(await prev.isDisabled());
+  await button("Закрыть видео").click();
+  await modal.waitFor({state:"hidden"});
+  await go("/videos");
+  await page.getByLabel("Поиск видео").fill("Клип 1");
+  await button("Найти").click();
+  await page.waitForFunction(()=>document.querySelectorAll(".hub-video-grid .video-thumbnail").length===1);
+  await page.locator(".hub-video-grid .video-thumbnail").click();
+  await modal.getByText("Других видео в подборке пока нет").waitFor();
+  await page.keyboard.press("Escape");await modal.waitFor({state:"hidden"});
+  await button("музыка").click();
+  await page.locator(".hub-video-grid .video-thumbnail").first().waitFor();
+  assert(queries.some(q=>q.get("q")==="Клип 1"&&q.get("topic")==="музыка"));
+  const beforeDirect=calls.length;
   await go("/videos?video="+videos[0].id+"&t=1");
   await page.locator(".video-chapters").waitFor();
   await page.waitForFunction(()=>Math.abs(document.querySelector(".video-stage video").currentTime-1)<.1);
   assert.equal(await page.locator(".video-chapters button").count(),2);
+  await next.waitFor();
+  assert.match(await modal.locator(".video-watch-meta").innerText(),/3 просмотра/);
+  assert.equal(await modal.locator(".video-watch-comments h3").innerText(),"2 комментария");
+  assert.equal(await modal.locator("video").count(),1);
+  assert.equal(await page.locator(".hub-video-grid .video-thumbnail").count(),2);
+  assert.equal(calls.slice(beforeDirect).filter(c=>c[1].endsWith("/view")&&c[1].includes(videos[0].id)).length,0);
+  assert(await next.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"next offscreen");
   await page.locator(".video-pin-note").waitFor();
   await button("Текст").click();await page.locator(".sn-transcript").getByText("Автоматический текст").waitFor();
   await page.keyboard.press("Escape");
@@ -108,8 +147,65 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
   await page.keyboard.press("Escape");
   await page.locator(".video-chapters button").last().click();
   await page.waitForFunction(()=>document.querySelector(".video-stage video").currentTime>=2);
+  await modal.locator("video").evaluate(v=>{window.oldVideo=v;v.muted=true;return v.play()});
+  assert.equal(await page.evaluate(()=>window.oldVideo.ended),false);
   await page.locator(".video-up-next-item").click();
   await page.locator(".video-watch-details h2").getByText("Клип 2").waitFor();
+  assert(await page.evaluate(()=>window.oldVideo.paused));
+  assert.equal(new URL(page.url()).searchParams.has("t"),false);
+  await page.goBack();
+  await modal.locator("h2").getByText("Клип 1").waitFor();
+  await page.waitForFunction(()=>Math.abs(document.querySelector(".video-stage video").currentTime-1)<.1);
+  await next.click();await modal.locator("h2").getByText("Клип 2").waitFor();
+  await prev.click();await modal.locator("h2").getByText("Клип 1").waitFor();
+  for(const width of [320,390,1024]){
+   await page.setViewportSize({width,height:800});
+   await page.waitForTimeout(150);
+   if(process.env.REVIEW_DIR)await page.screenshot({path:path.join(process.env.REVIEW_DIR,"video-"+width+".png")});
+   assert(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"dialog overflow at "+width);
+   assert(await next.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+  }
+  await page.setViewportSize({width:390,height:844});
+  failOnce=videos[1].id;await next.click();
+  await button("Повторить загрузку").click();await modal.locator("h2").getByText("Клип 2").waitFor();
+  failOnce="/saved";
+  await go("/videos?video="+outside.id);
+  await button("Повторить загрузку «Смотреть позже»").click();
+  await button("Добавить").click();
+  await button("Добавлено").waitFor();
+  assert(calls.some(c=>c[0]==="PUT"&&c[1].endsWith(outside.id+"/saved")));
+  await modal.locator("h2").getByText("Клип 3").waitFor();
+  await next.click();await modal.locator("h2").getByText("Клип 1").waitFor();
+  await next.click();await modal.locator("h2").getByText("Клип 2").waitFor();
+  await prev.click();await modal.locator("h2").getByText("Клип 1").waitFor();
+  await prev.click();await modal.locator("h2").getByText("Клип 3").waitFor();
+  await go("/videos?video=bad-link");
+  await modal.getByText("Некорректная ссылка на видео").waitFor();
+  await next.click();await modal.locator("h2").getByText("Клип 1").waitFor();
+  emptyFeed=true;
+  await go("/videos?video="+videos[0].id);
+  await next.click();await modal.locator("h2").getByText("Клип 2").waitFor();
+  emptyFeed=false;oneResult=true;
+  await go("/videos?tab=saved&video="+videos[0].id);
+  await modal.getByText("Других видео в подборке пока нет").waitFor();
+  oneResult=false;paginate=true;
+  await go("/videos?tab=saved&video="+videos[0].id);
+  await modal.getByRole("button",{name:"Показать ещё"}).click();await next.click();
+  await modal.locator("h2").getByText("Клип 2").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("tab"),"saved");
+  paginate=false;
+  await go("/videos?tab=recommended");
+  await page.getByText("Скрыть публикацию из рекомендаций").first().click();
+  await button("Отменить").first().waitFor();
+  await button("Смотреть: Клип 2").click();
+  await modal.getByText("Других видео в подборке пока нет").waitFor();
+  await modal.locator("h2").getByText("Клип 2").waitFor();
+  await go("/videos?tab=history");
+  await button("Смотреть: Клип 1").click();await next.click();
+  await modal.locator("h2").getByText("Клип 2").waitFor();
+  await go("/videos?tab=mine");
+  await page.locator(".video-library").getByRole("button",{name:"Смотреть: Клип 1"}).click();await next.click();
+  await modal.locator("h2").getByText("Клип 2").waitFor();
   await go("/videos?tab=mine&remix="+videos[1].id);
   const form=page.locator(".clip-workshop");
   await form.getByLabel("Основное видео").selectOption(videos[0].id);
@@ -127,7 +223,7 @@ ${["styles","mobile-layout","social-polish","clips","profile-showcase","mango-ui
   assert.match(streams,/video/);assert.match(streams,/audio/);
   assert.equal(calls.filter(c=>c[1].endsWith("/edit-media")).length,1);
   assert.deepEqual(errors,[]);
-  console.log("PASS clips ranking, subscription filter, playback, breakpoints, comments, private pins, transcript, summary consent, chapter seek, next video, duet and local WebM with audio");
+  console.log("PASS video queue before playback, previous, back, deep links, saved retry, filters, history, uploads, 320/390/1024, clips ranking, subscription filter, playback, breakpoints, comments, private pins, transcript, summary consent, chapter seek, next video, duet and local WebM with audio");
  }catch(e){console.error((await page.locator("body").innerText()).slice(-1200));throw e}
  finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

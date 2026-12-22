@@ -1,3 +1,4 @@
+import { tr, useLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
@@ -166,6 +167,7 @@ export function Demographics({ a }) {
                 h("b", null, g.size))) : h("small", null, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u0431\u043E\u043B\u044C\u0448\u0438\u0445 \u0433\u0440\u0443\u043F\u043F.")));
 }
 export function AudienceChoice() {
+    useLocale();
     const { data, error, reload } = useLoad(() => get("/users/me/audience-consent"), []);
     const [busy, wait] = useState(false);
     const [failed, fail] = useState(null);
@@ -186,8 +188,9 @@ export function AudienceChoice() {
                         wait(false);
                     }
                 } }),
-            " \u0423\u0447\u0430\u0441\u0442\u0432\u043E\u0432\u0430\u0442\u044C \u0432 \u0434\u0435\u043C\u043E\u0433\u0440\u0430\u0444\u0438\u0447\u0435\u0441\u043A\u043E\u0439 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0435"),
-        h("p", { class: "muted" }, "\u0420\u0430\u0437\u0440\u0435\u0448\u0430\u044E \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0442\u044C \u0432\u043E\u0437\u0440\u0430\u0441\u0442 \u0438 \u043F\u043E\u043B \u0432 \u0441\u0432\u043E\u0434\u043D\u044B\u0445 \u043E\u0442\u0447\u0451\u0442\u0430\u0445 \u0434\u043B\u044F \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0438, \u0434\u0430\u0436\u0435 \u0435\u0441\u043B\u0438 \u044F \u0441\u043A\u0440\u044B\u043B \u0438\u0445 \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435. \u0414\u043B\u044F \u0430\u0432\u0442\u043E\u0440\u043E\u0432 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0431\u0449\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u043F\u043E\u043B\u044F. \u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u0438 \u043D\u0435 \u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F. \u0415\u0441\u043B\u0438 \u0441\u043D\u044F\u0442\u044C \u043E\u0442\u043C\u0435\u0442\u043A\u0443, \u0434\u0430\u043D\u043D\u044B\u0435 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u043D\u0443\u0442 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0442\u044C\u0441\u044F \u0432 \u043D\u043E\u0432\u044B\u0445 \u0440\u0430\u0441\u0447\u0451\u0442\u0430\u0445."),
-        busy && h("small", null, "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435\u2026"),
+            " ",
+            tr("Участвовать в демографической статистике")),
+        h("p", { class: "muted" }, tr("Разрешаю учитывать возраст и пол в сводных отчётах для администрации, даже если я скрыл их в профиле. Для авторов учитываются только общедоступные поля. Настройки видимости не меняются. Если снять отметку, данные перестанут учитываться в новых расчётах.")),
+        busy && h("small", null, tr("Сохранение…")),
         h(ErrorLine, { error: failed || error }));
 }

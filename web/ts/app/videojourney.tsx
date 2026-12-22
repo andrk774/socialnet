@@ -1,11 +1,11 @@
 import { celebrate } from "./socialmotion.js";
 import {h} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
-import {get,post,Post,PostVideo,Page,fullName} from "./api.js";
+import {get,post,Post,PostVideo} from "./api.js";
 import {me} from "./session.js";
 import {Video} from "./posts.js";
 import {duration,ErrorLine,useLoad} from "./ui.js";
-import {reasonText} from "./feedprefs.js";
+import {useLocale} from "./i18n.js";
 import {autoChapters} from "./discoverytools.js";
 import {transcript} from "./videopanel.js";
 import {VideoDiscussion,chapters} from "./videodiscussion.js";
@@ -57,24 +57,30 @@ export function ChapterList({text,video,player,captions=""}:{text:string;caption
   </nav>;
 }
 
-function NextVideo({id,open,dismiss}:{id:string;open:(v:PostVideo)=>void;dismiss:()=>void}){
-  const data=useLoad(()=>get<Page<Post>>("/video-feed?mode=recommended&limit=12"),[id]);
-  const candidate=data.data?.items.flatMap(p=>p.videos.map(v=>({p,v}))).find(x=>x.v.id!==id&&(x.v.mp4_url||x.v.hls_url));
-  if(!candidate&&!data.error)return null;
-  return <aside class="video-up-next" aria-label="Следующее видео" role="status">
-    <div><strong>Смотреть дальше</strong><button class="link" type="button" onClick={dismiss}>Закрыть</button></div>
-    {candidate&&<button class="video-up-next-item" type="button" onClick={()=>open(candidate.v)}>
-      {candidate.v.poster_url&&<img src={candidate.v.poster_url} alt=""/>}
-      <span><strong>{candidate.v.title}</strong><small>{candidate.p.community?.name??fullName(candidate.p.author)} · {duration(candidate.v.duration_sec)}</small>
-        {candidate.p.recommendation_reason&&<small>{reasonText(candidate.p.recommendation_reason)}</small>}</span>
-    </button>}
-    <ErrorLine error={data.error} retry={data.reload}/>
-  </aside>;
+export function VideoSwitcher({items,id,open,busy,retry,more}:{
+  items:PostVideo[];id:string;open:(v:PostVideo)=>void;busy:boolean;retry?:()=>void;more?:()=>void;
+}){
+  const en=useLocale()==="en";
+  const index=items.findIndex(v=>v.id===id);
+  const previous=items.length>1&&index>=0?items[(index+items.length-1)%items.length]:undefined;
+  const next=items[index+1]??(!more&&items.length>1?items[0]:undefined);
+  const back=en?"Previous video":"Предыдущее видео",forward=en?"Next video":"Следующее видео";
+  const skip=<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5a1 1 0 0 1 1.54-.84l10.4 7a1 1 0 0 1 0 1.68l-10.4 7A1 1 0 0 1 5 19zM19 4h2v16h-2z"/></svg>;
+  return <nav class="watch-switcher" aria-label={en?"Video navigation":"Переключение видео"}>
+    <button type="button" class="watch-prev" disabled={!previous} aria-label={back} title={previous?.title||back} onClick={()=>previous&&open(previous)}>{skip}</button>
+    {next?<button class="video-up-next-item" type="button" aria-label={forward} title={next.title} onClick={()=>open(next)}>
+      {next.poster_url&&<img key={next.id} src={next.poster_url} onError={e=>e.currentTarget.hidden=true} alt=""/>}
+      <span><small>{en?"Up next":"Далее"}{next.duration_sec>0?" · "+duration(next.duration_sec):""}</small>
+       <strong>{next.title||forward}</strong></span><i>{skip}</i>
+    </button>:<div role="status">{busy?(en?"Finding videos…":"Ищем видео…"):retry||more?
+      <button class="link" onClick={retry??more}>{retry?(en?"Retry loading videos":"Повторить загрузку видео"):(en?"Load more":"Показать ещё")}</button>
+       :(en?"No other videos here":"Других видео в подборке пока нет")}</div>}
+  </nav>;
 }
 
-export function JourneyPlayer({selected,start,open,onView}:{selected:PostVideo;start:number;open:(v:PostVideo)=>void;onView:()=>void}){
+export function JourneyPlayer({selected,start,onView}:{selected:PostVideo;start:number;onView:()=>void}){
   const host=useRef<HTMLDivElement>(null),viewed=useRef(false);
-  const [ended,setEnded]=useState(false);
+
   useEffect(()=>{
     const root=host.current;if(!root)return;
     const el=root.querySelector("video");
@@ -86,14 +92,10 @@ export function JourneyPlayer({selected,start,open,onView}:{selected:PostVideo;s
         el.preload="metadata";el.load();
       }
     }
-    const finish=()=>setEnded(true);
-    root.addEventListener("ended",finish,true);
-    return ()=>{root.removeEventListener("ended",finish,true);el?.removeEventListener("loadedmetadata",position)};
+    return ()=>{el?.pause();el?.removeEventListener("loadedmetadata",position)};
   },[selected.id,start]);
   return <div class="video-journey" ref={host}>
-    {ended&&<NextVideo id={selected.id} open={open} dismiss={()=>setEnded(false)}/>}
     <Video key={selected.id} src={selected.hls_url} mp4={selected.mp4_url} poster={selected.poster_url} title={selected.title} onPlay={()=>{
-      setEnded(false);
       if(!viewed.current){viewed.current=true;onView()}
     }}/>
   </div>;

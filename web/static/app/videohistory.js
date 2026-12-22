@@ -1,10 +1,13 @@
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useState, useEffect } from "../vendor/preact/hooks.js";
 import { get, del } from "./api.js";
 import { ErrorLine, useLoad } from "./ui.js";
 import { Video } from "./posts.js";
-export function VideoHistory() {
+export function VideoHistory({ open, onQueue } = {}) {
     const list = useLoad(() => get("/video-history"), []);
+    useEffect(() => {
+        onQueue?.({ items: list.data?.items.map(row => row.video).filter(v => v.mp4_url || v.hls_url) ?? [], busy: !list.data && !list.error, retry: list.error ? list.reload : undefined });
+    }, [list.data, list.error]);
     const [error, setError] = useState(null);
     return h("section", null,
         h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430"),
@@ -20,5 +23,7 @@ export function VideoHistory() {
                 Math.floor(position / 60),
                 ":",
                 String(Math.floor(position % 60)).padStart(2, "0")),
-            h(Video, { src: v.hls_url, mp4: v.mp4_url, poster: v.poster_url, title: v.title }))));
+            open ? h("button", { type: "button", class: "video-thumbnail", onClick: () => open(v, position), "aria-label": `Смотреть: ${v.title}` },
+                v.poster_url && h("img", { src: v.poster_url, loading: "lazy", alt: "" }),
+                h("span", { class: "video-play", "aria-hidden": "true" }, "\u25B6")) : h(Video, { src: v.hls_url, mp4: v.mp4_url, poster: v.poster_url, title: v.title }))));
 }

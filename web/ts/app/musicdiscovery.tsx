@@ -1,3 +1,4 @@
+import {useLocale} from "./i18n.js";
 import {MusicPrompt} from "./musicprompt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
@@ -51,35 +52,80 @@ interface YearSummary {
  top_tracks:{id:string;artist:string;title:string;days:number}[];
  top_artists:{artist:string;days:number}[];
 }
-export function YearInMusic(){
+function badgeIcon(i:number){
+ const icons=["M9 18V5l11-2v13M9 9l11-2M9 18a3 3 0 1 1-3-3h3zm11-2a3 3 0 1 1-3-3h3z",
+  "M3 11v2m4-6v10m5-14v18m5-15v12m4-8v4",
+  "M7 2v4m10-4v4M3 10h18M5 4h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zm3 11 3 3 5-5",
+  "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"];
+ return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d={icons[i]}/></svg>;
+}
+function dayLabel(count:number,en:boolean){
+ if(en)return count===1?"1 day":count+" days";
+ const d=count%10;
+ return count+" "+(count%100>=11&&count%100<=14?"дней":d===1?"день":d>=2&&d<=4?"дня":"дней");
+}
+export function YearInMusic({library=[]}:{library?:Track[]}={}){
  const now=new Date().getUTCFullYear();
  const [year,select]=useState(now);
+ const en=useLocale()==="en";
  const summary=useLoad(()=>get<YearSummary>("/music/year?year="+year),[year]);
  const data=summary.data?.year===year?summary.data:null;
- return <section class="music-panel">
-   <div class="network-line"><h2>Мой год в музыке</h2>
-    <select aria-label="Год прослушивания" style="width:auto" value={year} onChange={e=>select(Number(e.currentTarget.value))}>
+ const top=data?.top_tracks[0];
+ const goals=data?[
+  {title:en?"First track":"Первая запись",value:data.tracks,target:1},
+  {title:en?"A week of music":"Неделя с музыкой",value:data.days,target:7},
+  {title:en?"A month of music":"Месяц с музыкой",value:data.days,target:30},
+  {title:en?"100 unique tracks":"Сотня разных треков",value:data.tracks,target:100},
+ ]:[];
+ const covers=useMemo(()=>new Map(library.map(t=>[t.id,t.cover_thumb_url||t.cover_url||""] as const)),[library]);
+ const cover=(id:string)=>covers.get(id)??("/audio-covers/"+encodeURIComponent(id)+".jpg?size=thumb");
+ const trackLink=(id:string)=>"/music?track="+encodeURIComponent(id);
+ return <section class="music-year">
+  <header class="year-cover">
+   <div class="year-vinyl" aria-hidden="true"/>
+   <div class="year-heading"><h2>{en?"My year in music":"Мой год в музыке"}</h2>
+    <select aria-label={en?"Listening year":"Год прослушивания"} value={year} onChange={e=>select(Number(e.currentTarget.value))}>
      {Array.from({length:now-1999},(_,i)=><option key={now-i} value={now-i}>{now-i}</option>)}
     </select>
    </div>
-   <ErrorLine error={summary.error}/>
-   {!data&&!summary.error&&<Loading/>}
-   {data&&(data.days>0?<div>
-    <p>Дней с музыкой — <strong>{data.days}</strong>. Разных треков — <strong>{data.tracks}</strong>.</p>
-    <p class="muted">Каждый трек учитывается один раз за день по UTC. Рейтинг строится по числу дней прослушивания.</p>
-    <h3>Ваши достижения</h3>
-    {[
-      {title:"Первая запись",value:data.tracks,target:1},
-      {title:"Неделя с музыкой",value:data.days,target:7},
-      {title:"Месяц с музыкой",value:data.days,target:30},
-      {title:"Сотня разных треков",value:data.tracks,target:100},
-    ].map(b=><p key={b.title}>{b.value>=b.target?"✓ ":""}{b.title} · {Math.min(b.value,b.target)}/{b.target}</p>)}
-    <h3>Чаще всего слушали</h3>
-    <ol>{data.top_tracks.map(t=><li key={t.id}><a href={"/music?track="+encodeURIComponent(t.id)}>{t.title} · {t.artist}</a> <small>({t.days} дн.)</small></li>)}</ol>
-    {data.top_artists.length>0&&<div><h3>Исполнители</h3><ol>{data.top_artists.map(a=><li key={a.artist}>{a.artist} · {a.days} дн.</li>)}</ol></div>}
-   </div>:<p class="muted">За этот год пока нет прослушиваний.</p>)}
+   {data&&data.days>0?<div class="year-stats">
+    <div><strong>{data.days}</strong>{en?"Days with music":"Дней с музыкой"}</div>
+    <div><strong>{data.tracks}</strong>{en?"Unique tracks":"Разных треков"}</div>
+   </div>:data?<p>{en?"No listening history this year yet.":"За этот год пока нет прослушиваний."}</p>:!summary.error&&<Loading/>}
+   {top&&<a class="year-lead" href={trackLink(top.id)}>{badgeIcon(1)}<span><small>{en?"Top track":"Трек года"}</small><b>{top.title} · {top.artist}</b></span></a>}
+  </header>
+  {!!summary.error&&<div><ErrorLine error={summary.error}/><button class="ghost" onClick={summary.reload}>{en?"Retry":"Повторить"}</button></div>}
+  {data&&data.days>0&&<div class="year-body">
+   <h3>{en?"Achievements":"Ваши достижения"} <small>{goals.filter(g=>g.value>=g.target).length} / {goals.length}</small></h3>
+   <div class="year-goals">{goals.map((g,i)=>{
+    const n=Math.min(g.target,g.value);
+    return <div key={g.target} class={n===g.target?"year-goal complete":"year-goal"}>
+     <div>{badgeIcon(i)}<span>{n===g.target?"✓ ":""}{n} / {g.target}</span></div>
+     <b>{g.title}</b><progress aria-label={g.title} value={n} max={g.target}/>
+    </div>
+   })}</div>
+   <div class="year-ranks">
+    <div><h3>{en?"Most played":"Чаще всего слушали"}</h3>
+    <ol>{data.top_tracks.map((t,i)=><li key={t.id}>
+     <a href={trackLink(t.id)}>
+      <span class="year-rank">{i+1}</span>
+      <span class="year-art" aria-hidden="true">{badgeIcon(0)}{cover(t.id)&&<img key={cover(t.id)} loading="lazy" alt="" src={cover(t.id)} onError={e=>e.currentTarget.hidden=true}/>}</span>
+      <span class="year-track"><b title={t.title}>{t.title}</b><small title={t.artist}>{t.artist}</small></span>
+      <span class="year-days">{dayLabel(t.days,en)}</span>
+     </a></li>)}</ol></div>
+    {data.top_artists.length>0&&<div><h3>{en?"Artists":"Исполнители"}</h3>
+     <ol class="year-artists">{data.top_artists.map((a,i)=><li key={a.artist}>
+      <span class="year-rank">{i+1}</span><div><b>{a.artist}</b>
+      <div class="year-bar" aria-hidden="true"><div style={{width:100*a.days/Math.max(1,data.top_artists[0].days)+"%"}}/></div></div>
+      <span class="year-days">{dayLabel(a.days,en)}</span>
+     </li>)}</ol>
+    </div>}
+   </div>
+   <p class="muted">{en?"Each track counts once per day (UTC). Rankings are based on days listened.":"Каждый трек учитывается один раз за день по UTC. Рейтинг строится по числу дней прослушивания."}</p>
+  </div>}
  </section>
 }
+
 interface Concert {date:string;place:string;venue:string;artist:string;ticket_url?:string}
 function Concerts(){
  const concerts=useLoad(()=>get<{items:Concert[]}>("/music/concerts"),[]);

@@ -1,3 +1,4 @@
+import {tr,useLocale} from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { reportUnit, Hours, Comparison, Demographics, AudienceChoice, Insights } from "./audience-insights.js";
@@ -138,14 +139,15 @@ export function UserAudience({id}:{id:number}){
 const key=(id:number)=>"social-screen-minutes-"+id;
 function enabled(id:number){try{return localStorage.getItem(key(id))==="1";}catch{return false;}}
 export function UsagePreference({id}:{id:number}){
+ useLocale();
  const [on,set]=useState(enabled(id));
  const [error,fail]=useState(false);
  return <div><AudienceChoice/><label><input type="checkbox" checked={on} onChange={e=>{
   const v=e.currentTarget.checked;
   try {localStorage.setItem(key(id),v?"1":"0");set(v);fail(false);window.dispatchEvent(new Event("social-usage"));} catch {fail(true);}
- }}/> Статистика использования на этом устройстве</label>
- <p class="muted">Раз в минуту передавать администрации открытый раздел и тип платформы. Данные связаны с аккаунтом и хранятся до 90 дней. Содержимое страниц не передаётся.</p>
- {error&&<p role="alert">Браузер не разрешил сохранить настройку.</p>}</div>;
+ }}/> {tr("Статистика использования на этом устройстве")}</label>
+ <p class="muted">{tr("Раз в минуту передавать администрации открытый раздел и тип платформы. Данные связаны с аккаунтом и хранятся до 90 дней. Содержимое страниц не передаётся.")}</p>
+ {error&&<p role="alert">{tr("Браузер не разрешил сохранить настройку.")}</p>}</div>;
 }
 export function useScreenSamples(id:number|undefined) {
  useEffect(()=>{

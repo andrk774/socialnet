@@ -1,11 +1,11 @@
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { get, post, fullName } from "./api.js";
+import { get, post } from "./api.js";
 import { me } from "./session.js";
 import { Video } from "./posts.js";
 import { duration, ErrorLine, useLoad } from "./ui.js";
-import { reasonText } from "./feedprefs.js";
+import { useLocale } from "./i18n.js";
 import { autoChapters } from "./discoverytools.js";
 import { transcript } from "./videopanel.js";
 import { chapters } from "./videodiscussion.js";
@@ -70,29 +70,29 @@ export function ChapterList({ text, video, player, captions = "" }) {
             h("time", null, duration(t)),
             h("span", null, label)))));
 }
-function NextVideo({ id, open, dismiss }) {
-    const data = useLoad(() => get("/video-feed?mode=recommended&limit=12"), [id]);
-    const candidate = data.data?.items.flatMap(p => p.videos.map(v => ({ p, v }))).find(x => x.v.id !== id && (x.v.mp4_url || x.v.hls_url));
-    if (!candidate && !data.error)
-        return null;
-    return h("aside", { class: "video-up-next", "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0435 \u0432\u0438\u0434\u0435\u043E", role: "status" },
-        h("div", null,
-            h("strong", null, "\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0434\u0430\u043B\u044C\u0448\u0435"),
-            h("button", { class: "link", type: "button", onClick: dismiss }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C")),
-        candidate && h("button", { class: "video-up-next-item", type: "button", onClick: () => open(candidate.v) },
-            candidate.v.poster_url && h("img", { src: candidate.v.poster_url, alt: "" }),
+export function VideoSwitcher({ items, id, open, busy, retry, more }) {
+    const en = useLocale() === "en";
+    const index = items.findIndex(v => v.id === id);
+    const previous = items.length > 1 && index >= 0 ? items[(index + items.length - 1) % items.length] : undefined;
+    const next = items[index + 1] ?? (!more && items.length > 1 ? items[0] : undefined);
+    const back = en ? "Previous video" : "Предыдущее видео", forward = en ? "Next video" : "Следующее видео";
+    const skip = h("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 24 24", fill: "currentColor" },
+        h("path", { d: "M5 5a1 1 0 0 1 1.54-.84l10.4 7a1 1 0 0 1 0 1.68l-10.4 7A1 1 0 0 1 5 19zM19 4h2v16h-2z" }));
+    return h("nav", { class: "watch-switcher", "aria-label": en ? "Video navigation" : "Переключение видео" },
+        h("button", { type: "button", class: "watch-prev", disabled: !previous, "aria-label": back, title: previous?.title || back, onClick: () => previous && open(previous) }, skip),
+        next ? h("button", { class: "video-up-next-item", type: "button", "aria-label": forward, title: next.title, onClick: () => open(next) },
+            next.poster_url && h("img", { key: next.id, src: next.poster_url, onError: e => e.currentTarget.hidden = true, alt: "" }),
             h("span", null,
-                h("strong", null, candidate.v.title),
                 h("small", null,
-                    candidate.p.community?.name ?? fullName(candidate.p.author),
-                    " \u00B7 ",
-                    duration(candidate.v.duration_sec)),
-                candidate.p.recommendation_reason && h("small", null, reasonText(candidate.p.recommendation_reason)))),
-        h(ErrorLine, { error: data.error, retry: data.reload }));
+                    en ? "Up next" : "Далее",
+                    next.duration_sec > 0 ? " · " + duration(next.duration_sec) : ""),
+                h("strong", null, next.title || forward)),
+            h("i", null, skip)) : h("div", { role: "status" }, busy ? (en ? "Finding videos…" : "Ищем видео…") : retry || more ?
+            h("button", { class: "link", onClick: retry ?? more }, retry ? (en ? "Retry loading videos" : "Повторить загрузку видео") : (en ? "Load more" : "Показать ещё"))
+            : (en ? "No other videos here" : "Других видео в подборке пока нет")));
 }
-export function JourneyPlayer({ selected, start, open, onView }) {
+export function JourneyPlayer({ selected, start, onView }) {
     const host = useRef(null), viewed = useRef(false);
-    const [ended, setEnded] = useState(false);
     useEffect(() => {
         const root = host.current;
         if (!root)
@@ -109,14 +109,10 @@ export function JourneyPlayer({ selected, start, open, onView }) {
                 el.load();
             }
         }
-        const finish = () => setEnded(true);
-        root.addEventListener("ended", finish, true);
-        return () => { root.removeEventListener("ended", finish, true); el?.removeEventListener("loadedmetadata", position); };
+        return () => { el?.pause(); el?.removeEventListener("loadedmetadata", position); };
     }, [selected.id, start]);
     return h("div", { class: "video-journey", ref: host },
-        ended && h(NextVideo, { id: selected.id, open: open, dismiss: () => setEnded(false) }),
         h(Video, { key: selected.id, src: selected.hls_url, mp4: selected.mp4_url, poster: selected.poster_url, title: selected.title, onPlay: () => {
-                setEnded(false);
                 if (!viewed.current) {
                     viewed.current = true;
                     onView();

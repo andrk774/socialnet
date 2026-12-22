@@ -1,7 +1,7 @@
 ﻿import { Stories } from "./stories.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Page, Photo, Self, UserCard, get, put, post, upload } from "./api.js";
+import { Page, Photo, PostVideo, Self, UserCard, get, put, post, upload } from "./api.js";
 import { setMe } from "./session.js";
 import { uploadVideoResumable } from "./resumable.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
@@ -108,7 +108,10 @@ export function MediaUpload({ kind, onUploaded }: { kind: "music" | "video"; onU
 
 import { VideoDownloads } from "./offlinevideo.js";
 interface UploadedVideo { views: number; id: string; title: string; status: string; poster_url?: string; hls_url?: string; mp4_url?: string; duration_sec?: number; created_at: string }
-export function VideosPage({ userId }: { userId: number }) {
+function asPostVideo(v:UploadedVideo):PostVideo {
+  return {...v,poster_url:v.poster_url??"",hls_url:v.hls_url??"",duration_sec:v.duration_sec??0};
+}
+export function VideosPage({ userId, open, onQueue }: { userId: number;open?:(v:PostVideo)=>void;onQueue?:(q:{items:PostVideo[];busy:boolean;retry?:()=>void})=>void }) {
   const list = useLoad(() => get<Page<UploadedVideo>>(`/users/${userId}/videos?limit=50`), [userId]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -131,13 +134,16 @@ export function VideosPage({ userId }: { userId: number }) {
     return () => clearTimeout(timer);
   }, [list.data]);
   const videos = list.data?.items.filter((v) => (filter === "all" || v.status === filter) && v.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) ?? [];
+  useEffect(()=>{
+    onQueue?.({items:videos.filter(v=>v.status==="ready"&&(v.mp4_url||v.hls_url)).map(asPostVideo),busy:!list.data&&!list.error,retry:list.error?list.reload:undefined});
+  },[list.data,list.error,filter,query]);
   return <section class="video-library">
     <header class="video-library-header"><div><h1>Видео</h1><p class="muted">Ваша видеотека</p></div><button class="primary" onClick={() => uploader.current?.showModal()}>Загрузить видео</button></header>
     <label class="video-search"><span class="sr-only">Поиск видео</span><input type="search" placeholder="Поиск по названию" value={query} onInput={(e) => setQuery(e.currentTarget.value)} /></label>
     <nav class="video-filters" aria-label="Фильтры видео">{[["all", "Все"], ["ready", "Готовые"], ["processing", "Обрабатываются"], ["failed", "С ошибкой"]].map(([id, label]) => <button class={filter === id ? "chip active" : "chip"} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</nav>
-    <ErrorLine error={viewError??list.error} />
-    {!list.data ? <Loading /> : !videos.length ? <Empty>{list.data.items.length ? "Нет видео по выбранным условиям." : "Загрузите своё первое видео."}</Empty> : <div class="video-grid">{videos.map((v) => <article class="video-card" key={v.id}>
-      <button class="video-thumbnail" disabled={v.status !== "ready"} aria-label={`Смотреть: ${v.title}`} onClick={() => {setViewError(null);setSelected(v)}}>
+    <ErrorLine error={viewError??list.error} retry={list.error?list.reload:undefined} />
+    {!list.data ? !list.error&&<Loading /> : !videos.length ? <Empty>{list.data.items.length ? "Нет видео по выбранным условиям." : "Загрузите своё первое видео."}</Empty> : <div class="video-grid">{videos.map((v) => <article class="video-card" key={v.id}>
+      <button class="video-thumbnail" disabled={v.status !== "ready"} aria-label={`Смотреть: ${v.title}`} onClick={() => {setViewError(null);if(open)open(asPostVideo(v));else setSelected(v)}}>
         {v.poster_url ? <img src={v.poster_url} alt="" loading="lazy" /> : <span class="video-placeholder" aria-hidden="true">▷</span>}
         {v.status === "ready" && <><span class="video-play" aria-hidden="true">▶</span>{v.duration_sec !== undefined && <span class="video-duration">{duration(v.duration_sec)}</span>}</>}
         {v.status !== "ready" && <span class="video-state">{v.status === "failed" ? "Ошибка обработки" : "Обрабатывается…"}</span>}

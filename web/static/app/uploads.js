@@ -128,10 +128,9 @@ export function MediaUpload({ kind, onUploaded }) {
     const [done, setDone] = useState(false);
     const input = useRef(null);
     const music = kind === "music";
-    const checkingCaptions = !music && !capabilities.data && !capabilities.error;
     async function send(e) {
         e.preventDefault();
-        if (!file || busy || checkingCaptions)
+        if (!file || busy)
             return;
         setBusy(true);
         setError(null);
@@ -158,9 +157,6 @@ export function MediaUpload({ kind, onUploaded }) {
     }
     return h("form", { class: "media-upload", onSubmit: send, "aria-label": music ? "Загрузка музыки" : "Загрузка видео" },
         h("h2", null, music ? "Выберите аудиозапись на вашем компьютере" : "Загрузить видео"),
-        !music && !!capabilities.error && h("p", { class: "muted" },
-            "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u0432\u0430\u043D\u0438\u0435. \u0412\u0438\u0434\u0435\u043E \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044F \u0431\u0435\u0437 \u0430\u0432\u0442\u043E\u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432. ",
-            h("button", { type: "button", class: "ghost", onClick: capabilities.reload }, "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0441\u043D\u043E\u0432\u0430")),
         !music && capabilities.data?.auto_captions && h("label", null,
             h("span", null,
                 h("input", { type: "checkbox", checked: autoCaptions, disabled: busy, onChange: e => setAutoCaptions(e.currentTarget.checked) }),
@@ -197,13 +193,16 @@ export function MediaUpload({ kind, onUploaded }) {
             music && h("label", null,
                 "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C",
                 h("input", { value: artist, maxLength: 200, disabled: busy, onInput: (e) => setArtist(e.currentTarget.value) })),
-            h("button", { class: "primary", disabled: busy || checkingCaptions }, checkingCaptions ? "Проверяем доступность субтитров…" : busy ? "Загрузка и обработка…" : "Загрузить")),
+            h("button", { class: "primary", disabled: busy }, busy ? "Загрузка и обработка…" : "Загрузить")),
         busy && h("p", { role: "status" }, music ? "Загружаем…" : `Загружено ${progress}%. После обрыва выберите тот же файл и нажмите «Загрузить», чтобы продолжить.`),
         done && h("p", { role: "status" }, music ? "Трек добавлен в вашу музыку." : "Видео загружено. После обработки здесь появится плеер."),
         h(ErrorLine, { error: error }));
 }
 import { VideoDownloads } from "./offlinevideo.js";
-export function VideosPage({ userId }) {
+function asPostVideo(v) {
+    return { ...v, poster_url: v.poster_url ?? "", hls_url: v.hls_url ?? "", duration_sec: v.duration_sec ?? 0 };
+}
+export function VideosPage({ userId, open, onQueue }) {
     const list = useLoad(() => get(`/users/${userId}/videos?limit=50`), [userId]);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState("all");
@@ -238,6 +237,9 @@ export function VideosPage({ userId }) {
         return () => clearTimeout(timer);
     }, [list.data]);
     const videos = list.data?.items.filter((v) => (filter === "all" || v.status === filter) && v.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) ?? [];
+    useEffect(() => {
+        onQueue?.({ items: videos.filter(v => v.status === "ready" && (v.mp4_url || v.hls_url)).map(asPostVideo), busy: !list.data && !list.error, retry: list.error ? list.reload : undefined });
+    }, [list.data, list.error, filter, query]);
     return h("section", { class: "video-library" },
         h("header", { class: "video-library-header" },
             h("div", null,
@@ -248,9 +250,12 @@ export function VideosPage({ userId }) {
             h("span", { class: "sr-only" }, "\u041F\u043E\u0438\u0441\u043A \u0432\u0438\u0434\u0435\u043E"),
             h("input", { type: "search", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044E", value: query, onInput: (e) => setQuery(e.currentTarget.value) })),
         h("nav", { class: "video-filters", "aria-label": "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0432\u0438\u0434\u0435\u043E" }, [["all", "Все"], ["ready", "Готовые"], ["processing", "Обрабатываются"], ["failed", "С ошибкой"]].map(([id, label]) => h("button", { class: filter === id ? "chip active" : "chip", "aria-pressed": filter === id, onClick: () => setFilter(id) }, label))),
-        h(ErrorLine, { error: viewError ?? list.error }),
-        !list.data ? h(Loading, null) : !videos.length ? h(Empty, null, list.data.items.length ? "Нет видео по выбранным условиям." : "Загрузите своё первое видео.") : h("div", { class: "video-grid" }, videos.map((v) => h("article", { class: "video-card", key: v.id },
-            h("button", { class: "video-thumbnail", disabled: v.status !== "ready", "aria-label": `Смотреть: ${v.title}`, onClick: () => { setViewError(null); setSelected(v); } },
+        h(ErrorLine, { error: viewError ?? list.error, retry: list.error ? list.reload : undefined }),
+        !list.data ? !list.error && h(Loading, null) : !videos.length ? h(Empty, null, list.data.items.length ? "Нет видео по выбранным условиям." : "Загрузите своё первое видео.") : h("div", { class: "video-grid" }, videos.map((v) => h("article", { class: "video-card", key: v.id },
+            h("button", { class: "video-thumbnail", disabled: v.status !== "ready", "aria-label": `Смотреть: ${v.title}`, onClick: () => { setViewError(null); if (open)
+                    open(asPostVideo(v));
+                else
+                    setSelected(v); } },
                 v.poster_url ? h("img", { src: v.poster_url, alt: "", loading: "lazy" }) : h("span", { class: "video-placeholder", "aria-hidden": "true" }, "\u25B7"),
                 v.status === "ready" && h(Fragment, null,
                     h("span", { class: "video-play", "aria-hidden": "true" }, "\u25B6"),

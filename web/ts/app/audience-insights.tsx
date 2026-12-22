@@ -1,3 +1,4 @@
+import {tr,useLocale} from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
@@ -116,13 +117,14 @@ export function Demographics({a}:{a:Insights & {groups:{kind:string;label:string
 }
 
 export function AudienceChoice(){
+ useLocale();
  const {data,error,reload}=useLoad(()=>get<{enabled:boolean}>("/users/me/audience-consent"),[]);
  const [busy,wait]=useState(false);const [failed,fail]=useState<unknown>(null);
  return <section class="audience-choice">
  <label><input type="checkbox" disabled={!data||busy} checked={!!data?.enabled} onChange={async e=>{
   const enabled=e.currentTarget.checked;wait(true);fail(null);
   try{await put("/users/me/audience-consent",{enabled});reload();}catch(err){fail(err);}finally{wait(false);}
- }}/> Участвовать в демографической статистике</label>
- <p class="muted">Разрешаю учитывать возраст и пол в сводных отчётах для администрации, даже если я скрыл их в профиле. Для авторов учитываются только общедоступные поля. Настройки видимости не меняются. Если снять отметку, данные перестанут учитываться в новых расчётах.</p>
- {busy&&<small>Сохранение…</small>}<ErrorLine error={failed||error}/></section>;
+ }}/> {tr("Участвовать в демографической статистике")}</label>
+ <p class="muted">{tr("Разрешаю учитывать возраст и пол в сводных отчётах для администрации, даже если я скрыл их в профиле. Для авторов учитываются только общедоступные поля. Настройки видимости не меняются. Если снять отметку, данные перестанут учитываться в новых расчётах.")}</p>
+ {busy&&<small>{tr("Сохранение…")}</small>}<ErrorLine error={failed||error}/></section>;
 }

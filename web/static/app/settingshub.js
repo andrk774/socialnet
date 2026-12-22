@@ -1,3 +1,4 @@
+import { tr, useLocale } from "./i18n.js";
 import { AnimationSettings, ThemePicker } from "./animationsettings.js";
 import { InstallSocialNet } from "./install-socialnet.js";
 import { AccountCheck } from "./accountcheck.js";
@@ -18,17 +19,18 @@ import { query } from "./router.js";
 import { hiddenSections, optionalSections } from "./navprefs.js";
 import { Icon, navIcon } from "./shellparts.js";
 const tabs = [["verification", "Верификация"], ["general", "Аккаунт и внешний вид"], ["security", "Безопасность"], ["privacy", "Приватность"], ["notifications", "Уведомления"], ["blocks", "Чёрный список"], ["wallet", "Кошелёк"], ["plus", "Подписка Плюс"]];
-export function SettingsHub() { const tab = query("tab") ?? "general"; return h("div", { class: "settings-hub" },
+export function SettingsHub() { useLocale(); const tab = query("tab") ?? "general"; return h("div", { class: "settings-hub" },
     h("div", { class: "settings-body" }, tab === "verification" ? h(VerificationSettings, null) : tab === "security" ? h("div", null,
         h(AccountCheck, null),
         h(SecuritySettings, null),
         h(IdentityLinkSettings, null)) : tab === "privacy" ? h("div", null,
         h(PrivacySettings, null),
         h(ActivitySharing, null)) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
-    h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },
-        h("a", { href: "/data_protection?section=privacy" }, "\u0417\u0430\u0449\u0438\u0442\u0430 \u0434\u0430\u043D\u043D\u044B\u0445"),
-        tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, label)))); }
+    h("nav", { class: "settings-navigation", "aria-label": tr("Разделы настроек") },
+        h("a", { href: "/data_protection?section=privacy" }, tr("Защита данных")),
+        tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, tr(label))))); }
 function AppearanceSettings() {
+    useLocale();
     const me = useMe();
     const menu = useRef(null);
     const [hidden, setHidden] = useState([]);
@@ -52,44 +54,44 @@ function AppearanceSettings() {
     else
         document.documentElement.dataset.theme = value; window.dispatchEvent(new Event("sn-theme-change")); }
     return h("section", null,
-        h("h1", null, "\u0410\u043A\u043A\u0430\u0443\u043D\u0442 \u0438 \u0432\u043D\u0435\u0448\u043D\u0438\u0439 \u0432\u0438\u0434"),
+        h("h1", null, tr("Аккаунт и внешний вид")),
         h(InstallSocialNet, null),
         h(LanguagePicker, null),
         h(UsagePreference, { key: me.id, id: me.id }),
         h("p", null,
-            h("a", { href: "/edit" }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0438 \u043F\u043E\u0434\u0440\u043E\u0431\u043D\u0443\u044E \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044E")),
+            h("a", { href: "/edit" }, tr("Редактировать профиль и подробную информацию"))),
         h("div", { class: "settings-row" },
-            h("span", null, "\u041C\u0435\u043D\u044E \u0441\u0430\u0439\u0442\u0430"),
-            h("button", { class: "link", onClick: () => { setHidden(hiddenSections(me.id)); setError(null); menu.current?.showModal(); } }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043F\u0443\u043D\u043A\u0442\u044B \u043C\u0435\u043D\u044E")),
+            h("span", null, tr("Меню сайта")),
+            h("button", { class: "link", onClick: () => { setHidden(hiddenSections(me.id)); setError(null); menu.current?.showModal(); } }, tr("Настроить пункты меню"))),
         h(ThemePicker, { value: theme, onChange: changeTheme }),
         h(AnimationSettings, { key: me.id, user: me }),
         h("div", { class: "settings-row" },
-            h("span", null, "\u0410\u0434\u0440\u0435\u0441 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B"),
+            h("span", null, tr("Адрес страницы")),
             h("a", { href: `/u/${me.username}` },
                 "@",
                 me.username)),
         h("div", { class: "settings-row" },
-            h("span", null, "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u043D\u0430\u044F \u043F\u043E\u0447\u0442\u0430"),
+            h("span", null, tr("Электронная почта")),
             h("span", null, me.email)),
-        h("p", { class: "muted" }, "\u0422\u0435\u043C\u0430 \u0438 \u0441\u043E\u0441\u0442\u0430\u0432 \u043C\u0435\u043D\u044E \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442\u0441\u044F \u0432 \u044D\u0442\u043E\u043C \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435."),
-        h("dialog", { ref: menu, class: "music-dialog navigation-settings", "aria-label": "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u043F\u0443\u043D\u043A\u0442\u043E\u0432 \u043C\u0435\u043D\u044E" },
-            h("h2", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u043F\u0443\u043D\u043A\u0442\u043E\u0432 \u043C\u0435\u043D\u044E"),
-            h("p", { class: "muted" }, "\u041F\u0440\u043E\u0444\u0438\u043B\u044C, \u043B\u0435\u043D\u0442\u0430, \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F, \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F \u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0432\u0441\u0435\u0433\u0434\u0430."),
+        h("p", { class: "muted" }, tr("Язык, тема и состав меню сохраняются в этом браузере.")),
+        h("dialog", { ref: menu, class: "music-dialog navigation-settings", "aria-label": tr("Настройка пунктов меню") },
+            h("h2", null, tr("Настройка пунктов меню")),
+            h("p", { class: "muted" }, tr("Профиль, лента, сообщения, уведомления и настройки доступны всегда.")),
             h("div", { class: "navigation-choices" }, optionalSections.map(([url, label]) => h("label", null,
                 h(Icon, { name: navIcon(url) }),
-                h("span", null, label),
+                h("span", null, tr(label)),
                 h("input", { type: "checkbox", checked: !hidden.includes(url), onChange: e => setHidden(e.currentTarget.checked ? hidden.filter(x => x !== url) : [...hidden, url]) })))),
             h(ErrorLine, { error: error }),
             h("footer", { class: "library-actions" },
-                h("button", { class: "ghost", onClick: () => menu.current?.close() }, "\u041E\u0442\u043C\u0435\u043D\u0430"),
+                h("button", { class: "ghost", onClick: () => menu.current?.close() }, tr("Отмена")),
                 h("button", { class: "primary", onClick: () => { try {
                         localStorage.setItem(`sn-navigation-${me.id}`, JSON.stringify(hidden));
                         window.dispatchEvent(new Event("sn-navigation"));
                         menu.current?.close();
                     }
                     catch {
-                        setError(new Error("Не удалось сохранить настройки."));
-                    } } }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C"))));
+                        setError(new Error(tr("Не удалось сохранить настройки.")));
+                    } } }, tr("Сохранить")))));
 }
 function PrivacySettings() {
     const load = useLoad(() => get("/users/me"), []);

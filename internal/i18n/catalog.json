@@ -3462,5 +3462,169 @@
   "upload.limit": {
     "ru": "К записи можно прикрепить до 10 фото и до 10 документов. Часть файлов пропущена.",
     "en": "Posts can include up to 10 photos and 10 documents. Some files were skipped."
+  },
+  "settings.general": {
+    "ru": "Аккаунт и внешний вид",
+    "en": "Account and appearance"
+  },
+  "settings.verification": {
+    "ru": "Верификация",
+    "en": "Verification"
+  },
+  "settings.privacy": {
+    "ru": "Приватность",
+    "en": "Privacy"
+  },
+  "settings.security": {
+    "ru": "Безопасность",
+    "en": "Security"
+  },
+  "settings.blocks": {
+    "ru": "Чёрный список",
+    "en": "Blocked accounts"
+  },
+  "settings.wallet": {
+    "ru": "Кошелёк",
+    "en": "Wallet"
+  },
+  "settings.plus": {
+    "ru": "Подписка Плюс",
+    "en": "Plus subscription"
+  },
+  "settings.nav": {
+    "ru": "Разделы настроек",
+    "en": "Settings sections"
+  },
+  "settings.data": {
+    "ru": "Защита данных",
+    "en": "Data protection"
+  },
+  "settings.profile": {
+    "ru": "Редактировать профиль и подробную информацию",
+    "en": "Edit profile and personal information"
+  },
+  "settings.menu": {
+    "ru": "Меню сайта",
+    "en": "Site menu"
+  },
+  "settings.choose": {
+    "ru": "Настроить пункты меню",
+    "en": "Customize menu"
+  },
+  "settings.link": {
+    "ru": "Адрес страницы",
+    "en": "Profile URL"
+  },
+  "settings.mail": {
+    "ru": "Электронная почта",
+    "en": "Email"
+  },
+  "settings.local": {
+    "ru": "Язык, тема и состав меню сохраняются в этом браузере.",
+    "en": "Your language, theme and menu are saved in this browser."
+  },
+  "settings.editMenu": {
+    "ru": "Настройка пунктов меню",
+    "en": "Customize menu"
+  },
+  "settings.menuHelp": {
+    "ru": "Профиль, лента, сообщения, уведомления и настройки доступны всегда.",
+    "en": "Your profile, feed, messages, notifications and settings are always available."
+  },
+  "settings.failed": {
+    "ru": "Не удалось сохранить настройки.",
+    "en": "Could not save your settings."
+  },
+  "settings.device": {
+    "ru": "Статистика использования на этом устройстве",
+    "en": "Usage statistics on this device"
+  },
+  "settings.deviceHelp": {
+    "ru": "Раз в минуту передавать администрации открытый раздел и тип платформы. Данные связаны с аккаунтом и хранятся до 90 дней. Содержимое страниц не передаётся.",
+    "en": "Once a minute, send the current section and platform type to administrators. This data is linked to your account and kept for up to 90 days. Page contents are never sent."
+  },
+  "settings.saveFailed": {
+    "ru": "Браузер не разрешил сохранить настройку.",
+    "en": "Your browser blocked saving this setting."
+  },
+  "settings.demographics": {
+    "ru": "Участвовать в демографической статистике",
+    "en": "Include me in demographic statistics"
+  },
+  "settings.demographicsHelp": {
+    "ru": "Разрешаю учитывать возраст и пол в сводных отчётах для администрации, даже если я скрыл их в профиле. Для авторов учитываются только общедоступные поля. Настройки видимости не меняются. Если снять отметку, данные перестанут учитываться в новых расчётах.",
+    "en": "I agree to include my age and gender in aggregate reports for administrators, even if hidden on my profile. Creators’ reports only use public fields. Visibility settings stay the same. Uncheck this option to opt out of future calculations."
+  },
+  "settings.install": {
+    "ru": "SocialNet на экране «Домой»",
+    "en": "SocialNet on your Home Screen"
+  },
+  "settings.appleShare": {
+    "ru": "В меню «Поделиться» выберите «На экран „Домой“».",
+    "en": "Open the Share menu and choose Add to Home Screen."
+  },
+  "settings.appleApp": {
+    "ru": "Если есть переключатель «Открывать как веб-приложение», включите его и нажмите «Добавить».",
+    "en": "If you see Open as Web App, turn it on and tap Add."
+  },
+  "settings.appleNotice": {
+    "ru": "С ярлыка откроется веб-версия. Может понадобиться повторный вход.",
+    "en": "The shortcut opens the web app. You may need to sign in again."
+  },
+  "settings.appleOpen": {
+    "ru": "Откройте",
+    "en": "Open"
+  },
+  "settings.appleHome": {
+    "ru": "главную страницу SocialNet",
+    "en": "the SocialNet home page"
+  },
+  "settings.appleSafari": {
+    "ru": "в Safari.",
+    "en": "in Safari."
+  },
+  "settings.menu.feeds": {
+    "ru": "Мои ленты",
+    "en": "My feeds"
+  },
+  "settings.menu.record": {
+    "ru": "Записать трек",
+    "en": "Record a track"
+  },
+  "settings.menu.companions": {
+    "ru": "Попутчики",
+    "en": "Travel companions"
+  },
+  "settings.menu.rides": {
+    "ru": "Подвоз",
+    "en": "Rides"
+  },
+  "settings.menu.fundraisers": {
+    "ru": "Сборы",
+    "en": "Fundraisers"
+  },
+  "settings.menu.offline": {
+    "ru": "Офлайн",
+    "en": "Offline"
+  },
+  "settings.menu.bookmarks": {
+    "ru": "Закладки",
+    "en": "Bookmarks"
+  },
+  "settings.menu.documents": {
+    "ru": "Документы",
+    "en": "Documents"
+  },
+  "settings.menu.learn": {
+    "ru": "Mango Learn",
+    "en": "Mango Learn"
+  },
+  "settings.menu.scheduled": {
+    "ru": "Отложенные",
+    "en": "Scheduled"
+  },
+  "settings.menu.plus": {
+    "ru": "Плюс",
+    "en": "Plus"
   }
 }

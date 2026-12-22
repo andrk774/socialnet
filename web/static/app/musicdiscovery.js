@@ -1,3 +1,4 @@
+import { useLocale } from "./i18n.js";
 import { MusicPrompt } from "./musicprompt.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "../vendor/preact/hooks.js";
@@ -53,56 +54,104 @@ function SelectionDialog({ selection, play, rows, onClose }) {
                 "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0432\u0441\u0451")),
         h("div", { class: "music-selection-body" }, rows(selection.items)));
 }
-export function YearInMusic() {
+function badgeIcon(i) {
+    const icons = ["M9 18V5l11-2v13M9 9l11-2M9 18a3 3 0 1 1-3-3h3zm11-2a3 3 0 1 1-3-3h3z",
+        "M3 11v2m4-6v10m5-14v18m5-15v12m4-8v4",
+        "M7 2v4m10-4v4M3 10h18M5 4h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zm3 11 3 3 5-5",
+        "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"];
+    return h("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" },
+        h("path", { d: icons[i] }));
+}
+function dayLabel(count, en) {
+    if (en)
+        return count === 1 ? "1 day" : count + " days";
+    const d = count % 10;
+    return count + " " + (count % 100 >= 11 && count % 100 <= 14 ? "дней" : d === 1 ? "день" : d >= 2 && d <= 4 ? "дня" : "дней");
+}
+export function YearInMusic({ library = [] } = {}) {
     const now = new Date().getUTCFullYear();
     const [year, select] = useState(now);
+    const en = useLocale() === "en";
     const summary = useLoad(() => get("/music/year?year=" + year), [year]);
     const data = summary.data?.year === year ? summary.data : null;
-    return h("section", { class: "music-panel" },
-        h("div", { class: "network-line" },
-            h("h2", null, "\u041C\u043E\u0439 \u0433\u043E\u0434 \u0432 \u043C\u0443\u0437\u044B\u043A\u0435"),
-            h("select", { "aria-label": "\u0413\u043E\u0434 \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u044F", style: "width:auto", value: year, onChange: e => select(Number(e.currentTarget.value)) }, Array.from({ length: now - 1999 }, (_, i) => h("option", { key: now - i, value: now - i }, now - i)))),
-        h(ErrorLine, { error: summary.error }),
-        !data && !summary.error && h(Loading, null),
-        data && (data.days > 0 ? h("div", null,
-            h("p", null,
-                "\u0414\u043D\u0435\u0439 \u0441 \u043C\u0443\u0437\u044B\u043A\u043E\u0439 \u2014 ",
-                h("strong", null, data.days),
-                ". \u0420\u0430\u0437\u043D\u044B\u0445 \u0442\u0440\u0435\u043A\u043E\u0432 \u2014 ",
-                h("strong", null, data.tracks),
-                "."),
-            h("p", { class: "muted" }, "\u041A\u0430\u0436\u0434\u044B\u0439 \u0442\u0440\u0435\u043A \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u0437\u0430 \u0434\u0435\u043D\u044C \u043F\u043E UTC. \u0420\u0435\u0439\u0442\u0438\u043D\u0433 \u0441\u0442\u0440\u043E\u0438\u0442\u0441\u044F \u043F\u043E \u0447\u0438\u0441\u043B\u0443 \u0434\u043D\u0435\u0439 \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u044F."),
-            h("h3", null, "\u0412\u0430\u0448\u0438 \u0434\u043E\u0441\u0442\u0438\u0436\u0435\u043D\u0438\u044F"),
-            [
-                { title: "Первая запись", value: data.tracks, target: 1 },
-                { title: "Неделя с музыкой", value: data.days, target: 7 },
-                { title: "Месяц с музыкой", value: data.days, target: 30 },
-                { title: "Сотня разных треков", value: data.tracks, target: 100 },
-            ].map(b => h("p", { key: b.title },
-                b.value >= b.target ? "✓ " : "",
-                b.title,
-                " \u00B7 ",
-                Math.min(b.value, b.target),
-                "/",
-                b.target)),
-            h("h3", null, "\u0427\u0430\u0449\u0435 \u0432\u0441\u0435\u0433\u043E \u0441\u043B\u0443\u0448\u0430\u043B\u0438"),
-            h("ol", null, data.top_tracks.map(t => h("li", { key: t.id },
-                h("a", { href: "/music?track=" + encodeURIComponent(t.id) },
-                    t.title,
-                    " \u00B7 ",
-                    t.artist),
+    const top = data?.top_tracks[0];
+    const goals = data ? [
+        { title: en ? "First track" : "Первая запись", value: data.tracks, target: 1 },
+        { title: en ? "A week of music" : "Неделя с музыкой", value: data.days, target: 7 },
+        { title: en ? "A month of music" : "Месяц с музыкой", value: data.days, target: 30 },
+        { title: en ? "100 unique tracks" : "Сотня разных треков", value: data.tracks, target: 100 },
+    ] : [];
+    const covers = useMemo(() => new Map(library.map(t => [t.id, t.cover_thumb_url || t.cover_url || ""])), [library]);
+    const cover = (id) => covers.get(id) ?? ("/audio-covers/" + encodeURIComponent(id) + ".jpg?size=thumb");
+    const trackLink = (id) => "/music?track=" + encodeURIComponent(id);
+    return h("section", { class: "music-year" },
+        h("header", { class: "year-cover" },
+            h("div", { class: "year-vinyl", "aria-hidden": "true" }),
+            h("div", { class: "year-heading" },
+                h("h2", null, en ? "My year in music" : "Мой год в музыке"),
+                h("select", { "aria-label": en ? "Listening year" : "Год прослушивания", value: year, onChange: e => select(Number(e.currentTarget.value)) }, Array.from({ length: now - 1999 }, (_, i) => h("option", { key: now - i, value: now - i }, now - i)))),
+            data && data.days > 0 ? h("div", { class: "year-stats" },
+                h("div", null,
+                    h("strong", null, data.days),
+                    en ? "Days with music" : "Дней с музыкой"),
+                h("div", null,
+                    h("strong", null, data.tracks),
+                    en ? "Unique tracks" : "Разных треков")) : data ? h("p", null, en ? "No listening history this year yet." : "За этот год пока нет прослушиваний.") : !summary.error && h(Loading, null),
+            top && h("a", { class: "year-lead", href: trackLink(top.id) },
+                badgeIcon(1),
+                h("span", null,
+                    h("small", null, en ? "Top track" : "Трек года"),
+                    h("b", null,
+                        top.title,
+                        " \u00B7 ",
+                        top.artist)))),
+        !!summary.error && h("div", null,
+            h(ErrorLine, { error: summary.error }),
+            h("button", { class: "ghost", onClick: summary.reload }, en ? "Retry" : "Повторить")),
+        data && data.days > 0 && h("div", { class: "year-body" },
+            h("h3", null,
+                en ? "Achievements" : "Ваши достижения",
                 " ",
                 h("small", null,
-                    "(",
-                    t.days,
-                    " \u0434\u043D.)")))),
-            data.top_artists.length > 0 && h("div", null,
-                h("h3", null, "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u0438"),
-                h("ol", null, data.top_artists.map(a => h("li", { key: a.artist },
-                    a.artist,
-                    " \u00B7 ",
-                    a.days,
-                    " \u0434\u043D."))))) : h("p", { class: "muted" }, "\u0417\u0430 \u044D\u0442\u043E\u0442 \u0433\u043E\u0434 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u043D\u0438\u0439.")));
+                    goals.filter(g => g.value >= g.target).length,
+                    " / ",
+                    goals.length)),
+            h("div", { class: "year-goals" }, goals.map((g, i) => {
+                const n = Math.min(g.target, g.value);
+                return h("div", { key: g.target, class: n === g.target ? "year-goal complete" : "year-goal" },
+                    h("div", null,
+                        badgeIcon(i),
+                        h("span", null,
+                            n === g.target ? "✓ " : "",
+                            n,
+                            " / ",
+                            g.target)),
+                    h("b", null, g.title),
+                    h("progress", { "aria-label": g.title, value: n, max: g.target }));
+            })),
+            h("div", { class: "year-ranks" },
+                h("div", null,
+                    h("h3", null, en ? "Most played" : "Чаще всего слушали"),
+                    h("ol", null, data.top_tracks.map((t, i) => h("li", { key: t.id },
+                        h("a", { href: trackLink(t.id) },
+                            h("span", { class: "year-rank" }, i + 1),
+                            h("span", { class: "year-art", "aria-hidden": "true" },
+                                badgeIcon(0),
+                                cover(t.id) && h("img", { key: cover(t.id), loading: "lazy", alt: "", src: cover(t.id), onError: e => e.currentTarget.hidden = true })),
+                            h("span", { class: "year-track" },
+                                h("b", { title: t.title }, t.title),
+                                h("small", { title: t.artist }, t.artist)),
+                            h("span", { class: "year-days" }, dayLabel(t.days, en))))))),
+                data.top_artists.length > 0 && h("div", null,
+                    h("h3", null, en ? "Artists" : "Исполнители"),
+                    h("ol", { class: "year-artists" }, data.top_artists.map((a, i) => h("li", { key: a.artist },
+                        h("span", { class: "year-rank" }, i + 1),
+                        h("div", null,
+                            h("b", null, a.artist),
+                            h("div", { class: "year-bar", "aria-hidden": "true" },
+                                h("div", { style: { width: 100 * a.days / Math.max(1, data.top_artists[0].days) + "%" } }))),
+                        h("span", { class: "year-days" }, dayLabel(a.days, en))))))),
+            h("p", { class: "muted" }, en ? "Each track counts once per day (UTC). Rankings are based on days listened." : "Каждый трек учитывается один раз за день по UTC. Рейтинг строится по числу дней прослушивания.")));
 }
 function Concerts() {
     const concerts = useLoad(() => get("/music/concerts"), []);

@@ -7,7 +7,14 @@ import { ReportButton } from "./report.js";
 import { ChapterList, FollowSource } from "./videojourney.js";
 import { VideoText } from "./videodiscussion.js";
 import { Icon } from "./shellparts.js";
+import { useLocale } from "./i18n.js";
+const plurals = new Intl.PluralRules("ru");
+function numberLabel(n, forms, en, english) {
+    const type = plurals.select(n);
+    return n.toLocaleString(en ? "en" : "ru") + " " + (en ? english + (n === 1 ? "" : "s") : forms[type === "one" ? 0 : type === "few" ? 1 : 2]);
+}
 export function VideoDetails({ id, saved, saving, onSave, player, length }) {
+    const en = useLocale() === "en";
     const data = useLoad(() => get(`/videos/${id}/experience`), [id]);
     const [expanded, setExpanded] = useState(false), [menu, setMenu] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(null), [note, setNote] = useState("");
     const root = useRef(null);
@@ -47,8 +54,8 @@ export function VideoDetails({ id, saved, saving, onSave, player, length }) {
     return h("section", { class: "video-watch-details" },
         h("h2", null, video.title),
         h("p", { class: "muted video-watch-meta" },
-            (video.views ?? 0).toLocaleString("ru"),
-            " \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432 \u00B7 ",
+            numberLabel(video.views ?? 0, ["просмотр", "просмотра", "просмотров"], en, "view"),
+            " \u00B7 ",
             h(Time, { iso: video.created_at })),
         h("div", { class: "video-watch-author-actions" },
             p && h("div", { class: "video-watch-author" },
@@ -56,27 +63,29 @@ export function VideoDetails({ id, saved, saving, onSave, player, length }) {
                 h("div", null,
                     p.community ? h("a", { href: `/c/${p.community.slug}` },
                         h("strong", null, p.community.name)) : h(UserLink, { user: p.author }),
-                    h("a", { class: "muted", href: p.community ? `/c/${p.community.slug}` : `/u/${p.author.username}` }, "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0430\u0432\u0442\u043E\u0440\u0430")),
+                    h("a", { class: "muted", href: p.community ? `/c/${p.community.slug}` : `/u/${p.author.username}` }, en ? "Author profile" : "Страница автора")),
                 h(FollowSource, { key: p.id, item: p })),
             h("div", { class: "video-watch-actions" },
                 p && h(Fragment, null,
-                    h("button", { "aria-label": "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0432\u0438\u0434\u0435\u043E", "aria-pressed": !!p.my_reaction, disabled: busy, onClick: () => void like() },
+                    h("button", { "aria-label": en ? "Like video" : "Нравится видео", "aria-pressed": !!p.my_reaction, disabled: busy, onClick: () => void like() },
                         h(ActionMark, { kind: "heart", item: p.id, active: !!p.my_reaction })),
                     h(ReactionUsers, { postId: p.id, count: p.likes_count })),
                 h("button", { onClick: () => void share() },
                     h(Icon, { name: "share" }),
-                    "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
+                    en ? "Share" : "Поделиться"),
                 h("button", { disabled: saving || saved === undefined, "aria-pressed": saved, onClick: onSave },
                     h(ActionMark, { kind: "bookmark", item: id, active: !!saved }),
-                    saved ? "Добавлено" : "Добавить"),
+                    en ? (saved ? "Saved" : "Save") : (saved ? "Добавлено" : "Добавить")),
                 h("div", { class: "video-watch-more", ref: root, onKeyDown: e => { if (e.key === "Escape") {
                         setMenu(false);
                         e.stopPropagation();
                     } } },
-                    h("button", { "aria-expanded": menu, onClick: () => setMenu(!menu) }, "\u2022\u2022\u2022 \u0415\u0449\u0451"),
+                    h("button", { "aria-expanded": menu, onClick: () => setMenu(!menu) },
+                        "\u2022\u2022\u2022 ",
+                        en ? "More" : "Ещё"),
                     menu && h("div", { class: "video-watch-popover" },
-                        h("button", { disabled: saving || saved === undefined, onClick: () => { onSave(); setMenu(false); } }, saved ? "Убрать из «Смотреть позже»" : "Смотреть позже"),
-                        h("button", { onClick: () => void share() }, "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443"),
+                        h("button", { disabled: saving || saved === undefined, onClick: () => { onSave(); setMenu(false); } }, en ? (saved ? "Remove from Watch later" : "Watch later") : (saved ? "Убрать из «Смотреть позже»" : "Смотреть позже")),
+                        h("button", { onClick: () => void share() }, en ? "Copy link" : "Скопировать ссылку"),
                         player && h("button", { onClick: () => void share(player()?.currentTime) }, "\u0421\u0441\u044B\u043B\u043A\u0430 \u0441 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u043C\u043E\u043C\u0435\u043D\u0442\u0430"),
                         p && h(ReportButton, { target: { type: "post", id: p.id } }))))),
         discussion && player && h(ChapterList, { captions: data.data.captions, text: description + "\n" + (p?.text ?? ""), video: discussion, player: player }),
@@ -87,8 +96,6 @@ export function VideoDetails({ id, saved, saving, onSave, player, length }) {
         h(ErrorLine, { error: error }),
         h("p", { role: "status" }, note),
         p && h("div", { class: "video-watch-comments" },
-            h("h3", null,
-                p.comments_count,
-                " \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0435\u0432"),
+            h("h3", null, numberLabel(p.comments_count ?? 0, ["комментарий", "комментария", "комментариев"], en, "comment")),
             h(Comments, { post: { ...p, discussion }, onCount: n => data.set({ ...data.data, publication: { ...p, comments_count: n } }) })));
 }

@@ -1,3 +1,4 @@
+import { tr, useLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { reportUnit, Hours, Comparison, Demographics, AudienceChoice } from "./audience-insights.js";
@@ -182,6 +183,7 @@ catch {
     return false;
 } }
 export function UsagePreference({ id }) {
+    useLocale();
     const [on, set] = useState(enabled(id));
     const [error, fail] = useState(false);
     return h("div", null,
@@ -199,9 +201,10 @@ export function UsagePreference({ id }) {
                         fail(true);
                     }
                 } }),
-            " \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u043D\u0438\u044F \u043D\u0430 \u044D\u0442\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435"),
-        h("p", { class: "muted" }, "\u0420\u0430\u0437 \u0432 \u043C\u0438\u043D\u0443\u0442\u0443 \u043F\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0442\u044C \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0439 \u0440\u0430\u0437\u0434\u0435\u043B \u0438 \u0442\u0438\u043F \u043F\u043B\u0430\u0442\u0444\u043E\u0440\u043C\u044B. \u0414\u0430\u043D\u043D\u044B\u0435 \u0441\u0432\u044F\u0437\u0430\u043D\u044B \u0441 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u043E\u043C \u0438 \u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F \u0434\u043E 90 \u0434\u043D\u0435\u0439. \u0421\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446 \u043D\u0435 \u043F\u0435\u0440\u0435\u0434\u0430\u0451\u0442\u0441\u044F."),
-        error && h("p", { role: "alert" }, "\u0411\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u043B \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0443."));
+            " ",
+            tr("Статистика использования на этом устройстве")),
+        h("p", { class: "muted" }, tr("Раз в минуту передавать администрации открытый раздел и тип платформы. Данные связаны с аккаунтом и хранятся до 90 дней. Содержимое страниц не передаётся.")),
+        error && h("p", { role: "alert" }, tr("Браузер не разрешил сохранить настройку.")));
 }
 export function useScreenSamples(id) {
     useEffect(() => {
