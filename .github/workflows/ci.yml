@@ -229,7 +229,9 @@ jobs:
       - name: Восстановление из резервной копии с нуля
         run: |
           mkdir drill && docker compose cp backup:/backups/. drill/
-          dump=$(ls drill/socialnet-*.dump.enc | tail -1)
+          dumps=(drill/socialnet-*.dump.enc)
+          dump=${dumps[${#dumps[@]}-1]}
+          test -f "$dump"
           users=$(docker compose exec -T db psql -U socialnet -d socialnet -Atc "SELECT count(*) FROM users")
           docker compose down -v
           MIN_USERS=$users MAX_AGE_HOURS=1 deploy/restore-drill.sh "$dump"
@@ -349,9 +351,9 @@ jobs:
         name: Причина и найденный вход — в аннотации
         run: |
           grep -v '^fuzz: elapsed' fuzz.log | tail -25 | while IFS= read -r line; do echo "::error title=fuzz::$line"; done
-          for f in $(find . -path '*/testdata/fuzz/*' -newer go.mod -type f 2>/dev/null); do
+          while IFS= read -r -d '' f; do
             echo "::error title=crasher $f::$(head -c 1500 "$f" | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')"
-          done
+          done < <(find . -path '*/testdata/fuzz/*' -newer go.mod -type f -print0 2>/dev/null)
 
   docker:
     runs-on: ubuntu-latest
