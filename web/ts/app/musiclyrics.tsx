@@ -48,7 +48,12 @@ function TimedLines({cues,elapsed,seek}:{cues:Cue[];elapsed:number;seek:(seconds
 }
 
 export function MusicLyrics({id,title,artist,elapsed,seek}:{id:string;title:string;artist:string;elapsed:number;seek:(seconds:number)=>void}) {
- const data=useLoad(()=>get<Lyrics>(`/tracks/${id}/lyrics`),[id]);
+ const retry=useRef("");
+ const data=useLoad(()=>{
+  const manual=retry.current===id;
+  retry.current="";
+  return get<Lyrics>(`/tracks/${encodeURIComponent(id)}/lyrics${manual?"?retry=1":""}`);
+ },[id]);
  const [editing,setEditing]=useState(false),[text,setText]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[saved,setSaved]=useState(false);
  const en=useLocale()==="en",t=(ru:string,eng:string)=>en?eng:ru;
  const status:Record<string,string>={
@@ -77,7 +82,7 @@ export function MusicLyrics({id,title,artist,elapsed,seek}:{id:string;title:stri
     {song.cues?.length?<TimedLines cues={song.cues} elapsed={elapsed} seek={seek}/>:
      song.text?<div class="music-lyrics-text">{song.text}</div>:<p>{status[song.lookup_status||""]||t("Текст этой песни пока не добавлен.","No lyrics added yet.")}</p>}
     {song.source==="LRCLIB"&&<p class="muted">{t("Источник","Source")} · <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">LRCLIB</a></p>}
-    {song.lookup_status==="unavailable"&&<button class="ghost" onClick={data.reload}>{t("Повторить поиск","Retry lookup")}</button>}
+    {(song.lookup_status==="unavailable"||song.lookup_status==="not_found")&&<button class="ghost" onClick={()=>{retry.current=id;data.reload()}}>{t("Повторить поиск","Retry lookup")}</button>}
     {song.can_edit&&<button class="ghost" onClick={()=>{setText(song.text);setEditing(true);setSaved(false);}}>
      {song.text?t("Редактировать текст","Edit lyrics"):t("Добавить текст","Add lyrics")}
     </button>}

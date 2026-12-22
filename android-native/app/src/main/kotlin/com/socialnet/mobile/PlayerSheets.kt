@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +101,7 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
 @Composable internal fun PlaybackSheet(
     api: SocialnetApi, session: MusicSession, track: JSONObject, tint: Color,
     lyrics: Boolean, select: (Boolean) -> Unit, savePlaylist: () -> Unit, dismiss: () -> Unit,
+    waveColor: Color = Color(0xFF65E5A5),
     loadLyrics: suspend (String, Boolean) -> JSONObject = { path, offline -> api.request(path, allowOffline=offline) }
 ) {
     val background by androidx.compose.animation.animateColorAsState(
@@ -109,16 +109,20 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
     Surface(Modifier.fillMaxSize(),color=Color(0xFF111113),contentColor=Color.White) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101012),tint.copy(alpha=.42f)),endY=370f))
             .systemBarsPadding().imePadding()) {
-            CompactPlayback(api,track,session,dismiss)
+            Box(Modifier.fillMaxWidth().playerSwipe(up=false,action=dismiss)) {
+                CompactPlayback(api,track,session,dismiss)
+            }
             Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .background(background)) {
-                Box(Modifier.fillMaxWidth().height(16.dp).clickable(onClickLabel=stringResource(R.string.player_back),onClick=dismiss),
+                Column(Modifier.fillMaxWidth().playerSwipe(up=false,action=dismiss).playerTabsSwipe(lyrics,select)) {
+                Box(Modifier.fillMaxWidth().height(26.dp).clickable(onClickLabel=stringResource(R.string.player_back),onClick=dismiss),
                     contentAlignment=Alignment.Center) {
                     Box(Modifier.size(36.dp,4.dp).background(Color.White.copy(alpha=.34f),CircleShape))
                 }
                 PlaybackTabs(lyrics,session.queue.size,select)
+                }
                 val queueState=rememberLazyListState(initialFirstVisibleItemIndex=session.index.coerceAtLeast(0))
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth().playerTabsSwipe(lyrics,select).playerPullDown(dismiss)) {
                     if (lyrics) {
                         MusicLyrics(api,track,session,loadLyrics)
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp)
@@ -133,38 +137,12 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
                         }
                     }
                 }
-                key(track.optString("id")) { LyricsPosition(session) }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun LyricsPosition(session: MusicSession) {
-    val duration = session.duration.coerceAtLeast(0)
-    var preview by remember { mutableStateOf<Int?>(null) }
-    val current = (preview ?: session.elapsed).coerceIn(0, duration)
-    val label = stringResource(R.string.player_seek)
-    Column(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
-        Slider(value = current.toFloat(), valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-            enabled = duration > 0 && !session.loading,
-            onValueChange = { preview = it.toInt() },
-            onValueChangeFinished = {
-                preview?.let { session.seek(it.coerceIn(0, duration)) }
-                preview = null
-            },
-            modifier = Modifier.semantics { contentDescription = label },
-            thumb = { Box(Modifier.size(13.dp).background(Color.White,CircleShape)) },
-            track = {
-                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha=.30f),CircleShape)) {
-                    Box(Modifier.fillMaxWidth(current.toFloat()/duration.coerceAtLeast(1)).fillMaxHeight().background(Color.White,CircleShape))
+                key(track.optString("id")) {
+                    Column(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
+                        PlayerTimeline(session, waveColor)
+                    }
                 }
-            },
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = .3f)))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(time(current), style = MaterialTheme.typography.labelMedium)
-            Text("−" + time(duration - current), style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }

@@ -137,6 +137,7 @@ internal data class TrackFeedback(val label:String,val hidden:Boolean,val enable
             TrackAction("Смотреть обложку",Icons.Outlined.OpenInFull){navigate("cover")}
             TrackAction("Перейти к альбому",Icons.Outlined.Album,album.isNotBlank()){navigate("album")}
             SectionRule()
+            TrackAction("Эквалайзер",Icons.Outlined.Tune){navigate("equalizer")}
             TrackAction("Настройки воспроизведения",Icons.Outlined.Settings){navigate("settings")}
             SectionRule()
             TrackAction(if(s.saved)"Удалить из моих треков" else "Добавить в мои треки",

@@ -53,7 +53,11 @@ func (s *Server) readLyrics(w http.ResponseWriter, r *http.Request, t *store.Tra
 	cues := lyrics.Cues(body, t.DurationSec)
 	response := map[string]any{"text": body, "can_edit": canEdit}
 	if (r.Method == http.MethodGet || !canEdit) && strings.TrimSpace(body) == "" && s.lyrics != nil {
-		found := s.lyrics.Lookup(r.Context(), t.Title, t.Artist, t.DurationSec)
+		lookup := s.lyrics.Lookup
+		if r.URL.Query().Get("retry") == "1" {
+			lookup = s.lyrics.Retry
+		}
+		found := lookup(r.Context(), t.Title, t.Artist, t.DurationSec)
 		response["text"] = found.Text
 		cues = found.Cues
 		response["lookup_status"] = found.Status

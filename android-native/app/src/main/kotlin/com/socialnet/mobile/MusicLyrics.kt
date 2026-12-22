@@ -61,7 +61,7 @@ import org.json.JSONObject
         error = ""
         try {
             check(id.isNotBlank()) { context.getString(R.string.player_bad) }
-            val loaded=checked(load(path,revision==0))
+            val loaded=checked(load(if (revision == 0) path else "$path?retry=1",revision==0))
             result=loaded
         }
         catch (e: CancellationException) { throw e }
@@ -165,7 +165,7 @@ import org.json.JSONObject
                     }),color=LocalContentColor.current,modifier=Modifier.fillMaxWidth().padding(vertical=12.dp))
                 } else if (cues.isEmpty()) item {
                     SelectionContainer {
-                        Text(text, fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text, Modifier.fillMaxWidth(), fontSize = 24.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else itemsIndexed(cues) { index, cue ->
                     val canSeek = session != null && !session.loading && cue.ms in 0 until session.duration && cue.line.isNotBlank()

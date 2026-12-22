@@ -34,14 +34,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
     fun enable(){denied=false;if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)s.enableAnalysis(true)else permission.launch(Manifest.permission.RECORD_AUDIO)}
     HorizontalDivider(Modifier.padding(vertical=16.dp))
     Text("Анимация плеера",style=MaterialTheme.typography.titleMedium)
-    listOf("line" to "Обычная линия","wave" to "Синусоидальная волна","spectrum" to "Звуковой спектр","glow" to "Светящийся ползунок","gradient" to "Градиентная полоса","pulse" to "Импульсная волна").forEach{(key,title)->
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text("Метка перемотки на волне и спектре",Modifier.weight(1f))
+        Switch(s.showWaveMarker,{s.changeWaveMarker(it)})
+    }
+    playerStyleNames.forEach{(key,title)->
         Surface(onClick={s.changeAnimationStyle(key)},modifier=Modifier.fillMaxWidth().padding(vertical=4.dp),shape=RoundedCornerShape(16.dp),color=if(s.animationStyle==key)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer){
             Column(Modifier.padding(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     RadioButton(selected=s.animationStyle==key,onClick={s.changeAnimationStyle(key)})
                     Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
                 }
-                PlaybackWave(true,Modifier.fillMaxWidth().height(44.dp),color=MaterialTheme.colorScheme.primary,progress=.58f,visualStyle=key,amplitudeScale=s.waveAmplitude,frequencyScale=s.waveFrequency)
+                PlaybackWave(true,Modifier.fillMaxWidth().height(44.dp),previewOnly=true,color=MaterialTheme.colorScheme.primary,progress=.58f,visualStyle=key,amplitudeScale=s.waveAmplitude,frequencyScale=s.waveFrequency,showMarker=s.showWaveMarker)
             }
         }
     }
@@ -62,7 +66,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
     Text("Частота волны · ${"%.1f".format(s.waveFrequency)}×")
     Slider(s.waveFrequency,{s.changeWaveFrequency(it)},valueRange=.5f..3f)
     Row(verticalAlignment=Alignment.CenterVertically){Text("Тактильный отклик при перемотке",Modifier.weight(1f));Switch(s.hapticSeek,{s.changeHapticSeek(it)})}
-    TextButton(onClick={s.changeWaveAmplitude(1f);s.changeBassSensitivity(1f);s.changeWaveFrequency(1f)}){Text("Сбросить параметры волны")}
+    TextButton(onClick={s.changeWaveAmplitude(1f);s.changeBassSensitivity(1f);s.changeWaveFrequency(1f);s.changeWaveMarker(true)}){Text("Сбросить параметры волны")}
 }
 
 @Composable fun MusicAnalysisSummary(s:MusicSession) {

@@ -24,23 +24,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun PlayerTimeline(s: MusicSession, waveColor: Color) {
+internal fun PlayerTimeline(s: MusicSession, waveColor: Color, compact: Boolean = false) {
     val duration = s.duration.coerceAtLeast(0)
     val canSeek = duration > 0 && !s.loading
     var preview by remember(canSeek, duration) { mutableStateOf<Float?>(null) }
     val position = (preview?.let { (duration * it).toInt() } ?: s.elapsed).coerceIn(0, duration)
     PlaybackWave(
-        s.playing, Modifier.fillMaxWidth().height(if (s.animationStyle == "spectrum") 66.dp else 52.dp),
-        color = if (s.animationStyle == "line") Color.White else waveColor,
+        s.playing && !s.loading, Modifier.fillMaxWidth().height(when {
+            compact -> if (s.animationStyle == "line") 16.dp else 26.dp
+            s.animationStyle == "spectrum" -> 66.dp
+            else -> 52.dp
+        }),
+        color = if (!compact && s.animationStyle == "line") Color.White else waveColor,
         progress = if (duration > 0) position.toFloat() / duration else 0f,
         onSeek = if (canSeek) ({ fraction: Float -> s.seek((fraction * duration).toInt()) }) else null,
         onPreview = { preview = it },
         spectrum = playbackSignal(s.analysisEnabled, s.spectrum),
         showSpectrum = s.analysisEnabled && s.spectrumMode,
         amplitudeScale = s.waveAmplitude, bassGain = s.bassSensitivity,
-        visualStyle = s.animationStyle, frequencyScale = s.waveFrequency, hapticSeek = s.hapticSeek
+        visualStyle = s.animationStyle, frequencyScale = s.waveFrequency, hapticSeek = s.hapticSeek,
+        showMarker = s.showWaveMarker, compact = compact
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    if (!compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(time(position), color = Color.White, style = MaterialTheme.typography.labelMedium)
         Text("−" + time(duration - position), color = Color.White.copy(alpha = .72f),
             style = MaterialTheme.typography.labelMedium)

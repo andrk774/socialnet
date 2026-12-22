@@ -12,7 +12,7 @@ const server=http.createServer((req,res)=>{
  if(p==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><style>body{padding:16px}#mount{max-width:960px;margin:auto}</style><div id="mount"></div></html>');return}
  const file=path.resolve(root,'.'+p.replace(/^\/static/,''));if(!file.startsWith(path.resolve(root)+path.sep)){res.writeHead(403).end();return}try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
 });
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const page=await browser.newPage({viewport:{width:1200,height:950}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const playerContext=await browser.newContext({viewport:{width:1200,height:950}});const page=await playerContext.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await page.addInitScript(()=>{
   window.coverTransitions=0;
   const animate=Element.prototype.animate;
@@ -40,6 +40,16 @@ for(const [style,name] of [['line','Обычная линия'],['wave','Син�
 await page.getByRole('button',{name:'Синусоидальная волна',exact:true}).click();
 assert.equal(await page.locator('.animation-preview .music-visualizer-art').count(),6);
 assert.notEqual(await page.locator('.animation-preview[data-style="wave"] path').first().getAttribute('d'),await page.locator('.animation-preview[data-style="pulse"] path').first().getAttribute('d'));
+const marker=page.getByRole('checkbox',{name:'Метка перемотки на волне и спектре'});
+await marker.uncheck();
+assert.equal(await page.locator('.animation-preview[data-style="wave"] .timeline-thumb').count(),0);
+assert.equal(await page.locator('.animation-preview[data-style="line"] .timeline-thumb').count(),1);
+assert.equal(await page.evaluate(()=>localStorage.getItem('sn-player-marker')),'off');
+const peer=await page.context().newPage();
+await peer.goto(page.url());
+await peer.evaluate(()=>localStorage.setItem('sn-player-marker','on'));
+await page.waitForFunction(()=>document.querySelector('.animation-preview[data-style="spectrum"] .timeline-thumb')!==null);
+await peer.close();
 await page.screenshot({animations:'disabled',path:out+'/music-animation-menu.png'});
 await page.setViewportSize({width:390,height:900});await page.screenshot({animations:'disabled',path:out+'/music-animation-mobile.png'});
 assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));

@@ -190,27 +190,30 @@ class MusicPlaybackService : MediaLibraryService() {
             lastDownloads = music.downloads
             session?.notifyChildrenChanged("offline", music.downloads.size, null)
         }
-        val cover = musicCoverURL(music.current, ArtworkVariant.LARGE)
-        val key = music.current?.optString("id").orEmpty() + ":" + cover
+        val id = music.current?.optString("id").orEmpty()
+        val covers = playerArtCandidates(id, ArtworkVariant.LARGE, musicArtworkUrls(music.current, ArtworkVariant.LARGE))
+        val key = id + ":" + covers.joinToString("|")
         if (key != artworkKey) {
             artworkKey = key; sessionPlayer.artwork = null; artworkJob?.cancel()
-            if (cover.isNotBlank()) artworkJob = scope.launch {
+            if (covers.isNotEmpty()) artworkJob = scope.launch {
                 // Retry only temporary failures. A changed track cancels this job;
                 // the key check also prevents a late image from replacing a newer cover.
                 for (attempt in 0..2) {
                     try {
                         val api = MobileSync.get(this@MusicPlaybackService).api
-                        val bytes = api.download(api.mediaPath(cover))
-                        val thumbnail = withContext(Dispatchers.Default) {
-                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                            val options = BitmapFactory.Options().apply {
-                                inSampleSize = artworkSampleSize(bounds.outWidth, bounds.outHeight, 768)
+                        val thumbnail = playerArt(covers) { cover ->
+                            val bytes = api.download(api.mediaPath(cover))
+                            withContext(Dispatchers.Default) {
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                val options = BitmapFactory.Options().apply {
+                                    inSampleSize = artworkSampleSize(bounds.outWidth, bounds.outHeight, 768)
+                                }
+                                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                                    ?: return@withContext null
+                                try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it); it.toByteArray() } }
+                                finally { bitmap.recycle() }
                             }
-                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                                ?: return@withContext null
-                            try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it); it.toByteArray() } }
-                            finally { bitmap.recycle() }
                         }
                         if (artworkKey == key) {
                             sessionPlayer.artwork = thumbnail
@@ -220,7 +223,7 @@ class MusicPlaybackService : MediaLibraryService() {
                         break
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) {
-                        val transient = e is java.io.IOException || (e is ApiFailure && (e.status in 500..599 || e.status in listOf(408, 429)))
+                        val transient = temporaryArtFailure(e) && !(e is ApiFailure && e.status == 429)
                         if (!transient || attempt == 2) break
                         // OfflineRead has a five-second backoff; wait past it before retrying.
                         delay(if (attempt == 0) 6_000 else 15_000)
