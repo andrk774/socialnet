@@ -1,0 +1,7 @@
+<resources>
+    <string name="karaoke_plain">Estimated line and word timing</string>
+    <string name="karaoke_interpolated">Estimated word timing</string>
+    <string name="karaoke_timed">Karaoke with word timestamps</string>
+    <string name="karaoke_original">Original lyrics</string>
+    <string name="karaoke_on">Karaoke</string>
+</resources>

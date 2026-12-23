@@ -23,8 +23,8 @@ import org.json.JSONObject
 
 internal fun musicEntry(t:JSONObject)=MusicLibraryEntry(t.optString("id"),t.optString("title"),t.optString("artist"),t.optLong("duration_sec").coerceAtLeast(0))
 internal fun musicRows(rows:List<JSONObject>,query:String,order:MusicOrder):List<JSONObject>{val byId=rows.associateBy{it.optString("id")};return filterMusic(rows.map(::musicEntry),query,order).mapNotNull{byId[it.id]}}
-internal fun shareMusic(context:android.content.Context,t:JSONObject){
- val text=t.optString("artist")+" — "+t.optString("title")+"\n"+MusicLinks.share(BuildConfig.SERVER_URL,t.getString("id"))
+internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<Int,Int>?=null){
+ val text=t.optString("artist")+" — "+t.optString("title")+"\n"+MusicLinks.share(BuildConfig.SERVER_URL,t.getString("id"))+clip?.let{"&start=${it.first}&end=${it.second}"}.orEmpty()
  context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"Поделиться треком"))
 }
 
@@ -43,13 +43,28 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject){
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable internal fun MusicLibraryRow(api:SocialnetApi,s:MusicSession,track:JSONObject,selection:Boolean,checked:Boolean,onSelect:()->Unit,onPlay:()->Unit,onPlaylist:()->Unit,onRemove:(()->Unit)?=null,moveUp:(()->Unit)?=null,moveDown:(()->Unit)?=null,enabled:Boolean=true){
+@Composable internal fun MusicLibraryRow(api:SocialnetApi,s:MusicSession,track:JSONObject,selection:Boolean,checked:Boolean,onSelect:()->Unit,onPlay:()->Unit,onPlaylist:()->Unit,onRemove:(()->Unit)?=null,moveUp:(()->Unit)?=null,moveDown:(()->Unit)?=null,enabled:Boolean=true,quickDownload:Boolean=false){
  var menu by remember{mutableStateOf(false)};val context=LocalContext.current
+ var confirm by remember(track){mutableStateOf(false)}
+ if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Удалить скачанную копию?")},
+  text={Text(track.optString("title")+" останется в вашей музыке.")},
+  confirmButton={TextButton(enabled=!s.downloadsBusy,onClick={s.removeDownload(track);confirm=false}){Text("Удалить")}},
+  dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+ val stored=s.downloaded(track)
+ val status=s.downloadState(track)
+ val running=!stored&&status.isNotBlank()&&status!="Повторить"
  ListItem(
   headlineContent={Text(track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},
   supportingContent={Text(track.optString("artist")+" · "+musicDuration(track.optLong("duration_sec"))+(if(s.downloaded(track))" · Скачано"else s.downloadState(track).takeIf{it.isNotEmpty()}?.let{" · $it"}.orEmpty()),maxLines=2,overflow=TextOverflow.Ellipsis)},
   leadingContent={if(selection)Checkbox(checked,onCheckedChange={onSelect()},enabled=enabled)else Cover(api,track,Modifier.size(48.dp))},
-  trailingContent={Box{
+  trailingContent={Row(verticalAlignment=Alignment.CenterVertically){
+   if(quickDownload&&!selection){
+    IconButton(enabled=enabled&&!s.downloadsBusy&&!running,onClick={if(stored)confirm=true else s.download(track)}){
+     Icon(when{stored->Icons.Default.DownloadDone;running->Icons.Default.Downloading;else->Icons.Default.Download},
+      if(stored)"Удалить скачанную копию" else if(running)status else "Скачать трек")
+    }
+   }
+   Box{
    IconButton(onClick={menu=true},enabled=enabled){Icon(Icons.Default.MoreVert,"Действия: ${track.optString("title")}")}
    SocialDropdownMenu(menu,{menu=false}){
     SocialDropdownMenuItem(text={Text(if(checked)"Снять выделение"else "Выбрать")},onClick={menu=false;onSelect()})
@@ -57,12 +72,12 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject){
     SocialDropdownMenuItem(text={Text("Добавить в плейлист")},onClick={menu=false;onPlaylist()})
     SocialDropdownMenuItem(text={Text("Играть следующим")},onClick={menu=false;s.enqueue(track,true)})
     SocialDropdownMenuItem(text={Text("Добавить в очередь")},onClick={menu=false;s.enqueue(track)})
-    SocialDropdownMenuItem(text={Text(if(s.downloaded(track))"Удалить скачанный файл"else "Скачать")},enabled=!s.downloadsBusy,onClick={menu=false;if(s.downloaded(track))s.removeDownload(track)else s.download(track)})
+    SocialDropdownMenuItem(text={Text(if(s.downloaded(track))"Удалить скачанный файл"else "Скачать")},enabled=!s.downloadsBusy&&!running,onClick={menu=false;if(stored)confirm=true else s.download(track)})
     if(moveUp!=null)SocialDropdownMenuItem(text={Text("Выше в плейлисте")},onClick={menu=false;moveUp()})
     if(moveDown!=null)SocialDropdownMenuItem(text={Text("Ниже в плейлисте")},onClick={menu=false;moveDown()})
     if(onRemove!=null)SocialDropdownMenuItem(text={Text("Убрать из плейлиста")},onClick={menu=false;onRemove()})
    }
-  }},
+  }}},
   modifier=Modifier.combinedClickable(enabled=enabled,onClick={if(selection)onSelect()else onPlay()},onLongClick=onSelect,onLongClickLabel="Выбрать трек"),
   colors=ListItemDefaults.colors(containerColor=if(checked)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
  )
@@ -84,14 +99,16 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject){
     TextButton(onClick={s.cancelDownloads()},enabled=active>0&&!s.downloadsBusy){Text("Отменить очередь")}
     TextButton(onClick={s.downloadMany(retry.map{it.track})},enabled=retry.isNotEmpty()&&!s.downloadsBusy){Text("Повторить ${retry.size}")}
    }
+   if(retry.isNotEmpty()) TextButton(enabled = !s.downloadsBusy,
+    onClick = { s.dismissUnfinished(retry.map { it.track }) }) { Text("Убрать незавершённые из списка") }
    if(s.downloadsBusy)LinearProgressIndicator(Modifier.fillMaxWidth())
    if(s.downloadNotice.isNotBlank())Text(s.downloadNotice,Modifier.padding(vertical=8.dp))
    if(rows.isEmpty())Text("Выберите «Скачать» в меню трека или выделите несколько треков удержанием.",Modifier.padding(vertical=24.dp))
    LazyColumn(Modifier.weight(1f)){items(rows,key={it.track.optString("id")}){row->Column{
-    ListItem(headlineContent={Text(row.track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text(row.track.optString("artist")+"\n"+row.state+(if(row.active)" · ${row.percent}%"else "")+(if(row.reason.isNotBlank())"\n"+row.reason else ""))},trailingContent={
+    ListItem(leadingContent={MangoTransfer(row)},headlineContent={Text(row.track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text(row.track.optString("artist")+"\n"+row.state+(if(row.active&&row.percent>0)" · ${row.percent.coerceIn(0,99)}%"else "")+(if(row.reason.isNotBlank())"\n"+row.reason else ""))},trailingContent={
      IconButton(enabled=!s.downloadsBusy,onClick={when{row.active->s.cancelDownload(row.track);row.bytes>0->remove=row.track;else->s.download(row.track)}}){Icon(when{row.active->Icons.Default.Close;row.bytes>0->Icons.Default.DeleteOutline;else->Icons.Default.Refresh},when{row.active->"Отменить загрузку";row.bytes>0->"Удалить файл с устройства";else->"Скачать повторно"})}
     })
-    if(row.active)LinearProgressIndicator(progress={row.percent/100f},modifier=Modifier.fillMaxWidth())
+
    }}}
   }}
  }

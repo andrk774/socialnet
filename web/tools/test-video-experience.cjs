@@ -27,12 +27,13 @@ const server=http.createServer(async(req,res)=>{
 });
 (async()=>{
  for(const height of [360,720])execFileSync(process.env.FFMPEG_EXE||'ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i',`color=c=0x18384d:s=${height*16/9}x${height}:r=15`,'-t','12','-an','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-movflags','+faststart',path.join(tmp,height+'p.mp4')]);
- await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
  try{
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  for(const width of [1440,390,320]){
   await page.setViewportSize({width,height:1000});await page.goto('http://127.0.0.1:'+server.address().port);const player=page.locator('#player'),el=player.locator('video');
-  await player.getByRole('button',{name:'Настройки видео',exact:true}).click();const popup=player.locator('.video-settings-popover');
+  await player.getByRole('button',{name:'Настройки видео',exact:true}).click();const popup=player.getByRole('dialog',{name:'Настройки видео',exact:true});
+  await popup.evaluate(e=>Promise.all(e.getAnimations().map(a=>a.finished)));
   assert(await popup.evaluate(e=>{const b=e.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight}),'settings overflow '+JSON.stringify({width,bounds:await popup.boundingBox()}));
   assert(await player.getByLabel('Звуковая дорожка',{exact:true}).isDisabled());
   assert.equal(await player.getByRole('button',{name:'Воспроизвести',exact:true}).evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
@@ -52,6 +53,7 @@ const server=http.createServer(async(req,res)=>{
   assert(!requests.some(([m,p])=>m!=='GET'&&p==='/api/v1/comments/7/reactions'),'viewing users toggles reaction');
   if(!await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)){fs.mkdirSync('.qa/video',{recursive:true});await page.screenshot({path:'.qa/video/overflow.png'});console.log(width,await page.evaluate(()=>[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right}))));throw Error('page overflow')}
   await player.getByRole('button',{name:'Настройки видео',exact:true}).click();fs.mkdirSync('.qa/video',{recursive:true});await page.screenshot({path:`.qa/video/player-${width}.png`});
+  await page.keyboard.press("Escape");await popup.waitFor({state:"hidden"});
  }
  const admin=page.locator('#counter');await admin.getByLabel('ID материала').fill('1');await admin.getByRole('button',{name:'Открыть счётчик'}).click();await admin.getByLabel('Причина изменения').fill('Проверочная корректировка');await admin.getByRole('button',{name:'Добавить просмотры'}).click();await page.waitForFunction(()=>document.querySelector('#counter [role=status]')?.textContent.includes('сохранён'));assert.equal(counter.displayed,112);
  conflict=true;await admin.getByLabel('Причина изменения').fill('Проверка конфликта');await admin.getByRole('button',{name:'Уменьшить просмотры'}).click();await admin.getByText('Счётчик изменён другим сотрудником').waitFor();assert.equal(counter.displayed,112);assert.equal(await admin.getByLabel('Причина изменения').inputValue(),'Проверка конфликта');

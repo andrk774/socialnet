@@ -9,35 +9,74 @@ import (
 )
 
 type Payment struct {
+	Replayed          bool      `json:"-"`
 	ID                string    `json:"id"`
 	UserID            int64     `json:"-"`
 	ProviderPaymentID *string   `json:"-"`
 	PackageID         string    `json:"package_id"`
 	Coins             int64     `json:"coins"`
 	AmountKopecks     int64     `json:"amount_kopecks"`
+	RefundedKopecks   int64     `json:"refunded_kopecks"`
 	Currency          string    `json:"currency"`
 	Status            string    `json:"status"`
 	ConfirmationURL   *string   `json:"confirmation_url,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
-const paymentCols = `id::text, user_id, provider_payment_id, package_id, coins, amount_kopecks, currency, status, confirmation_url, created_at`
+const paymentCols = `id::text, user_id, provider_payment_id, package_id, coins, amount_kopecks, refunded_kopecks, currency, status, confirmation_url, created_at`
 
 func scanPayment(row pgx.Row) (*Payment, error) {
 	p := &Payment{}
 	err := row.Scan(&p.ID, &p.UserID, &p.ProviderPaymentID, &p.PackageID, &p.Coins, &p.AmountKopecks,
-		&p.Currency, &p.Status, &p.ConfirmationURL, &p.CreatedAt)
+		&p.RefundedKopecks, &p.Currency, &p.Status, &p.ConfirmationURL, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	return p, err
 }
 
+const CheckoutLock int64 = 7148148
+
 // CreatePayment: не больше 5 незавершённых покупок за час — защита от
 // накрутки запросов к платёжному шлюзу.
-func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string) (*Payment, error) {
+func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins, kopecks int64, email string, checkoutVersion, vat, tax int, requestID string) (*Payment, error) {
+	// Serialize the short order reservation with settings changes, never the provider call.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, CheckoutLock); err != nil {
+		return nil, err
+	}
+	// One short reservation per account. Count and insert share this lock
+	// even for legacy clients. Never hold it across the provider HTTP call.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('checkout:' || $1::bigint::text, 0))`, user); err != nil {
+		return nil, err
+	}
+	if requestID != "" {
+		saved, lookup := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+`
+            FROM payments WHERE user_id=$1 AND checkout_request_id=$2::uuid`, user, requestID))
+		if lookup == nil {
+			if saved.PackageID != pkg || saved.Coins != coins || saved.AmountKopecks != kopecks || saved.Currency != "RUB" {
+				return nil, ErrIdempotencyReuse
+			}
+			saved.Replayed = true
+			return saved, tx.Commit(ctx)
+		}
+		if !errors.Is(lookup, ErrNotFound) {
+			return nil, lookup
+		}
+	}
+	var active bool
+	if err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT enabled AND version=$1 FROM checkout_settings WHERE id),$1=0)`, checkoutVersion).Scan(&active); err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, ErrConflict
+	}
 	var n int
-	if err := s.pool.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM payments WHERE user_id = $1 AND status IN ('created', 'pending')
 		AND created_at > now() - interval '1 hour'`, user).Scan(&n); err != nil {
 		return nil, err
@@ -45,9 +84,13 @@ func (s *Store) CreatePayment(ctx context.Context, user int64, pkg string, coins
 	if n >= 5 {
 		return nil, ErrLimit
 	}
-	return scanPayment(s.pool.QueryRow(ctx, `
-		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email)
-		VALUES ($1, $2, $3, $4, $5) RETURNING `+paymentCols, user, pkg, coins, kopecks, email))
+	p, err := scanPayment(tx.QueryRow(ctx, `
+		INSERT INTO payments (user_id, package_id, coins, amount_kopecks, receipt_email,receipt_vat_code,receipt_tax_system_code,checkout_request_id)
+		VALUES ($1, $2, $3, $4, $5,$6,$7,NULLIF($8,'')::uuid) RETURNING `+paymentCols, user, pkg, coins, kopecks, email, vat, tax, requestID))
+	if err != nil {
+		return nil, err
+	}
+	return p, tx.Commit(ctx)
 }
 
 func (s *Store) PaymentCreated(ctx context.Context, id, providerID, confirmationURL string) error {

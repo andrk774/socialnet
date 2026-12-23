@@ -27,3 +27,22 @@ internal fun <T> trackMix(seed:T, candidates:List<T>, hidden:Set<String>, id:(T)
         }.sortedByDescending { it.second }.take(29).map { it.first }.toList()
     return listOf(seed)+ranked
 }
+
+// Rotation uses a bounded history. Small libraries can cycle, but never back to
+// the same recording when another is available.
+internal fun <T> radioBatch(pool: List<T>, tail: List<T>, id: (T)->String,
+                            artist: (T)->String): List<T> {
+    val unique = pool.filter { id(it).isNotBlank() }.distinctBy(id)
+    if (unique.size < 2) return emptyList()
+    val recent = tail.takeLast((unique.size/2).coerceIn(1,40)).mapTo(mutableSetOf(), id)
+    val candidates = unique.filterNot { id(it) in recent }.toMutableList()
+    val batch = mutableListOf<T>()
+    var last = tail.lastOrNull()?.let(artist)
+    while (candidates.isNotEmpty() && batch.size < 16) {
+        val at = candidates.indexOfFirst { artist(it) != last }.coerceAtLeast(0)
+        val track = candidates.removeAt(at)
+        last = artist(track)
+        batch.add(track)
+    }
+    return batch
+}

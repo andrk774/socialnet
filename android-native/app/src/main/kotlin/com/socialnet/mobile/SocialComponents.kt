@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,17 +19,29 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable fun SocialTabs(labels:List<String>,selected:Int,onSelect:(Int)->Unit){
- Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()){
- labels.forEachIndexed{i,label->
- Column(Modifier.width(IntrinsicSize.Max).selectable(selected=i==selected,role=Role.Tab,onClick={onSelect(i)}),horizontalAlignment=Alignment.CenterHorizontally){
- Box(Modifier.heightIn(min=48.dp).padding(horizontal=20.dp,vertical=12.dp),contentAlignment=Alignment.Center){
- Text(label,style=MaterialTheme.typography.titleSmall,color=if(i==selected)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
- }
- Box(Modifier.fillMaxWidth().height(3.dp).background(if(i==selected)MaterialTheme.colorScheme.primary else Color.Transparent))
- }}
- }
+    val palette = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (active) palette.primaryContainer else palette.surfaceContainerLow,
+                contentColor = if (active) palette.onPrimaryContainer else palette.onSurfaceVariant,
+            ) {
+                Box(Modifier.selectable(selected = active, role = Role.Tab, onClick = { onSelect(index) })
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                }
+            }
+        }
+    }
 }
 @Composable fun SocialSearch(value:String,onChange:(String)->Unit,hint:String,modifier:Modifier=Modifier){
- TextField(value,onChange,modifier=modifier,placeholder={Text(hint)},leadingIcon={Icon(Icons.Outlined.Search,null)},singleLine=true,shape=RoundedCornerShape(24.dp),
+ TextField(value,onChange,modifier=modifier,placeholder={Text(hint)},leadingIcon={Icon(Icons.Outlined.Search,null)},
+ trailingIcon=if(value.isEmpty()) null else {{ IconButton(onClick={onChange("")}){Icon(Icons.Outlined.Close,"Очистить поиск")} }},
+ singleLine=true,shape=RoundedCornerShape(24.dp),
  colors=TextFieldDefaults.colors(focusedContainerColor=MaterialTheme.colorScheme.surfaceContainer,unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainer,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
 }

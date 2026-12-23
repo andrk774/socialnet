@@ -28,7 +28,7 @@ const server=http.createServer((req,res)=>{
  try{
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});
   const page=await browser.newPage(),errors=[],checks=[];page.on('pageerror',e=>errors.push(e.message));
-  for(const [module,exportName,props,ready] of [['documents','DocumentsPage',{},'.files-list'],['communityadmin','CommunityAdmin',{slug:'reference'},'.cm-form'],['settingshub','SettingsHub',{},'.settings-body h1'],['friends','FriendsPage',{userId:8},'.friends-layout']]){
+  for(const [module,exportName,props,ready] of [['documents','DocumentsPage',{},'.files-list'],['communityadmin','CommunityAdmin',{slug:'reference'},'.cm-form'],['settingshub','SettingsHub',{},'.settings-body h1'],['friends','FriendsPage',{userId:8},'.friends-hub']]){
    await page.goto('http://127.0.0.1:'+server.address().port+'/fixture');
    await page.evaluate(async({module,exportName,props,me})=>{const {h,render}=await import('/static/vendor/preact/index.js');const {setMe}=await import('/static/app/session.js');setMe(me);const component=(await import('/static/app/'+module+'.js'))[exportName];render(h(component,props),document.getElementById('mount'));},{module,exportName,props,me});
    await page.locator(ready).first().waitFor();

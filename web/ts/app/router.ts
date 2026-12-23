@@ -3,13 +3,64 @@ import { useEffect, useState } from "../vendor/preact/hooks.js";
 
 const subs = new Set<() => void>();
 const notify = () => subs.forEach((fn) => fn());
-window.addEventListener("popstate", notify);
+// Positions live only for the current session. Do not retain arbitrary URLs or searches.
+const positions = new Map<string, number>();
+const section = () => location.pathname + location.search;
+const remember = (path:string) => ["/", "/music", "/im"].includes(path);
+let currentPath = section();
+let cancelRestore = () => {};
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
+export function resetPositions() {
+  cancelRestore();
+  positions.clear();
+}
+
+function restorePosition(y: number) {
+  window.scrollTo({top:0,left:0,behavior:"instant"});
+  if (!y) return;
+  // Wait for Preact to commit the route, then for async lists to reach the target.
+  const events = ["touchstart","wheel","pointerdown","keydown"];
+  const observer = new ResizeObserver(attempt);
+  const frame = requestAnimationFrame(() => {
+    observer.observe(document.body);
+    attempt();
+  });
+  const timeout = window.setTimeout(stop,4000);
+  function stop() {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    clearTimeout(timeout);
+    for (const event of events) window.removeEventListener(event,stop,true);
+    cancelRestore = () => {};
+  }
+  function attempt() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    if (max < y) return;
+    window.scrollTo({top:y,left:0,behavior:"instant"});
+    stop();
+  }
+  for (const event of events) window.addEventListener(event,stop,{capture:true,passive:true});
+  cancelRestore = stop;
+}
+
+function changeRoute() {
+  const next = section();
+  if (next === currentPath) return;
+  cancelRestore();
+  if (remember(currentPath)) positions.set(currentPath,window.scrollY);
+  currentPath = next;
+  notify();
+  restorePosition(positions.get(next) ?? 0);
+}
+window.addEventListener("popstate", changeRoute);
+
 
 export function navigate(to: string, replace = false) {
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
-  window.scrollTo(0, 0);
-  notify();
+  if(section()===currentPath) window.scrollTo(0,0);
+  else changeRoute();
   window.dispatchEvent(new CustomEvent("sn-navigate", {detail: to}));
 }
 

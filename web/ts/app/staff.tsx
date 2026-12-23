@@ -14,7 +14,7 @@ export function StaffAccessPanel() {
  const [reason,setReason]=useState("");const [error,setError]=useState<unknown>(null);const [busy,setBusy]=useState(false);const [saved,setSaved]=useState(false);
  async function load(){setBusy(true);setError(null);setSaved(false);setGrant(null);try{setGrant(await get<Grant>(`/staff/users/${Number(id)}/permissions`));}catch(e){setError(e);}finally{setBusy(false);}}
  async function save(){if(!grant)return;setBusy(true);setError(null);setSaved(false);try{setGrant(await put<Grant>(`/staff/users/${grant.user_id}/permissions`,{...grant,reason}));setSaved(true);setReason("");}catch(e){setError(e);}finally{setBusy(false);}}
- return <section class="staff-panel"><h2>Полномочия сотрудников</h2><p class="muted">Права действуют только внутри SocialNet. Служебный просмотр переписки и фотографий включается отдельно.</p>
+ return <section class="staff-panel"><h2>Полномочия сотрудников</h2><p class="muted">Права действуют только внутри SocialNet. Для каждого вида приватных данных нужно отдельное разрешение. История активности доступна администраторам с правом просмотра карточек.</p>
  <form class="staff-lookup" onSubmit={e=>{e.preventDefault();void load();}}><label>ID сотрудника<input type="number" min="1" step="1" required disabled={busy} value={id} onInput={e=>{setID(e.currentTarget.value);setGrant(null);setSaved(false);}}/></label><button class="ghost" disabled={busy}>Открыть полномочия</button></form>
  <ErrorLine error={error||catalog.error}/>{saved&&<p role="status">Полномочия сохранены. Изменение записано в журнал.</p>}
  {grant&&catalog.data&&<form onSubmit={e=>{e.preventDefault();void save();}}>

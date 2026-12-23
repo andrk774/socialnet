@@ -47,27 +47,11 @@ func normalized(s string) string {
 
 // Catalogues use different separators for the same complete artist credit.
 // Keep every credited artist: a shared lead artist alone is not a match.
-var artistSeparator = regexp.MustCompile(`\s*,\s*|\s+&\s+|\s+(?:feat\.?|ft\.?|featuring)\s+`)
+var artistSeparator = regexp.MustCompile(`\s*[,;]\s*|\s+(?:&|x|×|/)\s+|\s+(?:feat\.?|ft\.?|featuring)\s+`)
 
 func sameArtists(a, b string) bool {
-	a, b = normalized(a), normalized(b)
-	if a == b {
-		return true
-	}
-	left, right := artistSeparator.Split(a, -1), artistSeparator.Split(b, -1)
-	if len(left) < 2 || len(left) != len(right) {
-		return false
-	}
-	for _, parts := range [][]string{left, right} {
-		for i := range parts {
-			parts[i] = strings.TrimSpace(parts[i])
-			if parts[i] == "" {
-				return false
-			}
-		}
-		slices.Sort(parts)
-	}
-	return slices.Equal(left, right)
+	left, right := artistKeys(a, false), artistKeys(b, false)
+	return len(left) > 0 && slices.Equal(left, right)
 }
 
 // Only strip an explicit trailing producer credit. Versions, guests and
@@ -89,6 +73,14 @@ func withoutProducer(title string) string {
 }
 
 func (c *Client) Lookup(ctx context.Context, title, artist string, duration int) Result {
+	return c.lookup(ctx, title, artist, duration, false)
+}
+
+// Retry bypasses only a cached miss, never a provider backoff or a valid result.
+func (c *Client) Retry(ctx context.Context, title, artist string, duration int) Result {
+	return c.lookup(ctx, title, artist, duration, true)
+}
+func (c *Client) lookup(ctx context.Context, title, artist string, duration int, retry bool) Result {
 	title = strings.TrimSpace(strings.Trim(title, "\ufeff"))
 	artist = strings.TrimSpace(strings.Trim(artist, "\ufeff"))
 	if title == "" || artist == "" || utf8.RuneCountInString(title) > 300 || utf8.RuneCountInString(artist) > 300 {
@@ -97,7 +89,7 @@ func (c *Client) Lookup(ctx context.Context, title, artist string, duration int)
 	key := normalized(title) + "\x00" + normalized(artist) + "\x00" + strconv.Itoa(duration)
 	now := time.Now()
 	c.mu.Lock()
-	if e, ok := c.cache[key]; ok && now.Before(e.expires) {
+	if e, ok := c.cache[key]; ok && now.Before(e.expires) && (!retry || e.result.Status != "not_found") {
 		c.mu.Unlock()
 		return e.result
 	}
@@ -108,19 +100,22 @@ func (c *Client) Lookup(ctx context.Context, title, artist string, duration int)
 	c.busy = true
 	c.next = now.Add(500 * time.Millisecond)
 	c.mu.Unlock()
-	result, backoff := c.fetch(ctx, title, artist, duration)
-	// One controlled retry after a definitive miss. The full title stays
-	// in the cache key, so distinct editions never share a shortened key.
-	if result.Status == "not_found" && duration > 0 {
-		if short := withoutProducer(title); short != "" {
-			select {
-			case <-ctx.Done():
-				result = Result{Status: "unavailable"}
-			case <-time.After(max(0, time.Until(now.Add(500*time.Millisecond)))):
-				retryStart := time.Now()
-				result, backoff = c.fetch(ctx, short, artist, duration)
-				backoff = max(backoff, time.Until(retryStart.Add(500*time.Millisecond)))
-			}
+	result, backoff := c.fetch(ctx, title, artist, duration, false)
+	// Bound lookup to two requests. Broaden only the search query, never the
+	// required artist set, song version, or two-second duration tolerance.
+	if result.Status == "not_found" && duration > 0 && duration <= 3600 {
+		short := withoutProducer(title)
+		search := short == ""
+		if search {
+			short = title
+		}
+		select {
+		case <-ctx.Done():
+			result = Result{Status: "unavailable"}
+		case <-time.After(max(0, time.Until(now.Add(500*time.Millisecond)))):
+			retryStart := time.Now()
+			result, backoff = c.fetch(ctx, short, artist, duration, search)
+			backoff = max(backoff, time.Until(retryStart.Add(500*time.Millisecond)))
 		}
 	}
 	ttl := time.Hour
@@ -136,6 +131,9 @@ func (c *Client) Lookup(ctx context.Context, title, artist string, duration int)
 	if until := time.Now().Add(backoff); until.After(c.next) {
 		c.next = until
 	}
+	if ctx.Err() != nil {
+		return result
+	}
 	if len(c.cache) >= 256 {
 		var oldestKey string
 		var oldest time.Time
@@ -150,13 +148,19 @@ func (c *Client) Lookup(ctx context.Context, title, artist string, duration int)
 	c.cache[key] = entry{result: result, expires: time.Now().Add(ttl)}
 	return result
 }
-func (c *Client) fetch(ctx context.Context, title, artist string, duration int) (Result, time.Duration) {
+func (c *Client) fetch(ctx context.Context, title, artist string, duration int, search bool) (Result, time.Duration) {
 	unavailable := Result{Status: "unavailable"}
 	q := url.Values{"track_name": {title}, "artist_name": {artist}}
 	if duration > 0 && duration <= 3600 {
 		q.Set("duration", strconv.Itoa(duration))
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://lrclib.net/api/get?"+q.Encode(), nil)
+	endpoint := "https://lrclib.net/api/get?"
+	if search {
+		endpoint = "https://lrclib.net/api/search?"
+		name, _ := splitCredit(title, artist)
+		q = url.Values{"track_name": {name}}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+q.Encode(), nil)
 	if err != nil {
 		return unavailable, 0
 	}
@@ -182,43 +186,85 @@ func (c *Client) fetch(ctx context.Context, title, artist string, duration int) 
 	if res.StatusCode != 200 {
 		return unavailable, 0
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, 128*1024+1))
-	if err != nil || len(body) > 128*1024 {
+	limit := int64(128 * 1024)
+	if search {
+		limit = 1024 * 1024
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || int64(len(body)) > limit {
 		return unavailable, 0
 	}
-	var song struct {
-		ID           int64   `json:"id"`
-		Track        string  `json:"trackName"`
-		Artist       string  `json:"artistName"`
-		Duration     float64 `json:"duration"`
-		Instrumental bool    `json:"instrumental"`
-		Text         string  `json:"plainLyrics"`
-		Synced       string  `json:"syncedLyrics"`
+	var songs []catalogSong
+	if search {
+		if json.Unmarshal(body, &songs) != nil || songs == nil || len(songs) > 100 {
+			return unavailable, 0
+		}
+	} else {
+		var song catalogSong
+		if json.Unmarshal(body, &song) != nil {
+			return unavailable, 0
+		}
+		songs = []catalogSong{song}
 	}
-	if json.Unmarshal(body, &song) != nil {
-		return unavailable, 0
+	best := Result{Status: "not_found"}
+	bestScore := -1.0
+	for _, song := range songs {
+		exact := normalized(song.Track) == normalized(title) && sameArtists(song.Artist, artist)
+		if !exact && (duration <= 0 || !matchCatalog(song, title, artist)) {
+			continue
+		}
+		current := songResult(song, duration)
+		if current.Status == "not_found" {
+			continue
+		}
+		if current.Status == "unavailable" {
+			if bestScore < 0 {
+				best = current
+			}
+			continue
+		}
+		score := 2 - math.Abs(song.Duration-float64(duration))
+		if duration <= 0 {
+			score = 0
+		}
+		if current.Status == "found" {
+			score += 3
+		}
+		if len(current.Cues) > 0 {
+			score += 3
+		}
+		if exact {
+			score += .25
+		}
+		if score > bestScore {
+			best, bestScore = current, score
+		}
 	}
-	if song.ID <= 0 || normalized(song.Track) != normalized(title) || !sameArtists(song.Artist, artist) ||
+	return best, 0
+}
+
+func songResult(song catalogSong, duration int) Result {
+	if song.ID <= 0 ||
 		duration > 0 && (song.Duration <= 0 || math.Abs(song.Duration-float64(duration)) > 2) {
-		return Result{Status: "not_found"}, 0
+		return Result{Status: "not_found"}
 	}
 	result := Result{Status: "found", Source: "LRCLIB", SourceURL: "https://lrclib.net"}
 	if song.Instrumental {
 		result.Status = "instrumental"
-		return result, 0
+		return result
 	}
 	timed := strings.TrimSpace(strings.ReplaceAll(song.Synced, "\r\n", "\n"))
 	if cues := Cues(timed, duration); len(cues) > 0 {
 		result.Text = timed
 		result.Cues = cues
-		return result, 0
+		return result
 	}
 	result.Text = strings.TrimSpace(strings.ReplaceAll(song.Text, "\r\n", "\n"))
 	if result.Text == "" {
-		return Result{Status: "not_found"}, 0
+		return Result{Status: "not_found"}
 	}
 	if !validText(result.Text) {
-		return unavailable, 0
+		return Result{Status: "unavailable"}
 	}
-	return result, 0
+	return result
 }

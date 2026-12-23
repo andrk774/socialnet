@@ -17,7 +17,7 @@ func TestAdminTabsRead(t *testing.T) {
 		"/admin/site", "/admin/android-runtime", "/admin/ai", "/admin/smtp", "/admin/kubernetes",
 		"/ads/settings", "/mod/ads/campaigns", "/admin/media-analytics?kind=video", "/admin/media-analytics?kind=audio",
 		"/admin/live/health", "/admin/turn", "/admin/maps", "/admin/monetization?days=30",
-		"/admin/tickets?status=&before=0&q=", "/admin/system", "/admin/stats",
+		"/admin/tickets?status=&before=0&q=", "/admin/system", "/admin/stats", "/admin/audience?days=30",
 		"/admin/users?limit=50&filter=all&q=", "/mod/reports?status=open&limit=50",
 		"/notices?all=1", "/admin/security-events?limit=50", "/mod/alerts?limit=50", "/admin/audit?limit=50",
 	}

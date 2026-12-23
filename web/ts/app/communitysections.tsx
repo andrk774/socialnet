@@ -1,3 +1,4 @@
+import {WelcomeChannels} from "./interest-channels.js";
 import { Discussions } from "./discussions.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
@@ -8,8 +9,10 @@ interface Section {items:Entry[];permissions:{read_role:string;write_role:string
 const sections=[["wiki","Wiki"],["discussions","Обсуждения"],["photos","Фото"],["videos","Видео"],["files","Файлы"],["events","События"]];
 const roles=[["everyone","Все"],["member","Участник"],["editor","Редактор"],["moderator","Модератор"],["admin","Администратор"],["owner","Владелец"]];
 export function CommunitySections({id,role}:{id:number;role:string}) {
+ const [channel,setChannel]=useState(0);
  const [section,setSection]=useState(()=>new URLSearchParams(location.search).get("section")==="files"?"files":"wiki");
- return <section>{["owner","admin"].includes(role)&&<CommunityEditors id={id} role={role}/>}<div class="row">{sections.map(([key,title])=><button class={section===key?"chip active":"chip"} onClick={()=>setSection(key)}>{title}</button>)}</div>{section==="discussions"&&<Discussions key={id} id={id}/>}<SectionContent key={`${id}:${section}`} id={id} section={section}/></section>;
+ return <section>{["owner","admin"].includes(role)&&<CommunityEditors id={id} role={role}/>}<div class="row">{sections.map(([key,title])=><button class={section===key?"chip active":"chip"} onClick={()=>{setSection(key);setChannel(0)}}>{title}</button>)}</div>{section!=="discussions"&&role&&<WelcomeChannels key={id} id={id} open={value=>{setSection("discussions");setChannel(value)}}/>}
+ {section==="discussions"&&<Discussions key={id} id={id} initial={channel}/>}<SectionContent key={`${id}:${section}`} id={id} section={section}/></section>;
 }
 function CommunityEditors({id,role}:{id:number;role:string}){
  const [after,setAfter]=useState(0);const [error,setError]=useState<unknown>(null);const [busy,setBusy]=useState(false);

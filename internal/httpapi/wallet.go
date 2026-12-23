@@ -315,7 +315,20 @@ func (s *Server) handleUserGifts(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list(items, p.Limit, func(g store.SentGift) int64 { return g.ID }))
+	page := list(items, p.Limit, func(g store.SentGift) int64 { return g.ID })
+	if r.URL.Query().Get("with_total") == "1" && target.ID == userIDFrom(r.Context()) {
+		var total int64
+		if err := s.store.Pool().QueryRow(r.Context(), "SELECT count(*) FROM gifts WHERE recipient_id=$1", target.ID).Scan(&total); err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			listResponse[store.SentGift]
+			Total int64 `json:"total"`
+		}{page, total})
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 // ---------- сообщества ----------

@@ -91,5 +91,5 @@ func (s *Server) handleMobileExchange(w http.ResponseWriter, r *http.Request) {
 	r.Header = r.Header.Clone()
 	r.Header.Del("Cookie")
 	r.AddCookie(&http.Cookie{Name: s.refreshCookieName(), Value: string(refresh)}) // #nosec G124 -- request cookie used internally by refresh validation; never sent as a Set-Cookie to a browser.
-	s.handleRefresh(w, r)
+	s.refreshLogin(w, r, true)
 }

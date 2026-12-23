@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package socialnet.rank.v1;
+option go_package = "socialnet/experiments/rankpilot/api;api";
+
+service Ranker {
+  rpc Order (Page) returns (OrderResult);
+}
+
+// Input order is newest first, after all visibility checks. Positions break ties.
+message Page {
+  repeated Candidate candidates = 1;
+  enum Policy {
+    BALANCED = 0;
+    DIVERSE = 1;
+  }
+  Policy policy = 2;
+}
+
+message Candidate {
+  // Page-local source index, never a profile or community identifier.
+  uint32 source = 1;
+  double score = 2;
+}
+
+message OrderResult {
+  repeated uint32 positions = 1;
+}

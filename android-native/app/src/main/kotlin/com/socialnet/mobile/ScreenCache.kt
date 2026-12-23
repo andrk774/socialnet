@@ -6,9 +6,9 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Persistent, encrypted snapshots. Never shared between login sessions. */
-class ScreenCache(context: Context) {
- private val prefs=context.getSharedPreferences("session",Context.MODE_PRIVATE)
- private val root=File(context.filesDir,"screen-cache")
+class ScreenCache(context: Context, profile: String = "session") {
+ private val prefs=context.getSharedPreferences(profile,Context.MODE_PRIVATE)
+ private val root=File(context.filesDir,if(profile=="session") "screen-cache" else "screen-cache-$profile")
  private val cipher=LocalStorageCipher()
  private fun scope():String? {
   if(!prefs.contains("refresh"))return null
@@ -30,5 +30,11 @@ class ScreenCache(context: Context) {
   for(old in files){if(total<=150L*1024*1024)break;val size=old.length();if(old.delete())total-=size}
  }}
  @Synchronized fun remove(path:String){val scope=scope()?:return;AtomicFile(File(root,"$scope/${key(path)}")).delete()}
+ @Synchronized internal fun inspect(cutoff: Long? = null): CacheStats {
+  val id = prefs.getString("screen_scope", null) ?: return CacheStats()
+  if (runCatching { java.util.UUID.fromString(id).toString() }.getOrNull() != id) return CacheStats()
+  val digest = Regex("[0-9a-f]{64}")
+  return inspectCache(File(root, id), cutoff, digest::matches)
+ }
  @Synchronized fun clear(){root.deleteRecursively();prefs.edit().remove("screen_scope").commit()}
 }

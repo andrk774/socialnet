@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post } from "./api.js";
@@ -48,7 +49,7 @@ export function LiveSupport({id,owner}:{id:number;owner:number}) {
    // Persist before sending; retries after a lost response reuse exactly the same operation.
    sessionStorage.setItem(storageKey,JSON.stringify(attempt));setPending(attempt);
    const r=await post<{transaction_id:number;balance:number}>("/wallet/transfer",{to_user_id:owner,amount:attempt.amount,memo:`Поддержка эфира #${id}`,idempotency_key:attempt.key});
-   sessionStorage.removeItem(storageKey);if(mounted.current){setPending(null);setReceipt(r.transaction_id);setBalance(r.balance)}
+   celebrate("coins");sessionStorage.removeItem(storageKey);if(mounted.current){setPending(null);setReceipt(r.transaction_id);setBalance(r.balance)}
   }catch(e){if(mounted.current){setError(e instanceof ApiError&&e.code==="insufficient_funds"?new Error("Недостаточно монет. Пополните кошелёк или уменьшите сумму."):e instanceof ApiError&&e.code==="wallet_debt"?new Error("Переводы недоступны до погашения долга в кошельке."):e);if(e instanceof ApiError&&["insufficient_funds","wallet_debt","email_not_verified","blocked","not_found","validation_failed","rate_limited"].includes(e.code)){sessionStorage.removeItem(storageKey);setPending(null)}}}
   finally{lock.current=false;if(mounted.current)setBusy(false)}
  }

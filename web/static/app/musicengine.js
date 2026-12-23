@@ -1,6 +1,18 @@
+// Use a gated, smoothed RMS estimate before the compressor. The user's
+// volume and the transition envelope must never be counteracted by gain.
+export function musicLevel(rms) {
+    if (!Number.isFinite(rms) || rms < .005)
+        return null;
+    return Math.min(2, Math.max(.25, .125 / rms));
+}
+export function fadeLevels(progress) {
+    const phase = Math.min(1, Math.max(0, progress)) * Math.PI / 2;
+    return [Math.cos(phase), Math.sin(phase)];
+}
 export class MusicEngine {
     current = null;
     incoming = null;
+    leveling = false;
     volume = 1;
     crossfade = 0;
     repeatTrack = false;
@@ -23,13 +35,13 @@ export class MusicEngine {
     constructor() { this.timer = setInterval(() => this.tick(), 200); }
     emit(patch = {}) { this.state = { ...this.state, ...patch }; this.onState({ ...this.state }); }
     stop(channel) { if (!channel)
-        return; channel.audio.onended = null; channel.audio.onpause = null; channel.audio.onplay = null; channel.audio.ontimeupdate = null; channel.audio.onerror = null; channel.audio.pause(); channel.audio.removeAttribute("src"); channel.audio.load(); channel.source?.disconnect(); channel.filters.forEach(x => x.disconnect()); channel.preamp?.disconnect(); }
+        return; channel.audio.onended = null; channel.audio.onpause = null; channel.audio.onplay = null; channel.audio.ontimeupdate = null; channel.audio.onerror = null; channel.audio.pause(); channel.audio.removeAttribute("src"); channel.audio.load(); channel.source?.disconnect(); channel.filters.forEach(x => x.disconnect()); channel.preamp?.disconnect(); channel.compressor?.disconnect(); channel.meter?.node.disconnect(); channel.meter?.gain.disconnect(); }
     cancelFade() { this.generation++; this.stop(this.incoming); this.incoming = null; this.fadePending = false; if (this.current) {
         this.current.gain = 1;
         this.current.audio.volume = this.volume;
     } }
-    connectEQ(c) {
-        if (c.source || !this.eqEnabled)
+    connectEQ(c, visual = false) {
+        if (c.source || (!this.eqEnabled && !this.leveling && !visual))
             return;
         const url = new URL(c.track.url, location.href);
         if (url.protocol !== "blob:" && url.origin !== location.origin)
@@ -44,8 +56,89 @@ export class MusicEngine {
             node = filter;
         }
         node.connect(c.preamp);
-        c.preamp.connect(this.context.destination);
+        c.compressor = this.context.createDynamicsCompressor();
+        c.compressor.threshold.value = -18;
+        c.compressor.knee.value = 12;
+        c.compressor.ratio.value = 3;
+        c.compressor.attack.value = .008;
+        c.compressor.release.value = .25;
+        this.routeOutput(c);
         this.applyEQ(c);
+    }
+    // Tap the current source in parallel, leaving EQ and leveling independent.
+    spectrum() {
+        const c = this.current;
+        if (!c)
+            return null;
+        this.connectEQ(c, true);
+        if (!c.source || !this.context)
+            return null;
+        void this.context.resume().catch(() => { });
+        const analyser = this.context.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = .76;
+        const source = c.source;
+        source.connect(analyser);
+        return { analyser, close: () => { try {
+                source.disconnect(analyser);
+            }
+            catch { /* Track already released. */ } analyser.disconnect(); } };
+    }
+    routeOutput(c) {
+        if (!c.preamp || !this.context || !c.compressor)
+            return;
+        c.preamp.disconnect();
+        c.compressor.disconnect();
+        c.meter?.node.disconnect();
+        c.meter?.gain.disconnect();
+        if (this.leveling) {
+            const node = this.context.createAnalyser(), gain = this.context.createGain();
+            node.fftSize = 4096;
+            c.meter = { node, gain, data: new Float32Array(node.fftSize), power: 0, last: 0 };
+            c.preamp.connect(node).connect(gain).connect(c.compressor).connect(this.context.destination);
+        }
+        else {
+            c.meter = undefined;
+            c.preamp.connect(this.context.destination);
+        }
+    }
+    normalize(c, now) {
+        const m = c.meter;
+        if (!m || !this.context || c.audio.paused || c.audio.seeking || now - m.last < 175 || c.audio.volume < .01)
+            return;
+        m.last = now;
+        m.node.getFloatTimeDomainData(m.data);
+        let power = 0;
+        for (const sample of m.data)
+            power += sample * sample;
+        power /= m.data.length * c.audio.volume * c.audio.volume;
+        // Do not amplify silence. Estimate the sustained level over several seconds
+        // and approach the target slowly, leaving sharp peaks to the compressor.
+        if (musicLevel(Math.sqrt(power)) === null)
+            return;
+        m.power = m.power ? m.power * .94 + power * .06 : power;
+        const gain = musicLevel(Math.sqrt(m.power));
+        if (gain !== null)
+            m.gain.gain.setTargetAtTime(gain, this.context.currentTime, gain < 1 ? .35 : 1.5);
+    }
+    setLeveling(on) {
+        this.leveling = on;
+        try {
+            for (const c of [this.current, this.incoming])
+                if (c) {
+                    this.connectEQ(c);
+                    this.routeOutput(c);
+                }
+            void this.context?.resume().catch(() => { });
+        }
+        catch {
+            this.leveling = false;
+            for (const c of [this.current, this.incoming])
+                if (c)
+                    this.routeOutput(c);
+            this.emit({ message: "Выравнивание громкости недоступно в этом браузере." });
+        }
+        return this.leveling;
     }
     applyEQ(c) { c.filters.forEach((f, i) => { f.gain.value = this.eqEnabled ? this.eq[i] : 0; }); if (c.preamp)
         c.preamp.gain.value = this.eqEnabled ? Math.pow(10, -Math.max(0, ...this.eq) / 20) : 1; }
@@ -69,7 +162,7 @@ export class MusicEngine {
         audio.preload = "auto";
         audio.src = track.url;
         audio.volume = this.volume * gain;
-        const c = { track, audio, filters: [], preamp: null, source: null, gain, listened: 0, last: 0, reported: false };
+        const c = { track, audio, filters: [], compressor: null, preamp: null, source: null, gain, listened: 0, last: 0, reported: false };
         try {
             this.connectEQ(c);
         }
@@ -102,7 +195,12 @@ export class MusicEngine {
         else if (this.incoming === c)
             this.cancelFade(); };
         audio.onended = () => { if (this.current !== c)
-            return; if (this.repeatTrack) {
+            return; if (this.sleepUntil === -1) {
+            this.sleepUntil = 0;
+            this.cancelFade();
+            this.emit({ paused: true, status: "paused", elapsed: audio.duration, message: "Таймер сна остановил музыку." });
+            return;
+        } if (this.repeatTrack) {
             audio.currentTime = 0;
             void audio.play().catch(() => { });
             return;
@@ -168,12 +266,16 @@ export class MusicEngine {
         this.current.audio.currentTime = Math.max(0, Math.min(time, d));
         this.emit({ elapsed: this.current.audio.currentTime });
     } }
-    setSleep(minutes) { this.sleepUntil = minutes > 0 ? Date.now() + minutes * 60000 : 0; }
+    setSleep(minutes) { if (minutes === -1) {
+        this.cancelFade();
+        this.sleepUntil = -1;
+        return;
+    } this.sleepUntil = minutes > 0 ? Date.now() + minutes * 60000 : 0; }
     tick() {
         const c = this.current;
         if (!c)
             return;
-        if (this.sleepUntil && Date.now() >= this.sleepUntil) {
+        if (this.sleepUntil > 0 && Date.now() >= this.sleepUntil) {
             this.sleepUntil = 0;
             this.cancelFade();
             c.audio.pause();
@@ -187,6 +289,11 @@ export class MusicEngine {
             return;
         }
         const now = performance.now(), d = c.audio.duration, t = c.audio.currentTime;
+        if (this.leveling) {
+            this.normalize(c, now);
+            if (this.incoming)
+                this.normalize(this.incoming, now);
+        }
         if (c.audio.readyState >= 3 && !c.audio.seeking) {
             if (c.last)
                 c.listened += Math.min((now - c.last) / 1000, .5);
@@ -201,12 +308,11 @@ export class MusicEngine {
         this.emit({ elapsed: t, length: Number.isFinite(d) ? d : c.track.duration_sec, paused: false });
         if (this.incoming && !this.fadePending) {
             const p = Math.max(0, Math.min(1, (t - this.fadeStart) / this.fadeSeconds));
-            c.gain = 1 - p;
-            this.incoming.gain = p;
+            [c.gain, this.incoming.gain] = fadeLevels(p);
             c.audio.volume = this.volume * c.gain;
-            this.incoming.audio.volume = this.volume * p;
+            this.incoming.audio.volume = this.volume * this.incoming.gain;
         }
-        else if (!this.incoming && !this.fadePending && this.crossfade > 0 && !this.repeatTrack && this.next && this.next.id !== c.track.id && Number.isFinite(d) && d - t > 0 && d - t <= Math.min(this.crossfade, d / 2) && c.audio.readyState >= 3) {
+        else if (!this.incoming && !this.fadePending && this.sleepUntil !== -1 && this.crossfade > 0 && !this.repeatTrack && this.next && this.next.id !== c.track.id && Number.isFinite(d) && d - t > 0 && d - t <= Math.min(this.crossfade, d / 2) && c.audio.readyState >= 3) {
             const token = ++this.generation;
             const incoming = this.create(this.next, 0);
             this.incoming = incoming;

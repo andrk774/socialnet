@@ -37,14 +37,17 @@ func (s *Server) handleQRLoginStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link := s.publicURL(r.Context()) + "/qr-login?c=" + id
-	code, err := qr.Encode([]byte(link), qr.M)
+	code, err := qr.Encode([]byte(link), qr.Q)
+	if errors.Is(err, qr.ErrTooLong) {
+		code, err = qr.Encode([]byte(link), qr.M)
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"id": id, "poll_token": poll, "url": link, "expires_at": exp, "qr_svg": code.SVG("#0A4A3A", "#ffffff"),
+		"id": id, "poll_token": poll, "url": link, "expires_at": exp, "qr_svg": code.SVG("#000000", "#ffffff"),
 	})
 }
 

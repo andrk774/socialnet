@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"socialnet/internal/lyrics"
+	"socialnet/internal/store"
 )
 
 func (s *Server) handleTrackLyrics(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +39,11 @@ func (s *Server) handleTrackLyrics(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-	} else {
+	}
+	s.readLyrics(w, r, t, canEdit, body)
+}
+func (s *Server) readLyrics(w http.ResponseWriter, r *http.Request, t *store.Track, canEdit bool, body string) {
+	if r.Method == http.MethodGet || !canEdit {
 		err := s.store.Pool().QueryRow(r.Context(), `SELECT body FROM track_lyrics WHERE track_id=$1`, t.ID).Scan(&body)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			s.internalError(w, r, err)
@@ -47,8 +52,12 @@ func (s *Server) handleTrackLyrics(w http.ResponseWriter, r *http.Request) {
 	}
 	cues := lyrics.Cues(body, t.DurationSec)
 	response := map[string]any{"text": body, "can_edit": canEdit}
-	if r.Method == http.MethodGet && strings.TrimSpace(body) == "" && s.lyrics != nil {
-		found := s.lyrics.Lookup(r.Context(), t.Title, t.Artist, t.DurationSec)
+	if (r.Method == http.MethodGet || !canEdit) && strings.TrimSpace(body) == "" && s.lyrics != nil {
+		lookup := s.lyrics.Lookup
+		if r.URL.Query().Get("retry") == "1" {
+			lookup = s.lyrics.Retry
+		}
+		found := lookup(r.Context(), t.Title, t.Artist, t.DurationSec)
 		response["text"] = found.Text
 		cues = found.Cues
 		response["lookup_status"] = found.Status

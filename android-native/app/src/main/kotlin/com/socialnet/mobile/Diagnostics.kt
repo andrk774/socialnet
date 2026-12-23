@@ -35,10 +35,10 @@ internal object Diagnostics {
     private fun crashFile(c: Context) = File(c.noBackupFilesDir, "last-crash.enc")
     private val binding get() = (BuildConfig.APPLICATION_ID + ":diagnostics:v1").toByteArray()
     private fun cipher() = LocalStorageCipher("socialnet_diagnostics_v1")
-    fun enabled(c: Context) = prefs(c).getBoolean("capture", true)
+    fun enabled(c: Context) = prefs(c).getBoolean("capture", false)
     fun enable(c: Context, value: Boolean) {
         prefs(c).edit().putBoolean("capture", value).commit()
-        if (!value) clear(c)
+        if (!value) { AutoDiagnostics.enable(c, false); clear(c) }
     }
     fun clear(c: Context) { crashFile(c).delete(); AutoDiagnostics.clear(c) }
     fun lastCrash(c: Context): String = runCatching {
@@ -48,8 +48,13 @@ internal object Diagnostics {
         String(cipher().decrypt(file.readBytes(), binding))
     }.getOrDefault("")
     fun install(c: Context) {
-        AutoDiagnostics.schedule(c)
-        lastCrash(c) // Expire old reports at startup.
+        // Local crash capture also requires consent. Remove legacy reports
+        // created by the old implicit opt-in before starting any upload worker.
+        if (!enabled(c)) {
+            if (AutoDiagnostics.enabled(c)) AutoDiagnostics.enable(c, false)
+            clear(c)
+        } else lastCrash(c)
+        AutoDiagnostics.install(c)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -125,11 +130,22 @@ internal object Diagnostics {
     BackHandler(onBack=onBack)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Диагностика",style=MaterialTheme.typography.headlineMedium)
+    if (BuildConfig.DEBUG) PerformanceSummary()
         Text("Проверьте подключение и подготовьте отчёт для поддержки.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row { Column(Modifier.weight(1f)) { Text("Сохранять сбои",style=MaterialTheme.typography.titleMedium); Text("Один зашифрованный отчёт Kotlin/Java на устройстве, до 7 дней.",style=MaterialTheme.typography.bodySmall) }
-                Switch(capture,{capture=it;Diagnostics.enable(context,it);report="";consent=false},enabled=!busy) }
-            Row { Column(Modifier.weight(1f)){Text("Отправлять автоматически",style=MaterialTheme.typography.titleMedium);Text("После сбоя и появления сети — в поддержку под вашим аккаунтом, не чаще раза в сутки. Можно отключить.",style=MaterialTheme.typography.bodySmall)};Switch(automatic,{automatic=it;AutoDiagnostics.enable(context,it)},enabled=capture&&!busy) }
+                Switch(capture,{capture=it;Diagnostics.enable(context,it);if(!it)automatic=false;report="";consent=false},enabled=!busy) }
+            if (automatic) {
+                var health by remember { mutableStateOf(AutoDiagnostics.healthEnabled(context)) }
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Text("Стабильность обновлений", style = MaterialTheme.typography.titleMedium)
+                        Text("Передавать версию и канал приложения при запуске и отправке отчёта о сбое. Данные привязаны к аккаунту.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(health, { AutoDiagnostics.enableHealth(context, it); health = AutoDiagnostics.healthEnabled(context) }, enabled = capture && !busy)
+                }
+            }
+            Row { Column(Modifier.weight(1f)){Text("Отправлять автоматически",style=MaterialTheme.typography.titleMedium);Text("Разрешить отправку сведений о сбое в поддержку от моего имени. Не чаще раза в сутки. При выходе из аккаунта разрешение сбрасывается.",style=MaterialTheme.typography.bodySmall)};Switch(automatic,{AutoDiagnostics.enable(context,it);automatic=AutoDiagnostics.enabled(context)},enabled=capture&&!busy) }
             Text("Сохраняются тип ошибки и точки в коде. Текст сообщений об ошибках, переписка, пароли, токены, адреса файлов и история действий не собираются.",style=MaterialTheme.typography.bodySmall)
             TextButton(onClick={Diagnostics.clear(context);report="";consent=false;message="Сохранённый сбой удалён."},enabled=!busy){Text("Удалить сохранённый сбой")}
         } }

@@ -4,20 +4,23 @@ import { me } from "./session.js";
 import { get } from "./api.js";
 import { navigate, usePath } from "./router.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
+import { useNetwork, blocked } from "./network.js";
 import { services as builtinServices } from "./servicecatalog.js";
 import { AndroidLabPanel, androidLabService, useAndroidLab } from "./androidlab.js";
 import { appColor, StoreBrand, StoreCard, StoreFacts, StoreGlyph, StoreIcon, storeKinds } from "./storeparts.js";
 const tabs = [["home", "Для вас"], ["miniapp", "Приложения"], ["game", "Игры"], ["plugin", "Плагины"], ["saved", "Избранное"]];
+const fleetURL = "/static/games/fleet/index.html";
 const serviceUrl = (url) => `/services/${url.slice(1)}`;
 function read(key) { try {
     const a = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(a) ? a.filter((v) => typeof v === "string" && (builtinServices.some(s => s.url === v) || v === androidLabService.url || /^\/mini-apps\/\d+$/.test(v))) : [];
+    return Array.isArray(a) ? a.filter((v) => typeof v === "string" && (builtinServices.some(s => s.url === v) || v === androidLabService.url || v === fleetURL || /^\/mini-apps\/\d+$/.test(v))) : [];
 }
 catch {
     return [];
 } }
 export function ServicesPage({ slug }) {
-    const lab = useAndroidLab(), services = lab.ready ? [androidLabService, ...builtinServices] : builtinServices;
+    const design = useNetwork();
+    const lab = useAndroidLab(), services = (lab.ready ? [androidLabService, ...builtinServices] : builtinServices).filter(s => !blocked(design, s.url));
     const path = usePath(), params = new URLSearchParams(path.split("?")[1] ?? "");
     const tab = tabs.some(([id]) => id === params.get("tab")) ? params.get("tab") : "home";
     const category = params.get("category") ?? "", q = params.get("q") ?? "";
@@ -58,9 +61,11 @@ export function ServicesPage({ slug }) {
     } }
     function favorite(url) { const next = favorites.includes(url) ? favorites.filter(x => x !== url) : [...favorites, url]; setFavorites(next); save("-favorites", next); }
     function visit(url) { const next = [url, ...recent.filter(x => x !== url)].slice(0, 6); setRecent(next); save("-recent", next); }
-    const availableCategories = Array.from(new Set([...(tab === "home" || tab === "saved" || tab === "miniapp" ? services.map(s => s.category) : []), ...(kind ? categories.data?.[kind] ?? [] : Object.values(categories.data ?? {}).flat())]));
+    const availableCategories = Array.from(new Set([...(tab === "game" || tab === "home" ? ["Стратегии", "Головоломки"] : []), ...(tab === "home" || tab === "saved" || tab === "miniapp" ? services.map(s => s.category) : []), ...(kind ? categories.data?.[kind] ?? [] : Object.values(categories.data ?? {}).flat())]));
     const builtins = services.filter(s => (tab === "home" || tab === "miniapp" || tab === "saved" && favorites.includes(s.url)) && (!category || category === s.category) && matches(s.name, s.text, s.category));
     const apps = (current?.items ?? []).filter(a => tab !== "saved" || favorites.includes(`/mini-apps/${a.id}`));
+    const showFleet = (tab === "home" || tab === "game" || tab === "saved" && favorites.includes(fleetURL)) &&
+        (!category || category === "Стратегии") && matches("Ледовый рейд", "Морской бой Battleships Дуэль Сонар Офлайн", "Стратегии");
     const offlineGame = (tab === "home" || tab === "game") && (!category || category === "Головоломки") && matches("Офлайн-игры: Тетрис, Змейка, 2048, Сапёр, Судоку", "Игры без интернета, скачивание и сохранение партий", "Головоломки");
     const serviceCard = (s) => h(StoreCard, { key: s.url, name: s.name, description: s.text, category: s.category, url: serviceUrl(s.url), icon: s.icon, color: s.color, saved: favorites.includes(s.url), onSave: () => favorite(s.url), onVisit: () => visit(s.url), tag: s.url === androidLabService.url ? "Mango · устройство подключено" : "От socialnet" });
     const appCard = (a) => h(StoreCard, { key: a.id, name: a.name, description: a.description, category: a.category, url: `/mini-apps/${a.id}`, icon: a.kind === "game" ? "game" : a.kind === "plugin" ? "plugin" : "apps", color: appColor(a.id), saved: favorites.includes(`/mini-apps/${a.id}`), onSave: () => favorite(`/mini-apps/${a.id}`), tag: storeKinds[a.kind] ?? "Приложение" });
@@ -172,21 +177,22 @@ export function ServicesPage({ slug }) {
                     h("p", null, browsing ? "Полезное, интересное и просто нужное" : tab === "saved" ? "Сохранено на этом устройстве" : "Найдите то, что подходит именно вам")),
                 (q || category) && h("button", { class: "store-text-button", onClick: () => { setDraft(""); filter({ category: "", q: "" }); } }, "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0444\u0438\u043B\u044C\u0442\u0440\u044B")),
             h("div", { class: "store-grid" },
+                showFleet && h(StoreCard, { name: "\u041B\u0435\u0434\u043E\u0432\u044B\u0439 \u0440\u0435\u0439\u0434", description: "\u041C\u043E\u0440\u0441\u043A\u043E\u0439 \u0431\u043E\u0439 \u0441 \u0441\u043E\u043D\u0430\u0440\u043E\u043C \u0438 \u0437\u0430\u043B\u043F\u043E\u043C. \u041F\u0440\u043E\u0442\u0438\u0432 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0430 \u0438\u043B\u0438 \u0432\u0434\u0432\u043E\u0451\u043C \u043D\u0430 \u043E\u0434\u043D\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435.", category: "\u0421\u0442\u0440\u0430\u0442\u0435\u0433\u0438\u0438", url: fleetURL, icon: "game", color: "#126588", saved: favorites.includes(fleetURL), onSave: () => favorite(fleetURL), tag: "\u0418\u0433\u0440\u0430\u0442\u044C \u00B7 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043E\u0444\u043B\u0430\u0439\u043D" }),
                 offlineGame && h("article", { class: "store-card" },
                     h("a", { class: "store-card-link", "data-external": true, href: "/static/games/index.html" },
                         h(StoreIcon, { name: "game", color: "#bda04d" }),
                         h("div", { class: "store-card-copy" },
                             h("h3", null, "\u041E\u0444\u043B\u0430\u0439\u043D-\u0438\u0433\u0440\u044B"),
                             h("span", { class: "store-card-category" }, "\u0413\u043E\u043B\u043E\u0432\u043E\u043B\u043E\u043C\u043A\u0438"),
-                            h("p", null, "\u0422\u0435\u0442\u0440\u0438\u0441, \u0417\u043C\u0435\u0439\u043A\u0430, 2048, \u0421\u0430\u043F\u0451\u0440 \u0438 \u0421\u0443\u0434\u043E\u043A\u0443. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043B\u044E\u0431\u0438\u043C\u044B\u0435 \u0438\u0433\u0440\u044B, \u0447\u0442\u043E\u0431\u044B \u0438\u0433\u0440\u0430\u0442\u044C \u0434\u0430\u0436\u0435 \u0431\u0435\u0437 \u0438\u043D\u0442\u0435\u0440\u043D\u0435\u0442\u0430."),
-                            h("span", { class: "store-card-tag" }, "5 \u0438\u0433\u0440 \u00B7 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u043F\u0430\u0440\u0442\u0438\u0439 \u00B7 \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u043C\u0438")))),
+                            h("p", null, "\u041B\u0435\u0434\u043E\u0432\u044B\u0439 \u0440\u0435\u0439\u0434, \u0422\u0435\u0442\u0440\u0438\u0441, \u0417\u043C\u0435\u0439\u043A\u0430, 2048, \u0421\u0430\u043F\u0451\u0440 \u0438 \u0421\u0443\u0434\u043E\u043A\u0443. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u0438\u0433\u0440\u044B \u0434\u043B\u044F \u0437\u0430\u043F\u0443\u0441\u043A\u0430 \u0431\u0435\u0437 \u0438\u043D\u0442\u0435\u0440\u043D\u0435\u0442\u0430."),
+                            h("span", { class: "store-card-tag" }, "6 \u0438\u0433\u0440 \u00B7 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435 \u043F\u0430\u0440\u0442\u0438\u0439 \u00B7 \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430\u043C\u0438")))),
                 builtins.map(serviceCard),
                 !browsing && apps.map(appCard)),
             !current && h(Loading, null),
             current?.error && h("div", { class: "store-notice" },
                 h(ErrorLine, { error: current.error }),
                 h("button", { class: "store-secondary", onClick: () => setAttempt(x => x + 1) }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430")),
-            current && !current.error && !offlineGame && !builtins.length && !apps.length && h("div", { class: "store-empty" },
+            current && !current.error && !showFleet && !offlineGame && !builtins.length && !apps.length && h("div", { class: "store-empty" },
                 h(StoreGlyph, { name: tab === "saved" ? "bookmark" : "search" }),
                 h("h3", null, tab === "saved" && !q && !category ? "Соберите свою коллекцию" : "Пока ничего не найдено"),
                 h("p", null, tab === "saved" && !q && !category ? "Нажмите на закладку рядом с приложением, чтобы сохранить его здесь." : "Попробуйте другой запрос или выберите другую категорию."),

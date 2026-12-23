@@ -23,6 +23,7 @@ var usernameRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
 var botNameRe = regexp.MustCompile(`(?i)^bot[0-9]+$`)
 
 type registerRequest struct {
+	Source    string `json:"source"`
 	Email     string `json:"email"`
 	Username  string `json:"username"`
 	Password  string `json:"password"`
@@ -91,6 +92,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	edition, ok := s.consentEdition(w, r, req.LegalRevision)
+	if !ok {
+		return
+	}
 	hash, err := auth.HashPassword(req.Password)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -112,25 +117,61 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.recordConsent(r, user.ID); err != nil {
+	if err := s.recordConsent(r, user.ID, edition); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	s.log.Info("user registered", "user_id", user.ID)
 	s.event(r, user.ID, "register")
+	if _, err := s.store.Pool().Exec(r.Context(), `INSERT INTO audience_counts(kind,category) VALUES('registration',$1)
+ ON CONFLICT(day,kind,category) DO UPDATE SET amount=audience_counts.amount+1`, sourceChannel(req.Source)); err != nil {
+		s.log.Warn("registration source unavailable", "err", err)
+	}
 	s.sendVerification(r, user)
 	s.startSession(w, r, user, http.StatusCreated)
 }
 
 // handleLogin: шаг 1. Если включена 2FA, сессия не выдаётся,
 // а возвращается mfa_token для шага 2 (POST /auth/2fa/verify).
+// Keep the browser-only preference across refreshes. No password or account
+// information is stored in this marker. Native clients retain their default.
+func (s *Server) writeLoginCookies(w http.ResponseWriter, r *http.Request, refresh, access string, rotating bool) {
+	const preference = "sn_browser_only"
+	sessionOnly := r.URL.Query().Get("session") == "browser"
+	if rotating {
+		cookie, err := r.Cookie(preference)
+		sessionOnly = err == nil && cookie.Value == "1"
+	} else {
+		// #nosec G124 -- Secure follows the server TLS policy; local HTTP development is supported.
+		marker := &http.Cookie{Name: preference, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: s.cfg.CookieSecure}
+		if sessionOnly {
+			marker.Value, marker.MaxAge = "1", 0
+		}
+		http.SetCookie(w, marker)
+	}
+	refreshTTL, mediaAge := s.cfg.RefreshTTL, int(s.cfg.AccessTTL.Seconds())
+	if sessionOnly {
+		refreshTTL, mediaAge = 0, 0
+	}
+	s.setRefreshCookie(w, refresh, refreshTTL)
+	s.setMediaCookie(w, access, mediaAge)
+}
+
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if !decodeJSON(w, r, &req) {
 		return
 	}
 
-	user, err := s.store.UserByEmail(r.Context(), normalizeEmail(req.Email))
+	// The existing email field is also used by older mobile clients.
+	identifier := strings.TrimSpace(req.Email)
+	var user *store.User
+	var err error
+	if handle := strings.TrimPrefix(identifier, "@"); usernameRe.MatchString(handle) {
+		user, err = s.store.UserByUsername(r.Context(), handle)
+	} else {
+		user, err = s.store.UserByEmail(r.Context(), normalizeEmail(identifier))
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		auth.VerifyDummy(req.Password) // выравниваем время ответа
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
@@ -262,8 +303,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *stor
 		s.finishMobileLogin(w, r, mobile, refresh)
 		return
 	}
-	s.setRefreshCookie(w, refresh, s.cfg.RefreshTTL)
-	s.setMediaCookie(w, access, int(s.cfg.AccessTTL.Seconds()))
+	if _, ok := r.Context().Value(identityContextKey{}).(identitySession); ok {
+		s.event(r, user.ID, "login_oidc")
+	}
+	s.writeLoginCookies(w, r, refresh, access, false)
 	self := toSelf(user)
 	if status == http.StatusSeeOther {
 		s.finishBrowserOIDC(w)
@@ -273,6 +316,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *stor
 }
 
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	s.refreshLogin(w, r, false)
+}
+
+func (s *Server) refreshLogin(w http.ResponseWriter, r *http.Request, mobileExchange bool) {
 	c, err := r.Cookie(s.refreshCookieName())
 	if err != nil || c.Value == "" {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "missing refresh token")
@@ -321,8 +368,10 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	s.setRefreshCookie(w, newToken, s.cfg.RefreshTTL)
-	s.setMediaCookie(w, access, int(s.cfg.AccessTTL.Seconds()))
+	if mobileExchange {
+		s.event(r, userID, "login_mobile")
+	}
+	s.writeLoginCookies(w, r, newToken, access, true)
 	writeJSON(w, http.StatusOK, authResponse{AccessToken: access, TokenType: "Bearer", ExpiresAt: exp})
 }
 

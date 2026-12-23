@@ -48,4 +48,24 @@
     <string name="player_saved_mix">Liked tracks mix</string>
     <string name="player_downloads">Downloads</string>
     <string name="player_saved_tracks">My tracks</string>
+    <string name="player_expand">Expand player</string>
+    <string name="player_actions">Track actions</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_previous">Previous track</string>
+    <string name="player_repeat_one">Repeat track</string>
+    <string name="player_repeat_all">Repeat queue</string>
+    <string name="player_repeat_off">Repeat off</string>
+    <string name="player_animation">Animation</string>
+    <string name="player_download">Download</string>
+    <string name="player_downloaded">Saved</string>
+    <string name="player_playlist">Playlist</string>
+    <string name="player_to_playlist">Add to playlist</string>
+    <string name="player_mix">Mix</string>
+    <string name="player_restore">Restore</string>
+    <string name="player_dislike">Dislike</string>
+    <string name="player_hide_translation">Hide translation</string>
+    <string name="player_translate">Translate lyrics</string>
+    <string name="player_translation_notice">Choosing a language sends the lyrics to the Mango AI provider. Long lyrics are sent in sections.</string>
+    <string name="player_russian">Russian</string>
+    <string name="player_english">English</string>
 </resources>

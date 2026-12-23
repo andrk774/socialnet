@@ -16,6 +16,13 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/admin/audience",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "GET /api/v1/admin/audit",
       "sections": [
         "responses"
@@ -34,6 +41,20 @@
       "sections": [
         "requestBody",
         "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/finance",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/admin/finance/{pid}/sync",
+      "sections": [
+        "requestBody"
       ],
       "api_token_scope": null
     },
@@ -96,6 +117,13 @@
     },
     {
       "operation": "GET /api/v1/admin/system",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/admin/users/{id}/audience",
       "sections": [
         "responses"
       ],
@@ -471,6 +499,27 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/conversations/{id}/channel",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/conversations/{id}/draft",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "PUT /api/v1/conversations/{id}/draft",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "DELETE /api/v1/conversations/{id}/messages/{mid}",
       "sections": [
         "responses"
@@ -787,6 +836,34 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/music/concerts",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/listen",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/listen/{id}",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/listen/{id}/votes",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "GET /api/v1/music/preferences",
       "sections": [
         "responses"
@@ -797,6 +874,20 @@
       "operation": "PUT /api/v1/music/preferences/{id}",
       "sections": [
         "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/music/recognize",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/music/stats",
+      "sections": [
+        "responses"
       ],
       "api_token_scope": null
     },
@@ -1096,9 +1187,58 @@
       "api_token_scope": null
     },
     {
+      "operation": "GET /api/v1/tracks/{tid}/release",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/control",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/lyrics",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/open",
+      "sections": [
+        "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "POST /api/v1/tv/pulse",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "PUT /api/v1/users/me/cover",
       "sections": [
         "requestBody"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/me/login-history",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/me/memories",
+      "sections": [
+        "responses"
       ],
       "api_token_scope": null
     },
@@ -1147,6 +1287,13 @@
     },
     {
       "operation": "GET /api/v1/users/{id}/profile-sections",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
+      "operation": "GET /api/v1/users/{id}/showcase",
       "sections": [
         "responses"
       ],

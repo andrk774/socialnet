@@ -12,7 +12,7 @@ import {SearchHistorySettings, rememberSearch} from "/static/app/searchhistory.j
 const main=document.querySelector("main");
 window.admin=(id,allowed=true)=>{
   setMe({id:1,role:"admin",permissions:allowed?["users.read","private.search.read"]:["users.read"]});
-  history.replaceState(null,"","/admin?tab=users&user="+id);
+  history.replaceState(null,"","/admin?tab=users"+(id?"&user="+id:""));
   render(h(AdminPage,{}),main);
 };
 window.owner=()=>{
@@ -45,6 +45,7 @@ window.owner();</script>`;
       email:"demo@example.test",role:"user",created_at:"2026-10-04T09:15:00Z",balance:0,debt:0,
       recent_security_events:[],subscription:{active:false,auto_renew:false,expires_at:null}
     }});
+    if(p.endsWith("/staff/search/statistics")){assert.equal(u.search,"");return route.fulfill({json:width===320?{suppressed:true,accounts_min:0,searches_min:0}:{suppressed:false,accounts_min:15,searches_min:35}});}
     if(p.endsWith("/reviews"))return route.fulfill({json:{id:"demo",subject_id:2,expires_at:new Date(Date.now()+60000).toISOString()}});
     if(p.endsWith("/search"))return route.fulfill({json:{items:[{query:"Горные маршруты",created_at:new Date().toISOString()}]}});
     return route.fulfill(req.method()==="GET"?{json:{items:[]}}:{status:204});
@@ -62,18 +63,18 @@ window.owner();</script>`;
    await page.locator(".admin-card").waitFor();
    assert.equal(await page.locator("textarea").count(),0);
    await page.evaluate(()=>window.admin(2));
-   const show=page.locator(".admin-card").getByText("Показать историю");
-   assert(await show.isDisabled());
-   assert(!requests.some(r=>r[1].includes("/reviews")));
-   await page.locator("textarea").fill("Проверка обращения 12");
-   await show.click();
-   await page.getByText("Горные маршруты").waitFor();
-   assert.deepEqual(requests.find(r=>r[1].endsWith("/reviews"))[2],{scope:"search",subject_id:2,reason:"Проверка обращения 12"});
+   await page.locator(".admin-card").waitFor();
+   assert.equal(await page.getByText("Показать историю").count(),0);
+   assert.equal(await page.locator("#search-totals").count(),0);
    await page.evaluate(()=>window.admin(3));
-   await show.waitFor();
+   await page.locator(".admin-card").waitFor();
    assert.equal(await page.getByText("Горные маршруты").count(),0);
-   assert(await show.isDisabled());
-   assert(requests.some(r=>r[0]==="DELETE"&&r[1].endsWith("/reviews/demo")));
+   await page.evaluate(()=>window.admin(null));
+   await page.locator("#search-totals").waitFor();
+   if(width===320)await page.getByText(/Недостаточно аккаунтов для обезличенной/).waitFor();
+   else await page.getByText("35+",{exact:true}).waitFor();
+   assert.equal(requests.filter(r=>r[1].endsWith("/staff/search/statistics")).length,1);
+   assert(!requests.some(r=>r[1].includes("/reviews")));
    assert.deepEqual(errors,[]);
    console.log("PASS search history fixture",width);
    await page.close();

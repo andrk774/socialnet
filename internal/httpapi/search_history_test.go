@@ -21,6 +21,14 @@ func TestSearchHistoryConsent(t *testing.T) {
 		t.Fatal("new account should have history enabled")
 	}
 	submit("first search", 204)
+	other.req("POST", endpoint, map[string]any{"query": "second search"}, 204)
+	owner.req("DELETE", endpoint, nil, 204)
+	count(0)
+	if len(items(other.req("GET", endpoint, nil, 200))) != 1 {
+		t.Fatal("clearing history affected another account")
+	}
+	other.req("DELETE", endpoint, nil, 204)
+	submit("can still save", 204)
 	count(1)
 	owner.req("PUT", endpoint, map[string]any{"enabled": false}, 204)
 	if owner.req("GET", p("/users/me"), nil, 200)["search_history_enabled"] != false {
@@ -112,5 +120,56 @@ func TestStaffSearchHistory(t *testing.T) {
 	s.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	if _, ok := staff.req("GET", base+"/search", nil, 500)["items"]; ok {
 		t.Fatal("results released despite failed audit")
+	}
+}
+
+func TestQuickSearch(t *testing.T) {
+	ts := setup(t, 1000)
+	viewer, target := register(t, ts, "quick_viewer"), register(t, ts, "quick_target")
+	check := func(want string) {
+		t.Helper()
+		res := viewer.req("GET", p("/search?type=quick&q=quick_target"), nil, 200)
+		users := res["users"].([]any)
+		if len(users) != 1 || users[0].(map[string]any)["status"] != want || res["communities"] == nil {
+			t.Fatalf("quick results %v", res)
+		}
+	}
+	check("none")
+	viewer.req("POST", p("/users/%d/friend", target.ID), nil, 200)
+	check("request_sent")
+	target.req("POST", p("/users/%d/friend", viewer.ID), nil, 200)
+	check("friends")
+	if len(items(viewer.req("GET", p("/search/history"), nil, 200))) != 0 {
+		t.Fatal("autocomplete stored an unsubmitted query")
+	}
+}
+
+func TestSearchStatistics(t *testing.T) {
+	ts, s, _ := setupFull(t, 1000)
+	boss, other := register(t, ts, "search_stats_admin"), register(t, ts, "search_stats_other")
+	if err := setTestRole(t, s, boss.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/staff/search/statistics"
+	other.req("GET", path, nil, 403)
+	boss.req("GET", path+"?user_id=1", nil, 400)
+	for i := 0; i < 5; i++ {
+		person := register(t, ts, "stats_fixture_"+jsonNumber(int64(i)))
+		person.req("POST", p("/search/history"), map[string]any{"query": "пример"}, 204)
+		if i == 0 {
+			for j := 0; j < 6; j++ {
+				person.req("POST", p("/search/history"), map[string]any{"query": "пример"}, 204)
+			}
+		}
+		out := boss.req("GET", path, nil, 200)
+		if len(out) != 3 {
+			t.Fatalf("extra fields: %v", out)
+		}
+		if i < 4 && (out["suppressed"] != true || out["accounts_min"] != float64(0) || out["searches_min"] != float64(0)) {
+			t.Fatal("small group", out)
+		}
+		if i == 4 && (out["suppressed"] != false || out["accounts_min"] != float64(5) || out["searches_min"] != float64(10)) {
+			t.Fatal("rounded totals", out)
+		}
 	}
 }

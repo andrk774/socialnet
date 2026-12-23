@@ -82,6 +82,9 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
         NotificationPreferences(api) { settings = false }
         return
     }
+    LaunchedEffect(rows, busy, error) {
+        if (!busy && error.isBlank()) UpdatesWidget().update(context, rows.count { !it.optBoolean("read") })
+    }
     val shown = rows.filter {
         when (category) {
             1 -> it.optString("type") in listOf("like", "comment", "reply", "mention")
@@ -111,8 +114,8 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
                 }
             }
         }
-        if (notice.isNotBlank()) Text(notice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        androidx.compose.animation.AnimatedVisibility(visible = notice.isNotBlank()) { Text(notice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         if (busy && !refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(error, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)

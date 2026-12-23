@@ -38,6 +38,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		"database_ok": db, "redis": redis, "heap_bytes": memory.HeapAlloc, "runtime_bytes": memory.Sys,
 		"goroutines": runtime.NumGoroutine(), "websockets": s.hub.Connections(),
 		"requests": total, "errors_5xx": s.m.errors5xx.Load(), "mean_latency_ms": mean,
-		"pool": s.store.PoolStats(), "queues": queues, "backup": backup,
+		"media_disk": mediaDisk(s.cfg.MediaDir),
+		"pool":       s.store.PoolStats(), "queues": queues, "backup": backup,
 	})
 }

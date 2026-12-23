@@ -21,6 +21,10 @@ func TestPersonalStats(t *testing.T) {
 	a.req("GET", p("/users/me/comments?after=-1"), nil, 400)
 	today := time.Now().UTC().Format("2006-01-02")
 	url := p("/users/me/statistics?start=%s&end=%s", today, today)
+	audience := a.req("GET", p("/users/me/statistics/audience?start=%s&end=%s&kind=post", today, today), nil, 200)
+	if len(audience["groups"].([]any)) != 0 {
+		t.Fatal("small audience exposed")
+	}
 	result := items(a.req("GET", url, nil, 200))
 	if len(result) != 1 || result[0].(map[string]any)["likes"] != float64(1) {
 		t.Fatal(result)

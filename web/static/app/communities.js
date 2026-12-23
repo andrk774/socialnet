@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
@@ -82,6 +83,7 @@ export function CommunitiesPage() {
     async function join(c) { if (busy)
         return; setBusy(true); setError(null); try {
         await post(`/communities/${c.id}/join`);
+        celebrate("subscriptions");
         list.reload();
         popular.reload();
     }

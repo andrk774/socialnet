@@ -1,3 +1,5 @@
+import { stampFile, stampLabels } from "./emoji-catalog.js";
+import { animateSocial } from "./socialmotion.js";
 import { AISticker } from "./ai.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -57,7 +59,9 @@ export function CustomStickers({ select }) {
         h(ErrorLine, { error: error }),
         notice && h("p", { class: "chat-feedback", role: "status" }, notice),
         loading ? h("p", { role: "status", class: "muted" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0432\u0430\u0448 \u043D\u0430\u0431\u043E\u0440\u2026") : items.length ? h("div", { class: "sticker-library" }, items.map(x => h("article", { key: x.id },
-            h("button", { type: "button", class: "sticker-pick", disabled: busy, "aria-label": `Выбрать: ${x.title}`, onClick: () => select(x) },
+            h("button", { type: "button", class: "sticker-pick", disabled: busy, onPointerEnter: e => { if (e.pointerType === "mouse")
+                    animateSocial(e.currentTarget.querySelector("img"), "messages"); }, onFocus: e => { if (e.currentTarget.matches(":focus-visible"))
+                    animateSocial(e.currentTarget.querySelector("img"), "messages"); }, "aria-label": `Выбрать: ${x.title}`, onClick: () => select(x) },
                 h("img", { src: x.thumb_url, alt: "" }),
                 h("span", null, x.title)),
             h("button", { type: "button", class: "sticker-remove", disabled: busy, "aria-label": `Удалить стикер ${x.title}`, onClick: async () => { if (!confirm(`Удалить стикер «${x.title}» из вашего набора?`))
@@ -77,6 +81,22 @@ export function CustomStickers({ select }) {
             h("p", null, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0438\u0436\u0435 \u0438 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0435\u0451 \u0432 \u043D\u0430\u0431\u043E\u0440.")),
         h("form", { class: "sticker-create", onSubmit: e => { e.preventDefault(); void create(); } },
             h("h4", null, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u0442\u0438\u043A\u0435\u0440"),
+            h("div", { class: "mango-stamps" }, Object.entries(stampLabels).map(([icon, label]) => h("button", { type: "button", key: icon, disabled: busy, onClick: async () => {
+                    setBusy(true);
+                    try {
+                        choose(await stampFile(icon, label));
+                        setTitle(label);
+                    }
+                    catch (e) {
+                        setError(e);
+                    }
+                    finally {
+                        setBusy(false);
+                    }
+                } },
+                icon,
+                " ",
+                label))),
             h("label", { class: "sticker-upload" },
                 preview ? h("img", { src: preview, alt: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0441\u0442\u0438\u043A\u0435\u0440\u0430" }) : h(Icon, { name: "upload" }),
                 h("strong", null, file ? file.name : "Выбрать картинку"),

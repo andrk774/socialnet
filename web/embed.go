@@ -7,3 +7,8 @@ import "embed"
 
 //go:embed static
 var Static embed.FS
+
+// EntryStyles lists the CSS files already included in the offline shell.
+//
+//go:embed entry.css
+var EntryStyles string

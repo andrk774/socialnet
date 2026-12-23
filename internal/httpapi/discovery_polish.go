@@ -25,7 +25,7 @@ func (s *Server) handleVideoFeed(w http.ResponseWriter, r *http.Request) {
 			err = strconv.ErrSyntax
 		}
 	}
-	if err != nil || (mode != "all" && mode != "subscriptions" && mode != "saved") || utf8.RuneCountInString(q) > 64 || utf8.RuneCountInString(topic) > 64 {
+	if err != nil || (mode != "all" && mode != "subscriptions" && mode != "saved" && mode != "recommended") || utf8.RuneCountInString(q) > 64 || utf8.RuneCountInString(topic) > 64 {
 		writeError(w, 422, "validation", "Некорректные параметры видео")
 		return
 	}
@@ -35,7 +35,14 @@ func (s *Server) handleVideoFeed(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, list(items, p.Limit, postCursor))
+	result := list(items, p.Limit, postCursor)
+	// Ranking changes the order but not the boundary of a chronological page.
+	if mode == "recommended" && result.NextCursor != nil {
+		for _, post := range items {
+			*result.NextCursor = min(*result.NextCursor, post.ID)
+		}
+	}
+	writeJSON(w, 200, result)
 }
 
 func (s *Server) handleSavedVideo(w http.ResponseWriter, r *http.Request) {
@@ -129,4 +136,13 @@ func (s *Server) handleNotificationRemove(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.WriteHeader(204)
+}
+
+func (s *Server) handleFeedDiscovery(w http.ResponseWriter, r *http.Request) {
+	data, err := s.store.FeedDiscovery(r.Context(), userIDFrom(r.Context()))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
 }

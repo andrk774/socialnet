@@ -72,7 +72,7 @@ export function Icon({ name }) {
 export function navIcon(href) {
     if (href.startsWith("/u/"))
         return "profile";
-    return { "/": "feed", "/feeds": "feeds", "/im": "message", "/nearby": "nearby", "/calls": "phone", "/notifications": "bell", "/communities": "people", "/friends": "people", "/hikes": "hike", "/record": "route", "/companions": "people", "/rides": "car", "/articles": "file", "/fundraisers": "heart", "/offline": "offline", "/photos": "photo", "/music": "music", "/videos": "video", "/clips": "clips", "/bookmarks": "bookmark", "/documents": "file", "/scheduled": "clock", "/dating": "heart", "/market": "bag", "/spoken": "music", "/games": "game", "/loyalty": "diamond", "/ads": "ads", "/services": "grid", "/wallet": "wallet", "/plus": "plus", "/settings": "settings", "/search": "search", "/admin": "shield", "/help": "help", "/maps": "map" }[href] ?? "grid";
+    return { "/": "feed", "/feeds": "feeds", "/im": "message", "/nearby": "nearby", "/calls": "phone", "/notifications": "bell", "/communities": "people", "/friends": "people", "/hikes": "hike", "/record": "route", "/companions": "people", "/rides": "car", "/articles": "file", "/fundraisers": "heart", "/offline": "offline", "/photos": "photo", "/music": "music", "/videos": "video", "/clips": "clips", "/bookmarks": "bookmark", "/documents": "file", "/scheduled": "clock", "/dating": "heart", "/market": "bag", "/spoken": "music", "/games": "game", "/learn": "file", "/loyalty": "diamond", "/ads": "ads", "/services": "grid", "/wallet": "wallet", "/plus": "plus", "/settings": "settings", "/search": "search", "/admin": "shield", "/help": "help", "/maps": "map" }[href] ?? "grid";
 }
 export function AccountMenu({ user }) {
     const qrHelp = useRef(null);
@@ -95,6 +95,7 @@ export function AccountMenu({ user }) {
             localStorage.setItem("sn-theme", theme);
         }
         catch { /* storage may be unavailable */ }
+        window.dispatchEvent(new Event("sn-theme-change"));
     }, [theme]);
     useEffect(() => { const sync = () => { try {
         const value = localStorage.getItem("sn-theme");
@@ -147,7 +148,7 @@ export function AccountMenu({ user }) {
                 h("a", { href: "/settings" },
                     h(Icon, { name: "settings" }),
                     "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438"),
-                h("button", { onClick: () => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system") },
+                h("button", { class: "mango-theme", "data-mode": theme, onClick: () => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system") },
                     h(Icon, { name: "theme" }),
                     "\u0422\u0435\u043C\u0430: ",
                     { system: "Системная", light: "Светлая", dark: "Тёмная" }[theme]),

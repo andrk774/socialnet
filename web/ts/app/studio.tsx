@@ -1,10 +1,11 @@
+import { celebrate } from "./socialmotion.js";
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useState,useRef} from "../vendor/preact/hooks.js";
 import {get,post,Post} from "./api.js";
 import {useMe} from "./session.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
 
-type Video={title:string;plays:number;quarter:number;half:number;three:number;finish:number;converted:number};
+type Video={title:string;plays:number;quarter:number;half:number;three:number;finish:number;converted:number;seconds:number[];measured:number};
 type Entry={id:number;title:string;likes:number;comments:number;shares:number;reach:number;trial:boolean;clips?:Video[];product_id?:number;partners?:{name:string;accepted:boolean}[]};
 type Group={id:number;name:string;slug:string};
 type Data={posts:Entry[];invites?:{id:number;title:string;username:string}[];shops?:{id:number;title:string}[];groups?:Group[];nearby?:{id:number;title:string;place:string;starts_at:string}[];local_groups?:Group[]};
@@ -16,30 +17,76 @@ function useAction(done:()=>void){
  async function send(body:object,success="Готово",route="/studio"){
   if(lock.current)return;
   lock.current=true;pending(true);fail(null);say("");
-  try{await post(route,body);done();say(success);}
+  try{await post(route,body);if(route==="/wallet/transfer")celebrate("coins");done();say(success);}
   catch(e){fail(e);}
   finally{lock.current=false;pending(false);}
  }
  return {send,busy,result:<div role="status"><ErrorLine error={error}/>{note}</div>};
 }
 const pct=(n:number,total:number)=>total?Math.round(n*100/total):0;
+export function retentionAdvice(v:Video){
+ if(v.plays<10)return "Для подсказки нужно хотя бы 10 зрителей.";
+ // Compare adjacent windows, to reduce noise from isolated skipped seconds.
+ if(v.measured>=10&&v.seconds.length>=6){
+  const width=Math.min(5,Math.floor(v.seconds.length/3));
+  const mean=(at:number)=>v.seconds.slice(at,at+width).reduce((a,b)=>a+b,0)/width;
+  let drop=0,at=0;
+  for(let i=width;i<=v.seconds.length-width;i++){
+   const change=mean(i-width)-mean(i);
+   if(change>drop){drop=change;at=i}
+  }
+  if(drop/v.measured>=.15)return "На "+(at+1)+"-й секунде доля зрителей в среднем на "+pct(drop,v.measured)+" п. п. ниже, чем за предыдущие "+width+" с. Проверьте этот переход и попробуйте сократить паузу перед ним.";
+ }
+ if(v.quarter/v.plays<.6)return "Первую четверть посмотрели "+pct(v.quarter,v.plays)+"% зрителей. Попробуйте показать результат в начале и сократить вступление.";
+ if(v.finish/v.plays<.4)return "До конца дошли "+pct(v.finish,v.plays)+"% зрителей. Попробуйте более короткий монтаж и сравните долю досмотров.";
+ if(v.converted===0)return "После просмотра пока нет новых подписок. Расскажите в финале, когда выйдет продолжение.";
+ return "Досмотрели "+pct(v.finish,v.plays)+"% зрителей. Сравните с другим клипом той же длины, меняя только первые кадры.";
+}
 function Retention({video:v}:{video:Video}){
+ const [second,pick]=useState(1);
  const series:[string,number][]=[["Начали",v.plays],["25%",v.quarter],["50%",v.half],["75%",v.three],["Досмотрели",v.finish]];
  return <section class="sn-retention"><strong>{v.title}</strong>
  {series.map(([label,n])=><div><span>{label}</span><progress aria-label={label} value={n} max={v.plays||1}/><b>{n} · {pct(n,v.plays)}%</b></div>)}
+ {!!v.measured&&!!v.seconds?.length&&<details class="second-retention">
+ <summary>Удержание по секундам</summary>
+ <p>Зрителей с посекундными данными · {v.measured}. Повторные просмотры за одну секунду учитываются один раз.</p>
+ <div class="second-chart" aria-hidden="true">{v.seconds.map((n,i)=><span key={i} title={`${i+1} с · ${n}`} class={i===second-1?"picked":""} style={{height:`${Math.max(2,pct(n,v.measured))}%`}} onPointerMove={()=>pick(i+1)} onClick={()=>pick(i+1)}/>)}</div>
+ <input aria-label="Секунда клипа" type="range" min="1" max={v.seconds.length} value={second} onInput={e=>pick(+e.currentTarget.value)}/>
+ <output>{second} с · {v.seconds[second-1]} зр. · {pct(v.seconds[second-1],v.measured)}%</output>
+ </details>}
+ <p><strong>Подсказка автору</strong> · {retentionAdvice(v)}</p>
  <small>Подписались за сутки после просмотра · {v.converted}</small></section>;
 }
+function TrialComparison({rows}:{rows:Entry[]}){
+ const trials=rows.filter(x=>x.trial),published=rows.filter(x=>!x.trial&&x.clips?.length);
+ if(!trials.length)return null;
+ const rate=(items:Entry[])=>{
+  const views=items.reduce((s,r)=>s+r.reach,0);
+  const events=items.reduce((s,r)=>s+r.likes+r.comments+r.shares,0);
+  return views? (100*events/views).toLocaleString("ru",{maximumFractionDigits:1}):"—";
+ };
+ return <section class="sn-trial-comparison"><h2>Как идут пробные показы</h2>
+  <p>Реакции, комментарии и пересылки на 100 просмотров. Сравнение по загруженным публикациям без поправки на возраст клипа.</p>
+  <p>У опубликованных клипов · {rate(published)} (записей {published.length})</p>
+  {trials.map(t=><article key={t.id}><a href={"/p/"+t.id}>{t.title||"Клип №"+t.id}</a>
+   <strong>{rate([t])}</strong><span>{t.reach} просм.</span></article>)}
+  <small>Проба длится до 24 часов. Затем клип появится в основной ленте. Открыть его раньше можно в карточке ниже.</small>
+ </section>
+}
+
 export function Studio(){
+ const creator=useMe();
  const [cid,group]=useState(0),[area,search]=useState("");
  const data=useLoad(()=>get<Data>("/studio?area="+encodeURIComponent(area)+(cid?"&community="+cid:"")),[cid,area]);
  const {busy,result,send}=useAction(data.reload);
  const d=data.data,rows=d?.posts??[];
  const sum=(field:"reach"|"likes"|"comments"|"shares")=>rows.reduce((total,row)=>total+row[field],0);
  return <div class="sn-studio">
- <section><header><h1>Аудитория и публикации</h1><a href="/studio">Кабинет автора</a><a href="/statistics">По датам</a></header>
+ <section><header><h1>Аудитория и публикации</h1><a href="/studio">Кабинет автора</a><a href="/statistics">По датам</a>{creator&&<a href={"/digital?author="+creator.id}>Товары и платные подписки</a>}</header>
  <label>Публикации<select value={cid} onChange={e=>group(+e.currentTarget.value)}><option value="0">Личные записи</option>{d?.groups?.map(g=><option value={g.id}>{g.name}</option>)}</select></label>
  <div class="sn-summary">{(["reach","likes","comments","shares"] as const).map((k,i)=><div><b>{sum(k).toLocaleString("ru")}</b>{["Просмотры","Реакции","Комментарии","Пересылки"][i]}</div>)}</div>
  <small>Последние 100 записей. Просмотры считаются по уникальным зрителям каждой записи. Удержание клипов за 30 дней. Досмотром считается воспроизведение от 95% ролика.</small></section>
+ <TrialComparison rows={rows}/>
  <ErrorLine error={data.error}/>{result}{!d&&!data.error&&<Loading/>}
  {!!d?.invites?.length&&<section><h2>Приглашения в соавторы</h2>{d.invites.map(x=><article>
  <a href={"/p/"+x.id}>@{x.username} · {x.title||"Публикация"}</a><p>После согласия запись появится в вашем профиле и ленте подписчиков.</p>

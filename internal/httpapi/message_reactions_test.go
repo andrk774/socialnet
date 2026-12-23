@@ -26,6 +26,22 @@ func TestMessageReactions(t *testing.T) {
 	if len(gotExtra) != 1 || gotExtra[0].(map[string]any)["emoji"] != "💩" {
 		t.Fatal("additional quick reaction did not replace previous reaction")
 	}
+	available := a.req("GET", list, nil, 200)["palette"].([]any)
+	if len(available) != 72 {
+		t.Fatalf("unexpected palette: %v", available)
+	}
+	seen := map[string]bool{}
+	for _, item := range available {
+		value := item.(string)
+		if value == "" || seen[value] {
+			t.Fatal("invalid palette")
+		}
+		seen[value] = true
+		b.req("PUT", path, emoji(value), 204)
+	}
+	for _, val := range []string{"", "💩🔥", "👍 ", "💥"} {
+		b.req("PUT", path, emoji(val), 400)
+	}
 	b.req("PUT", path, emoji("🔥"), 204)
 	a.req("PUT", path, emoji("🔥"), 204)
 	items := func() []any { return a.req("GET", list, nil, 200)["items"].([]any) }

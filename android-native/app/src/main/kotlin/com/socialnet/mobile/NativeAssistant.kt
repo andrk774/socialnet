@@ -23,7 +23,7 @@ import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativeAssistant(api: SocialnetApi, newDialogRequest: Boolean = false, onNewDialogHandled: () -> Unit = {}, onCanStartNewDialog: (Boolean) -> Unit = {}) {
+fun NativeAssistant(api: SocialnetApi, ownerId: Long = 0, newDialogRequest: Boolean = false, onNewDialogHandled: () -> Unit = {}, onCanStartNewDialog: (Boolean) -> Unit = {}) {
     var ready by remember(api) { mutableStateOf<Boolean?>(null) }
     var attempt by remember(api) { mutableIntStateOf(0) }
     var draft by remember(api) { mutableStateOf("") }
@@ -35,6 +35,13 @@ fun NativeAssistant(api: SocialnetApi, newDialogRequest: Boolean = false, onNewD
     var healthQuestion by remember(api) { mutableStateOf<AssistantHealthQuestion?>(null) }
     var selectedTask by remember { mutableStateOf("") }
     var privacyOpen by remember { mutableStateOf(false) }
+    var commands by remember(ownerId) { mutableStateOf(false) }
+    fun propose(text: String) {
+        if (draft.isBlank() || draft == text) { draft = text; selectedTask = "" }
+        else replacement = text
+    }
+    if (commands && ownerId > 0) AssistantCommands(ownerId, onClose = { commands = false },
+        onDraft = if (ready == true && !busy) ::propose else null)
     val androidContext = LocalContext.current
     val health = remember(androidContext) { HealthConnectAccess(androidContext) }
     val turns = remember(api) { mutableStateListOf<AssistantTurn>() }
@@ -105,12 +112,15 @@ fun NativeAssistant(api: SocialnetApi, newDialogRequest: Boolean = false, onNewD
         dismissButton = { TextButton(onClick = { clear = false }) { Text("Отмена") } })
     replacement?.let { prompt ->
         AlertDialog(onDismissRequest = { replacement = null }, title = { Text("Заменить черновик?") },
-            text = { Text("В поле уже есть текст. Заменить его выбранным примером запроса?") },
+            text = { Text("В поле уже есть текст. Заменить его новым текстом?") },
             confirmButton = { TextButton(onClick = { draft = prompt; selectedTask = assistantSuggestions.firstOrNull { it.second == prompt }?.first.orEmpty(); replacement = null }) { Text("Заменить") } },
             dismissButton = { TextButton(onClick = { replacement = null }) { Text("Оставить мой текст") } })
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (ownerId > 0 && !keyboardVisible) {
+            AssistantTools(api, ownerId, enabled = ready == true && !busy, open = { commands = true }, onDraft = ::propose)
+        }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         if (ready != true) {
             if (ready == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -144,6 +154,7 @@ fun NativeAssistant(api: SocialnetApi, newDialogRequest: Boolean = false, onNewD
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (turn.role == "user") "Вы" else "SocialNet AI", style = MaterialTheme.typography.labelLarge)
                             SelectionContainer { Text(turn.content) }
+                            if (turn.role == "assistant" && !turn.sensitive) AssistantAnswerTools(turn.content)
                         }
                     }
                 }

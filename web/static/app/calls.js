@@ -1,10 +1,12 @@
+import { Icon } from "./shellparts.js";
+import { CallPicker } from "./callpicker.js";
 import { CallRoomsCard } from "./conference.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { api, get, post, fullName } from "./api.js";
 import { me } from "./session.js";
 import { on } from "./realtime.js";
-import { Avatar, ErrorLine, Loading, Time, useLoad } from "./ui.js";
+import { Avatar, ErrorLine, ErrorNotice, Loading, Time, useLoad } from "./ui.js";
 // Only these deliberately written messages bypass the generic network fallback.
 class CallError extends Error {
 }
@@ -29,13 +31,55 @@ function StreamAudio({ stream }) {
         h("audio", { ref: ref, autoPlay: true, "aria-hidden": "true" }),
         blocked && h("button", { class: "ghost", onClick: () => { void ref.current?.play().then(() => setBlocked(false)).catch(() => setBlocked(true)); } }, "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0437\u0432\u0443\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430"));
 }
-async function gather(pc) {
-    if (pc.iceGatheringState === "complete")
+// Personal calls exchange a single SDP, without trickle ICE. Wait for complete
+// gathering where possible, but a slow ICE server must not discard usable routes.
+export async function gather(pc) {
+    const candidates = () => pc.localDescription?.sdp.match(/^a=candidate:.+ typ (?:host|relay|srflx|prflx)\b.*$/gm) ?? [];
+    const ready = () => {
+        if (pc.signalingState === "closed" || pc.connectionState === "closed")
+            throw new CallError("Вызов отменён.");
+        if (!candidates().length)
+            throw new CallError("Не удалось найти путь для звонка. Проверьте подключение к интернету и повторите вызов.");
+    };
+    if (pc.iceGatheringState === "complete") {
+        ready();
         return;
-    await new Promise((resolve, reject) => { const done = () => { clearTimeout(timer); pc.removeEventListener("icegatheringstatechange", change); }; const change = () => { if (pc.iceGatheringState === "complete") {
-        done();
-        resolve();
-    } }; const timer = setTimeout(() => { done(); reject(new CallError("Не удалось подготовить соединение. Проверьте сеть и TURN-сервер.")); }, 15000); pc.addEventListener("icegatheringstatechange", change); change(); });
+    }
+    await new Promise((resolve, reject) => {
+        let grace;
+        const done = () => {
+            clearTimeout(deadline);
+            clearTimeout(grace);
+            pc.removeEventListener("icegatheringstatechange", change);
+            pc.removeEventListener("icecandidate", candidate);
+            pc.removeEventListener("signalingstatechange", change);
+            try {
+                ready();
+                resolve();
+            }
+            catch (e) {
+                reject(e);
+            }
+        };
+        const change = () => {
+            if (pc.iceGatheringState === "complete" || pc.signalingState === "closed") {
+                done();
+                return;
+            }
+            // Once a relay is available allow other media sections to catch up.
+            if (grace === undefined && candidates().some(c => c.includes(" typ relay")))
+                grace = window.setTimeout(done, 1200);
+        };
+        const candidate = (event) => { if (event.candidate === null)
+            done();
+        else
+            change(); };
+        const deadline = window.setTimeout(done, 15000);
+        pc.addEventListener("icegatheringstatechange", change);
+        pc.addEventListener("icecandidate", candidate);
+        pc.addEventListener("signalingstatechange", change);
+        change();
+    });
 }
 export function CallManager() {
     const [call, setCall] = useState(null), [local, setLocal] = useState(null), [remote, setRemote] = useState(null);
@@ -264,7 +308,7 @@ export function CallManager() {
                 h(Avatar, { user: call.peer, size: 96 })),
             h("h2", null, call ? fullName(call.peer) : busy ? "Подготовка звонка" : "Звонок завершён"),
             h("p", { role: "status" }, busy ? "Подготовка микрофона и соединения…" : incoming ? "Входящий " + (call?.video ? "видеозвонок" : "аудиозвонок") : connection === "connected" ? "Соединение установлено" : connection === "disconnected" ? "Восстанавливаем соединение…" : call?.status === "active" ? "Соединяем…" : call ? "Ожидание ответа…" : "Микрофон и камера выключены"),
-            error instanceof CallError ? h("p", { class: "error", role: "alert" }, error.message) : h(ErrorLine, { error: error }),
+            error instanceof CallError ? h(ErrorNotice, { message: error.message }) : h(ErrorLine, { error: error }),
             signalError && h("p", { class: "call-network-notice", role: "status" }, "\u041D\u0435 \u0443\u0434\u0430\u0451\u0442\u0441\u044F \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0441\u0442\u0430\u0442\u0443\u0441 \u0437\u0432\u043E\u043D\u043A\u0430. \u041F\u043E\u0432\u0442\u043E\u0440\u044F\u0435\u043C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043A \u0441\u0435\u0440\u0432\u0435\u0440\u0443\u2026"),
             call?.video && !incoming ? h("div", { class: "call-streams" },
                 h(StreamVideo, { stream: remote }),
@@ -278,12 +322,8 @@ export function CallManager() {
 }
 export function CallsPage() {
     const history = useLoad(() => get("/calls"), []), config = useLoad(() => get("/calls/config"), []);
-    const [filter, setFilter] = useState("all"), [q, setQ] = useState(""), [people, setPeople] = useState([]), [error, setError] = useState(null), [loading, setLoading] = useState(false);
+    const [filter, setFilter] = useState("all"), [error, setError] = useState(null), [loading, setLoading] = useState(false);
     useEffect(() => { const fn = () => history.reload(); window.addEventListener("calls-changed", fn); const off = on("call", fn); return () => { window.removeEventListener("calls-changed", fn); off(); }; }, []);
-    useEffect(() => { let active = true; setPeople([]); if (q.trim().length < 2)
-        return; const timer = setTimeout(() => get(`/search?type=users&q=${encodeURIComponent(q.trim())}`).then(r => { if (active)
-        setPeople(r.items.filter(u => u.id !== me()?.id)); }, e => { if (active)
-        setError(e); }), 300); return () => { active = false; clearTimeout(timer); }; }, [q]);
     async function more() { if (!history.data?.next_cursor || loading)
         return; setLoading(true); try {
         const page = await get(`/calls?before=${history.data.next_cursor}`);
@@ -296,19 +336,15 @@ export function CallsPage() {
         setLoading(false);
     } }
     return h("section", { class: "calls-page" },
-        h(CallRoomsCard, null),
         h("header", { class: "library-panel" },
-            h("h1", null, "\u0417\u0432\u043E\u043D\u043A\u0438"),
-            h("p", null, "\u041B\u0438\u0447\u043D\u044B\u0435 \u0430\u0443\u0434\u0438\u043E- \u0438 \u0432\u0438\u0434\u0435\u043E\u0437\u0432\u043E\u043D\u043A\u0438 \u0432 socialnet"),
-            h("label", null,
-                "\u041A\u043E\u043C\u0443 \u043F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C?",
-                h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430", placeholder: "\u0418\u043C\u044F \u0438\u043B\u0438 username, \u043E\u0442 2 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432", maxLength: 64, value: q, onInput: e => setQ(e.currentTarget.value) })),
-            people.map(u => h("div", { class: "call-history-row" },
-                h(Avatar, { user: u }),
-                h("a", { href: `/u/${u.username}` }, fullName(u)),
-                h("button", { class: "ghost", onClick: () => startCall(u) }, "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C"),
-                h("button", { class: "ghost", onClick: () => startCall(u, true) }, "\u0412\u0438\u0434\u0435\u043E"))),
+            h("div", { class: "hub-heading" },
+                h("div", null,
+                    h("h1", null, "\u0417\u0432\u043E\u043D\u043A\u0438"),
+                    h("p", { class: "muted" }, "\u041B\u0438\u0447\u043D\u044B\u0435 \u0430\u0443\u0434\u0438\u043E- \u0438 \u0432\u0438\u0434\u0435\u043E\u0437\u0432\u043E\u043D\u043A\u0438 \u0432 socialnet")),
+                h(Icon, { name: "phone" })),
+            h(CallPicker, { key: me().id, owner: me().id, call: startCall }),
             config.data && !config.data.relay_configured && h("p", { class: "muted" }, "TURN-\u0441\u0435\u0440\u0432\u0435\u0440 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D. \u0421\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u043C\u0435\u0436\u0434\u0443 \u0440\u0430\u0437\u043D\u044B\u043C\u0438 \u0441\u0435\u0442\u044F\u043C\u0438 \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E.")),
+        h(CallRoomsCard, null),
         h("div", { class: "library-panel" },
             h("div", { class: "stats-toolbar" },
                 h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u0437\u0432\u043E\u043D\u043A\u043E\u0432"),

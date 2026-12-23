@@ -52,15 +52,23 @@ data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<St
 data class Pending(val id:String,val text:String,val status:String,val error:String="")
 class MobileModel(app:Application):AndroidViewModel(app){
  private val sync=MobileSync.get(app)
- val api=sync.api
- val stickers=NativeStickerState(viewModelScope,api)
+ val api get()=sync.api
+ internal var savedAccounts by mutableStateOf(listOf<SavedAccount>())
+  private set
+ var stickers=NativeStickerState(viewModelScope,api);private set
  private var composerSticker by mutableStateOf<NativeSticker?>(null)
  var sticker:NativeSticker?
   get()=composerSticker
   set(value){composerSticker=value;saveComposer()}
- val realtime=RealtimeClient(api)
+ var realtime=RealtimeClient(api);private set
+ internal var calls=CallController(app,api,viewModelScope);private set
+ internal var newConversation by mutableStateOf<NewConversation?>(null)
+ private fun resetCommunication(){calls.reset();newConversation=null;pending=emptyList();restoreComposer();clearSelection()}
+ override fun onCleared(){resetCommunication();super.onCleared()}
  suspend fun watchOutbox(){sync.watchOutbox{while(busy||syncing)delay(100);if(ready)syncOnce()}}
- suspend fun watchRealtime(){realtime.run{while(busy||syncing)delay(100);syncOnce()}}
+ suspend fun watchRealtime(visible:()->Boolean){realtime.run(onCall=calls::changed){
+  if(visible()){while(busy||syncing)delay(100);if(visible())syncOnce()}
+ }}
  internal var attachments by mutableStateOf<List<DraftAttachment>>(emptyList());private set
  var savingDraft by mutableStateOf(false);private set
  var draftError by mutableStateOf("");private set
@@ -156,16 +164,38 @@ class MobileModel(app:Application):AndroidViewModel(app){
  var focusedMessage by mutableStateOf<Long?>(null);private set
  fun jumpToMessage(message:JSONObject)=run{
   val id=message.getLong("conversation_id");val anchor=message.getLong("id")
+  val previous=selected?.id
   val page=api.request("/conversations/$id/messages?around=$anchor",allowOffline=false)
-  clearSelection()
+  val fresh=chatPageLines(page,draftOwner,id)
   draftJob?.join()
-  if(selected?.id!=id){selected=chats.find{it.id==id}?:Chat(id,message.optString("conversation_title").ifBlank{"Беседа"},"",0,kind=message.optString("conversation_kind"),peerId=message.optLong("peer_id"));restoreComposer(sync.cached().optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject())}
-  chatPanel="";viewingHistory=true;historyExtended=true;messageCursor=page.pageCursor();lines=emptyList();applyMessages(page);focusedMessage=anchor;loadPending()
+  val state=sync.cached()
+  if(!ready||selected?.id!=previous)return@run
+  clearSelection()
+  if(previous!=id){
+   selected=chats.find{it.id==id}?:Chat(id,message.optString("conversation_title").ifBlank{"Беседа"},"",0,kind=message.optString("conversation_kind"),peerId=message.optLong("peer_id"))
+   restoreComposer(state.optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject())
+   draftError=""
+  }
+  pending=pendingForChat(state,draftOwner,id)
+  chatPanel="";viewingHistory=true;historyExtended=true;messageCursor=page.pageCursor()
+  lines=mergeChatLines(emptyList(),fresh);focusedMessage=anchor
  }
- fun latestMessages()=run{viewingHistory=false;focusedMessage=null;historyExtended=false;lines=emptyList();loadMessages()}
+ fun latestMessages()=run{
+  val id=selected?.id?:return@run
+  // Keep the search result visible if loading, parsing or caching the latest window fails.
+  val page=refreshChatWindow(api,id,null)
+  val fresh=chatPageLines(page,draftOwner,id)
+  sync.cache("messages-"+id,page)
+  if(selected?.id!=id || !ready)return@run
+  viewingHistory=false;focusedMessage=null;historyExtended=false;messageCursor=page.pageCursor()
+  applyMessages(fresh,latest=true,complete=true)
+ }
  fun olderMessages()=run{val id=selected?.id?:return@run;val cursor=messageCursor?:return@run
   val page=api.request("/conversations/$id/messages?limit=50&before=$cursor")
-  if(selected?.id==id){historyExtended=true;messageCursor=page.pageCursor();applyMessages(page)}
+  if(selected?.id==id){
+   val fresh=chatPageLines(page,draftOwner,id)
+   historyExtended=true;messageCursor=page.pageCursor();applyMessages(fresh)
+  }
  }
  fun olderChats()=run{val cursor=chatCursor?:return@run;val page=api.request("/conversations?limit=50&before=$cursor");val old=chats;applyChats(page);chats=(old+chats).associateBy{it.id}.values.toList();chatHistoryExtended=true;chatCursor=page.pageCursor()}
  fun pinMessage(line:Line)=run{
@@ -200,27 +230,30 @@ class MobileModel(app:Application):AndroidViewModel(app){
   android.widget.Toast.makeText(getApplication<Application>(),getApplication<Application>().getString(R.string.chat_queued,batch.size),android.widget.Toast.LENGTH_SHORT).show()
  }
 
- init { run {val cached=sync.cached();if(api.hasSession()&&cached.has("user")){
+ init { run {savedAccounts=sync.accounts();val cached=sync.cached();if(api.hasSession()&&cached.has("user")){
   val user=cached.getJSONObject("user");draftOwner=user.getLong("id");name=user.optString("first_name");ready=true;applyChats(cached.optJSONObject("chats")?:JSONObject());sync.schedule()
  }else if(api.hasSession()){identify();loadChats()} } }
  private fun run(block:suspend ()->Unit){if(busy)return;busy=true;error="";viewModelScope.launch{
   try{block()}catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;error=mobileOperationError(e)
-   if(e is ApiFailure && e.status==401){ready=false;chats=emptyList();lines=emptyList();selected=null}
+   if(e is ApiFailure && e.status==401){resetCommunication();ready=false;chats=emptyList();lines=emptyList();selected=null}
   }finally{busy=false}
  }}
- private suspend fun identify(){val u=api.request("/users/me",allowOffline=false);if(draftOwner!=u.getLong("id")){chats=emptyList();chatCursor=null;chatHistoryExtended=false};name=u.optString("first_name")+" "+u.optString("last_name");ready=true;sync.activate(u);draftOwner=u.getLong("id");sync.schedule()}
+ private suspend fun identify(){val u=api.request("/users/me",allowOffline=false);if(draftOwner!=u.getLong("id")){chats=emptyList();chatCursor=null;chatHistoryExtended=false};name=u.optString("first_name")+" "+u.optString("last_name");sync.activate(u);savedAccounts=sync.accounts();draftOwner=u.getLong("id");ready=true;sync.schedule()}
  private fun applyChats(data:JSONObject){val a=data.optJSONArray("items")?:JSONArray();chats=(0 until a.length()).map{i->
- val c=a.getJSONObject(i);val peer=c.optJSONObject("peer");Chat(c.getLong("id"),c.optString("title").ifBlank{peer?.let{it.optString("first_name")+" "+it.optString("last_name")}?:"Беседа"},c.optJSONObject("last_message")?.optString("body").orEmpty(),c.optInt("unread"),peer?.optString("avatar_url").orEmpty(),peer?.optString("username").orEmpty(),c.optString("kind"),c.optJSONObject("last_message")?.optString("created_at").orEmpty(),peer?.optLong("id")?:0,c.optLong("first_unread_id"),c.optJSONObject("last_message")?.optLong("id")?:0)}}
+ val c=a.getJSONObject(i);val peer=c.optJSONObject("peer");Chat(c.getLong("id"),c.optString("title").ifBlank{peer?.let{it.optString("first_name")+" "+it.optString("last_name")}?:"Беседа"},chatPreview(c.optJSONObject("last_message")),c.optInt("unread"),peer?.optString("avatar_url").orEmpty(),peer?.optString("username").orEmpty(),c.optString("kind"),c.optJSONObject("last_message")?.optString("created_at").orEmpty(),peer?.optLong("id")?:0,c.optLong("first_unread_id"),c.optJSONObject("last_message")?.optLong("id")?:0)}}
  private suspend fun loadChats(){val data=api.request("/conversations?limit=50",allowOffline=false);sync.cache("chats",data);val old=chats;applyChats(data);if(!chatHistoryExtended)chatCursor=data.pageCursor();if(data.pageCursor()!=null)chats=(chats+old.filter{it.id !in chats.map{c->c.id}}).distinctBy{it.id}}
  suspend fun syncOnce(){if(!ready||busy||syncing)return;syncing=true
  try{sync.flush();loadChats();if(selected!=null){loadMessages();reactionRevision++};error="";syncProblem=""}catch(e:Exception){
   if(e is kotlinx.coroutines.CancellationException)throw e
   syncProblem=if(e is java.io.InterruptedIOException)getApplication<Application>().getString(R.string.chat_sync_timeout) else mobileOperationError(e)
   if(e is ApiFailure&&e.status==401&&!api.hasSession()){
-   ready=false;chats=emptyList();lines=emptyList();selected=null
+   resetCommunication();ready=false;chats=emptyList();lines=emptyList();selected=null
   }
  }finally{try{loadPending()}finally{syncing=false}}}
- private suspend fun loadPending(){val q=sync.cached().optJSONArray("queue")?:JSONArray();pending=(0 until q.length()).map{q.getJSONObject(it)}.filter{it.optLong("conversation")==selected?.id}.map{Pending(it.getString("id"),it.optString("body").ifBlank{it.optString("name","Вложение")},it.optString("status"),it.optString("error"))}}
+ private suspend fun loadPending(){
+  val state=sync.cached()
+  pending=pendingForChat(state,draftOwner,selected?.id)
+ }
  fun retry(id:String)=run{sync.retry(id);loadPending()}
  fun cancelMfa(){if(!busy){challenge="";error=""}}
  fun login(email:String,password:String)=run{challenge=api.login(email,password);if(challenge.isEmpty()){identify();loadChats()}}
@@ -231,16 +264,56 @@ class MobileModel(app:Application):AndroidViewModel(app){
  fun clearAuthMessage(){error="";authNotice=""}
  fun verify(code:String)=run{api.verify(challenge,code);challenge="";identify();loadChats()}
  fun refresh(){viewModelScope.launch{syncOnce()}}
- fun open(chat:Chat)=run{draftJob?.join();clearSelection();selected=chat;chatPanel="";viewingHistory=false;focusedMessage=null;historyExtended=false;messageCursor=null;lines=emptyList();val state=sync.cached();restoreComposer(state.optJSONObject("drafts")?.optJSONObject(chat.id.toString())?:JSONObject());val cached=state.optJSONObject("messages-"+chat.id);if(cached!=null)applyMessages(cached);loadPending();loadMessages()}
- fun back(){clearSelection();selected=null;restoreComposer();lines=emptyList()}
- private suspend fun applyMessages(data:JSONObject,latest:Boolean=false){
-  val owner=sync.cached().optJSONObject("user")?.optLong("id")?:0
-  val fresh=data.objectItems().map{parseChatLine(it,owner)}
-  lines=if(latest)reconcileChatLines(lines,fresh,data.pageCursor()==null)else mergeChatLines(lines,fresh)
+ internal fun createConversation(form:NewConversation)=run{
+  if(form!==newConversation||!ready||draftOwner!=form.owner||!form.valid(chats))return@run
+  form.error=""
+  val chat=try{form.submit(api,chats)}
+  catch(e:kotlinx.coroutines.CancellationException){throw e}
+  catch(e:Exception){
+   if(e is ApiFailure&&e.status==401)throw e
+   form.error=if(e is ApiFailure&&e.status==403)"Проверьте настройки приватности выбранных участников" else mobileOperationError(e)
+   return@run
+  }
+  if(!ready||draftOwner!=form.owner)return@run
+  newConversation=null
+  chats=listOf(chat)+chats.filterNot{it.id==chat.id}
+  openConversation(chat)
+ }
+ fun open(chat:Chat)=run{openConversation(chat)}
+ private suspend fun openConversation(chat:Chat){
+  draftJob?.join()
+  clearSelection()
+  selected=chat;chatPanel="";viewingHistory=false;focusedMessage=null;historyExtended=false;messageCursor=null
+  lines=emptyList();pending=emptyList();restoreComposer();draftError=""
+  val state=sync.cached()
+  if(selected?.id!=chat.id||!ready)return
+  restoreComposer(state.optJSONObject("drafts")?.optJSONObject(chat.id.toString())?:JSONObject())
+  pending=pendingForChat(state,draftOwner,chat.id)
+  state.optJSONObject("messages-"+chat.id)?.let{cached->
+   val fresh=runCatching{chatPageLines(cached,draftOwner,chat.id)}.getOrNull()
+   if(fresh!=null){messageCursor=cached.pageCursor();applyMessages(fresh)}
+  }
+  loadMessages()
+ }
+ fun back(){
+  clearSelection();selected=null;restoreComposer();lines=emptyList();pending=emptyList()
+  messageCursor=null;focusedMessage=null;viewingHistory=false;chatPanel=""
+ }
+ private fun applyMessages(fresh:List<Line>,latest:Boolean=false,complete:Boolean=false){
+  lines=if(latest)reconcileChatLines(lines,fresh,complete)else mergeChatLines(lines,fresh)
   selectedIds=selectedIds.intersect(lines.filterNot{it.deleted}.map{it.id}.toSet())
   if(reply!=null && fresh.any{it.id==reply?.id && it.deleted})reply=null
  }
- private suspend fun loadMessages(){if(viewingHistory)return;val id=selected?.id?:return;val data=refreshChatWindow(api,id,lines.maxOfOrNull{it.id});sync.cache("messages-"+id,data);if(selected?.id==id&&!viewingHistory){if(!historyExtended)messageCursor=data.pageCursor();applyMessages(data,latest=true)}}
+ private suspend fun loadMessages(){
+  if(viewingHistory)return
+  val id=selected?.id?:return
+  val data=refreshChatWindow(api,id,lines.maxOfOrNull{it.id})
+  val fresh=chatPageLines(data,draftOwner,id)
+  sync.cache("messages-"+id,data)
+  if(selected?.id!=id || viewingHistory || !ready)return
+  if(!historyExtended)messageCursor=data.pageCursor()
+  applyMessages(fresh,latest=true,complete=data.pageCursor()==null)
+ }
  internal val recordingOwner:Long get()=draftOwner
  suspend fun sendRecordedNote(owner:Long,conversation:Long,uri:Uri){
   check(ready&&owner>0&&owner==draftOwner&&selected?.id==conversation){"Беседа или аккаунт изменились"}
@@ -267,10 +340,56 @@ class MobileModel(app:Application):AndroidViewModel(app){
   val intent=android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri,android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())?:"application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
   app.startActivity(intent)
  }
- fun logout()=run{draftJob?.join();draftOwner=0;chatCursor=null;chatHistoryExtended=false;syncProblem="";stickers.clear();restoreComposer();MusicSession.get(getApplication()).logout();try{sync.logout()}finally{android.webkit.CookieManager.getInstance().removeAllCookies(null);android.webkit.CookieManager.getInstance().flush();android.webkit.WebStorage.getInstance().deleteAllData();ready=false;name="";chats=emptyList();lines=emptyList();pending=emptyList();selected=null;challenge=""}}
+ internal var switchingAccount by mutableStateOf(false)
+  private set
+ internal fun changeAccount(target: Long?) = run {
+  if (syncing || (target == null && !ready)) return@run
+  draftJob?.join()
+  val app = getApplication<Application>()
+  resetCommunication()
+  AutoDiagnostics.enable(app, false)
+  AutoDiagnostics.owner(app, "")
+  MusicSession.get(app).logout(preserveResume = true)
+  val previousReady = ready
+  switchingAccount = true
+  ready = false
+  try { sync.switchAccount(target) }
+  catch (e: Exception) { ready = previousReady; throw e }
+  finally { switchingAccount = false }
+  draftOwner = 0
+  chatCursor = null
+  chatHistoryExtended = false
+  syncProblem = ""
+  stickers.clear()
+  stickers = NativeStickerState(viewModelScope, api)
+  realtime = RealtimeClient(api)
+  calls = CallController(app, api, viewModelScope)
+  restoreComposer()
+  clearSelection()
+  name = ""
+  chats = emptyList()
+  lines = emptyList()
+  pending = emptyList()
+  selected = null
+  challenge = ""
+  authNotice = ""
+  draftError = ""
+  savedAccounts = sync.accounts()
+  if (target != null) {
+   val cached = sync.cached()
+   val user = cached.optJSONObject("user")
+   check(api.hasSession() && user?.optLong("id") == target) { "Сеанс завершён. Войдите в аккаунт снова." }
+   name = user.optString("first_name") + " " + user.optString("last_name")
+   draftOwner = target
+   applyChats(cached.optJSONObject("chats") ?: JSONObject())
+   ready = true
+   sync.schedule()
+  }
+ }
+ fun logout()=run{AutoDiagnostics.enable(getApplication(),false);AutoDiagnostics.owner(getApplication(),"");resetCommunication();draftJob?.join();draftOwner=0;chatCursor=null;chatHistoryExtended=false;syncProblem="";stickers.clear();restoreComposer();MusicSession.get(getApplication()).logout();try{sync.logout()}finally{android.webkit.CookieManager.getInstance().removeAllCookies(null);android.webkit.CookieManager.getInstance().flush();android.webkit.WebStorage.getInstance().deleteAllData();ready=false;name="";chats=emptyList();lines=emptyList();pending=emptyList();selected=null;challenge=""}}
 
 }
-class MainActivity:ComponentActivity(){
+class MainActivity:ProtectedActivity(){
  companion object { const val OPEN_NOTIFICATIONS="com.socialnet.mobile.OPEN_NOTIFICATIONS"; const val OPEN_MUSIC="com.socialnet.mobile.OPEN_MUSIC"; const val OPEN_CONVERSATION="com.socialnet.mobile.OPEN_CONVERSATION" }
  private var openNotifications by mutableStateOf(false)
  private var openMusic by mutableStateOf(false)
@@ -285,22 +404,46 @@ class MainActivity:ComponentActivity(){
   destinationRequest=savedInstanceState?.getString("destinationRequest")
   if(savedInstanceState==null)readDestinationIntent(intent)
   if(savedInstanceState==null)readConversationIntent(intent)else{val owner=savedInstanceState.getLong("notificationOwner");val chat=savedInstanceState.getLong("notificationChat");if(owner>0&&chat>0)conversationRequest=owner to chat}
-  openNotifications=intent.action==OPEN_NOTIFICATIONS
+  openNotifications=savedInstanceState?.getBoolean("openNotifications") ?: (intent.action==OPEN_NOTIFICATIONS)
   openMusic=savedInstanceState?.getBoolean("openMusic") ?: (intent.action==OPEN_MUSIC)
-  sharedTrack=if(savedInstanceState!=null)savedInstanceState.getString("sharedTrack")else MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)
-  enableEdgeToEdge();setContent{MangoTheme{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null},destinationRequest=destinationRequest,onDestinationOpened={destinationRequest=null})}}}
+  sharedTrack=if(savedInstanceState!=null)savedInstanceState.getString("sharedTrack")else MusicLinks.request(intent.dataString,BuildConfig.SERVER_URL)
+  enableEdgeToEdge();setContent{MangoTheme{Box(Modifier.fillMaxSize()){ProtectedContent{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null},destinationRequest=destinationRequest,onDestinationOpened={destinationRequest=null})}};UpdatePrompt()}}}
  }
- override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);readConversationIntent(intent);readDestinationIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.track(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
- override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putString("sharedTrack",sharedTrack);outState.putString("destinationRequest",destinationRequest);super.onSaveInstanceState(outState)}
+ override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);readConversationIntent(intent);readDestinationIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.request(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
+ override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putBoolean("openNotifications",openNotifications);outState.putString("sharedTrack",sharedTrack);outState.putString("destinationRequest",destinationRequest);super.onSaveInstanceState(outState)}
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={},conversationRequest:Pair<Long,Long>?=null,onConversationOpened:()->Unit={},destinationRequest:String?=null,onDestinationOpened:()->Unit={}){
  var mesh by remember{mutableStateOf(false)}
  if(mesh){BackHandler{mesh=false};MeshScreen(onClose={mesh=false});return}
- if(!vm.ready){AuthScreen(vm,onMesh={mesh=true});return}
+ val widgetContext=LocalContext.current.applicationContext
+ LaunchedEffect(vm.ready,vm.recordingOwner) {
+  SocialWidget.reset(widgetContext)
+  if(vm.ready && vm.recordingOwner>0) {
+   AutoDiagnostics.owner(widgetContext,vm.recordingOwner.toString())
+   AutoDiagnostics.startup(widgetContext,vm.recordingOwner)
+  }
+ }
+ var accounts by remember { mutableStateOf(false) }
+ if (vm.switchingAccount) {
+  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+  return
+ }
+ if (accounts) AccountPicker(vm) { accounts = false }
+ if(!vm.ready){AuthScreen(vm,onMesh={mesh=true},onAccounts={accounts=true});return}
+ key(vm.api) {
  NotificationOnboarding()
  val lifecycle=LocalLifecycleOwner.current
- LaunchedEffect(lifecycle,vm.ready){if(vm.ready)lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){launch{vm.watchRealtime()};launch{vm.watchOutbox()};while(true){vm.syncOnce();delay(30000)}}}
+ LaunchedEffect(lifecycle,vm.recordingOwner){
+  val visible={lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}
+  launch{vm.watchRealtime(visible)}
+  launch{vm.calls.listen(vm.recordingOwner,visible){vm.realtime.connected.value}}
+  lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
+   vm.calls.changed()
+   launch{vm.watchOutbox()}
+   while(true){vm.syncOnce();delay(30000)}
+  }
+ }
  var pickerOwner by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(0L)}
  var pickerChat by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(0L)}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
@@ -309,17 +452,24 @@ class MainActivity:ComponentActivity(){
  }
  var confirmExit by remember{mutableStateOf(false)}
  if(confirmExit)AlertDialog(onDismissRequest={confirmExit=false},title={Text("Выйти?")},text={Text("Локальная история и неотправленные сообщения этого аккаунта будут удалены с устройства.")},confirmButton={TextButton(onClick={confirmExit=false;vm.logout()}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmExit=false}){Text("Отмена")}})
- var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Главная")}
- var communitySlug by remember{mutableStateOf("")}
- var directory by remember{mutableStateOf("")}
+ val sections = remember { widgetContext.getSharedPreferences("sections", android.content.Context.MODE_PRIVATE) }
+ val sectionKey = "section-" + vm.recordingOwner
+ val section = remember(sectionKey) { restoredSection(sections.getString(sectionKey, null)) }
+ val initialDirectory = tabDirectories[section].orEmpty()
+ var tab by androidx.compose.runtime.saveable.rememberSaveable(sectionKey){mutableStateOf(if(initialDirectory.isEmpty()) section else "Меню")}
+ var communitySlug by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
+ var directory by androidx.compose.runtime.saveable.rememberSaveable(sectionKey){mutableStateOf(initialDirectory)}
  var newAssistantDialog by remember{mutableStateOf(false)}
  var assistantCanStartNewDialog by remember{mutableStateOf(false)}
- var settings by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
- var searching by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
+ var settings by androidx.compose.runtime.saveable.rememberSaveable(sectionKey){mutableStateOf(tab=="Меню")}
+ var searching by androidx.compose.runtime.saveable.rememberSaveable(sectionKey){mutableStateOf(tab=="Поиск")}
  var query by remember{mutableStateOf("")}
  val context=LocalContext.current
 
  val music=remember(vm.api){MusicSession.get(context)}
+ if(vm.ready)ListenObserver(vm.api,music)
+ if(vm.ready)AudienceObserver(vm.api,tab,directory)
+ vm.newConversation?.let{CreateChatDialog(vm,it)}
  var fullMusic by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
  var chatInfo by remember{mutableStateOf(false)}
  if(chatInfo&&vm.selected!=null)FullChatInformation(vm){chatInfo=false}
@@ -329,7 +479,7 @@ class MainActivity:ComponentActivity(){
  var sharedRetry by remember{mutableIntStateOf(0)}
  LaunchedEffect(sharedTrack,sharedRetry){sharedTrack?.let{id->
   sharedError=""
-  try{music.activate();val track=vm.api.request("/tracks/$id");music.openShared(track);fullMusic=true;onSharedTrackOpened()}
+  try{music.activate();val track=vm.api.request("/tracks/${id.substringBefore('?')}");music.openShared(track, MusicLinks.fragment(id, track.optInt("duration_sec")));fullMusic=true;onSharedTrackOpened()}
   catch(e:kotlinx.coroutines.CancellationException){throw e}
   catch(e:Exception){sharedError=if(e is ApiFailure&&e.status==404)"Трек удалён или недоступен вашему аккаунту."else "Не удалось открыть трек. Проверьте подключение и повторите."}
  }}
@@ -337,36 +487,60 @@ class MainActivity:ComponentActivity(){
 
 
  if(fullMusic)MusicFull(vm.api,music,onClose={fullMusic=false})
- LaunchedEffect(tab){directory="";communitySlug=""}
+ fun selectTab(destination: String) {
+  if (destination !in mainDestinations) return
+  vm.back()
+  chatInfo=false
+  communitySlug=""
+  fullMusic=false
+  directory=tabDirectories[destination].orEmpty()
+  tab=if(directory.isEmpty())destination else "Меню"
+  settings=tab=="Меню"
+  searching=tab=="Поиск"
+  query=""
+ }
+ val config=androidx.compose.ui.platform.LocalConfiguration.current
+ val rail=railFits(config.screenWidthDp,config.screenHeightDp)
+ val activeTab=tabDirectories.entries.firstOrNull{it.value==directory}?.key ?: tab
+ LaunchedEffect(sectionKey, activeTab) {
+  if(vm.recordingOwner > 0 && activeTab in mainDestinations) sections.edit().putString(sectionKey, activeTab).apply()
+ }
+ val unread=vm.chats.sumOf{it.unread}
+ LaunchedEffect(vm.recordingOwner,unread,directory) { MessagesWidget().update(widgetContext,unread) }
  LaunchedEffect(destinationRequest){destinationRequest?.let{destination->
-  if(destination in mainDestinations){vm.back();directory="";communitySlug="";fullMusic=false;tab=destination;settings=destination=="Меню";searching=destination=="Поиск";query=""}
+  selectTab(destination)
   onDestinationOpened()
  }}
- LaunchedEffect(openNotifications){if(openNotifications){vm.back();directory="notifications";settings=false;searching=false;onNotificationsOpened()}}
+ LaunchedEffect(openNotifications){if(openNotifications){selectTab("Уведомления");onNotificationsOpened()}}
  LaunchedEffect(conversationRequest,vm.busy){conversationRequest?.let{(owner,id)->if(!vm.busy){
-  if(vm.recordingOwner==owner){directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,"Беседа","",0))}
+  if(vm.recordingOwner==owner){directory="";communitySlug="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,"Беседа","",0))}
   onConversationOpened()
  }}}
  BackHandler(directory.isNotBlank()){directory=""}
  BackHandler(communitySlug.isNotBlank()){communitySlug=""}
  BackHandler(vm.selected!=null){vm.back()}
  val keyboardVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
- Scaffold(modifier=Modifier.imePadding(),topBar={
+ Row(Modifier.fillMaxSize()){
+ if(rail && vm.selected==null)SocialRail(activeTab,unread,::selectTab)
+ Scaffold(modifier=Modifier.weight(1f).imePadding(),topBar={
  if(vm.selected!=null){if(vm.selectedIds.isEmpty())ChatHeader(vm,onInfo={chatInfo=true})}
  else if(directory!="settings"&&directory!="music"&&tab!="Клипы")SocialAppBar(tab,directory,
   onBack={directory="";communitySlug=""},
   onSearch={directory="";communitySlug="";tab="Поиск";settings=false;searching=true},
-  onNotifications={directory="notifications";settings=false;searching=false},
-  onCreateChat={openSection(context,"im")},onNewAssistantDialog={newAssistantDialog=true},assistantCanStartNewDialog=assistantCanStartNewDialog)
- },bottomBar={if(vm.ready && vm.selected==null&&!keyboardVisible)Column{MusicMini(vm.api,music,onOpen={fullMusic=true});SocialBottomBar(if(settings)"Меню"else if(searching)"Поиск"else tab,vm.chats.sumOf{it.unread}){destination->
- directory="";communitySlug="";tab=destination;settings=destination=="Меню";searching=destination=="Поиск";query=""
- }}}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos","assistant","studio"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
+  onNotifications={selectTab("Уведомления")},
+  onCreateChat={vm.newConversation=NewConversation(vm.recordingOwner)},onNewAssistantDialog={newAssistantDialog=true},assistantCanStartNewDialog=assistantCanStartNewDialog)
+ },bottomBar={if(vm.ready && vm.selected==null&&!keyboardVisible)Column{
+  MusicMini(vm.api,music,onOpen={fullMusic=true})
+  if(!rail)SocialBottomBar(activeTab,unread,::selectTab)
+ }}){padding->Column(Modifier.padding(padding).consumeWindowInsets(padding)
+ .sectionEntrance(listOf(tab, directory, communitySlug, vm.selected?.id)).padding(horizontal=if(vm.selected!=null)0.dp else if(tab=="Главная"||tab=="Клипы"||directory in listOf("settings","music","videos","assistant","studio"))0.dp else if(tab=="Чаты")0.dp else 12.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(if(vm.selected!=null||tab=="Чаты")0.dp else 12.dp)){
  if(vm.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(vm.error.isNotBlank())Text(vm.error,Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.error)
- if(tab=="Главная" && directory.isBlank() && vm.selected==null && !settings && !searching)UpdateBanner()
+ if(tab=="Главная" && directory.isBlank() && vm.selected==null && !settings && !searching){ReleaseNotice()}
  if(vm.syncProblem.isNotBlank() && (vm.selected!=null || (tab=="Чаты" && directory.isBlank() && !settings && !searching)))SyncNotice(vm.syncProblem,vm.syncing||vm.busy){vm.refresh()}
 
- if(directory=="nearby"){
+ if(directory=="calls"){NativeCalls(vm)
+ }else if(directory=="nearby"){
   Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
    Text("Люди рядом",style=MaterialTheme.typography.headlineSmall)
    Text("Найдите людей поблизости или общайтесь без подключения к интернету.")
@@ -374,10 +548,13 @@ class MainActivity:ComponentActivity(){
    Button(onClick={mesh=true},modifier=Modifier.fillMaxWidth()){Text("Рядом · чат без интернета")}
   }
  }else if(directory=="studio"){CreatorStudio(vm.api)
- }else if(directory=="assistant"){NativeAssistant(vm.api,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api)else NativeFeed(vm.api)}}else if(settings && vm.selected==null){
- SocialMenu(vm.name,vm.api,onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
+ }else if(directory=="assistant"){NativeAssistant(vm.api,ownerId=vm.recordingOwner,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,ownerId=vm.recordingOwner,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onCall={vm.calls.dial(vm.recordingOwner,it.toContact(),false)},onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api)else NativeFeed(vm.api)}}else if(settings && vm.selected==null){
+ SocialMenu(vm.name,vm.api,onAccounts={accounts=true},onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="calls")directory="calls" else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
  }else{
  ChatContent(vm,onAttach={pickerOwner=vm.recordingOwner;pickerChat=vm.selected?.id?:0;picker.launch(arrayOf("*/*"))})
  }
  }}
+ }
+ CallOverlay(vm)
+ }
 }

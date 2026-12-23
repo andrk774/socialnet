@@ -15,6 +15,8 @@ import (
 // для взлома достаточно утечки, а для помощи пользователю есть сброс по почте.
 
 type AdminUser struct {
+	City          string     `json:"public_city"`
+	Deleted       bool       `json:"deleted"`
 	ID            int64      `json:"id"`
 	Username      string     `json:"username"`
 	Email         string     `json:"email"`
@@ -31,26 +33,69 @@ type AdminUser struct {
 }
 
 const adminUserCols = `u.id, u.username, u.email, u.first_name, u.last_name, u.avatar_media_id::text, u.role,
-	u.email_verified_at IS NOT NULL, u.banned_at, u.ban_reason, (u.bot_community_id IS NOT NULL OR u.system_identity IS NOT NULL), u.created_at, u.last_seen_at`
+	u.email_verified_at IS NOT NULL, u.banned_at, u.ban_reason, (u.bot_community_id IS NOT NULL OR u.system_identity IS NOT NULL), u.created_at, u.last_seen_at, u.public_city, u.deleted_at IS NOT NULL`
 
 func scanAdminUser(r pgx.CollectableRow) (AdminUser, error) {
 	var u AdminUser
 	var avatar *string
 	err := r.Scan(&u.ID, &u.Username, &u.Email, &u.FirstName, &u.LastName, &avatar, &u.Role,
-		&u.EmailVerified, &u.BannedAt, &u.BanReason, &u.IsBot, &u.CreatedAt, &u.LastSeenAt)
+		&u.EmailVerified, &u.BannedAt, &u.BanReason, &u.IsBot, &u.CreatedAt, &u.LastSeenAt, &u.City, &u.Deleted)
 	u.AvatarURL = MediaURL(avatar, "thumb")
 	return u, err
 }
 
-// AdminSearchUsers: q — число (id), email, username или имя; filter —
-// all | banned | staff | unverified. Курсор — id по убыванию.
-func (s *Store) AdminSearchUsers(ctx context.Context, q, filter string, before int64, limit int) ([]AdminUser, error) {
-	if before <= 0 {
-		before = 1<<63 - 1
+// Public profile fields only. A private contact city never participates in targeting.
+const adminProfiles = `(SELECT base.*, CASE WHEN base.profile_visibility='everyone' AND base.deleted_at IS NULL THEN
+ left(trim(coalesce(nullif(trim(contact.fields->>'city'),''),base.city,'')),100) ELSE '' END AS public_city
+ FROM users base LEFT JOIN user_profile_sections contact ON contact.user_id=base.id
+ AND contact.section='contacts' AND contact.visibility='everyone') u`
+
+type AdminScope struct {
+	Q      string   `json:"q"`
+	Filter string   `json:"filter"`
+	Cities []string `json:"cities"`
+}
+
+func (f AdminScope) Active() bool {
+	return len(f.Cities) > 0 || strings.TrimSpace(f.Q) != "" || f.Filter != "all"
+}
+func (f AdminScope) Valid() bool {
+	switch f.Filter {
+	case "all", "staff", "banned", "unverified":
+	default:
+		return false
 	}
-	where := []string{"u.id < $1"}
-	args := []any{before}
-	q = strings.TrimSpace(q)
+	if len([]rune(f.Q)) > 100 || strings.ContainsRune(f.Q, 0) || len(f.Cities) > 24 {
+		return false
+	}
+	for _, v := range f.Cities {
+		if len([]rune(v)) > 100 || strings.ContainsRune(v, 0) || strings.TrimSpace(v) != v {
+			return false
+		}
+	}
+	return true
+}
+
+type AdminCity struct {
+	Name  string `json:"name"`
+	Total int    `json:"total"`
+}
+
+func (s *Store) AdminCities(ctx context.Context) ([]AdminCity, error) {
+	rows, err := s.pool.Query(ctx, `SELECT min(u.public_city),count(*) FROM `+adminProfiles+`
+ WHERE u.deleted_at IS NULL AND u.system_identity IS NULL AND u.bot_community_id IS NULL
+ GROUP BY lower(u.public_city) ORDER BY count(*) DESC, min(u.public_city)`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[AdminCity])
+}
+
+// Shared predicate keeps pagination, recipient counts and sending in sync.
+func (f AdminScope) predicate() (string, []any) {
+	where := []string{"TRUE"}
+	args := []any{}
+	q, filter := strings.TrimSpace(f.Q), f.Filter
 	if q != "" {
 		if id, err := strconv.ParseInt(q, 10, 64); err == nil {
 			args = append(args, id)
@@ -70,8 +115,20 @@ func (s *Store) AdminSearchUsers(ctx context.Context, q, filter string, before i
 	case "unverified":
 		where = append(where, "u.email_verified_at IS NULL")
 	}
+	if len(f.Cities) > 0 {
+		args = append(args, f.Cities)
+		where = append(where, "lower(u.public_city) IN (SELECT lower(v) FROM unnest($"+strconv.Itoa(len(args))+"::text[]) v)")
+	}
+	return strings.Join(where, " AND "), args
+}
+func (s *Store) AdminSearchUsers(ctx context.Context, scope AdminScope, before int64, limit int) ([]AdminUser, error) {
+	where, args := scope.predicate()
+	if before > 0 {
+		args = append(args, before)
+		where += " AND u.id < $" + strconv.Itoa(len(args))
+	}
 	args = append(args, limit)
-	rows, err := s.pool.Query(ctx, `SELECT `+adminUserCols+` FROM users u WHERE `+strings.Join(where, " AND ")+
+	rows, err := s.pool.Query(ctx, `SELECT `+adminUserCols+` FROM `+adminProfiles+` WHERE `+where+
 		` ORDER BY u.id DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return nil, err
@@ -97,7 +154,7 @@ type AdminUserCard struct {
 }
 
 func (s *Store) AdminUserCard(ctx context.Context, id int64) (*AdminUserCard, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+adminUserCols+` FROM users u WHERE u.id = $1`, id)
+	rows, err := s.pool.Query(ctx, `SELECT `+adminUserCols+` FROM `+adminProfiles+` WHERE u.id = $1`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +188,7 @@ func (s *Store) AdminUserCard(ctx context.Context, id int64) (*AdminUserCard, er
 		  (SELECT count(*) FROM reports WHERE reporter_id = $1),
 		  COALESCE((SELECT balance FROM accounts WHERE kind = 'user' AND owner_id = $1), 0),
 		  COALESCE((SELECT amount FROM wallet_debts WHERE user_id = $1), 0),
-		  (SELECT max(created_at) FROM security_events WHERE user_id = $1 AND type = 'login')`, id).
+		  (SELECT max(created_at) FROM security_events WHERE user_id = $1 AND cleared_at IS NULL AND type IN ('login','login_new_device','login_oidc','login_mobile'))`, id).
 		Scan(&c.TwoFactor, &c.Sessions, &c.Posts, &c.Comments, &c.Friends, &c.ReportsAgainst, &c.ReportsFiled,
 			&c.Balance, &c.Debt, &c.LastLoginAt)
 	if err != nil {

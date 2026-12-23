@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -101,6 +100,14 @@ func (s *Server) handlePutNotificationSettings(w http.ResponseWriter, r *http.Re
 		return
 	}
 	errs := map[string]string{}
+	if n.Digest != nil {
+		if !validateDigestPrefs(n.Digest) {
+			errs["digest"] = "invalid frequency or category"
+		}
+		if !n.EmailDigest {
+			n.Digest.Categories = []string{}
+		}
+	}
 	if n.MutedTypes == nil {
 		n.MutedTypes = []string{}
 	}
@@ -329,32 +336,4 @@ func pushText(n *store.Notification) pushPayload {
 		p.URL = "/posts/" + strconv.FormatInt(*n.PostID, 10)
 	}
 	return p
-}
-
-// ---------- письма о непрочитанном ----------
-
-// RunDigest отправляет письма тем, кто давно не заходил и пропустил уведомления.
-// Вызывается по таймеру из main.
-func (s *Server) RunDigest(ctx context.Context) (int, error) {
-	list, err := s.store.DigestCandidates(ctx, 500)
-	if err != nil {
-		return 0, err
-	}
-	sent := 0
-	for _, c := range list {
-		claimed, err := s.store.ClaimDigest(ctx, c.UserID)
-		if err != nil {
-			return sent, err
-		}
-		if !claimed {
-			continue
-		}
-		s.sendMail(c.Email, fmt.Sprintf("У вас %d непрочитанных уведомлений", c.Unread),
-			"Здравствуйте, "+c.FirstName+"!\n\n"+
-				fmt.Sprintf("Пока вас не было, накопилось %d уведомлений.\n", c.Unread)+
-				"Посмотреть: "+s.cfg.AppURL+"/notifications\n\n"+
-				"Отключить такие письма: "+s.cfg.AppURL+"/settings/notifications\n")
-		sent++
-	}
-	return sent, nil
 }

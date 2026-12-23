@@ -20,6 +20,13 @@ class RetryPolicyTest {
   for(attempt in listOf(0,1,3,100,Int.MAX_VALUE)) repeat(100) { assertTrue(p.delayMillis(attempt,Random(it)) in 100L..800L) }
   assertEquals(100L,p.delayMillis(0))
  }
+ @Test fun rateLimitPreservesTheOutboxAndDoesNotCauseBusyRetries() {
+  val policy = RetryPolicy.Default
+  assertTrue(policy.shouldRetry(AppError.RateLimited(120), Int.MAX_VALUE))
+  assertEquals(121000L, policy.retryAt(1000, AppError.RateLimited(120), 20))
+  assertEquals(2000L, policy.retryAt(1000, AppError.RateLimited(0), 0))
+  assertEquals(Long.MAX_VALUE, policy.retryAt(1000, AppError.RateLimited(Long.MAX_VALUE), 0))
+ }
  @Test fun retryAfterHasPriority() { assertEquals(120_000L,RetryPolicy.Default.effectiveDelayMillis(AppError.RateLimited(120),0)) }
  @Test fun negativeRetryAfterFallsBackToPolicy() { assertEquals(1_000L,RetryPolicy.Default.effectiveDelayMillis(AppError.RateLimited(-1),0)) }
  @Test fun retryAfterCannotOverflowToNegativeDelay() { assertEquals(Long.MAX_VALUE,RetryPolicy.Default.effectiveDelayMillis(AppError.RateLimited(Long.MAX_VALUE),0)) }

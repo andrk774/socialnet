@@ -1,3 +1,4 @@
+import { NetworkEditor } from "./network-editor.js";
 import { Setup } from "./setup.js";
 import { can } from "./session.js";
 import { translate as t, useLocale } from "./i18n.js";
@@ -132,6 +133,16 @@ function SystemMonitor() {
         h(ErrorLine, { error: error }),
         error && h("p", { class: "error" }, "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u044B \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435."),
         h("p", { class: "muted" }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0438 \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0430 API. \u0421\u0447\u0451\u0442\u0447\u0438\u043A\u0438 \u043E\u0431\u043D\u0443\u043B\u044F\u044E\u0442\u0441\u044F \u043F\u0440\u0438 \u0435\u0433\u043E \u043F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u043A\u0435."),
+        data.media_disk && h("div", { class: "network-disk", "data-low": String(data.media_disk.low) },
+            h("strong", null, "\u0414\u0438\u0441\u043A \u0441 \u043C\u0435\u0434\u0438\u0430\u0444\u0430\u0439\u043B\u0430\u043C\u0438"),
+            h("progress", { "aria-label": "\u0417\u0430\u043D\u044F\u0442\u043E \u043D\u0430 \u0434\u0438\u0441\u043A\u0435", value: Math.max(0, data.media_disk.total - data.media_disk.free), max: data.media_disk.total }),
+            h("span", null,
+                "\u0421\u0432\u043E\u0431\u043E\u0434\u043D\u043E ",
+                (data.media_disk.free / 2 ** 30).toFixed(2),
+                " \u0438\u0437 ",
+                (data.media_disk.total / 2 ** 30).toFixed(2),
+                " \u0413\u0438\u0411"),
+            data.media_disk.low && h("strong", { role: "alert" }, "\u041C\u0430\u043B\u043E \u043C\u0435\u0441\u0442\u0430. \u041F\u0435\u0440\u0435\u0434 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435\u043C \u043E\u0441\u0432\u043E\u0431\u043E\u0434\u0438\u0442\u0435 \u043C\u0435\u0441\u0442\u043E \u0438\u043B\u0438 \u0440\u0430\u0441\u0448\u0438\u0440\u044C\u0442\u0435 \u0442\u043E\u043C.")),
         can("system.manage") && h(Setup, null),
         h("ul", { class: "tiles" }, tiles.map(([name, value]) => h("li", { class: "tile", key: name },
             h("strong", { class: "tile-value" }, value),
@@ -156,8 +167,10 @@ function SystemMonitor() {
                     h("a", { href: "/admin?tab=alerts" }, data.queues.open_alerts))) : h("p", { class: "error" }, "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043E\u0447\u0435\u0440\u0435\u0434\u0438.")),
         h("div", { class: "music-panel" },
             h("h2", null, "\u0420\u0435\u0437\u0435\u0440\u0432\u043D\u043E\u0435 \u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435"),
+            can("system.manage") && h("a", { href: "https://id.mangoecosystem.ru/admin/mango-ecosystem/console/mango/admin/configuration#project-backups-socialnet", target: "_blank", rel: "noopener noreferrer" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u0438 \u00B7 \u0441\u043A\u0430\u0447\u0430\u0442\u044C \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C"),
             h("p", null, data.backup?.last_run_timestamp ? `Последний запуск: ${new Date(data.backup.last_run_timestamp * 1000).toLocaleString("ru")}` : "Нет данных о запусках."),
             h("p", null, data.backup?.last_success_timestamp ? `Последняя копия с успешной проверкой восстановления: ${new Date(data.backup.last_success_timestamp * 1000).toLocaleString("ru")}` : "Нет подтверждённой проверкой восстановления копии.")),
+        can("system.manage") && h(NetworkEditor, null),
         h("div", { id: "config-site", tabIndex: -1 },
             h(SiteSettingsPanel, null),
             can("system.manage") && h("button", { class: "ghost", type: "button", onClick: () => document.getElementById("quick-setup")?.scrollIntoView() }, t("setup.return"))),

@@ -9,3 +9,22 @@
 .conference{width:100%;max-width:100%;min-width:0}.conf-header{flex-wrap:wrap}.conf-header>div{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.conf-body,.conf-controls{min-width:0;max-width:100%}.conf-lobby{flex-shrink:0;min-width:0;overflow-wrap:anywhere}.conf-lobby label{min-width:0;align-items:flex-start}.conf-lobby input[type=checkbox]{margin-top:3px}.conf-controls>div{min-width:0;flex-wrap:wrap;justify-content:center}.conference .conf-tool{flex-shrink:0}
 @media(max-width:700px){.conf-header{gap:8px;padding:12px 16px}.conf-header>div{flex-basis:100%}.conf-header .conf-link{flex:1;justify-content:center}.conf-controls{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);gap:10px 8px;padding-left:8px;padding-right:8px}.conf-controls>div:nth-child(2){grid-column:1/-1;grid-row:1}.conf-controls>div{gap:6px}.conf-controls>div:first-child{grid-column:1;grid-row:2}.conf-controls>div:last-child{grid-column:2;grid-row:2}.conference .conf-tool{width:44px;height:44px}.conf-lobby{padding:20px 16px}.conf-stage{min-height:150px}}
 @media(max-height:480px) and (orientation:landscape){.conf-header{padding:6px 12px}.conf-header>div{flex-basis:160px}.conf-header p{display:none}.conf-controls{padding-top:6px;padding-bottom:6px}.conf-stage{min-height:100px}.conf-feed{min-height:100px}}
+
+.meeting-lobby,.meeting-buttons,.meeting-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meeting-lobby input[type=checkbox]{width:auto}
+.conference .meeting-tools{padding:0 18px 8px;flex:none}
+.conference .meeting-tools button,.meeting-buttons button{min-height:40px;border-radius:12px;padding:7px 12px;font-size:14px}
+.meeting-tools button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+.meeting-queue,.meeting-card{display:grid;gap:10px;overflow-wrap:anywhere}
+.meeting-card,.meeting-notes{background:rgba(150,180,220,.1);border-radius:14px;padding:14px;line-height:1.45}
+.meeting-card small{color:var(--cf-muted)}
+.meeting-card.decision{border-left:3px solid #72dbb0}
+.meeting-card.task{border-left:3px solid #f9c36e}
+.meeting-notes{font:inherit;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+@media(max-width:540px){.conference .meeting-tools{padding:0 8px 6px;gap:4px}.conference .meeting-tools button{font-size:12px;padding:6px 8px}}
+
+.conf-panel .face-styles,.conf-panel .conf-emojis{flex:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(45px,1fr));gap:6px;max-height:min(260px,40dvh);overflow:auto;overscroll-behavior:contain}
+.conf-panel .face-styles button,.conf-panel .conf-emojis button{width:100%;min-width:0;min-height:45px;justify-content:center;font-size:25px;line-height:1;padding:4px;background:#263048;color:white;border-radius:14px}
+.conf-panel .face-styles button[aria-pressed=true]{background:#385fa4;box-shadow:inset 0 0 0 2px #9fc8ff}
+.conf-panel .face-position label{display:grid;grid-template-columns:1fr;gap:4px}
+.conf-panel .face-position input{width:100%;margin:0;padding:0;accent-color:#8db9ff}

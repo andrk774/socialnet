@@ -73,8 +73,8 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request, name string
 	h.Set("Content-Type", f.ctype)
 	h.Set("ETag", f.etag)
 	h.Set("Content-Security-Policy", s.pageCSP())
-	if strings.HasPrefix(name, "/static/call-effects/") {
-		// WASM is limited to the isolated, self-hosted camera-processing worker.
+	if strings.HasPrefix(name, "/static/call-effects/") || name == "/static/translation-worker.js" {
+		// WASM is limited to the isolated, self-hosted camera and translation workers.
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'")
 	}
 	h.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self), payment=()")

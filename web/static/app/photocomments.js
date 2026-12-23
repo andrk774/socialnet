@@ -1,3 +1,4 @@
+import { useCommentMotion } from "./socialmotion.js";
 import { tr } from "./i18n.js";
 import { h } from '../vendor/preact/index.js';
 import { useState } from '../vendor/preact/hooks.js';
@@ -5,16 +6,17 @@ import { get, post } from './api.js';
 import { ErrorLine, Loading, Time, useLoad } from './ui.js';
 import { Icon } from './shellparts.js';
 export function PhotoComments({ id }) {
+    const motion = useCommentMotion(id);
     const data = useLoad(() => get(`/photos/${id}/comments`), [id]);
     const [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(null);
     return h("section", { class: "photo-comments", "aria-label": tr("Комментарии к фотографии") },
-        h("div", { class: "photo-comments-list", "aria-live": "polite" },
+        h("div", { class: "photo-comments-list", ref: data.data?.items.length ? motion.list : undefined, "aria-live": "polite" },
             !data.data && !data.error && h(Loading, null),
             h(ErrorLine, { error: data.error }),
             data.data?.items.length === 0 && h("div", { class: "photo-comments-empty" },
                 h(Icon, { name: "message" }),
                 h("p", null, tr("Оставьте первый комментарий к этой фотографии"))),
-            data.data?.items.map(c => h("article", { key: c.id },
+            data.data?.items.map(c => h("article", { key: c.id, ref: el => motion.row(c.id, el) },
                 h("a", { href: `/u/${c.username}` }, c.name || c.username),
                 h("p", null, c.text),
                 h(Time, { iso: c.created_at }))),
@@ -32,7 +34,8 @@ export function PhotoComments({ id }) {
         h(ErrorLine, { error: error }),
         h("form", { onSubmit: async (e) => { e.preventDefault(); if (busy || !text.trim())
                 return; setBusy(true); setError(null); try {
-                await post(`/photos/${id}/comments`, { text });
+                const created = await post(`/photos/${id}/comments`, { text });
+                motion.sent(created.id);
                 setText('');
                 data.reload();
             }

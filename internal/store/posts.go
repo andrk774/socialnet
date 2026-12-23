@@ -73,30 +73,31 @@ type Poll struct {
 }
 
 type Post struct {
-	Studio               json.RawMessage  `json:"studio,omitempty"`
-	Views                int64            `json:"views"`
-	RecommendationReason string           `json:"recommendation_reason,omitempty"`
-	Location             *ContentLocation `json:"location,omitempty"`
-	ID                   int64            `json:"id"`
-	Author               UserCard         `json:"author"`
-	Community            *CommunityRef    `json:"community,omitempty"`
-	Text                 string           `json:"text"`
-	Photos               []Photo          `json:"photos"`
-	Tracks               []PostTrack      `json:"tracks"`
-	Videos               []PostVideo      `json:"videos"`
-	Documents            []PostDocument   `json:"documents"`
-	Routes               []Route          `json:"routes"`
-	Poll                 *Poll            `json:"poll"`
-	Audience             string           `json:"audience"` // everyone | friends | only_me | list
-	Bookmarked           bool             `json:"bookmarked"`
-	LikesCount           int              `json:"likes_count"`
-	CommentsCount        int              `json:"comments_count"`
-	SharesCount          int              `json:"shares_count"`
-	LikedByMe            bool             `json:"liked_by_me"`
-	MyReaction           *string          `json:"my_reaction"`
-	Reactions            map[string]int   `json:"reactions"`
-	CreatedAt            time.Time        `json:"created_at"`
-	EditedAt             *time.Time       `json:"edited_at,omitempty"`
+	Studio                json.RawMessage  `json:"studio,omitempty"`
+	Views                 int64            `json:"views"`
+	RecommendationFactors []string         `json:"recommendation_factors,omitempty"`
+	RecommendationReason  string           `json:"recommendation_reason,omitempty"`
+	Location              *ContentLocation `json:"location,omitempty"`
+	ID                    int64            `json:"id"`
+	Author                UserCard         `json:"author"`
+	Community             *CommunityRef    `json:"community,omitempty"`
+	Text                  string           `json:"text"`
+	Photos                []Photo          `json:"photos"`
+	Tracks                []PostTrack      `json:"tracks"`
+	Videos                []PostVideo      `json:"videos"`
+	Documents             []PostDocument   `json:"documents"`
+	Routes                []Route          `json:"routes"`
+	Poll                  *Poll            `json:"poll"`
+	Audience              string           `json:"audience"` // everyone | friends | only_me | list
+	Bookmarked            bool             `json:"bookmarked"`
+	LikesCount            int              `json:"likes_count"`
+	CommentsCount         int              `json:"comments_count"`
+	SharesCount           int              `json:"shares_count"`
+	LikedByMe             bool             `json:"liked_by_me"`
+	MyReaction            *string          `json:"my_reaction"`
+	Reactions             map[string]int   `json:"reactions"`
+	CreatedAt             time.Time        `json:"created_at"`
+	EditedAt              *time.Time       `json:"edited_at,omitempty"`
 }
 
 // postVisible — единое правило видимости поста для зрителя $1.
@@ -545,9 +546,13 @@ func (s *Store) Feed(ctx context.Context, viewer, before int64, limit int) ([]Po
 
 // Wall — личная стена пользователя.
 func (s *Store) Wall(ctx context.Context, viewer, authorID, before int64, limit int) ([]Post, error) {
+	return s.FilteredWall(ctx, viewer, authorID, before, limit, false, "")
+}
+
+func (s *Store) FilteredWall(ctx context.Context, viewer, authorID, before int64, limit int, authored bool, search string) ([]Post, error) {
 	return s.queryPosts(ctx, postSelect+`
-		WHERE (p.author_id = $2 OR EXISTS(SELECT 1 FROM post_partners pp JOIN users u ON u.id=pp.user_id WHERE pp.post_id=p.id AND pp.user_id=$2 AND `+partnerVisible+`)) AND p.community_id IS NULL AND p.id < $3 AND `+postVisible+trialDistribution+`
-		ORDER BY p.id DESC LIMIT $4`, viewer, authorID, before, limit)
+		WHERE (p.author_id = $2 OR (NOT $5 AND EXISTS(SELECT 1 FROM post_partners pp JOIN users u ON u.id=pp.user_id WHERE pp.post_id=p.id AND pp.user_id=$2 AND `+partnerVisible+`))) AND p.community_id IS NULL AND p.id < $3 AND ($6::text = '' OR strpos(lower(p.text),lower($6))>0) AND `+postVisible+trialDistribution+`
+		ORDER BY p.id DESC LIMIT $4`, viewer, authorID, before, limit, authored, search)
 }
 
 func (s *Store) CommunityWall(ctx context.Context, viewer, communityID, before int64, limit int) ([]Post, error) {

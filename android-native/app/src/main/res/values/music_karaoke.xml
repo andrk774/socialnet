@@ -1,0 +1,7 @@
+<resources>
+    <string name="karaoke_plain">Время строк и слов рассчитано примерно</string>
+    <string name="karaoke_interpolated">Время слов рассчитано примерно</string>
+    <string name="karaoke_timed">Караоке по меткам слов</string>
+    <string name="karaoke_original">Исходный текст</string>
+    <string name="karaoke_on">Караоке</string>
+</resources>

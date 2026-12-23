@@ -26,22 +26,13 @@ func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 
 // handleAdminUsers: GET /admin/users?q=&filter=all|banned|staff|unverified&before=
 func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	filter := q.Get("filter")
-	if filter == "" {
-		filter = "all"
-	}
-	errs := map[string]string{}
-	oneOf(errs, "filter", &filter, "all", "banned", "staff", "unverified")
-	if len([]rune(q.Get("q"))) > 100 {
-		errs["q"] = "max 100 characters"
-	}
-	if len(errs) > 0 {
-		writeFieldErrors(w, http.StatusUnprocessableEntity, "validation_failed", "invalid input", errs)
+	scope := adminScope(r.URL.Query())
+	if !scope.Valid() {
+		writeError(w, 422, "validation_failed", "Проверьте фильтры пользователей.")
 		return
 	}
 	p := pageParams(r)
-	items, err := s.store.AdminSearchUsers(r.Context(), q.Get("q"), filter, p.Before, p.Limit)
+	items, err := s.store.AdminSearchUsers(r.Context(), scope, p.Before, p.Limit)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -63,6 +54,14 @@ func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.internalError(w, r, err)
 		return
+	}
+	// Viewing a basic user card does not grant access to network metadata.
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !viewerFrom(r.Context()).Can("security.read") {
+		for i := range card.Events {
+			card.Events[i].IP = nil
+			card.Events[i].UserAgent = ""
+		}
 	}
 	writeJSON(w, http.StatusOK, card)
 }
@@ -185,4 +184,20 @@ func maskEmail(e string) string {
 		}
 	}
 	return "***"
+}
+
+func adminScope(q url.Values) store.AdminScope {
+	filter := q.Get("filter")
+	if filter == "" {
+		filter = "all"
+	}
+	return store.AdminScope{Q: q.Get("q"), Filter: filter, Cities: q["city"]}
+}
+func (s *Server) handleAdminCities(w http.ResponseWriter, r *http.Request) {
+	cities, err := s.store.AdminCities(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"items": cities})
 }

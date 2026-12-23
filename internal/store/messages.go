@@ -93,13 +93,15 @@ func (s *Store) Conversation(ctx context.Context, a, b int64) (int64, error) {
 
 // ConvInfo — диалог глазами участника.
 type ConvInfo struct {
-	ID      int64
-	Kind    string // direct | group
-	Title   string
-	OwnerID *int64
-	MyRole  string
-	Members []int64
-	EventID *int64 // чат похода: состав ведёт сервер
+	Channel      bool
+	HasEncrypted bool
+	ID           int64
+	Kind         string // direct | group
+	Title        string
+	OwnerID      *int64
+	MyRole       string
+	Members      []int64
+	EventID      *int64 // чат похода: состав ведёт сервер
 }
 
 // Peer — собеседник в личном диалоге.
@@ -117,11 +119,11 @@ func (c *ConvInfo) Peer(me int64) int64 {
 func (s *Store) ConvAccess(ctx context.Context, convID, user int64) (*ConvInfo, error) {
 	c := &ConvInfo{ID: convID}
 	err := s.pool.QueryRow(ctx, `
-		SELECT c.kind, c.title, c.owner_id, me.role,
+		SELECT c.kind, c.title, c.owner_id, me.role, c.channel_since IS NOT NULL, c.has_encrypted,
 		       ARRAY(SELECT user_id FROM conversation_state WHERE conversation_id = c.id ORDER BY user_id), c.event_id
 		FROM conversations c
 		JOIN conversation_state me ON me.conversation_id = c.id AND me.user_id = $2
-		WHERE c.id = $1`, convID, user).Scan(&c.Kind, &c.Title, &c.OwnerID, &c.MyRole, &c.Members, &c.EventID)
+		WHERE c.id = $1`, convID, user).Scan(&c.Kind, &c.Title, &c.OwnerID, &c.MyRole, &c.Channel, &c.HasEncrypted, &c.Members, &c.EventID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -248,6 +250,7 @@ type AttachmentRef struct {
 }
 
 type NewMessage struct {
+	AutoReply        bool  `json:",omitempty"`
 	ReplyToID        int64 `json:",omitempty"`
 	ForwardMessageID int64 `json:",omitempty"`
 	ClientID         string
@@ -292,7 +295,7 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 		}
 		if m.ScheduledID != nil {
 			var pending bool
-			if err := tx.QueryRow(ctx, `SELECT status='pending' FROM scheduled_messages WHERE id=$1 AND sender_id=$2 FOR UPDATE`, *m.ScheduledID, m.SenderID).Scan(&pending); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT status='pending' AND send_at<=now() FROM scheduled_messages WHERE id=$1 AND sender_id=$2 AND conversation_id=$3 FOR UPDATE`, *m.ScheduledID, m.SenderID, m.ConversationID).Scan(&pending); err != nil {
 				return err
 			}
 			if !pending {
@@ -304,6 +307,52 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 			}
 			if !member {
 				return ErrNotFound
+			}
+		}
+		// A queued send can race a change of channel mode or membership.
+		// Lock the conversation before membership in the same order as delivery.
+		if m.Kind == "text" {
+			var channel, encrypted bool
+			err := tx.QueryRow(ctx, `SELECT channel_since IS NOT NULL,has_encrypted FROM conversations WHERE id=$1 FOR NO KEY UPDATE`, m.ConversationID).Scan(&channel, &encrypted)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if encrypted && (m.AutoReply || m.ScheduledID != nil) {
+				return ErrNotFound
+			}
+			if channel {
+				var role string
+				err = tx.QueryRow(ctx, `SELECT role FROM conversation_state WHERE conversation_id=$1 AND user_id=$2 FOR SHARE`, m.ConversationID, m.SenderID).Scan(&role)
+				if errors.Is(err, pgx.ErrNoRows) || err == nil && role == "member" {
+					return ErrNotFound
+				}
+				if err != nil {
+					return err
+				}
+			}
+			if m.AutoReply {
+				tag, err := tx.Exec(ctx, `UPDATE conversation_state cs SET last_auto_reply_at=now()
+					FROM chat_business b JOIN users u ON u.id=b.user_id
+					WHERE cs.conversation_id=$1 AND cs.user_id=$2 AND b.user_id=cs.user_id
+					AND b.auto_reply=$3 AND u.banned_at IS NULL AND u.deleted_at IS NULL
+					AND (cs.last_auto_reply_at IS NULL OR cs.last_auto_reply_at<now()-interval '24 hours')`, m.ConversationID, m.SenderID, m.Body)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 0 {
+					return ErrNotFound
+				}
+			}
+			if m.Ciphertext != nil && !encrypted {
+				if _, err = tx.Exec(ctx, `UPDATE conversations SET has_encrypted=true WHERE id=$1`, m.ConversationID); err != nil {
+					return err
+				}
+				if _, err = tx.Exec(ctx, `UPDATE conversation_state SET draft_enc=NULL,draft_enabled=false,draft_revision=draft_revision+1 WHERE conversation_id=$1`, m.ConversationID); err != nil {
+					return err
+				}
 			}
 		}
 		if m.ReplyToID != 0 {
@@ -423,6 +472,10 @@ func (s *Store) SendMessage(ctx context.Context, m NewMessage) (*Message, error)
 			if _, err := tx.Exec(ctx, `INSERT INTO message_requests(sender_id,client_id,payload_hash,message_id) VALUES($1,$2::uuid,$3,$4)`, m.SenderID, m.ClientID, digest[:], id); err != nil {
 				return err
 			}
+		}
+		// Never mark the incoming message as read for an unattended user.
+		if m.AutoReply {
+			return nil
 		}
 		// своё сообщение отправитель уже «прочитал»
 		_, err := tx.Exec(ctx, `
@@ -553,6 +606,9 @@ func (s *Store) Messages(ctx context.Context, convID, before int64, limit int) (
 }
 
 type ConversationItem struct {
+	Channel       bool      `json:"channel,omitempty"`
+	Work          bool      `json:"work,omitempty"`
+	HasDraft      bool      `json:"has_draft,omitempty"`
 	ID            int64     `json:"id"`
 	Kind          string    `json:"kind"`
 	Title         string    `json:"title,omitempty"`         // для групп
@@ -569,8 +625,12 @@ type ConversationItem struct {
 
 // Conversations: диалоги и группы с сообщениями, свежие сверху. Курсор — last_message_id.
 func (s *Store) Conversations(ctx context.Context, user, before int64, limit int) ([]ConversationItem, error) {
+	return s.ConversationFolder(ctx, user, before, limit, "", 0)
+}
+
+func (s *Store) ConversationFolder(ctx context.Context, user, before int64, limit int, folder string, conversationID int64) ([]ConversationItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT c.id, c.kind, c.title, c.event_id,
+		SELECT c.id, c.kind, c.title, c.event_id, c.channel_since IS NOT NULL, me.chat_folder='work', me.draft_enc IS NOT NULL,
 		       (SELECT count(*) FROM conversation_state x WHERE x.conversation_id = c.id),
 		       u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text,
 		       m.id, m.sender_id, m.kind, m.body, m.ciphertext, m.nonce, m.created_at,
@@ -586,8 +646,11 @@ func (s *Store) Conversations(ctx context.Context, user, before int64, limit int
 		) unread
 		LEFT JOIN users u ON c.kind = 'direct' AND u.id = CASE WHEN c.user_a = $1 THEN c.user_b ELSE c.user_a END
 		LEFT JOIN conversation_state peer ON peer.conversation_id = c.id AND peer.user_id = u.id
-		WHERE me.user_id = $1 AND c.last_message_id < $2
-		ORDER BY c.last_message_id DESC LIMIT $3`, user, before, limit)
+		WHERE me.user_id = $1 AND c.last_message_id < $2 AND ($5::bigint=0 OR c.id=$5)
+		  AND ($4='' OR ($4='personal' AND c.kind='direct') OR ($4='groups' AND c.kind='group' AND c.channel_since IS NULL)
+			OR ($4='channels' AND c.channel_since IS NOT NULL) OR ($4='work' AND me.chat_folder='work')
+			OR ($4='drafts' AND me.draft_enc IS NOT NULL))
+		ORDER BY c.last_message_id DESC LIMIT $3`, user, before, limit, folder, conversationID)
 	if err != nil {
 		return nil, err
 	}
@@ -599,7 +662,7 @@ func (s *Store) Conversations(ctx context.Context, user, before int64, limit int
 			pID                      *int64
 			pUser, pFirst, pLast, av *string
 		)
-		if err := rows.Scan(&c.ID, &c.Kind, &c.Title, &c.EventID, &c.MembersCount, &pID, &pUser, &pFirst, &pLast, &av,
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Title, &c.EventID, &c.Channel, &c.Work, &c.HasDraft, &c.MembersCount, &pID, &pUser, &pFirst, &pLast, &av,
 			&c.LastMessage.ID, &c.LastMessage.SenderID, &c.LastMessage.Kind, &c.LastMessage.Body, &c.LastMessage.Ciphertext,
 			&c.LastMessage.Nonce, &c.LastMessage.CreatedAt, &c.Unread, &c.FirstUnreadID, &c.PeerDeliveredID, &c.PeerReadID); err != nil {
 			return nil, err

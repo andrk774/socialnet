@@ -28,8 +28,10 @@ import org.json.JSONObject
  }
 }
 
-@Composable fun NativeSettings(api:SocialnetApi,onBack:()->Unit,onLogout:()->Unit){
- var page by remember{mutableStateOf("Настройки")};var user by remember{mutableStateOf<JSONObject?>(null)}
+@Composable fun NativeSettings(api:SocialnetApi,ownerId:Long=0,onBack:()->Unit,onLogout:()->Unit){
+ var commands by remember(ownerId){mutableStateOf(false)}
+ if(commands && ownerId>0) AssistantCommands(ownerId,onClose={commands=false})
+ var page by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Настройки")};var user by remember{mutableStateOf<JSONObject?>(null)}
  var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope();val context=LocalContext.current
  var authAppearance by remember{mutableStateOf(false)}
@@ -49,12 +51,14 @@ import org.json.JSONObject
  when(page){
  "Подключение"->{SettingsRow("Прокси","SOCKS5 · список серверов и проверка"){page="Прокси"}}
  "Настройки"->{
+ user?.let{AudiencePreference(it.optLong("id"))}
  user?.let{Text((it.optString("first_name")+" "+it.optString("last_name")).trim(),style=MaterialTheme.typography.headlineSmall);Text("@"+it.optString("username"),color=MaterialTheme.colorScheme.onSurfaceVariant)}
  SettingsRow("Уведомления",icon=Icons.Outlined.Notifications){page="Уведомления"}
  HorizontalDivider()
  SettingsRow("Аккаунт",icon=Icons.Outlined.Person){page="Аккаунт"}
+ if(ownerId>0) SettingsRow("Сценарии и команды","Иду на работу · Иду спать · За рулём",Icons.Outlined.Mic){commands=true}
  SettingsRow("Приложение",icon=Icons.Outlined.Settings){page="Приложение"}
- SettingsRow("Данные и память","Музыкальный кэш и подключение",Icons.Outlined.Storage){page="Данные и память"}
+ SettingsRow("Данные и память","Экономия трафика, кэш и подключение",Icons.Outlined.Storage){page="Данные и память"}
  SettingsRow("Подключение",icon=Icons.Outlined.Settings){page="Подключение"}
  SettingsRow("Приватность",icon=Icons.Outlined.Lock){page="Приватность"}
  SettingsRow("Чёрный список",icon=Icons.Outlined.Block){page="Чёрный список"}
@@ -79,6 +83,10 @@ import org.json.JSONObject
  "Приложение"->{
  com.socialnet.mobile.theme.AppearanceSettings()
  HorizontalDivider()
+ PanelSettings()
+ HorizontalDivider()
+ DevicePrivacySettings()
+ HorizontalDivider()
  SettingsRow("Фон входа и регистрации",authBackground.title,Icons.Outlined.Palette){authAppearance=true}
  HorizontalDivider()
  Text("Системные настройки",style=MaterialTheme.typography.titleLarge)
@@ -89,7 +97,7 @@ import org.json.JSONObject
  Text("Медиа",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=20.dp))
  Text("Музыка продолжает играть при сворачивании приложения. Скачанные треки доступны без сети.",Modifier.padding(vertical=16.dp))
  }
- "О приложении"->{Text("socialnet",style=MaterialTheme.typography.displaySmall);Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",Modifier.padding(vertical=24.dp));Text("Нативное приложение Android")}
+ "О приложении"->{Text("socialnet",style=MaterialTheme.typography.displaySmall);Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",Modifier.padding(vertical=24.dp));Text("Нативное приложение Android");ReleaseNotes()}
  }
  }
  if(authAppearance)AuthBackgroundDialog(authBackground,{authBackground=it;AuthBackground.save(context,it)},{authAppearance=false})

@@ -47,7 +47,7 @@ private enum class LibraryTab(val label: Int) {
   }),
   keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
   keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-  shape = RoundedCornerShape(24.dp),
+  shape = RoundedCornerShape(12.dp),
   colors = TextFieldDefaults.colors(
    focusedContainerColor = surface, unfocusedContainerColor = surface,
    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
@@ -57,10 +57,15 @@ private enum class LibraryTab(val label: Int) {
 
 @Composable fun NativeMusic(api:SocialnetApi,s:MusicSession,onBack:()->Unit={},onFull:()->Unit){
  var tab by remember{mutableStateOf(LibraryTab.HOME)}
+ var recognition by remember{mutableStateOf(false)}
+ if(recognition) MusicRecognitionDialog(api,s,{recognition=false},onFull)
  val focus = LocalFocusManager.current
  val listState = rememberLazyListState()
  var revision by remember{mutableIntStateOf(0)}
  var toolsMenu by remember{mutableStateOf(false)}
+ var catalog by remember{mutableStateOf(false)}
+ var purge by remember{mutableStateOf<List<JSONObject>?>(null)}
+ val myTracks=tab==LibraryTab.TRACKS||tab==LibraryTab.DOWNLOADED
  var cabinet by remember{mutableStateOf(false)}
  var transfer by remember{mutableStateOf(false)}
  var center by remember{mutableStateOf(false)}
@@ -97,8 +102,9 @@ private enum class LibraryTab(val label: Int) {
   if(changing || next==tab)return
   focus.clearFocus()
   clear()
+  toolsMenu=false
   insidePlaylist=false
-  query=""
+  if(!myTracks || (next!=LibraryTab.TRACKS && next!=LibraryTab.DOWNLOADED))query=""
   tab=next
  }
  fun back(){
@@ -107,13 +113,22 @@ private enum class LibraryTab(val label: Int) {
    changing -> return
    selecting -> clear()
    query.isNotEmpty() -> query=""
+   myTracks -> switchTab(LibraryTab.HOME)
    else -> onBack()
   }
  }
- BackHandler(selecting || query.isNotEmpty() || changing) { back() }
+ fun editList(){
+  focus.clearFocus()
+  if(selecting)clear() else {selected=emptySet();selecting=true}
+ }
+ val canEdit=!changing&&(selecting||source.isNotEmpty())
+ BackHandler(myTracks || selecting || query.isNotEmpty() || changing) { back() }
  Surface(Modifier.fillMaxSize()){Column{
-  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-   IconButton(onClick=::back,enabled=!changing){
+  if(myTracks) MyTracksHeader(tab==LibraryTab.DOWNLOADED,selecting,!changing,canEdit,
+   back=::back,edit=::editList,menu={focus.clearFocus();toolsMenu=true},
+   switch={switchTab(if(it)LibraryTab.DOWNLOADED else LibraryTab.TRACKS)})
+  Row(Modifier.fillMaxWidth().padding(start=if(myTracks)12.dp else 0.dp),verticalAlignment=Alignment.CenterVertically){
+   if(!myTracks)IconButton(onClick=::back,enabled=!changing){
     Icon(Icons.AutoMirrored.Outlined.ArrowBack,stringResource(R.string.library_back))
    }
    val hint=if(tab==LibraryTab.PLAYLISTS && !insidePlaylist) R.string.library_playlist_search else R.string.library_search
@@ -122,13 +137,21 @@ private enum class LibraryTab(val label: Int) {
     query=value
    }
   }
-  MediaTabs(LibraryTab.entries.map{stringResource(it.label)},tab.ordinal,compact=true){
+  if(!myTracks)MediaTabs(LibraryTab.entries.map{stringResource(it.label)},tab.ordinal,compact=true){
    switchTab(LibraryTab.entries[it])
   }
   if(tab==LibraryTab.PLAYLISTS){
    MusicPlaylists(api,s,library,query,onPlaylistChanged={insidePlaylist=it;query=""},onFull=onFull)
   }else if(tab==LibraryTab.HOME){
    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=20.dp)){
+    item{
+     OutlinedButton(onClick={recognition=true},modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp)){
+      Icon(Icons.Default.Mic,null)
+      Spacer(Modifier.width(8.dp))
+      Text(stringResource(R.string.recognition_entry))
+     }
+     ListenControls(api,s)
+    }
     if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
     if(error.isNotBlank())item{Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)}
     item{
@@ -140,44 +163,47 @@ private enum class LibraryTab(val label: Int) {
     }
    }
   }else{
-   Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-    TextButton(onClick={focus.clearFocus();center=true}){
-     Icon(Icons.Default.Download,null)
-     Spacer(Modifier.width(6.dp))
-     val active=s.downloadRows.count{it.active}
-     Text(stringResource(R.string.library_downloads)+if(active>0)" · $active" else "")
-    }
-    Spacer(Modifier.weight(1f))
-    TextButton(onClick={focus.clearFocus();selecting=!selecting;selected=emptySet()},enabled=!changing&&(selecting||shown.isNotEmpty())){
-     Text(stringResource(if(selecting)R.string.library_done else R.string.library_select))
-    }
-   }
    if(selecting)MusicSelectionBar(pickedIds,visibleIds,changing||s.downloadsBusy,
     onSelectAll={selected=selectVisibleMusic(pickedIds,visibleIds)},onClear={clear()},
     onDownload={focus.clearFocus();s.downloadMany(picked);center=true},onPlaylist={addTracks=picked},onRemove={remove=true})
    if(changing||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-   if(error.isNotBlank())Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)
+   if(error.isNotBlank() && source.isEmpty() && tab==LibraryTab.TRACKS) MangoStatus("Музыка недоступна",error){revision++} else if(error.isNotBlank())Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)
    LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=20.dp)){
-    item{Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-     Text(stringResource(R.string.library_summary,shown.size,musicDuration(shown.sumOf{it.optLong("duration_sec")})),
-      Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-     IconButton(onClick={focus.clearFocus();transfer=true}){Icon(Icons.Default.ImportExport,stringResource(R.string.library_import))}
-     Box{IconButton(onClick={focus.clearFocus();toolsMenu=true}){Icon(Icons.Default.MoreVert,"Меню медиатеки")};SocialDropdownMenu(toolsMenu,{toolsMenu=false}){
-      MusicOrder.entries.forEach{o->SocialDropdownMenuItem(text={Text(if(o==MusicOrder.SAVED)"По добавлению"else o.label)},onClick={order=o;toolsMenu=false})}
-      SocialDropdownMenuItem(text={Text("Кабинет артиста")},onClick={toolsMenu=false;cabinet=true})
-     }}
+    if(shown.isNotEmpty())item{Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+     Text("Треки",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+     if(query.isBlank())Text(stringResource(R.string.library_summary,shown.size,musicDuration(shown.sumOf{it.optLong("duration_sec")})),
+      style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }}
-    if(shown.isNotEmpty()&&!selecting)item{Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    if(shown.isNotEmpty()&&!selecting&&query.isBlank())item{Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
      FilledTonalButton(onClick={s.start(shown,0,source=sourceLabel);onFull()}){Icon(Icons.Default.PlayArrow,null);Text(stringResource(R.string.library_play_all))}
      OutlinedButton(onClick={s.start(shown.shuffled(),0,source=sourceLabel);onFull()}){Icon(Icons.Default.Shuffle,null);Text(stringResource(R.string.library_shuffle))}
     }}
-    if(!busy&&shown.isEmpty())item{MediaEmpty(Icons.Default.LibraryMusic,if(query.isNotBlank())"Ничего не найдено"else "Пока нет треков",if(query.isNotBlank())"Попробуйте другое название или исполнителя."else if(tab==LibraryTab.DOWNLOADED)"Скачайте музыку через меню трека или массовое выделение."else "Перенесите любимую музыку из других сервисов.",if(query.isBlank()&&tab!=LibraryTab.DOWNLOADED)"Перенести музыку"else null){transfer=true}}
+    if(!busy&&shown.isEmpty()&&(error.isBlank()||tab==LibraryTab.DOWNLOADED))item{MediaEmpty(Icons.Default.LibraryMusic,if(query.isNotBlank())"Ничего не найдено"else "Пока нет треков",if(query.isNotBlank())"Попробуйте другое название или исполнителя."else if(tab==LibraryTab.DOWNLOADED)"Скачайте музыку через меню трека или массовое выделение."else "Перенесите любимую музыку из других сервисов.",if(query.isBlank()&&tab!=LibraryTab.DOWNLOADED)"Перенести музыку"else null){transfer=true}}
     itemsIndexed(shown,key={_,t->t.getString("id")}){i,t->MusicLibraryRow(api,s,t,selecting,t.getString("id") in selected,
      onSelect={focus.clearFocus();selecting=true;selected=toggleMusicSelection(selected,t.getString("id"))},
-     onPlay={s.start(shown,i,source=sourceLabel);onFull()},onPlaylist={addTracks=listOf(t)},enabled=!changing)}
+     onPlay={s.start(shown,i,source=sourceLabel);onFull()},onPlaylist={addTracks=listOf(t)},enabled=!changing,quickDownload=true)}
+    if(query.isNotBlank()&&!selecting)item{
+     val valid=catalogQueryAllowed(query)
+     TextButton(onClick={focus.clearFocus();catalog=true},modifier=Modifier.fillMaxWidth(),enabled=valid){
+      Text(if(valid)"Искать в общем поиске" else "Для общего поиска введите от 2 до 64 символов")
+     }
+    }
    }
   }
  }}
+ if(toolsMenu)MyTracksMenu(selecting,!busy&&!s.downloadsBusy&&tracks.isNotEmpty(),canEdit,
+  !s.downloadsBusy&&s.downloads.isNotEmpty(),s.downloadRows.count{it.active},
+  dismiss={toolsMenu=false},download={s.downloadMany(tracks);center=true},edit=::editList,
+  remove={purge=s.downloads.toList()},center={center=true},transfer={transfer=true},
+  sort={order=it},cabinet={cabinet=true})
+ purge?.let{copies->AlertDialog(onDismissRequest={purge=null},
+  title={Text("Удалить скачанные треки?")},
+  text={Text("Будут удалены все скачанные копии с этого устройства, включая скрытые поиском. Файлов: "+copies.size+". Треки останутся в вашей музыке.")},
+  confirmButton={TextButton(enabled=!s.downloadsBusy,onClick={s.removeDownloads(copies);purge=null;clear();center=true}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},
+  dismissButton={TextButton(onClick={purge=null}){Text("Отмена")}})}
+ if(catalog)CatalogSearch(api,query,dismiss={catalog=false}){items,index->
+  catalog=false;s.start(items,index,source="Общий поиск");onFull()
+ }
  if(center)MusicDownloadCenter(s){center=false}
  if(transfer)MusicTransfer(api){transfer=false;clear();query="";tab=LibraryTab.TRACKS;revision++}
  if(cabinet)ArtistCabinet(api){cabinet=false;revision++}

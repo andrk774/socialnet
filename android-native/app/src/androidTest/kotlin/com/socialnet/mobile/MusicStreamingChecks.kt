@@ -2,6 +2,7 @@ package com.socialnet.mobile
 
 import android.app.Instrumentation
 import androidx.media3.common.Player
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -26,6 +27,7 @@ internal fun verifyMusicStreaming(i: Instrumentation, music: MusicSession, wav: 
     val tokenField = SocialnetApi::class.java.getDeclaredField("token").apply { isAccessible = true }
     val originalClient = api.networkClient(); val originalKey = keyField.get(api); val originalToken = tokenField.get(api)
     val refreshes = AtomicInteger(); val denied = AtomicInteger()
+    val hlsRequests = AtomicInteger()
     val requests = Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
     val aac = i.context.assets.open("media3/silence-20s.aac").use { it.readBytes() }
     val base = BuildConfig.SERVER_URL.trimEnd('/')
@@ -33,6 +35,7 @@ internal fun verifyMusicStreaming(i: Instrumentation, music: MusicSession, wav: 
     val fixtureClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).addInterceptor { chain ->
         val req = chain.request(); val path = req.url.encodedPath
         requests.add(req.url.toString() to req.header("Authorization"))
+        if (path.endsWith(".m3u8") || path.endsWith(".aac")) hlsRequests.incrementAndGet()
         var status = 200; var type = "audio/wav"; var body = wav
         var location: String? = null
         when {
@@ -44,7 +47,8 @@ internal fun verifyMusicStreaming(i: Instrumentation, music: MusicSession, wav: 
             path.endsWith(".m3u8") -> {
                 type = "application/vnd.apple.mpegurl"
                 val source = if (path.contains("foreign")) "https://foreign.invalid/segment.aac" else "segment.aac"
-                body = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:21\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:20.05,\n$source\n#EXT-X-ENDLIST\n".toByteArray()
+                val segments = "#EXTINF:20.05,\n$source\n".repeat(if (path == "/qa/download.m3u8") 2 else 1)
+                body = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:21\n#EXT-X-MEDIA-SEQUENCE:0\n${segments}#EXT-X-ENDLIST\n".toByteArray()
             }
             path == "/qa/segment.aac" -> { type = "audio/aac"; body = aac }
             path == "/qa/redirect.wav" -> { status = 302; location = "https://foreign.invalid/audio.wav"; body = byteArrayOf() }
@@ -64,6 +68,29 @@ internal fun verifyMusicStreaming(i: Instrumentation, music: MusicSession, wav: 
         start("progressive.wav"); await("Progressive HTTP audio") { music.playing && music.duration > 19000 }
         start("audio.m3u8"); await("HLS audio") { music.playing && music.duration > 19000 }
         check(requests.any { it.first.endsWith("segment.aac") && it.second == "Bearer fixture-token" })
+        // Open the persisted track from a new store, then seek into the second local byte range.
+        val store = main { music.close(); checkNotNull(music.offline) }
+        val download = JSONObject().put("id", java.util.UUID.randomUUID().toString())
+            .put("title", "Offline HLS").put("artist", "QA").put("url", "$base/qa/download.m3u8")
+        try {
+            val beforeDownload = hlsRequests.get()
+            runBlocking { store.save(download, api) {} }
+            check(hlsRequests.get() == beforeDownload + 3)
+            val reopened = OfflineMusic(i.targetContext, store.owner)
+            val saved = reopened.tracks().single { it.getString("id") == download.getString("id") }
+            check(reopened.audio(saved)?.extension == "m3u8")
+            check(OfflineMusic(i.targetContext, store.owner + 1).audio(saved) == null)
+            val beforePlayback = hlsRequests.get()
+            main { music.start(listOf(saved), 0) }
+            await("Local HLS AAC") { music.playing && music.duration > 39000 }
+            main { music.seek(24000) }
+            await("Seek into second offline HLS segment") { music.playing && music.positionMs > 24500 }
+            check(hlsRequests.get() == beforePlayback) { "Local HLS playback issued network requests" }
+        } finally {
+            main { music.close() }
+            runBlocking { store.remove(download) }
+        }
+        check(store.audio(download) == null)
         start("refresh.wav"); await("401 refresh and resume") { refreshes.get() == 1 && music.playing }
         check(requests.any { it.first.endsWith("refresh.wav") && it.second == "Bearer fixture-fresh" })
         val before = refreshes.get()
@@ -73,7 +100,7 @@ internal fun verifyMusicStreaming(i: Instrumentation, music: MusicSession, wav: 
         start("redirect.wav"); await("Redirect must not forward credentials") { music.playbackFailure != null && !music.loading }
         check(requests.none { it.first.startsWith("https://foreign.invalid") }) { "Credentials reached a foreign origin" }
         start("progressive.wav"); await("Recovery after failed stream") { music.playing }
-        return "PASS Media3 network: progressive WAV; HLS AAC and segment authorization; 401 refresh/recovery; bounded repeated 401; blocked cross-origin HLS; redirects disabled; recovery after errors. HTTP responses are fixtures, not a live server.\n"
+        return "PASS Media3 network: progressive WAV; HLS AAC and segment authorization; offline HLS playback and seek; 401 refresh/recovery; bounded repeated 401; blocked cross-origin HLS; redirects disabled; recovery after errors. HTTP responses are fixtures, not a live server.\n"
     } finally {
         main { music.close(); music.changeCacheEnabled(originalCache) }
         clientField.set(api, originalClient); keyField.set(api, originalKey); tokenField.set(api, originalToken)

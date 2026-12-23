@@ -27,6 +27,7 @@ for(const [i,css] of [".deck-more-menu",".video-settings-popover",".clip-menu-pa
   remote.dispatchEvent(new Event(remote.state==="connected"?"connect":"disconnect"));
  };
  Object.defineProperty(media,"remote",{get:()=>mode==="unsupported"?null:remote});
+ Object.defineProperty(media,"webkitShowPlaybackTargetPicker",{get:()=>mode==="airplay"?()=>calls.push(["airplay",navigator.userActivation.isActive]):undefined});
  render(h(TvOutput,{element:()=>media}),target);
 }
 </script>`;
@@ -71,6 +72,9 @@ for(const [i,css] of [".deck-more-menu",".video-settings-popover",".clip-menu-pa
     await page.evaluate(()=>window.mode="unsupported");
     await button.click();
     assert.match(await area.locator("[role=status]").textContent(),/Miracast/);
+    await page.evaluate(()=>window.mode="airplay");
+    await button.click();
+    assert.deepEqual(await page.evaluate(()=>calls.at(-1)),["airplay",true]);
     assert.ok(await area.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    }
    assert.deepEqual(errors,[]);

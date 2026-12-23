@@ -1,6 +1,8 @@
 // Маршрут из GPX: сводка, схема трека, профиль высот и карта. Схема и профиль
 // рисуются в SVG без внешних запросов. OSM проходит через серверный прокси;
 // подключённые 2ГИС и Яндекс загружают тайлы напрямую у провайдера.
+import { TrailGuide } from "./guide.js";
+import { Directions } from "./travel.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import * as L from "../vendor/leaflet/leaflet-src.esm.js";
@@ -113,6 +115,7 @@ export function RouteCard({ route }) {
                 offlineSupported() && h("button", { class: "link", disabled: offline !== "no" && offline !== "yes", onClick: toggleOffline }, offline === "yes" ? "Сохранён офлайн ✓" : offline === "no" ? "Сохранить офлайн" : `Сохраняю… ${offline}`),
                 h("a", { class: "link", href: `/routes/${route.id}/print` }, "\u041F\u0435\u0447\u0430\u0442\u044C"),
                 h("button", { class: "link", onClick: () => saveFile(route.gpx_url, `${route.title}.gpx`).catch(setError) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C GPX"))),
+        h(Directions, { key: route.id, route: route }),
         h("dl", { class: "route-stats" }, stats.map(([k, v]) => h("div", { key: k },
             h("dt", null, k),
             h("dd", null, v)))),
@@ -230,16 +233,18 @@ export function RouteMap({ route, printMode = false, onPick, picked }) {
         document.body.classList.add("no-scroll");
         return () => { document.removeEventListener("keydown", onKey); document.body.classList.remove("no-scroll"); };
     }, [full]);
-    return (h("div", { class: full ? "route-map-wrap route-map-full" : printMode ? "route-map-wrap route-map-print" : "route-map-wrap", role: full ? "dialog" : undefined, "aria-label": full ? `Карта: ${route.title}` : undefined },
-        !detail && !error && h(Loading, null),
-        h(ErrorLine, { error: error }),
-        h("div", { ref: box, class: "route-map", "aria-label": "\u041A\u0430\u0440\u0442\u0430 \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u0430" }),
-        !printMode && h("div", { class: "map-provider-switch", role: "group", "aria-label": "\u041F\u043E\u0441\u0442\u0430\u0432\u0449\u0438\u043A \u043A\u0430\u0440\u0442\u044B" },
-            h("button", { disabled: mapSettings?.osm_enabled === false, "aria-pressed": provider === "osm", onClick: () => setProvider("osm") }, "OpenStreetMap"),
-            h("button", { "aria-pressed": provider === "2gis", disabled: !mapSettings?.twogis_tiles, onClick: () => setProvider("2gis") }, "2\u0413\u0418\u0421"),
-            h("button", { "aria-pressed": provider === "yandex", disabled: !mapSettings?.yandex_tiles, onClick: () => setProvider("yandex") }, "\u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B"),
-            mapSettings && !mapSettings.twogis_tiles && h("small", null, "2\u0413\u0418\u0421 \u043F\u043E\u043A\u0430 \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D")),
-        detail && !printMode && h("button", { class: "map-full-toggle", onClick: () => setFull(!full) }, full ? "Закрыть" : "Во весь экран")));
+    return (h("div", null,
+        h("div", { class: full ? "route-map-wrap route-map-full" : printMode ? "route-map-wrap route-map-print" : "route-map-wrap", role: full ? "dialog" : undefined, "aria-label": full ? `Карта: ${route.title}` : undefined },
+            !detail && !error && h(Loading, null),
+            h(ErrorLine, { error: error }),
+            h("div", { ref: box, class: "route-map", "aria-label": "\u041A\u0430\u0440\u0442\u0430 \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u0430" }),
+            !printMode && h("div", { class: "map-provider-switch", role: "group", "aria-label": "\u041F\u043E\u0441\u0442\u0430\u0432\u0449\u0438\u043A \u043A\u0430\u0440\u0442\u044B" },
+                h("button", { disabled: mapSettings?.osm_enabled === false, "aria-pressed": provider === "osm", onClick: () => setProvider("osm") }, "OpenStreetMap"),
+                h("button", { "aria-pressed": provider === "2gis", disabled: !mapSettings?.twogis_tiles, onClick: () => setProvider("2gis") }, "2\u0413\u0418\u0421"),
+                h("button", { "aria-pressed": provider === "yandex", disabled: !mapSettings?.yandex_tiles, onClick: () => setProvider("yandex") }, "\u042F\u043D\u0434\u0435\u043A\u0441 \u041A\u0430\u0440\u0442\u044B"),
+                mapSettings && !mapSettings.twogis_tiles && h("small", null, "2\u0413\u0418\u0421 \u043F\u043E\u043A\u0430 \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D")),
+            detail && !printMode && h("button", { class: "map-full-toggle", onClick: () => setFull(!full) }, full ? "Закрыть" : "Во весь экран")),
+        !printMode && !onPick && detail && mapSettings && mapRef.current && h(TrailGuide, { key: detail.id, route: detail, map: mapRef.current })));
 }
 // TrackSketch — линия трека в своём масштабе (равнопромежуточная проекция с
 // поправкой на широту, чтобы север был сверху и пропорции не искажались).

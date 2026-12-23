@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { StudioGroup } from "./studio.js";
 import { CommunityAnswers } from "./community-answers.js";
 import { Calendar } from "./calendar.js";
@@ -8,14 +9,15 @@ import { NotificationActions } from "./notificationactions.js";
 import { AdvertisementSlot } from "./advertising.js";
 ﻿export { CommunitiesPage } from "./communities.js";
 import { rememberCommunity } from "./communities.js";
-import { useMe } from "./session.js";
+import { sectionState, useMe } from "./session.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { Page, Post, UserCard, del, get, post, upload } from "./api.js";
 import { Composer, Emoji, PostList, PostView, communityEmoji } from "./posts.js";
 import { query } from "./router.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, UserLink, useLoad } from "./ui.js";
 import { DeleteAccount } from "./legal.js";
+import { CommunitySupport } from "./supportcoins.js";
 import { CommunityFundraisers } from "./fundraisers.js";
 import { Stories } from "./stories.js";
 import { SecurityFactor } from "./securityfactor.js";
@@ -27,8 +29,11 @@ import { Icon } from "./shellparts.js";
 
 // ---------- лента, запись, хэштег ----------
 
+const feedLabels:Record<string,string>={recommendations:"Умная лента", subscriptions:"По времени",interests:"По интересам",friends:"Друзья",communities:"Сообщества"};
 export function FeedPage() {
-  const [mode, setMode] = useState("recommendations");
+  const appendPost=useRef<(p:Post)=>void>();
+  const [mode, changeMode] = useState(sectionState.feed);
+  function setMode(next:string){sectionState.feed=next;changeMode(next);}
   const [revision, setRevision] = useState(0);
   const [settingsVersion,bumpSettings]=useState(0);
   useEffect(()=>{
@@ -42,21 +47,22 @@ export function FeedPage() {
         <header class="feed-heading"><h1>Лента</h1><nav class="feed-view-tabs" aria-label="Вид ленты">
           {[["recommendations", "Рекомендации"], ["subscriptions", "Подписки"]].map(([value, label]) =>
             <button class={mode === value ? "active" : ""} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
-        </nav><details class="feed-options"><summary aria-label="Параметры ленты">{mode === "recommendations" ? "Умная лента" : "По времени"} <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">{mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"}</p>
+        </nav><details class="feed-options"><summary aria-label="Параметры ленты">{feedLabels[mode]} <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">{mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"}</p>
           <label>Источник<select value={mode} onChange={e=>setMode(e.currentTarget.value)}><option value="recommendations">Рекомендации</option><option value="subscriptions">Подписки</option><option value="interests">По интересам</option><option value="friends">Друзья</option><option value="communities">Сообщества</option></select></label>
           <details class="feed-preferences"><summary>Настроить интересы и скрытые записи</summary><FeedPreferences key={settingsVersion} onSaved={() => setRevision(n => n + 1)} /></details>
         </div></details></header>
         <Stories />
       </div>
-      <PostList key={`${mode}:${revision}`} path={`/feed?mode=${mode}`} empty={mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров."}
-        header={(add) => <><Composer compact onPosted={add} /><FeedWelcome onSaved={()=>setRevision(n=>n+1)}/><FeedNews /><AdvertisementSlot /></>} />
+      <Composer compact onPosted={p=>appendPost.current?.(p)}/>
+      <PostList appendRef={appendPost} key={`${mode}:${revision}`} path={`/feed?mode=${mode}`} empty={mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров."}
+        header={(_,isEmpty) => <><FeedWelcome empty={isEmpty} key={settingsVersion} onSaved={()=>{bumpSettings(n=>n+1);setRevision(n=>n+1)}}/><FeedNews /><AdvertisementSlot /></>} />
     </section>
   );
 }
 
 export function PostPage({ id }: { id: number }) {
   const p = useLoad(() => get<Post>(`/posts/${id}`), [id]);
-  if (p.error) return <ErrorLine error={p.error} />;
+  if (p.error) return <ErrorLine page="post" retry={p.reload} error={p.error} />;
   return p.data ? <PostView initial={p.data} /> : <Loading />;
 }
 
@@ -146,7 +152,7 @@ export function CommunityPage({ slug }: { slug: string }) {
   useEffect(() => { if(c.data && me) rememberCommunity(c.data,me.id); },[c.data,me?.id]);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState<unknown>(null);
-  if (c.error) return <ErrorLine error={c.error} />;
+  if (c.error) return <ErrorLine page="page" retry={c.reload} error={c.error} />;
   if (!c.data) return <Loading />;
   const com = c.data;
   async function toggle() {
@@ -154,7 +160,7 @@ export function CommunityPage({ slug }: { slug: string }) {
     try {
       if (com.my_role) { await post(`/communities/${com.id}/leave`); setMsg(""); }
       else {
-        const r = await post<{ status?: string } | null>(`/communities/${com.id}/join`);
+        const r = await post<{ status?: string } | null>(`/communities/${com.id}/join`);celebrate("subscriptions");
         setMsg(r && r.status === "requested" ? "Заявка отправлена. Администраторы рассмотрят её." : "");
       }
       c.reload();
@@ -176,6 +182,7 @@ export function CommunityPage({ slug }: { slug: string }) {
       </header>
       <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>
       <StudioGroup key={com.id+com.my_role} id={com.id}/>
+      {(com.my_role || com.visibility === "open") && <CommunitySupport owner={com.my_role === "owner"} key={com.id} id={com.id} name={com.name} admin={["admin", "owner"].includes(com.my_role)} />}
       <CommunityFundraisers communityId={com.id} admin={["admin", "owner"].includes(com.my_role)} />
       <CommunityAnswers key={com.id} id={com.id}/>
       <Calendar community={com.id}/>
@@ -227,8 +234,10 @@ function EmojiManager({ communityId }: { communityId: number }) {
 
 import {productEvent} from "./productevents.js";
 interface Tx { id: number; kind: string; direction: "in" | "out"; amount: number; counterparty: { name: string }; memo: string; created_at: string }
-interface Pack { id: string; coins: number; price: string }
-const txKind: Record<string, string> = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Вывод", refund: "Возврат платежа", debt: "Погашение долга" };
+import { startPurchase, trackPurchase, finishPurchase } from "./purchase-attempt.js";
+import { coins, rubles, Purchase, PurchaseHistory, paymentLabel } from "./coins.js";
+interface Pack { id: string; coins: number; price_kopecks: number }
+const txKind: Record<string, string> = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Выплата из сообщества", refund: "Возврат платежа", debt: "Погашение долга" };
 
 export function WalletPage() {
   useEffect(()=>{productEvent("store_view");},[]);
@@ -236,56 +245,99 @@ export function WalletPage() {
   const packs = useLoad(() => get<{ enabled: boolean; items: Pack[] }>("/wallet/packages"), []);
   const [error, setError] = useState<unknown>(null);
   const [status, setStatus] = useState("");
+  const owner = useMe()?.id;
+  const buying=useRef(false);
   const paymentId = query("payment");
+  const [pending,setPending]=useState(false);
+  const [refresh,setRefresh]=useState(0);
+  const purchases=useLoad(()=>get<{items:Purchase[]}>("/wallet/purchases"),[]);
 
   useEffect(() => {
-    if (!paymentId) return;
+    if (!paymentId || !packs.data?.enabled) return;
+    let active=true;
+    setStatus("Проверяем платёж…");
     // вернулись со страницы оплаты: сервер сам сверит статус с ЮKassa
-    get<{ status: string; coins: number }>(`/wallet/purchases/${encodeURIComponent(paymentId)}`).then((p) => {
-      setStatus(p.status === "succeeded" ? `Готово: начислено ${p.coins} монет.` : p.status === "pending" ? "Платёж обрабатывается. Монеты придут в течение минуты." : "Платёж не прошёл.");
-      w.reload();
-    }, setError);
-  }, [paymentId]);
+    get<Purchase & {package_id:string}>(`/wallet/purchases/${encodeURIComponent(paymentId)}`).then((p) => {
+      if(!active)return;
+      if(owner)finishPurchase(owner,p.package_id,p.id,p.status);
+      setStatus(paymentLabel(p));
+      w.reload(); purchases.reload();
+    }, e=>{if(active){setStatus("");setError(e)}});
+    return ()=>{active=false};
+  }, [paymentId,refresh,packs.data?.enabled,owner]);
 
   async function buy(id: string) {
-    productEvent("buy_click");
+    if(pending || buying.current || !owner)return;
+    buying.current=true;
+    setPending(true);
+    setStatus("");
     setError(null);
     try {
-      const p = await post<{ confirmation_url: string }>("/wallet/purchases", { package_id: id });
-      const u = new URL(p.confirmation_url);
-      if (u.protocol === "https:") location.assign(u.href); // страница оплаты ЮKassa
-    } catch (e) { setError(e); }
+      const key=startPurchase(owner,id);
+      productEvent("buy_click");
+      const p=await post<Purchase & {confirmation_url?:string}>("/wallet/purchases", {
+        package_id:id, idempotency_key:key
+      });
+      trackPurchase(owner,id,key,p.id,p.status);
+      if(p.status!=="pending"){
+        setStatus(p.status==="created" ? "Заказ уже создаётся. Повторите проверку через несколько секунд." : paymentLabel(p));
+        w.reload(); purchases.reload();
+        return;
+      }
+      if(!p.confirmation_url) throw new Error("Страница оплаты недоступна");
+      const u=new URL(p.confirmation_url);
+      if(u.protocol!=="https:")throw new Error("Страница оплаты недоступна");
+      location.assign(u.href);
+    } catch (e) { setError(e); purchases.reload(); }
+    finally { buying.current=false; setPending(false); }
   }
 
   async function bonus() {
     setError(null);
-    try { await post("/wallet/daily-bonus"); w.reload(); } catch (e) { setError(e); }
+    if(pending)return;
+    setPending(true);
+    try { await post("/wallet/daily-bonus"); setStatus("Бонус получен."); w.reload(); }
+    catch (e) { setError(e); } finally {setPending(false)}
   }
 
   return (
     <section class="wallet-page">
       <h1>Кошелёк</h1>
-      {w.data && <p class="balance"><strong>{w.data.balance.toLocaleString("ru")}</strong> монет</p>}
+      <div class="wallet-overview">
+        <span>Доступно</span>
+        {w.data && <p class="balance"><strong>{coins(w.data.balance)}</strong></p>}
+        <a href="/coins">Как работают монеты и возвраты →</a>
+      </div>
+      <nav class="row" aria-label="Покупки за монеты">
+        <a href="/plus">SocialNet Premium</a>
+        <a href="/digital?library=1">Мои покупки и подписки на авторов</a>
+        <a href="/fundraisers">Сборы сообществ</a>
+      </nav>
+      <ErrorLine error={w.error||packs.error}/>
       {w.data && w.data.debt > 0 && (
         <p class="banner" role="status">
-          За возвращённую покупку осталось погасить {w.data.debt} монет — они уже были потрачены.
-          Пока долг не погашен, переводы и подарки недоступны; новые монеты сначала идут в счёт долга.
+          Долг после возврата покупки — {coins(w.data.debt)}. Часть монет уже была потрачена.
+          Пока долг не погашен, переводы и подарки недоступны. Новые монеты сначала идут в счёт долга.
         </p>
       )}
       {status && <p class="note" role="status">{status}</p>}
       <ErrorLine error={error} />
-      <div class="row"><button class="ghost" onClick={bonus}>Забрать ежедневный бонус</button></div>
+      <div class="row"><button class="ghost" disabled={pending} onClick={bonus}>Забрать ежедневный бонус</button></div>
+      <p class="muted">5 монет раз в день по UTC. Нужна подтверждённая почта.</p>
+      {packs.data&&!packs.data.enabled&&<p>Покупка монет за рубли сейчас недоступна.</p>}
       {packs.data?.enabled && (
         <Fragment>
           <h2>Купить монеты</h2>
           <ul class="packs">
-            {packs.data.items.map((p) => <li key={p.id}><button class="pack" onClick={() => buy(p.id)}><strong>{p.coins}</strong> монет <span>{p.price}</span></button></li>)}
+            {packs.data.items.map((p) => <li key={p.id}><button class="pack" disabled={pending} onClick={() => buy(p.id)}><strong>{coins(p.coins)}</strong> <span>{rubles(p.price_kopecks)}</span></button></li>)}
           </ul>
-          <p class="muted">Оплата через ЮKassa. Чек придёт на подтверждённую почту.</p>
+          <p class="muted">Выберите пакет для перехода к оплате через ЮKassa. Полная цена указана в рублях. <a href="/legal/terms">Условия покупки</a></p>
         </Fragment>
       )}
+      <ErrorLine error={purchases.error} />
+      {purchases.data && <PurchaseHistory items={purchases.data.items??[]} enabled={!!packs.data?.enabled} reload={()=>{purchases.reload();w.reload();setRefresh(n=>n+1)}}/>}
       <div class="row wallet-history-heading"><h2>История</h2><button class="ghost" disabled={!w.data?.transactions.items.length} onClick={async()=>{if(!confirm("Очистить видимую историю кошелька? Баланс и финансовые записи сохранятся."))return;try{await post("/wallet/history/clear");w.reload()}catch(e){setError(e)}}}>Очистить историю</button></div>
-      {!w.data ? <Loading /> : w.data.transactions.items.length === 0 ? <Empty>История пуста. Новые операции появятся здесь.</Empty> : (
+      {!w.data ? (w.error?null:<Loading />) : w.data.transactions.items.length === 0 ? <Empty>История пуста. Новые операции появятся здесь.</Empty> : (
         <table class="tx">
           <thead><tr><th scope="col">Операция</th><th scope="col">С кем</th><th scope="col" class="num">Сумма</th><th scope="col">Когда</th></tr></thead>
           <tbody>

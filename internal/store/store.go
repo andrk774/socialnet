@@ -29,6 +29,7 @@ var (
 type Store struct {
 	pool   *pgxpool.Pool
 	search SearchEngine
+	pilot  *rankPilot
 }
 
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
@@ -125,18 +126,18 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (*User, err
 
 // AuthInfo — минимум, нужный на каждый запрос: роль, бан, жива ли сессия
 // и какую редакцию юридических документов принял пользователь.
-func (s *Store) AuthInfo(ctx context.Context, id int64, sid string) (role string, banned, sessionOK bool, legalRev int, err error) {
+func (s *Store) AuthInfo(ctx context.Context, id int64, sid string) (role string, banned, sessionOK bool, legalRev, operatorChanges int, err error) {
 	var bannedAt *time.Time
 	err = s.pool.QueryRow(ctx, `
-		SELECT mango_effective_role(u.id::text,u.role,'admin','user'), u.banned_at, u.legal_rev,
+		SELECT mango_effective_role(u.id::text,u.role,'admin','user'), u.banned_at, u.legal_rev, COALESCE((SELECT max(revision) FROM legal_operators),0),
 		       EXISTS (SELECT 1 FROM refresh_tokens t
 		               WHERE t.user_id = u.id AND t.session_id = $2::uuid
 		                 AND t.revoked_at IS NULL AND t.expires_at > now())
-		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`, id, sid).Scan(&role, &bannedAt, &legalRev, &sessionOK)
+		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`, id, sid).Scan(&role, &bannedAt, &legalRev, &operatorChanges, &sessionOK)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, false, 0, ErrNotFound
+		return "", false, false, 0, 0, ErrNotFound
 	}
-	return role, bannedAt != nil, sessionOK, legalRev, err
+	return role, bannedAt != nil, sessionOK, legalRev, operatorChanges, err
 }
 
 type ProfileUpdate struct {
@@ -171,7 +172,28 @@ type PrivacyUpdate struct {
 }
 
 func (s *Store) UpdatePrivacy(ctx context.Context, id int64, p PrivacyUpdate) (*User, error) {
-	return scanUser(s.pool.QueryRow(ctx, `
+	var user *User
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		// Serialize with the family policy activation before reading the policy.
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE`, id).Scan(&id); err != nil {
+			return err
+		}
+		var mode string
+		err := tx.QueryRow(ctx, `SELECT mode FROM family_controls WHERE owner_id=$1 AND accepted_at IS NOT NULL`, id).Scan(&mode)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if mode != "" {
+			if p.Searchable != nil && *p.Searchable {
+				return ErrConflict
+			}
+			for _, value := range []*string{p.ProfileVisibility, p.OnlineVisibility, p.FriendsVisibility, p.MessagePrivacy} {
+				if value != nil && (*value == "everyone" || mode == "private" && *value == "friends") {
+					return ErrConflict
+				}
+			}
+		}
+		user, err = scanUser(tx.QueryRow(ctx, `
 		UPDATE users SET
 			profile_visibility = COALESCE($2, profile_visibility),
 			friends_visibility = COALESCE($3, friends_visibility),
@@ -181,7 +203,10 @@ func (s *Store) UpdatePrivacy(ctx context.Context, id int64, p PrivacyUpdate) (*
 			updated_at         = now()
 		WHERE id = $1
 		RETURNING `+userCols,
-		id, p.ProfileVisibility, p.FriendsVisibility, p.MessagePrivacy, p.Searchable, p.OnlineVisibility))
+			id, p.ProfileVisibility, p.FriendsVisibility, p.MessagePrivacy, p.Searchable, p.OnlineVisibility))
+		return err
+	})
+	return user, err
 }
 
 // SetAvatar ставит аватар только из собственных медиа пользователя (защита от IDOR).

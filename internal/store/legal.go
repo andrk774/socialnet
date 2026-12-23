@@ -63,6 +63,15 @@ type DeletedFiles struct {
 // пароля. Всё, что публиковал пользователь, удаляется. Сообщения, уже
 // отправленные другим, остаются у получателей от «удалённого аккаунта».
 func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, error) {
+	return s.DeleteAccountReason(ctx, id, "")
+}
+
+func (s *Store) DeleteAccountReason(ctx context.Context, id int64, reason string) (DeletedFiles, error) {
+	switch reason {
+	case "privacy", "quality", "time", "unused", "content", "other":
+	default:
+		reason = "unknown"
+	}
 	var f DeletedFiles
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM ad_deliveries WHERE viewer_id=$1`, id); err != nil {
@@ -144,6 +153,15 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 		}
 		for _, q := range []string{
 			`DELETE FROM user_profile_sections WHERE user_id = $1`,
+			`DELETE FROM audience_choices WHERE user_id=$1`,
+			`DELETE FROM audience_minutes WHERE user_id=$1`,
+			`DELETE FROM android_release_health WHERE user_id=$1`,
+			`DELETE FROM family_controls WHERE owner_id=$1 OR guardian_id=$1`,
+			`DELETE FROM music_votes WHERE voter_id=$1`,
+			`DELETE FROM music_listen WHERE user_id=$1`,
+			`DELETE FROM chat_business WHERE user_id=$1`,
+			`UPDATE conversation_state SET draft_enc=NULL,draft_enabled=false,chat_folder='' WHERE user_id=$1`,
+			`DELETE FROM profile_showcases WHERE user_id=$1`,
 			`DELETE FROM collections WHERE owner_id = $1`,
 			`DELETE FROM platform_projects WHERE owner_id = $1`,
 			`DELETE FROM platform_submissions WHERE author_id = $1`,
@@ -151,6 +169,8 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 			`DELETE FROM scheduled_messages WHERE sender_id = $1`,
 			`DELETE FROM message_trash WHERE owner_id=$1`,
 			`DELETE FROM video_progress WHERE user_id = $1`,
+			`DELETE FROM clip_progress WHERE user_id = $1`,
+			`DELETE FROM story_ballots WHERE voter = $1`,
 			`DELETE FROM live_streams WHERE owner_id = $1`,
 			`DELETE FROM live_reminders WHERE user_id = $1`,
 			`DELETE FROM live_viewers WHERE user_id = $1`,
@@ -185,6 +205,7 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 			`DELETE FROM user_keys WHERE user_id = $1`,
 			`DELETE FROM backup_codes WHERE user_id = $1`,
 			`DELETE FROM auth_tokens WHERE user_id = $1`,
+			`DELETE FROM support_activity_shares WHERE user_id = $1`,
 			`DELETE FROM security_events WHERE user_id = $1`,
 			`DELETE FROM notification_settings WHERE user_id = $1`,
 			`DELETE FROM poll_votes WHERE user_id = $1`,
@@ -195,14 +216,16 @@ func (s *Store) DeleteAccount(ctx context.Context, id int64) (DeletedFiles, erro
 			}
 		}
 		_, err := tx.Exec(ctx, `
-			UPDATE users SET
-				email = 'deleted-' || id || '@deleted.invalid', username = 'deleted_' || id,
+			WITH removed AS (UPDATE users SET birthday=NULL,
+ email = 'deleted-' || id || '@deleted.invalid', username = 'deleted_' || id,
 				first_name = 'Удалённый', last_name = 'аккаунт', password_hash = '!deleted',
 				status_text = '', city = '', about = '', avatar_media_id = NULL, email_verified_at = NULL,
 				totp_secret_enc = NULL, totp_enabled_at = NULL, totp_last_step = 0, last_seen_at = NULL,
 				role = 'user', banned_at = COALESCE(banned_at, now()), ban_reason = 'account deleted',
 				deleted_at = now(), updated_at = now()
-			WHERE id = $1`, id)
+			WHERE id = $1 AND deleted_at IS NULL RETURNING id)
+ INSERT INTO audience_counts(kind,category) SELECT 'departure',$2 FROM removed
+ ON CONFLICT(day,kind,category) DO UPDATE SET amount=audience_counts.amount+1`, id, reason)
 		return err
 	})
 	return f, err

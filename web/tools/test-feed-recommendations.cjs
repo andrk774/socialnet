@@ -1,7 +1,7 @@
 ﻿const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../static');
-const sample = { id: 101, author: {id: 7, username: 'qa_author', first_name: 'Автор', last_name: 'проверки', avatar_url: null}, text: 'Запись для рекомендаций #походы', photos: [], tracks: [], videos: [], documents: [], routes: [], poll: null, audience: 'everyone', bookmarked: false, likes_count: 0, comments_count: 0, my_reaction: null, reactions: {}, created_at: '2026-12-10T10:00:00Z', recommendation_reason: 'По вашим интересам' };
+const sample = { id: 101, author: {id: 7, username: 'qa_author', first_name: 'Автор', last_name: 'проверки', avatar_url: null}, text: 'Запись для рекомендаций #походы', photos: [], tracks: [], videos: [], documents: [], routes: [], poll: null, audience: 'everyone', bookmarked: false, likes_count: 0, comments_count: 0, my_reaction: null, reactions: {}, created_at: '2026-12-10T10:00:00Z', recommendation_reason: 'По вашим интересам', recommendation_factors:['learned_up'] };
 let rejectHide = true;
 let prefs={topics:['спорт'],hidden_topics:['реклама'],hidden_words:['скидка'],hidden_authors:[10]};
 const calls = [];
@@ -43,6 +43,7 @@ const server = http.createServer(async(req, res) => {
     assert.equal(calls.filter(x=>x==='DELETE /api/v1/posts/101/recommendation-hide').length,1);
     await page.getByRole('button',{name:'Почему я это вижу?'}).click();
     const modal=page.getByRole('dialog');
+    await modal.getByText(/Модель подняла запись/).waitFor();
     await modal.getByText('Интересует #походы').click();
     await modal.getByText('Скрыть тему #походы').click();
     await modal.getByText('Скрыть автора @qa_author').click();

@@ -30,6 +30,7 @@ type createPostRequest struct {
 	Audience    string                 `json:"audience,omitempty"`     // everyone | friends | only_me | list
 	AudienceIDs []int64                `json:"audience_ids,omitempty"` // для list: друзья, которым виден пост
 	Poll        *store.NewPoll         `json:"poll,omitempty"`
+	RepeatDays  int                    `json:"repeat_days,omitempty"`
 	PublishAt   *time.Time             `json:"publish_at,omitempty"` // отложенная публикация
 }
 
@@ -47,6 +48,9 @@ func postCursor(p store.Post) int64 { return p.ID }
 func (req *createPostRequest) validate(at time.Time) map[string]string {
 	req.Text = strings.TrimSpace(req.Text)
 	errs := map[string]string{}
+	if req.RepeatDays != 0 && ((req.RepeatDays != 1 && req.RepeatDays != 7) || req.PublishAt == nil || req.CommunityID == nil || req.Poll != nil || req.PublishAt.AddDate(0, 0, 3*req.RepeatDays).After(time.Now().Add(maxScheduleLead))) {
+		errs["repeat_days"] = "Серию можно назначить только для отложенной записи сообщества без опроса в пределах года"
+	}
 	if !req.Location.Valid() {
 		errs["location"] = "Проверьте координаты и название места"
 	}
@@ -438,9 +442,19 @@ func (s *Server) handleWall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := pageParams(r)
-	posts, err := s.store.Wall(r.Context(), me, target.ID, p.Before, p.Limit)
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	authored := r.URL.Query().Get("authored") == "1"
+	if utf8.RuneCountInString(search) > 100 || strings.ContainsRune(search, 0) {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid search")
+		return
+	}
+	posts, err := s.store.FilteredWall(r.Context(), me, target.ID, p.Before, p.Limit, authored, search)
 	if err != nil {
 		s.internalError(w, r, err)
+		return
+	}
+	if search != "" || authored {
+		writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
 		return
 	}
 	s.writeWall(w, r, target.ID, false, target.ID == me, posts, p.Limit)
@@ -509,7 +523,15 @@ func (s *Server) handleClips(w http.ResponseWriter, r *http.Request) {
 		}
 		posts[i].Videos = videos
 	}
-	writeJSON(w, http.StatusOK, list(posts, p.Limit, postCursor))
+	page := list(posts, p.Limit, postCursor)
+	if mode == "all" && q == "" && r.URL.Query().Get("rank") == "watch" {
+		page.Items, err = s.store.RankClips(r.Context(), userIDFrom(r.Context()), posts)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 var tagRe = regexp.MustCompile(`^[\p{L}\p{N}_]{1,64}$`)

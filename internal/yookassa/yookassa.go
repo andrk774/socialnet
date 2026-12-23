@@ -71,7 +71,8 @@ type ReceiptItem struct {
 }
 
 type Receipt struct {
-	Customer struct {
+	TaxSystemCode int `json:"tax_system_code,omitempty"`
+	Customer      struct {
 		Email string `json:"email,omitempty"`
 	} `json:"customer"`
 	Items []ReceiptItem `json:"items"`
@@ -93,13 +94,14 @@ type CreateRequest struct {
 }
 
 type Payment struct {
-	ID           string            `json:"id"`
-	Status       string            `json:"status"` // pending | waiting_for_capture | succeeded | canceled
-	Paid         bool              `json:"paid"`
-	Amount       Amount            `json:"amount"`
-	Confirmation *Confirmation     `json:"confirmation"`
-	Metadata     map[string]string `json:"metadata"`
-	Test         bool              `json:"test"`
+	ReceiptRegistration string            `json:"receipt_registration"`
+	ID                  string            `json:"id"`
+	Status              string            `json:"status"` // pending | waiting_for_capture | succeeded | canceled
+	Paid                bool              `json:"paid"`
+	Amount              Amount            `json:"amount"`
+	Confirmation        *Confirmation     `json:"confirmation"`
+	Metadata            map[string]string `json:"metadata"`
+	Test                bool              `json:"test"`
 }
 
 type Client struct {
@@ -110,7 +112,7 @@ type Client struct {
 }
 
 func New(baseURL, shopID, secret string) *Client {
-	return &Client{BaseURL: baseURL, ShopID: shopID, SecretKey: secret, HTTP: &http.Client{Timeout: 30 * time.Second}}
+	return &Client{BaseURL: baseURL, ShopID: shopID, SecretKey: secret, HTTP: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // APIError — ответ ЮKassa с ошибкой.
@@ -160,6 +162,29 @@ func (c *Client) do(ctx context.Context, method, path, idemKey string, body any,
 	return json.Unmarshal(data, out)
 }
 
+// Shop is the read-only /me response. Missing test information must never imply live mode.
+type Shop struct {
+	AccountID     string `json:"account_id"`
+	Status        string `json:"status"`
+	Test          *bool  `json:"test"`
+	INN           string `json:"itn"`
+	Fiscalization struct {
+		Enabled  bool   `json:"enabled"`
+		Provider string `json:"provider"`
+	} `json:"fiscalization"`
+}
+
+func (c *Client) Shop(ctx context.Context) (*Shop, error) {
+	var shop Shop
+	if err := c.do(ctx, http.MethodGet, "/me", "", nil, &shop); err != nil {
+		return nil, err
+	}
+	if shop.AccountID != c.ShopID || shop.Test == nil || shop.Status == "" {
+		return nil, errors.New("unverified shop")
+	}
+	return &shop, nil
+}
+
 func (c *Client) CreatePayment(ctx context.Context, req CreateRequest, idemKey string) (*Payment, error) {
 	p := &Payment{}
 	return p, c.do(ctx, http.MethodPost, "/payments", idemKey, req, p)
@@ -181,6 +206,20 @@ type Refund struct {
 	PaymentID string `json:"payment_id"`
 	Status    string `json:"status"` // pending | succeeded | canceled
 	Amount    Amount `json:"amount"`
+}
+
+type RefundRequest struct {
+	PaymentID string  `json:"payment_id"`
+	Amount    Amount  `json:"amount"`
+	Receipt   Receipt `json:"receipt"`
+}
+
+func (c *Client) CreateRefund(ctx context.Context, req RefundRequest, key string) (*Refund, error) {
+	if key == "" {
+		return nil, errors.New("refund idempotency key required")
+	}
+	var r Refund
+	return &r, c.do(ctx, http.MethodPost, "/refunds", key, req, &r)
 }
 
 func (c *Client) GetRefund(ctx context.Context, id string) (*Refund, error) {

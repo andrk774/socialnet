@@ -1,0 +1,14 @@
+categories:
+  - title: 'Новые возможности'
+    when:
+      labels: ['feature', 'enhancement']
+  - title: 'Исправления'
+    when:
+      labels: ['bug', 'fix']
+  - title: 'Обновления зависимостей'
+    when:
+      labels: ['dependencies']
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE)'
+template: |
+  ## SocialNet · изменения
+  $CHANGES

@@ -17,7 +17,7 @@ const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+p);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.statusCode=404;return res.end()}
  res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'application/javascript');fs.createReadStream(file).pipe(res);
 });
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined});try{
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:process.env.PLAYWRIGHT_CHANNEL||undefined})});try{
  const page=await browser.newPage({viewport:{width:390,height:844}}),base='http://127.0.0.1:'+server.address().port;
  await page.goto(base);await page.getByText('Здесь появятся кампании').waitFor();await page.locator('summary').click();
  await page.getByLabel('Заголовок',{exact:true}).fill('Test campaign');await page.getByLabel('Текст объявления').fill('A real form, no automatic publication');await page.getByLabel('Рекламодатель',{exact:true}).fill('Test business');await page.getByLabel('HTTPS-ссылка').fill('https://example.com/offer');await page.getByLabel('Тестовый бюджет, ₽').fill('12.34');await page.getByRole('button',{name:'Сохранить черновик'}).click();

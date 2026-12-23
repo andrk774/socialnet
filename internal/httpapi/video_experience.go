@@ -13,7 +13,7 @@ func (s *Server) handleVideoHistory(w http.ResponseWriter, r *http.Request) {
 	me := userIDFrom(r.Context())
 	pool := s.store.Pool()
 	if r.Method == "DELETE" {
-		_, err := pool.Exec(r.Context(), `DELETE FROM video_progress WHERE user_id=$1`, me)
+		_, err := pool.Exec(r.Context(), `WITH clear_clips AS (DELETE FROM clip_progress WHERE user_id=$1) DELETE FROM video_progress WHERE user_id=$1`, me)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -201,7 +201,7 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "invalid_progress", "invalid playback progress")
 			return
 		}
-		_, err = pool.Exec(ctx, `INSERT INTO video_progress(user_id,video_id,position_sec,max_position) VALUES($1,$2,$3,$3)
+		_, err = pool.Exec(ctx, `INSERT INTO video_progress(user_id,video_id,position_sec,max_position,watched_sec) VALUES($1,$2,$3,$3,LEAST($4::float8,$3::float8))
  ON CONFLICT(user_id,video_id) DO UPDATE SET position_sec=$3,max_position=GREATEST(video_progress.max_position,$3),
  watched_sec=video_progress.watched_sec+LEAST($4,GREATEST(0,EXTRACT(EPOCH FROM now()-video_progress.updated_at)),30),updated_at=now()`, me, id, req.Position, req.Watched)
 	}

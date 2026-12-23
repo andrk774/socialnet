@@ -1,4 +1,7 @@
-import { AdminSearchHistory } from "./searchhistory.js";
+import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
+import { AudiencePanel, UserAudience } from "./audience.js";
+import { StaffActivity } from "./staffactivity.js";
+import { SearchStatistics } from "./searchhistory.js";
 import {translate as t} from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -9,6 +12,8 @@ import { ReportChat } from "./reportchat.js";
 import { LiveAdmin } from "./liveadmin.js";
 import { TicketsPage } from "./tickets.js";
 import { MapsAdmin } from "./mapsadmin.js";
+import { FinanceTab } from "./finance.js";
+import { YooKassaTab } from "./yookassa.js";
 import { MonetizationTab } from "./monetization.js";
 // Админка: сводка, пользователи, жалобы, тревоги, журнал аудита.
 // Модератор видит только жалобы. Паролей здесь нет и быть не может:
@@ -16,7 +21,7 @@ import { MonetizationTab } from "./monetization.js";
 // со ссылкой на сброс — её получает владелец почты, не администратор.
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Page, UserCard, fullName, get, post, put } from "./api.js";
+import { Page, Post, UserCard, fullName, get, post, put } from "./api.js";
 import { navigate, query } from "./router.js";
 import { me, can } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, useLoad } from "./ui.js";
@@ -30,12 +35,8 @@ import { ErrorTrackerPage } from "./errortracker.js";
 
 import { ViewCountsAdmin } from "./viewcounts.js";
 
-interface Stats {
-  users: number; users_new_24h: number; users_new_7d: number; active_24h: number; banned: number;
-  posts_24h: number; comments_24h: number; messages_24h: number; open_reports: number; open_alerts: number;
-  new_vulnerability_reports: number; scheduled_posts_pending: number; documents: number; paid_kopecks_30d: number;
-}
 interface AdminUser extends UserCard {
+  public_city?:string; deleted?:boolean;
   email: string; role: "user" | "moderator" | "admin"; email_verified: boolean; is_bot: boolean;
   banned_at?: string; ban_reason?: string; created_at: string; last_seen_at?: string;
 }
@@ -48,18 +49,18 @@ interface Card extends AdminUser {
   recent_security_events: SecEvent[];
 }
 interface ReportTarget { title: string; snippet: string; author_id: number; author: string; hidden: boolean; ref?: string }
-interface Report { submitted_excerpt?:string; id: number; reporter: UserCard; target_type: string; target_id: number; target_uuid?: string; reason: string; status: string; created_at: string; target?: ReportTarget }
+interface Report { review?: { urgent: boolean; advice: string }; automatic?: boolean; submitted_excerpt?:string; id: number; reporter: UserCard; target_type: string; target_id: number; target_uuid?: string; reason: string; status: string; created_at: string; target?: ReportTarget }
 interface Alert { id: number; rule: string; subject: string; severity: "low" | "medium" | "high"; details: Record<string, unknown>; created_at: string; acknowledged_by: number | null }
 interface Audit { id: number; actor_id: number; actor_role: string; action: string; target: string; status: number; ip: string; created_at: string }
 
 const tabs = [
- ["stats","Сводка","analytics.read"], ["view-counts","Просмотры","system.manage"], ["users","Пользователи","users.read"],
+ ["stats","Сводка","analytics.read"], ["audience","Аудитория","analytics.read"], ["view-counts","Просмотры","system.manage"], ["recommendations","Рекомендации","system.read"], ["users","Пользователи","users.read"],
  ["reports","Жалобы","reports.read"], ["notices","Предупреждения","notices.manage"],
  ["tickets","Поддержка и ошибки","support.read"], ["localization","Переводы","localization.edit|localization.publish"], ["verification","Верификация","verification.manage"],
  ["roles","Полномочия","access.manage"], ["private","Служебный просмотр","private.messages.read|private.photos.read"],
  ["ads","Реклама","ads.read"], ["video-analytics","Видеоаналитика","analytics.read"],
  ["audio-analytics","Аудиоаналитика","analytics.read"], ["live","Эфиры","system.read"],
- ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"],
+ ["maps","Карты","system.read"], ["monetization","Монетизация","finance.manage"], ["finance","Финансы","finance.manage"], ["yookassa","ЮKassa","finance.manage"],
  ["system","Система","system.read|system.manage"], ["android-releases","Обновления APK","releases.manage"], ["errors","Ошибки приложения","system.read"], ["security","Журнал безопасности","security.read"],
  ["alerts","Тревоги","security.read"], ["audit","Журнал","audit.read"],
 ] as const;
@@ -67,13 +68,25 @@ type Tab = typeof tabs[number][0];
 
 export function AdminPage() {
   const isAdmin = can("system.manage");
-  const available=tabs.filter(([, , permission]) => permission.split("|").some(can));
+  const available=tabs.filter(([key, , permission]) => (key!=="yookassa"||isAdmin)&&permission.split("|").some(can));
   const requested=query("tab");
   const tab:Tab=available.find(([key])=>key===requested)?.[0] ?? available[0]?.[0];
   const user = query("user");
+  const [linkError,setLinkError]=useState("");
+  useEffect(()=>{
+    if(tab!=="users" || user || !/^#mango=[0-9a-f]{64}$/.test(location.hash))return;
+    const link=location.hash.slice(7);
+    history.replaceState(history.state,"",location.pathname+location.search);
+    let active=true;
+    post<{id:number}>("/staff/activity/resolve",{link}).then(row=>{
+      if(active && Number.isSafeInteger(row.id) && row.id>0) navigate("/admin?tab=users&user="+row.id,true);
+    }).catch(()=>{if(active)setLinkError("Связанный аккаунт не найден или недостаточно полномочий SocialNet.")});
+    return ()=>{active=false};
+  },[tab,user]);
   if (!available.length) return <section><h1>Нет доступа</h1></section>;
   return (
     <section class="admin">
+      {h("mango-projects", {current: "social"})}
       <header class="admin-heading"><div><span class="admin-eyebrow">Управление socialnet</span><h1>{isAdmin ? "Администрирование" : "Модерация"}</h1></div><span class={`admin-role-badge role-${isAdmin?"admin":"moderator"}`}>{isAdmin?"Администратор":"Модератор"}</span></header>
       <div class="tabs admin-navigation" role="tablist" aria-label="Разделы администрирования">
         {available.map(([k, label],index) => (
@@ -88,7 +101,11 @@ export function AdminPage() {
       {tab === "live" && <LiveAdmin/>}
       {tab === "maps" && <MapsAdmin/>}
       {tab === "monetization" && <MonetizationTab/>}
-      {tab === "stats" && <StatsTab />}
+      {tab === "finance" && <FinanceTab/>}
+      {tab === "yookassa" && <YooKassaTab/>}
+      {tab === "stats" && <StatsTab key={me()?.id} user={me()!.id} />}
+      {tab === "recommendations" && <RecommendationPanel/>}
+      {tab === "audience" && <AudiencePanel/>}
       {tab === "view-counts" && <ViewCountsAdmin/>}
       {tab === "video-analytics" && <MediaAnalytics key="video" kind="video"/>}
       {tab === "audio-analytics" && <MediaAnalytics key="audio" kind="audio"/>}
@@ -97,6 +114,7 @@ export function AdminPage() {
       {tab === "errors" && <ErrorTrackerPage />}
       {tab === "roles" && <StaffAccessPanel/>}
       {tab === "private" && <PrivateReviewPanel/>}
+      {tab==="users" && !user && linkError && <p role="alert">{linkError}</p>}
       {tab === "users" && (user ? <UserCardView key={user} id={+user} /> : <UsersTab />)}
       {tab === "reports" && <ReportsTab />}
       {tab === "notices" && <NoticesTab />}
@@ -108,82 +126,102 @@ export function AdminPage() {
   );
 }
 
-function StatsTab() {
-  const s = useLoad(() => get<Stats>("/admin/stats"), []);
-  if (s.error) return <ErrorLine error={s.error} />;
-  if (!s.data) return <Loading />;
-  const d = s.data;
-  const tiles: [string, number | string, string?][] = [
-    ["Пользователей", d.users], ["Новых за сутки", d.users_new_24h], ["Новых за неделю", d.users_new_7d],
-    ["Заходили за сутки", d.active_24h], ["Заблокировано", d.banned],
-    ["Записей за сутки", d.posts_24h], ["Комментариев за сутки", d.comments_24h], ["Сообщений за сутки", d.messages_24h],
-    ["Открытых жалоб", d.open_reports, "/admin?tab=reports"], ["Тревог детектора", d.open_alerts, "/admin?tab=alerts"],
-    ["Новых сообщений об уязвимостях", d.new_vulnerability_reports], ["Отложенных записей", d.scheduled_posts_pending],
-    ["Документов", d.documents], ["Оплачено за 30 дней", (d.paid_kopecks_30d / 100).toLocaleString("ru", { style: "currency", currency: "RUB" })],
-  ];
-  return (
-    <ul class="tiles">
-      {tiles.map(([label, value, href]) => (
-        <li key={label} class={href && Number(value) > 0 ? "tile attn" : "tile"}>
-          <span class="tile-value">{typeof value === "number" ? value.toLocaleString("ru") : value}</span>
-          {href ? <a href={href}>{label}</a> : <span>{label}</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
 
+type UserFilters = {q:string;filter:string;cities:string[]};
+const cityName=(name:string)=>name||"Город не указан или скрыт";
 export function UsersTab() {
-  const [editing,setEditing] = useState<number|null>(null);
-  const [notifying,setNotifying] = useState<AdminUser|null>(null);
-
-  const [selected,setSelected] = useState<number[]>([]);
-  const [selectAll,setSelectAll] = useState(false);
-  const [total,setTotal] = useState<number|null>(null);
-  const [bulk,setBulk] = useState(false);
-  const batchStorage=`socialnet-admin-notification:${me()?.id}`;
-  const [batch,setBatch]=useState(()=>{try{return sessionStorage.getItem(batchStorage)||"";}catch{return "";}});
-  useEffect(()=>{get<{total:number}>("/admin/notification-recipients").then(r=>setTotal(r.total),()=>setTotal(null));},[]);
-  function queued(id:string){try{sessionStorage.setItem(batchStorage,id);}catch{/* Sending must still succeed when browser storage is unavailable. */}setBatch(id);setBulk(false);setNotifying(null);}
-
-  const [q, setQ] = useState("");
-  const [applied, setApplied] = useState({ q: "", filter: "all" });
-  const [extra, setExtra] = useState<AdminUser[]>([]);
-  const list = useLoad(() => {
-    setExtra([]);
-    return get<Page<AdminUser>>(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}`);
-  }, [applied.q, applied.filter]);
-  const [cursor, setCursor] = useState<number | null>(null);
-  const next = cursor ?? list.data?.next_cursor ?? null;
-
-  async function more() {
-    if (!next) return;
-    const r = await get<Page<AdminUser>>(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}&before=${next}`);
-    setExtra((xs) => [...xs, ...r.items]); setCursor(r.next_cursor ?? 0);
+  const [q,setQ]=useState("");
+  const [applied,setApplied]=useState<UserFilters>({q:"",filter:"all",cities:[]});
+  const [cityQuery,searchCity]=useState("");
+  const places=useLoad(()=>get<{items:{name:string;total:number}[]}>("/admin/user-cities"),[]);
+  const cities=applied.cities;
+  function choose(name:string){
+    setApplied({...applied,cities:cities.includes(name)?cities.filter(v=>v!==name):[...cities,name]});
   }
-  const all = [...(list.data?.items ?? []), ...extra];
-  return (
-    <section class="admin-user-panel" aria-label="Управление пользователями">
-      <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Выберите пользователя: колокольчик отправит ему уведомление и сообщение от SocialNet.</p></div>{list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}</div>
-      <form class="row admin-search" onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied({ ...applied, q }); }}>
+  const choices=(places.data?.items||[]).filter(x=>cityName(x.name).toLocaleLowerCase().includes(cityQuery.trim().toLocaleLowerCase()));
+  return <section class="admin-user-panel" aria-label="Управление пользователями">
+    <div class="admin-section-heading"><div><h2>Пользователи</h2><p class="muted">Выберите получателей или нажмите на колокольчик для личного уведомления.</p></div></div>
+      <SearchStatistics/>
+      <form class="row admin-search" onSubmit={(e) => { e.preventDefault(); setApplied({ ...applied, q }); }}>
         <label class="sr-only" for="admin-q">Поиск</label>
         <input id="admin-q" type="search" placeholder="id, почта, имя пользователя или имя" value={q} maxLength={100} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <label class="sr-only" for="admin-filter">Фильтр</label>
-        <select id="admin-filter" value={applied.filter} onChange={(e) => { setCursor(null); setApplied({ ...applied, filter: (e.target as HTMLSelectElement).value }); }}>
+        <select id="admin-filter" value={applied.filter} onChange={(e) => { setApplied({ ...applied, filter: (e.target as HTMLSelectElement).value }); }}>
           <option value="all">Все</option><option value="banned">Заблокированные</option>
           <option value="staff">Модераторы и админы</option><option value="unverified">Почта не подтверждена</option>
         </select>
         <button class="primary">Найти</button>
       </form>
+    <div class="city-tools">
+      <details class="admin-cities" onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}}}>
+        <summary>Города · {cities.length||"Все"}</summary>
+        <div class="city-menu">
+          <input type="search" aria-label="Найти город" placeholder="Найти город" value={cityQuery} onInput={e=>searchCity(e.currentTarget.value)}/>
+          <ErrorLine error={places.error}/>
+          {!places.data&&!places.error?<Loading/>:null}
+          {places.data&&!choices.length?<p class="muted">Города не найдены</p>:null}
+          <div class="city-options">{choices.map(({name,total})=><label key={name}>
+            <input type="checkbox" checked={cities.includes(name)} disabled={cities.length>=24&&!cities.includes(name)} onChange={()=>choose(name)}/>
+            <span>{cityName(name)}</span><small>{total}</small>
+          </label>)}</div>
+          <small class="muted">До 24 городов. Учитывается открытый город из профиля.</small>
+          <button type="button" class="primary" onClick={e=>{const d=e.currentTarget.closest("details")!;d.open=false;d.querySelector("summary")?.focus();}}>Готово</button>
+        </div>
+      </details>
+      {cities.map(name=><button type="button" class="ghost city-chip" key={name} onClick={()=>choose(name)} aria-label={`Убрать город ${cityName(name)}`}>{cityName(name)} ×</button>)}
+      {cities.length>0&&<button type="button" class="ghost" onClick={()=>{setApplied({...applied,cities:[]});searchCity("");}}>Все города</button>}
+    </div>
+    <UserResults key={JSON.stringify(applied)} applied={applied}/>
+  </section>;
+}
+
+function UserResults({applied}:{applied:UserFilters}){
+  const [editing,setEditing] = useState<number|null>(null);
+  const [notifying,setNotifying] = useState<AdminUser|null>(null);
+
+  const [selected,setSelected] = useState<number[]>([]);
+  const [selectAll,setSelectAll] = useState(false);
+
+  const [bulk,setBulk] = useState(false);
+  const batchStorage=`socialnet-admin-notification:${me()?.id}`;
+  const [batch,setBatch]=useState(()=>{try{return sessionStorage.getItem(batchStorage)||"";}catch{return "";}});
+  const params=new URLSearchParams({q:applied.q,filter:applied.filter});
+  for(const name of applied.cities)params.append("city",name);
+  const limited=applied.cities.length>0;
+  const count=useLoad(()=>get<{total:number}>("/admin/notification-recipients"+(limited?"?"+params:"")),[]);
+  const total=count.data?.total??null;
+  function queued(id:string){try{sessionStorage.setItem(batchStorage,id);}catch{/* Sending must still succeed when browser storage is unavailable. */}setBatch(id);setBulk(false);setNotifying(null);}
+
+  const [extra, setExtra] = useState<AdminUser[]>([]);
+  const list = useLoad(() => {
+    setExtra([]);
+    return get<Page<AdminUser>>(`/admin/users?limit=50&${params}`);
+  }, [applied.q, applied.filter]);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const next = cursor ?? list.data?.next_cursor ?? null;
+
+  const [moreBusy,setMoreBusy]=useState(false);
+  const [moreError,setMoreError]=useState<unknown>(null);
+  async function more() {
+    if (!next||moreBusy) return;
+    setMoreBusy(true);setMoreError(null);try{
+    const r = await get<Page<AdminUser>>(`/admin/users?limit=50&${params}&before=${next}`);
+    setExtra((xs) => [...xs, ...r.items]); setCursor(r.next_cursor ?? 0);
+    }catch(e){setMoreError(e);}finally{setMoreBusy(false);}
+  }
+  const all = [...(list.data?.items ?? []), ...extra];
+  return (
+    <>
+      {list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}
+      <ErrorLine error={count.error||moreError}/>
       <div class="admin-bulk-actions" aria-label="Получатели уведомления">
-        <button class="ghost" disabled={total===null||total===0} onClick={()=>{setSelectAll(true);setSelected([]);}}>Выбрать всех пользователей{total!==null?` (${total})`:""}</button>
+        <button class="ghost" disabled={total===null||total===0} onClick={()=>{setSelectAll(true);setSelected([]);}}>{limited?"Выбрать по фильтрам":"Выбрать всех пользователей"}{total!==null?` (${total})`:""}</button>
         <span role="status">{selectAll?`Выбраны все доступные пользователи (${total})`:`Выбрано: ${selected.length}`}</span>
         <button class="ghost" disabled={!selectAll&&!selected.length} onClick={()=>{setSelectAll(false);setSelected([]);}}>Снять выбор</button>
-        <button class="primary" disabled={!selectAll&&!selected.length} onClick={()=>setBulk(true)}>Уведомить выбранных</button>
+        <button class="primary" disabled={!can("users.manage")||(!selectAll&&!selected.length)} onClick={()=>setBulk(true)}>Уведомить выбранных</button>
       </div>
-      {selectAll&&<p class="muted">Все пользователи сайта, включая другие страницы. Заблокированные, удалённые и служебные аккаунты исключены. Список фиксируется при отправке.</p>}
+      {selectAll&&<p class="muted">{limited?"Получатели из выбранных городов с учётом поиска и фильтра, включая другие страницы.":"Все пользователи сайта, включая другие страницы."} Заблокированные, удалённые и служебные аккаунты исключены. Список фиксируется при отправке.</p>}
       {batch&&<AdminNotificationProgress key={batch} requestId={batch} onDismiss={()=>{setBatch("");try{sessionStorage.removeItem(batchStorage);}catch{}}}/>}
       <ErrorLine error={list.error} />
       {!list.data ? <Loading /> : all.length === 0 ? <Empty>Никого не нашлось.</Empty> : (
@@ -192,24 +230,24 @@ export function UsersTab() {
           <tbody>
             {all.map((u) => (
               <tr key={u.id}>
-                <td><input type="checkbox" aria-label={`Выбрать ${fullName(u)}`} disabled={u.is_bot||!!u.banned_at||selectAll} checked={!u.is_bot&&!u.banned_at&&(selectAll||selected.includes(u.id))} onChange={e=>setSelected(ids=>e.currentTarget.checked?[...ids,u.id]:ids.filter(id=>id!==u.id))}/></td>
-                <td><div class="admin-person"><Avatar user={u} size={38}/><div><a href={`/admin?tab=users&user=${u.id}`}>{fullName(u)}</a><span class="muted">@{u.username} · #{u.id}</span>
+                <td><input type="checkbox" aria-label={`Выбрать ${fullName(u)}`} disabled={u.deleted||u.is_bot||!!u.banned_at||selectAll} checked={!u.deleted&&!u.is_bot&&!u.banned_at&&(selectAll||selected.includes(u.id))} onChange={e=>setSelected(ids=>e.currentTarget.checked?[...ids,u.id]:ids.filter(id=>id!==u.id))}/></td>
+                <td><div class="admin-person"><Avatar user={u} size={38}/><div><a href={`/admin?tab=users&user=${u.id}`}>{fullName(u)}</a><span class="muted">@{u.username} · #{u.id}</span>{u.public_city&&<small class="muted admin-person-city">{u.public_city}</small>}
                   {u.banned_at && <span class="pill bad">Заблокирован</span>}{u.is_bot && <span class="pill">Бот</span>}</div></div></td>
                 <td><span class="admin-email">{u.email}</span>{!u.email_verified && <small class="muted">Не подтверждена</small>}</td>
                 <td><span class={`admin-role-badge role-${u.role}`}>{roleLabel[u.role]}</span></td>
                 <td><Time iso={u.created_at} /></td>
-                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
+                <td><div class="admin-user-actions"><button class="icon-btn admin-notify-trigger" disabled={!can("users.manage")||u.deleted||u.is_bot||!!u.banned_at} aria-label={`Отправить уведомление: ${fullName(u)}`} title="Отправить уведомление" onClick={()=>{setNotifying(u);}}><Icon name="bell"/></button><button class="ghost" onClick={()=>setEditing(u.id)}>Редактировать</button></div></td>
               </tr>
             ))}
           </tbody>
         </table></div>
       )}
-      {next ? <button class="ghost more" onClick={more}>Показать ещё</button> : null}
+      {next ? <button class="ghost more" disabled={moreBusy} onClick={more}>Показать ещё</button> : null}
       {notifying&&<AdminNotificationDialog users={[notifying]} selection={{user_ids:[notifying.id],all:false,total:1}} onClose={()=>setNotifying(null)} onSent={queued}/>}
-      {bulk&&<AdminNotificationDialog users={all.filter(u=>selected.includes(u.id))} selection={{user_ids:selectAll?[]:selected,all:selectAll,total:selectAll?total??0:selected.length}} onClose={()=>setBulk(false)} onSent={queued}/>}
+      {bulk&&<AdminNotificationDialog users={all.filter(u=>selected.includes(u.id))} selection={{user_ids:selectAll?[]:selected,all:selectAll&&!limited,scope:selectAll&&limited?applied:undefined,total:selectAll?total??0:selected.length}} onClose={()=>setBulk(false)} onSent={queued}/>}
 
       {editing!==null&&<UserEditDialog key={editing} id={editing} onClose={()=>setEditing(null)} onSaved={(id,role)=>{list.set({...list.data!,items:list.data!.items.map(u=>u.id===id?{...u,role}:u)});setExtra(xs=>xs.map(u=>u.id===id?{...u,role}:u));}}/>}
-    </section>
+    </>
   );
 }
 
@@ -258,6 +296,7 @@ function AdminProfileEditor({user:u,onSaved}:{user:Card;onSaved:()=>void}){
 }
 
 const eventLabel: Record<string, string> = {
+  login_oidc:"Вход через Mango ID", login_mobile:"Вход через Mango ID с телефона",
   register: "Регистрация", login: "Вход", login_new_device: "Вход с нового устройства", login_failed: "Неудачный вход", qr_login_approved: "Подтвердил вход по QR-коду",
   "2fa_failed": "Неверный код 2FA", "2fa_enabled": "Включена 2FA", "2fa_disabled": "Отключена 2FA",
   backup_code_used: "Вход по резервному коду", backup_codes_regenerated: "Новые резервные коды",
@@ -266,6 +305,37 @@ const eventLabel: Record<string, string> = {
   refresh_token_reuse: "Повтор refresh-токена (возможна кража)", app_authorized: "Доступ приложению",
   app_revoked: "Доступ приложения отозван", app_created: "Создано приложение", app_secret_rotated: "Новый секрет приложения",
 };
+
+function UserTimeline({ user }: { user: Card }) {
+  const [includePosts, setIncludePosts] = useState(false);
+  const wall = useLoad(() => includePosts
+    ? get<Page<Post>>(`/users/${user.id}/posts?limit=10`)
+    : Promise.resolve({ items: [] as Post[], next_cursor: null }), [includePosts, user.id]);
+  const entries: { at: string; label: string; href?: string }[] = [
+    { at: user.created_at, label: "Регистрация аккаунта" },
+    ...user.recent_security_events.filter(e => e.type !== "register")
+      .map(e => ({ at: e.created_at, label: eventLabel[e.type] ?? e.type })),
+  ];
+  if (user.banned_at) entries.push({ at: user.banned_at, label: "Блокировка аккаунта" });
+  if (includePosts) for (const post of wall.data?.items ?? []) {
+    const kind = post.author.id === user.id ? "Публикация" : "Соавторство";
+    entries.push({ at: post.created_at, label: kind + " № " + post.id, href: "/p/" + post.id });
+  }
+  entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return <details class="admin-timeline">
+    <summary>Хронология действий</summary>
+    <p class="muted">Регистрация, блокировка и последние события безопасности.</p>
+    <label class="row">
+      <input type="checkbox" checked={includePosts} onChange={e => setIncludePosts(e.currentTarget.checked)}/>
+      Добавить последние 10 записей, доступных мне в профиле
+    </label>
+    {includePosts && wall.error != null && <p class="muted">Записи профиля недоступны.</p>}
+    <ol>{entries.map((item, i) => <li key={i}>
+      <time dateTime={item.at}>{new Date(item.at).toLocaleString("ru")}</time>
+      {item.href ? <a href={item.href}>{item.label}</a> : <span>{item.label}</span>}
+    </li>)}</ol>
+  </details>;
+}
 
 function UserCardView({ id }: { id: number }) {
   const card = useLoad(() => get<Card>(`/admin/users/${id}`), [id]);
@@ -315,7 +385,9 @@ function UserCardView({ id }: { id: number }) {
         <div><dt>Подал жалоб</dt><dd>{u.reports_filed}</dd></div>
         <div><dt>Баланс</dt><dd>{u.balance} монет{u.debt > 0 && `, долг ${u.debt}`}</dd></div>
       </dl>
-      <AdminSearchHistory key={id} id={id}/>
+      <UserTimeline key={u.id} user={u}/>
+      {!u.is_bot&&!u.deleted&&<StaffActivity key={u.id} id={u.id}/>}
+      {can("analytics.read") && !u.is_bot && <UserAudience key={id} id={id}/> }
       <AdminSubscription subscription={u.subscription}/>
       {can("finance.manage") && <BalanceAdjustment id={id} balance={u.balance} debt={u.debt} onSaved={()=>card.reload()}/>}
       {can("users.manage") && <AdminProfileEditor key={id} user={u} onSaved={()=>card.reload()}/>}
@@ -334,7 +406,7 @@ function UserCardView({ id }: { id: number }) {
       <p class="muted">Пароль администратору недоступен: в базе хранится только его необратимый хэш.</p>
       {note && <p class="note" role="status">{note}</p>}
       <ErrorLine error={error} />
-      <div class="row"><h3>Журнал безопасности</h3><button class="ghost" disabled={!u.recent_security_events.length} onClick={() => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.")}>Очистить журнал</button></div>
+      <div class="row"><h3>Журнал безопасности</h3><button class="ghost" disabled={!can("security.manage") || !u.recent_security_events.length} onClick={() => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.")}>Очистить журнал</button></div>
       {u.recent_security_events.length === 0 ? <Empty>Событий нет.</Empty> : (
         <ul class="plain-list">
           {u.recent_security_events.map((e) => (
@@ -393,10 +465,26 @@ function ReportCard({ r }: { r: Report }) {
   );
 }
 
+// Local hints only. Never send report text to an external provider.
+function reportHint(reason:string):string {
+ const groups:[RegExp,string][]=[
+  [/угро[жз]|шантаж|травл|оскорб|harass|threat/iu,"Возможна травля. Проверьте контекст и срочность обращения."],
+  [/мошенн|обман|фишинг|fraud|scam/iu,"Возможно мошенничество. Проверьте содержание публикации и связанные жалобы."],
+  [/спам|рассыл|реклам|spam/iu,"Возможен спам. Сверьте с другими публикациями автора."],
+  [/личн.{0,6}данн|персональн|приватн|privacy/iu,"Вопрос приватности. Проверьте, какие сведения видны другим людям."]
+ ];
+ return groups.find(([match])=>match.test(reason))?.[1]??"Тема не определена. Проверьте материал вручную.";
+}
+
 function ReportsTab() {
+  const [urgentOnly, setUrgentOnly] = useState(false);
   const [status, setStatus] = useState("open");
   const list = useLoad(() => get<Page<Report>>(`/mod/reports?status=${status}&limit=50`), [status]);
   const [error, setError] = useState<unknown>(null);
+  const rows = list.data?.items ?? [];
+  const urgent = rows.filter(r => r.review?.urgent);
+  const assisted = status === "open" && rows.some(r => r.review);
+  const visible = assisted && urgentOnly ? urgent : rows;
   const resolve = (r: Report, action: "dismiss" | "hide" | "ban") => {
     const note = action === "dismiss" ? "" : prompt(action === "ban" ? "Причина блокировки" : "Комментарий (необязательно)") ?? null;
     if (note === null || (action === "ban" && !note)) return;
@@ -412,15 +500,21 @@ function ReportsTab() {
           <option value="open">Открытые</option><option value="resolved">Решённые</option><option value="dismissed">Отклонённые</option>
         </select>
       </div>
+      {assisted && <section class="card">
+        <strong>Mango Moderator</strong>
+        <p>Требуют внимания на этой странице · {urgent.length} из {rows.length}. Приоритет рассчитан по правилам. Решение принимает модератор.</p>
+        <label><input type="checkbox" checked={urgentOnly} onChange={() => setUrgentOnly(v => !v)} /> Только приоритетные</label>
+      </section>}
       <ErrorLine error={error ?? list.error} />
-      {!list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>Жалоб нет.</Empty> : (
+      {!list.data ? <Loading /> : visible.length === 0 ? <Empty>{assisted && urgentOnly ? "Приоритетных жалоб на этой странице нет." : "Жалоб нет."}</Empty> : (
         <ul class="plain-list reports">
-          {list.data.items.map((r) => (
+          {visible.map((r) => (
             <li key={r.id} data-type={r.target_type}>
               <span>
                 <ReportCard r={r} />
+                {r.automatic&&<p><strong>Автопроверка</strong> · Материал остаётся доступным до решения модератора. Проверьте контекст перед действием.</p>}
                 {r.submitted_excerpt&&<div class="card"><strong>{t("report.unverified")}</strong><blockquote class="staff-message-text">{r.submitted_excerpt}</blockquote></div>}
-                «{r.reason}»<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
+                «{r.reason}»<br />{r.review ? <p>{r.review.urgent && <strong>В первую очередь · </strong>}{r.review.advice}</p> : <small class="muted">Подсказка по тексту жалобы · {reportHint(r.reason)}</small>}<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>
               </span>
               <span class="row tight">
                 {r.status === "open" && r.target_type === "message" && <ReportChat reportId={r.id} />}

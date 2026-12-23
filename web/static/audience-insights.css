@@ -1,0 +1,25 @@
+.audience-report {--ink-accent:var(--accent,#5159d9)}
+.audience-report .ai-compare,.audience-report .ai-hours,.audience-report .ai-geo{min-width:0}
+.ai-values,.ai-weeks>div,.ai-target,.ai-toggle {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;padding-block:8px}
+.ai-values .ai-diff,.ai-percent{color:inherit;color:color-mix(in srgb,var(--ink-accent) 35%,currentColor);font-weight:650}
+.ai-percent{display:block;font-size:1.65rem;letter-spacing:-.03em}
+.ai-values,.ai-weeks {border-top:1px solid #8883}
+.ai-weeks{padding-top:12px;margin-top:8px;font-size:.93em}
+.ai-weeks summary{cursor:pointer;font-weight:650}
+.ai-weeks>div{font-size:.9em}
+.ai-axis,.ai-time {display:grid;grid-template-columns:22px repeat(24,minmax(0,1fr));column-gap:2px;align-items:center;font-size:11px;line-height:17px}
+.ai-axis{grid-template-columns:22px repeat(6,minmax(0,1fr))}
+.audience-report .ai-time button{background:color-mix(in srgb,var(--ink-accent) var(--intensity),transparent);height:14px;width:100%;min-height:0;min-width:0;padding:0;border:0;border-radius:2px}
+.ai-time button[aria-pressed=true]{outline:1.5px solid currentColor}
+.ai-hours output{display:block;margin-top:10px;font-size:.9em}
+.audience-report .ai-geo svg{display:block;width:100%;max-height:330px;background:#7baaff11;border-radius:12px;overflow:hidden}
+.ai-geo path{fill:#96a6cc66;stroke:#fff8;stroke-width:.45}
+.ai-geo path.ai-populated{fill:color-mix(in srgb,var(--ink-accent) 52%,#a2afdd)}
+.ai-geo circle{fill:#5351eb;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer}
+.ai-geo circle.ai-chosen{fill:#f56b37}
+.ai-target select{min-width:0;max-width:100%;flex:1 1 120px}
+.audience-report .ai-toggle{justify-content:start}
+.audience-report .ai-toggle button[aria-pressed=true]{background:#524ac8;color:white}
+.ai-geo small,.ai-hours output{line-height:1.45}
+.audience-choice{padding-block:10px}
+@media print{.ai-hours,.ai-geo{-webkit-print-color-adjust:exact;print-color-adjust:exact}.ai-time button{display:block!important}.ai-toggle,.ai-target button{display:none}}

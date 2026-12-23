@@ -8,6 +8,25 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONObject
+
+private val lineBreaks = Regex("[\\r\\n\\t\\u2028\\u2029]+")
+
+private fun JSONObject.trackLabel(key: String): String? {
+    val text = (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (lineBreaks.containsMatchIn(text)) lineBreaks.replace(text, " ") else text
+}
+
+/** SystemUI may read either the track tags or the display fields of the platform session. */
+internal fun playbackMetadata(track: JSONObject): MediaMetadata.Builder {
+    val title = track.trackLabel("title") ?: "Без названия"
+    val artist = track.trackLabel("artist")
+    return MediaMetadata.Builder()
+        .setTitle(title).setDisplayTitle(title)
+        .setArtist(artist).setSubtitle(artist)
+        .setIsPlayable(true).setIsBrowsable(false)
+        .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+}
 
 /** Exposes the existing queue/crossfade as one logical Media3 player to every controller. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -17,7 +36,7 @@ internal class MusicSessionPlayer(private val music: MusicSession) : SimpleBaseP
 
     override fun getState(): State {
         val commands = Player.Commands.Builder().addAll(
-            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP,
+            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP, Player.COMMAND_SET_MEDIA_ITEM,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE,
             Player.COMMAND_GET_METADATA, Player.COMMAND_GET_VOLUME, Player.COMMAND_SET_VOLUME,
             Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE,
@@ -30,10 +49,7 @@ internal class MusicSessionPlayer(private val music: MusicSession) : SimpleBaseP
             val id = track.optString("id")
             val occurrence = occurrences.getOrDefault(id, 0)
             occurrences[id] = occurrence + 1
-            val metadata = MediaMetadata.Builder().setTitle(track.optString("title"))
-                .setArtist(track.optString("artist"))
-                .setIsPlayable(true).setIsBrowsable(false)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            val metadata = playbackMetadata(track)
             if (index == music.index) artwork?.let { metadata.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
             val duration = if (index == music.index) music.duration.toLong()
                 else track.optLong("duration_sec", track.optLong("duration", 0)).coerceIn(0, 604800) * 1000
@@ -61,6 +77,12 @@ internal class MusicSessionPlayer(private val music: MusicSession) : SimpleBaseP
     }
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) = done {
         if (playWhenReady) music.resumePlayback() else music.pausePlayback()
+    }
+    override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) = done {
+        val selection = mediaItems.singleOrNull()?.localConfiguration?.tag as? CarSelection ?: return@done
+        if (selection.owner != music.offline?.owner) return@done
+        music.start(selection.rows, selection.index, source = selection.source,
+            resumeMs = startPositionMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), autoplay = music.playRequested)
     }
     override fun handlePrepare() = done { music.preparePlayback() }
     override fun handleStop() = done { music.close() }

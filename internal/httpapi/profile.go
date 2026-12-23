@@ -23,16 +23,17 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	var enabled bool
-	if err := s.store.Pool().QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM search_history_preferences WHERE user_id=$1)", user.ID).Scan(&enabled); err != nil {
+	enabled, animations, err := s.accountPreferences(r.Context(), user.ID)
+	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
 		selfView
-		SearchHistoryEnabled bool     `json:"search_history_enabled"`
-		Permissions          []string `json:"permissions"`
-	}{v, enabled, viewerFrom(r.Context()).Permissions})
+		SearchHistoryEnabled bool             `json:"search_history_enabled"`
+		Permissions          []string         `json:"permissions"`
+		Animations           actionAnimations `json:"animations"`
+	}{v, enabled, viewerFrom(r.Context()).Permissions, animations})
 }
 
 type profileRequest struct {
@@ -119,6 +120,10 @@ func (s *Server) handleUpdatePrivacy(w http.ResponseWriter, r *http.Request) {
 		ProfileVisibility: req.ProfileVisibility, FriendsVisibility: req.FriendsVisibility,
 		MessagePrivacy: req.MessagePrivacy, Searchable: req.Searchable,
 	})
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, 403, "family_locked", "Настройка ограничена семейной защитой. Откройте раздел безопасности.")
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return

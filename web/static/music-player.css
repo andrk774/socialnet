@@ -39,3 +39,7 @@
 .music-lyrics .lyrics-timed button:is([aria-current=true],:focus-visible,:hover) {opacity:1}
 .music-lyrics .lyrics-timed button[aria-current=true] {box-shadow:inset 3px 0 currentColor;padding-inline-start:.85rem}
 .music-lyrics .lyrics-pause {height:1rem}
+.deck-queue-search{display:flex;align-items:center;gap:8px;margin:6px 0 10px}
+.deck-queue-search input{width:0;flex:1;min-width:0;border-radius:14px;padding:10px 12px}
+.deck-queue-search button{font:inherit;font-size:14px;padding:10px;color:var(--malachite);border:0;background:var(--tint);border-radius:14px}
+.deck-queue output{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}

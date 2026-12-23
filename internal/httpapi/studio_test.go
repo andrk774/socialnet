@@ -30,11 +30,18 @@ func TestStudioClips(t *testing.T) {
 	act(b, "publish", 0, 404)
 	act(c, "progress", 95, 204)
 	act(c, "progress", 25, 204)
+	for _, seconds := range [][]int{{1, 2, 4}, {2, 5, 20}} {
+		c.req("POST", p("/studio"), map[string]any{"action": "progress", "post_id": id, "video_id": v, "percent": 25, "played_seconds": seconds}, 204)
+	}
 	if _, err := s.store.Follow(ctx, c.ID, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	report := a.req("GET", p("/studio"), nil, 200)["posts"].([]any)[0].(map[string]any)["clips"].([]any)[0].(map[string]any)
-	for _, key := range []string{"plays", "finish", "converted"} {
+	seconds := report["seconds"].([]any)
+	if len(seconds) != 20 || seconds[1] != float64(1) || seconds[2] != float64(0) || seconds[19] != float64(1) {
+		t.Fatal(seconds)
+	}
+	for _, key := range []string{"plays", "finish", "converted", "measured"} {
 		if report[key] != float64(1) {
 			t.Fatal(report)
 		}

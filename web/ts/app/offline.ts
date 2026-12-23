@@ -1,6 +1,34 @@
 // Маршруты для офлайна: подробный трек и тайлы карты в Cache Storage
 // браузера. Сохраняются только по кнопке; при выходе из аккаунта стираются.
 import { get, Route } from "./api.js";
+import { me } from "./session.js";
+
+// The offline page may open before session restoration. Only show the last
+// active account, never aggregate downloads from other remembered profiles.
+export function offlineOwner(){
+  const id=me()?.id;
+  if(id)return id;
+  try{
+    const saved=Number(localStorage.getItem("sn-offline-owner"));
+    if(Number.isSafeInteger(saved)&&saved>0)return saved;
+  }catch{}
+  return 0;
+}
+const routePrefix=()=>`/offline/routes/${offlineOwner()}/`;
+// Older downloads have no account in the path. Only the original route owner
+// can adopt such a copy. Other accounts can save their own copy while online.
+async function migrateRoute(cache:Cache,id:string){
+  const owner=offlineOwner();
+  if(!owner)return;
+  const legacy=`/offline/routes/${id}.json`;
+  const destination=`${routePrefix()}${id}.json`;
+  const hit=await cache.match(legacy);
+  if(!hit)return;
+  const entry:Saved=await hit.clone().json();
+  if(entry.route.owner_id!==owner)return;
+  if(!await cache.match(destination))await cache.put(destination,hit);
+  await cache.delete(legacy);
+}
 
 const ROUTES = "sn-offline-routes";
 const TILES = "sn-offline-tiles";
@@ -43,6 +71,7 @@ async function fetchTile(url: string, cache: Cache): Promise<void> {
 }
 
 export async function saveOffline(id: string, maxZoom: number, onProgress: (done: number, total: number) => void, maxTiles = MAX_TILES): Promise<void> {
+  const ownerPath=routePrefix();
   const route = await get<Route>(`/routes/${id}`);
   const tiles = tilesFor(route.bbox, maxZoom, maxTiles);
   const tc = await caches.open(TILES);
@@ -61,15 +90,19 @@ export async function saveOffline(id: string, maxZoom: number, onProgress: (done
   const cfg = await get<{ map: unknown }>("/client-config");
   await rc.put("/offline/client-config.json", new Response(JSON.stringify(cfg.map), { headers: { "Content-Type": "application/json" } }));
   const saved: Saved = { route, tiles, saved_at: new Date().toISOString() };
-  await rc.put(`/offline/routes/${id}.json`, new Response(JSON.stringify(saved), { headers: { "Content-Type": "application/json" } }));
+  await rc.put(`${ownerPath}${id}.json`, new Response(JSON.stringify(saved), { headers: { "Content-Type": "application/json" } }));
 }
 
 export async function savedRoutes(): Promise<Saved[]> {
   if (typeof caches === "undefined") return [];
   const rc = await caches.open(ROUTES);
+  for(const req of await rc.keys()){
+    const match=new URL(req.url).pathname.match(/^\/offline\/routes\/([a-zA-Z0-9-]+)\.json$/);
+    if(match)await migrateRoute(rc,match[1]);
+  }
   const out: Saved[] = [];
   for (const req of await rc.keys()) {
-    if (!new URL(req.url).pathname.startsWith("/offline/routes/")) continue;
+    if (!new URL(req.url).pathname.startsWith(routePrefix())) continue;
     const res = await rc.match(req);
     if (res) out.push((await res.json()) as Saved);
   }
@@ -78,7 +111,9 @@ export async function savedRoutes(): Promise<Saved[]> {
 
 export async function isSaved(id: string): Promise<boolean> {
   if (typeof caches === "undefined") return false;
-  return !!(await (await caches.open(ROUTES)).match(`/offline/routes/${id}.json`));
+  const rc=await caches.open(ROUTES);
+  await migrateRoute(rc,id);
+  return !!(await rc.match(`${routePrefix()}${id}.json`));
 }
 
 // removeOffline удаляет маршрут и тайлы, которые не нужны другим сохранённым.
@@ -86,9 +121,17 @@ export async function removeOffline(id: string): Promise<void> {
   const all = await savedRoutes();
   const keep = new Set(all.filter((s) => s.route.id !== id).flatMap((s) => s.tiles));
   const mine = all.find((s) => s.route.id === id);
+  const rc=await caches.open(ROUTES);
+  // Public map tiles can be shared by several accounts on this browser.
+  for(const req of await rc.keys()){
+    const path=new URL(req.url).pathname;
+    if(!path.startsWith("/offline/routes/")||path.startsWith(routePrefix()))continue;
+    const entry=await rc.match(req);
+    if(entry)for(const t of ((await entry.json()) as Saved).tiles)keep.add(t);
+  }
   const tc = await caches.open(TILES);
   for (const t of mine?.tiles ?? []) if (!keep.has(t)) await tc.delete(t);
-  await (await caches.open(ROUTES)).delete(`/offline/routes/${id}.json`);
+  await (await caches.open(ROUTES)).delete(`${routePrefix()}${id}.json`);
 }
 
 export async function clearOffline(): Promise<void> {

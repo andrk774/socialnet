@@ -1,3 +1,4 @@
+import { fileDrop } from "./file-drop.js";
 import { SharedAlbums } from "./shared-albums.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -68,7 +69,7 @@ export function PhotosPage() {
     try {const a=await post<Album>("/photo-albums",{title});setTitle("");creator.current?.close();setTab("photos");setAlbum(a.id);setSelected([]);reload();}catch(e){setError(e);}finally{setBusy(false);}
   }
   const years=[...new Set(visible.map(p=>new Date(p.created_at).getFullYear()))];
-  return <section class="photo-library">
+  return <section class="photo-library" {...fileDrop(files, busy || selecting || tab==="archive")}>
     <header class="library-panel"><h1>Мои фотографии</h1><a class="geo-entry" href="/search/geo"><Icon name="map"/> Поиск на карте</a><div class="library-toolbar">
       <nav class="library-tabs" aria-label="Фотографии"><button aria-pressed={tab==="photos"} onClick={()=>switchTab("photos")}>Фото</button><button aria-pressed={tab==="albums"} onClick={()=>switchTab("albums")}>Альбомы</button>{tab==="archive"&&<button aria-pressed="true">Архив</button>}</nav>
       <div class="library-actions photo-actions"><button class="primary" disabled={busy} onClick={()=>input.current?.click()}><Icon name="photo"/>Загрузить фото</button>
@@ -86,6 +87,6 @@ export function PhotosPage() {
     </div>
     <dialog ref={creator} class="music-dialog" aria-label="Создать альбом"><form class="stack" onSubmit={create}><h2>Новый альбом</h2><label>Название альбома<input required maxLength={100} value={title} onInput={e=>setTitle((e.target as HTMLInputElement).value)}/></label><ErrorLine error={error}/><div class="library-actions"><button class="primary" disabled={busy}>Создать</button><button type="button" onClick={()=>creator.current?.close()}>Отмена</button></div></form></dialog>
     <dialog ref={settings} class="music-dialog photo-settings-dialog" aria-label="Настройки вкладки Фото"><button class="music-dialog-close" aria-label="Закрыть настройки фото" onClick={()=>settings.current?.close()}>×</button><header><h2>Вкладка «Фото»</h2><p class="muted">Выберите альбомы, снимки из которых хотите показывать во вкладке «Фото»</p></header><div class="photo-album-choices">{choices.map(a=><label key={a.id} class="photo-album-choice">{a.cover_url?<img src={a.cover_url} alt=""/>:<span class="photo-album-empty"><Icon name="photo"/></span>}<span><strong>{a.title}</strong><small>{a.count} фото</small></span><input type="checkbox" checked={!draftHidden.includes(a.id)} onChange={e=>setDraftHidden(e.currentTarget.checked?draftHidden.filter(id=>id!==a.id):[...draftHidden,a.id])}/></label>)}</div><ErrorLine error={error}/><footer><button class="ghost" onClick={()=>settings.current?.close()}>Отмена</button><button class="primary" onClick={saveSettings}>Сохранить</button></footer><p class="muted photo-settings-note">Настройка сохраняется в этом браузере. Видимость опубликованных фото не меняется.</p></dialog>
-    {photo&&<LibraryViewer photo={photo} index={visible.findIndex(p=>p.id===current)} total={visible.length} album={albums.data?.items.find(a=>a.id===photo.album_id)?.title??"Мои фотографии"} onStep={step} onClose={()=>setCurrent(null)} onChanged={reload}/>}
+    {photo&&<LibraryViewer photo={photo} photos={visible} index={visible.findIndex(p=>p.id===current)} total={visible.length} album={albums.data?.items.find(a=>a.id===photo.album_id)?.title??"Мои фотографии"} onStep={step} onClose={()=>setCurrent(null)} onChanged={reload}/>}
   </section>;
 }

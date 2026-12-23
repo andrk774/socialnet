@@ -3,11 +3,15 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
+	"socialnet/internal/emoji"
 	"socialnet/internal/store"
 )
+
+var messagePalette = emoji.Reactions
 
 func (s *Server) handleMessageReactions(w http.ResponseWriter, r *http.Request) {
 	conv, ok := s.conversation(w, r)
@@ -28,7 +32,7 @@ func (s *Server) handleMessageReactions(w http.ResponseWriter, r *http.Request) 
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"items": items})
+	writeJSON(w, 200, map[string]any{"items": items, "palette": messagePalette})
 }
 
 func (s *Server) handleSetMessageReaction(w http.ResponseWriter, r *http.Request) {
@@ -47,9 +51,7 @@ func (s *Server) handleSetMessageReaction(w http.ResponseWriter, r *http.Request
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		switch req.Emoji {
-		case "👍", "❤️", "😂", "😮", "😢", "🔥", "💩":
-		default:
+		if !slices.Contains(messagePalette, req.Emoji) {
 			writeError(w, 400, "invalid_reaction", "unsupported reaction")
 			return
 		}

@@ -1,3 +1,8 @@
+import { watchCorrection } from "./watch-sync.js";
+import { MaskPicker } from "./mask-picker.js";
+import { maskStyles } from "./face-overlay.js";
+import { reactionIcons } from "./emoji-catalog.js";
+import { MeetingBoard, MeetingNotes, meetingNotes } from "./meeting-board.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, upload, fetchBlob, fullName } from "./api.js";
@@ -74,6 +79,7 @@ function RecordingArchive({ roomID, saved, onShared }) {
         h(ErrorLine, { error: error }));
 }
 export function CallRoomsCard({ conversationID }) {
+    const [lobby, setLobby] = useState(false);
     const [chats, setChats] = useState([]), [selected, setSelected] = useState(conversationID || 0), [rooms, setRooms] = useState([]), [error, setError] = useState(null), [busy, setBusy] = useState(false);
     useEffect(() => { if (!conversationID)
         void get("/conversations").then(x => setChats(x.items), setError); }, [conversationID]);
@@ -97,8 +103,11 @@ export function CallRoomsCard({ conversationID }) {
         !conversationID && h("select", { "aria-label": "\u0411\u0435\u0441\u0435\u0434\u0430 \u0434\u043B\u044F \u0437\u0432\u043E\u043D\u043A\u0430", value: selected, onChange: e => setSelected(Number(e.currentTarget.value)) },
             h("option", { value: "0" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0431\u0435\u0441\u0435\u0434\u0443"),
             chats.map(c => h("option", { value: c.id }, c.title || c.peer && fullName(c.peer) || "Беседа"))),
+        h("label", { class: "meeting-lobby" },
+            h("input", { type: "checkbox", checked: lobby, onChange: e => setLobby(e.currentTarget.checked) }),
+            "\u0417\u0430\u043B \u043E\u0436\u0438\u0434\u0430\u043D\u0438\u044F"),
         h("button", { class: "primary", disabled: !selected || busy, onClick: async () => { setBusy(true); try {
-                const x = await post("/call-rooms", { conversation_id: selected, title: "Звонок в беседе" });
+                const x = await post("/call-rooms", { conversation_id: selected, title: "Звонок в беседе", lobby });
                 open(x.id);
             }
             catch (e) {
@@ -116,10 +125,19 @@ const Speech = () => (window.SpeechRecognition || window.webkitSpeechRecognition
 export function ConferencePage({ id }) {
     const [saved, setSaved] = useState(null), [announcement, setAnnouncement] = useState(null);
     const [data, setData] = useState(null), [error, setError] = useState(null), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [joined, setJoined] = useState(false), [streams, setStreams] = useState(new Map()), [local, setLocal] = useState(null);
+    const [face, setFace] = useState({ icon: "", manual: false, x: .5, y: .46, size: .28 });
+    function changeFace(update) {
+        const next = { ...face, ...update };
+        setFace(next);
+        media.current?.face.set(next.icon, next.manual, next.x, next.y, next.size);
+    }
     const [panel, setPanel] = useState(""), [mic, setMic] = useState(true), [camera, setCamera] = useState(false), [screen, setScreen] = useState(false), [showVideo, setShowVideo] = useState(pref("show-video", true)), [separate, setSeparate] = useState(pref("window")), [browserOnly, setBrowserOnly] = useState(pref("browser", false)), [recordConsent, setRecordConsent] = useState(false), [broadcastConsent, setBroadcastConsent] = useState(false), [captions, setCaptions] = useState(false), [speaking, setSpeaking] = useState(false), [search, setSearch] = useState(""), [text, setText] = useState(""), [zoneName, setZoneName] = useState(""), [watchID, setWatchID] = useState(""), [broadcastTitle, setBroadcastTitle] = useState("Эфир звонка"), [description, setDescription] = useState(""), [devices, setDevices] = useState([]), [microphone, setMicrophone] = useState(""), [cameraDevice, setCameraDevice] = useState(""), [mirror, setMirror] = useState(true), [effect, setEffect] = useState("none");
     const [video, setVideo] = useState(null);
     const client = useRef(crypto.randomUUID()), media = useRef(null), rtc = useRef(null), mix = useRef(null), recognition = useRef(null), current = useRef(null), mounted = useRef(true), joinedRef = useRef(false), epoch = useRef(0), lastOK = useRef(Date.now()), generation = useRef(0), recording = useRef(false), hostBroadcast = useRef(false), forceMute = useRef(0), forceCamera = useRef(0), joinZone = useRef(0), chatKey = useRef({ text: "", key: "" }), watchRef = useRef(null), root = useRef(null);
     const room = data?.room, mine = list(room?.people).find(p => p.client === client.current), host = room?.owner === me()?.id;
+    const ticket = list(room?.queue).find(t => t.id === me()?.id);
+    const waiting = !!room?.lobby && !host && ticket?.status !== "approved";
+    const notes = useRef("");
     async function send(a) { return post(`/call-rooms/${id}/action`, { ...a, client: client.current }); }
     async function action(a) { try {
         const x = await send(a);
@@ -141,6 +159,8 @@ export function ConferencePage({ id }) {
         setData(x);
         lastOK.current = Date.now();
         const state = x.room, p = list(state.people).find(q => q.client === client.current);
+        if (p && !p.viewer && joinedRef.current)
+            notes.current = meetingNotes(state, p.zone);
         if (joinedRef.current && (!p || state.ended)) {
             cleanup();
             setNote(state.ended ? "Звонок завершён" : "Подключение завершено. Можно войти снова.");
@@ -209,7 +229,9 @@ export function ConferencePage({ id }) {
         } };
         window.addEventListener("beforeunload", before);
         return () => { stopped = true; mounted.current = false; clearInterval(interval); window.removeEventListener("beforeunload", before); if (joinedRef.current)
-            void send({ action: "leave" }).catch(() => { }); cleanup(); };
+            void send({ action: "leave" }).catch(() => { });
+        else if (current.current?.room.queue?.some(t => t.id === me()?.id))
+            void send({ action: "cancel_request" }).catch(() => { }); cleanup(); };
     }, [id]);
     useEffect(() => { const state = data?.room; if (!mix.current || !state || !joined)
         return; mix.current.update(list(state.people).filter(p => !p.viewer && p.zone === 0).map(p => ({ id: p.client, name: p.name, stream: p.client === client.current ? local : streams.get(p.client) })).filter((p) => !!p.stream)); }, [data, streams, local, joined]);
@@ -218,14 +240,21 @@ export function ConferencePage({ id }) {
         void get(`/videos/${watching.video}`).then(v => { if (active)
             setVideo(v); }, e => { if (active)
             setError(e); }); return () => { active = false; }; }, [watching?.video]);
-    useEffect(() => { const v = watchRef.current; if (!v || !watching || !data)
-        return; const time = watching.position + (watching.playing ? Math.max(0, data.server_time - watching.at) / 1000 : 0); if (Math.abs(v.currentTime - time) > 1.5)
-        v.currentTime = time; if (watching.playing)
-        void v.play().catch(() => setNote("Нажмите «Включить видео», чтобы разрешить воспроизведение"));
-    else
-        v.pause(); }, [data, video]);
+    useEffect(() => {
+        const v = watchRef.current;
+        if (!v || !watching || !data)
+            return;
+        const fix = watchCorrection(v.currentTime, watching.position, watching.playing, watching.at, data.server_time, v.duration);
+        if (fix.position !== null)
+            v.currentTime = fix.position;
+        v.playbackRate = fix.rate;
+        if (watching.playing)
+            void v.play().catch(() => setNote("Нажмите «Включить видео», чтобы разрешить воспроизведение"));
+        else
+            v.pause();
+    }, [data, video]);
     async function join(viewer = false) {
-        if (busy || joinedRef.current)
+        if (busy || joinedRef.current || waiting)
             return;
         setBusy(true);
         setError(null);
@@ -234,6 +263,11 @@ export function ConferencePage({ id }) {
         try {
             if (!viewer) {
                 fresh = new ConferenceMedia(fullName(me()), setNote, () => setScreen(false));
+                fresh.faceMessage = message => { if (media.current === fresh) {
+                    setFace(old => ({ ...old, manual: true }));
+                    setNote(message);
+                } };
+                fresh.face.set(face.icon, face.manual, face.x, face.y, face.size);
                 await fresh.start(camera, microphone, cameraDevice, mic);
             }
             const cfg = await get("/calls/config");
@@ -380,6 +414,13 @@ export function ConferencePage({ id }) {
             h(ErrorLine, { error: error }),
             note && h("span", null, note),
             h("button", { "aria-label": "\u0421\u043A\u0440\u044B\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setError(null); setNote(""); } }, "\u00D7")),
+        joined && mine && !mine.viewer ? h("nav", { class: "meeting-tools", "aria-label": "\u0421\u043E\u0432\u043C\u0435\u0441\u0442\u043D\u0430\u044F \u0440\u0430\u0431\u043E\u0442\u0430" },
+            host && room?.lobby && h("button", { onClick: () => toggle("people") },
+                "\u041E\u0436\u0438\u0434\u0430\u044E\u0442 \u00B7 ",
+                list(room.queue).length),
+            h("button", { "aria-pressed": panel === "board", onClick: () => toggle("board") }, "\u0414\u043E\u0441\u043A\u0430"),
+            h("button", { "aria-pressed": panel === "notes", onClick: () => toggle("notes") }, "\u0418\u0442\u043E\u0433\u0438 \u0432\u0441\u0442\u0440\u0435\u0447\u0438")) : !joined && notes.current && h("div", { class: "meeting-tools" },
+            h("button", { onClick: () => toggle("notes") }, "\u0418\u0442\u043E\u0433\u0438 \u0432\u0441\u0442\u0440\u0435\u0447\u0438")),
         h("div", { class: "conf-body" },
             h("main", { class: "conf-main" }, !joined ? h("div", { class: "conf-lobby" },
                 h("div", { class: "conf-lobby-art" },
@@ -388,7 +429,11 @@ export function ConferencePage({ id }) {
                 h("p", null,
                     "\u0417\u0430\u043A\u0440\u044B\u0442\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430 \u0434\u043B\u044F \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u043E\u0432 \u0431\u0435\u0441\u0435\u0434\u044B. ",
                     data ? `До ${data.max_speakers} собеседников и ${data.max_viewers} зрителей эфира.` : "Загружаем вместимость…"),
-                !room?.ended && h(Fragment, null,
+                !room?.ended && waiting && h("section", { class: "meeting-queue", "aria-live": "polite" },
+                    h("p", null, ticket?.status === "pending" ? "Ожидаем решения организатора" : ticket?.status === "denied" ? "Организатор отклонил запрос" : "Вход после подтверждения организатором"),
+                    h("button", { class: "conf-primary", onClick: () => perform({ action: ticket?.status === "pending" ? "cancel_request" : "request_entry" }) }, ticket?.status === "pending" ? "Отозвать запрос" : "Запросить вход")),
+                !room?.ended && !waiting && h(Fragment, null,
+                    ticket?.status === "approved" && h("p", { role: "status" }, "\u0412\u0445\u043E\u0434 \u0440\u0430\u0437\u0440\u0435\u0448\u0451\u043D. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u0438 \u043F\u0440\u0438\u0441\u043E\u0435\u0434\u0438\u043D\u0438\u0442\u0435\u0441\u044C."),
                     h("label", null,
                         h("input", { type: "checkbox", checked: mic, onChange: e => setMic(e.currentTarget.checked) }),
                         "\u041C\u0438\u043A\u0440\u043E\u0444\u043E\u043D \u043F\u0440\u0438 \u0432\u0445\u043E\u0434\u0435"),
@@ -434,9 +479,9 @@ export function ConferencePage({ id }) {
                             h("button", { onClick: () => perform({ action: "watch", video: watching.video, position: watchRef.current?.currentTime || 0, value: !watching.playing }) }, watching.playing ? "Пауза для всех" : "Воспроизвести для всех"),
                             h("input", { "aria-label": "\u041F\u0435\u0440\u0435\u043C\u043E\u0442\u043A\u0430 \u0441\u043E\u0432\u043C\u0435\u0441\u0442\u043D\u043E\u0433\u043E \u0432\u0438\u0434\u0435\u043E", type: "range", min: "0", max: watchRef.current?.duration || 1, value: watchRef.current?.currentTime || 0, onChange: e => perform({ action: "watch", video: watching.video, position: Number(e.currentTarget.value), value: watching.playing }) }),
                             h("button", { onClick: () => perform({ action: "watch", video: "" }) }, "\u0417\u0430\u043A\u043E\u043D\u0447\u0438\u0442\u044C \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440"))))),
-            (joined || panel === "recordings") && panel && h("aside", { class: "conf-panel" },
+            (joined || panel === "recordings" || panel === "notes") && panel && h("aside", { class: "conf-panel" },
                 h("header", null,
-                    h("h2", null, { chat: "Чат звонка", people: "Участники", settings: "Настройки", effects: "Виртуальный фон", rooms: "Сессионные залы", watch: "Смотреть вместе", transcript: "Расшифровка", broadcast: "Эфир звонка", reactions: "Реакции", recordings: "Записи звонка" }[panel]),
+                    h("h2", null, { board: "Общая доска", notes: "Итоги встречи", chat: "Чат звонка", people: "Участники", settings: "Настройки", effects: "Виртуальный фон", rooms: "Сессионные залы", watch: "Смотреть вместе", transcript: "Расшифровка", broadcast: "Эфир звонка", reactions: "Реакции", recordings: "Записи звонка" }[panel]),
                     h("button", { "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043D\u0435\u043B\u044C", onClick: () => setPanel("") }, "\u00D7")),
                 panel === "chat" && h(Fragment, null,
                     h("p", null, "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u0437\u0430\u043B\u0430. \u0414\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0434\u043E \u0438\u0441\u0442\u0435\u0447\u0435\u043D\u0438\u044F \u0441\u0441\u044B\u043B\u043A\u0438 \u0447\u0435\u0440\u0435\u0437 24 \u0447\u0430\u0441\u0430."),
@@ -454,6 +499,13 @@ export function ConferencePage({ id }) {
                         catch { /* draft remains */ } } },
                         h("textarea", { "aria-label": "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u0432 \u0437\u0432\u043E\u043D\u043A\u0435", maxLength: 2000, value: text, onInput: e => setText(e.currentTarget.value), placeholder: "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u0430\u043C\u2026" }),
                         h("button", { class: "conf-primary", disabled: !text.trim() }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C"))),
+                panel === "board" && room && mine && !mine.viewer && h(MeetingBoard, { key: mine.zone, room: room, zone: mine.zone, user: mine.id, act: action }),
+                panel === "notes" && h(MeetingNotes, { text: notes.current }),
+                panel === "people" && host && list(room?.queue).map(t => h("section", { class: "meeting-card", key: t.id },
+                    h("strong", null, t.name),
+                    h("div", { class: "meeting-buttons" },
+                        h("button", { onClick: () => perform({ action: "admit", target: t.id }) }, "\u0412\u043F\u0443\u0441\u0442\u0438\u0442\u044C"),
+                        h("button", { onClick: () => perform({ action: "deny", target: t.id }) }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C")))),
                 panel === "people" && h(Fragment, null,
                     h("input", { "aria-label": "\u041D\u0430\u0439\u0442\u0438 \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u0430", type: "search", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0438\u043C\u0435\u043D\u0438", value: search, onInput: e => setSearch(e.currentTarget.value) }),
                     h("button", { class: "conf-secondary", onClick: shareLink }, "\u041F\u0440\u0438\u0433\u043B\u0430\u0441\u0438\u0442\u044C \u043F\u043E \u0441\u0441\u044B\u043B\u043A\u0435"),
@@ -479,7 +531,7 @@ export function ConferencePage({ id }) {
                                 h("button", { onClick: () => perform({ action: "camera_off", target: p.id }) }, "\u041A\u0430\u043C\u0435\u0440\u0430 \u0432\u044B\u043A\u043B."),
                                 h("select", { "aria-label": `Зал: ${p.name}`, value: p.zone, onChange: e => perform({ action: "zone_move", target: p.id, zone: Number(e.currentTarget.value) }) }, list(room?.zones).map(z => h("option", { value: z.id }, z.name)))))))),
                 panel === "reactions" && h(Fragment, null,
-                    h("div", { class: "conf-emojis" }, ["👍", "👎", "❤️", "😄", "😢", "🔥", "👏"].map(emoji => h("button", { "aria-label": `Реакция ${emoji}`, onClick: () => perform({ action: "reaction", text: emoji, key: crypto.randomUUID() }) }, emoji))),
+                    h("div", { class: "conf-emojis" }, reactionIcons.map(emoji => h("button", { "aria-label": `Реакция ${emoji}`, onClick: () => perform({ action: "reaction", text: emoji, key: crypto.randomUUID() }) }, emoji))),
                     !mine?.viewer && h("button", { class: "conf-secondary", onClick: () => perform({ action: "hand", value: !mine?.hand }) }, mine?.hand ? "Опустить руку" : "✋ Поднять руку")),
                 panel === "rooms" && h(Fragment, null,
                     h("p", null, "\u0417\u0432\u0443\u043A, \u0432\u0438\u0434\u0435\u043E, \u0447\u0430\u0442 \u0438 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0440\u0430\u0437\u0434\u0435\u043B\u0435\u043D\u044B \u043F\u043E \u0437\u0430\u043B\u0430\u043C. \u0417\u0430\u043F\u0438\u0441\u044C \u0438 \u044D\u0444\u0438\u0440 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u0432 \u043E\u0431\u0449\u0435\u043C \u0437\u0430\u043B\u0435."),
@@ -535,6 +587,27 @@ export function ConferencePage({ id }) {
                         } } }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0443 \u0441\u0441\u044B\u043B\u043A\u0438 \u0432 \u0431\u0435\u0441\u0435\u0434\u0443"),
                     h("button", { class: "conf-primary", disabled: !host || mine?.zone !== 0, onClick: () => void broadcast() }, room?.broadcast === client.current ? "Завершить эфир" : "Начать эфир")),
                 panel === "effects" && h(Fragment, null,
+                    h("h3", null, "\u041C\u0430\u0441\u043A\u0438 \u0438 \u044D\u043C\u043E\u0434\u0437\u0438"),
+                    h(MaskPicker, { mode: "conference", value: face.icon, select: icon => changeFace({ icon }) }),
+                    face.icon && h(Fragment, null,
+                        h("p", null,
+                            maskStyles.find(([id]) => id === face.icon)?.[1],
+                            " \u00B7 ",
+                            screen ? "Маска появится после показа экрана" : effect === "avatar" ? "Выключите аватар для показа маски" : !camera ? "Включите камеру для показа маски" : face.manual ? "Ручное положение" : "В кадре должно быть видно лицо"),
+                        h("label", null,
+                            h("input", { type: "checkbox", checked: face.manual, onChange: e => changeFace({ manual: e.currentTarget.checked }) }),
+                            "\u041F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E"),
+                        face.manual && h("div", { class: "face-position" },
+                            h("label", null,
+                                "\u041F\u043E \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u0438",
+                                h("input", { type: "range", min: "0", max: "1", step: ".01", value: face.x, onInput: e => changeFace({ x: e.currentTarget.valueAsNumber }) })),
+                            h("label", null,
+                                "\u041F\u043E \u0432\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u0438",
+                                h("input", { type: "range", min: "0", max: "1", step: ".01", value: face.y, onInput: e => changeFace({ y: e.currentTarget.valueAsNumber }) })),
+                            h("label", null,
+                                "\u0420\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u0441\u043A\u0438",
+                                h("input", { type: "range", min: ".05", max: ".85", step: ".01", value: face.size, onInput: e => changeFace({ size: e.currentTarget.valueAsNumber }) })))),
+                    h("h3", null, "\u0412\u0438\u0440\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0439 \u0444\u043E\u043D"),
                     h("p", null, "\u0424\u043E\u043D \u043E\u0431\u0440\u0430\u0431\u0430\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043D\u0430 \u0432\u0430\u0448\u0435\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435. \u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0441\u0432\u043E\u0451 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u0438\u043B\u0438 \u0440\u0430\u0437\u043C\u044B\u0432\u0430\u0439\u0442\u0435 \u0444\u043E\u043D \u0437\u0430 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u043E\u043C."),
                     h("div", { class: "conf-effect-grid" },
                         [['none', 'Без фона'], ['blur', 'Размытие'], ['avatar', 'Аватар']].map(([value, label]) => h("button", { "aria-label": label, class: effect === value ? "selected" : "", onClick: () => { try {
@@ -563,6 +636,7 @@ export function ConferencePage({ id }) {
                         "\u041E\u0442\u0437\u0435\u0440\u043A\u0430\u043B\u0438\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435"),
                     h("p", null, "\u0410\u0432\u0430\u0442\u0430\u0440 \u0440\u0435\u0430\u0433\u0438\u0440\u0443\u0435\u0442 \u043D\u0430 \u0432\u0430\u0448 \u0433\u043E\u043B\u043E\u0441. \u0414\u043B\u044F \u043D\u0435\u0433\u043E \u043D\u0435 \u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u043A\u0430\u043C\u0435\u0440\u0430.")),
                 panel === "settings" && h(Fragment, null,
+                    h("button", { onClick: () => setPanel("effects") }, "\u041C\u0430\u0441\u043A\u0438 \u0438 \u044D\u043C\u043E\u0434\u0437\u0438"),
                     h("button", { onClick: () => setPanel("effects") }, "\u0412\u0438\u0440\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u0430\u0432\u0430\u0442\u0430\u0440"),
                     h("button", { onClick: () => setPanel("rooms") }, "\u0421\u0435\u0441\u0441\u0438\u043E\u043D\u043D\u044B\u0435 \u0437\u0430\u043B\u044B"),
                     h("button", { onClick: () => setPanel("transcript") }, "\u0420\u0430\u0441\u0448\u0438\u0444\u0440\u043E\u0432\u043A\u0430 \u0438 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B"),

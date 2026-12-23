@@ -1,12 +1,23 @@
+import { openBotPanel } from "./botpanel.js";
+import { emojiSections } from "./emoji-catalog.js";
+import { SearchLens } from "./searchlens.js";
+import { animateSocial, SocialGlyph } from "./socialmotion.js";
+import { fileDrop } from "./file-drop.js";
+import { attachmentAccept } from "./attachment-files.js";
+import { useChatDraft } from "./chatdraft.js";
+import { BusinessPanel, ChatMiniApps, VoiceTranscript } from "./chatworkspace.js";
+import { useChatTranslator } from "./chattranslate.js";
 import { ImportantMessages } from "./important-messages.js";
 import { ReactionBar, useReactions } from "./message-reactions.js";
 import { translate as t, useLocale } from "./i18n.js";
 import { ChatFileDraft, useChatFiles, MAX_CHAT_FILES } from "./chatfiles.js";
+import { ScheduleDraft } from "./chatextensions.js";
 import { ChatTools } from "./chattools.js";
 import { ChatPhoto } from "./chatphotos.js";
 import { ChatDialog, useChatDesign } from "./chatdialog.js";
 import { VideoRecorder, PrivateVideo, ChatGifts, chatServices, ServiceCard } from "./chatmedia.js";
 import { AIChatEntry } from "./ai-chat.js";
+import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { AIText } from "./ai.js";
 import { MessageReport } from "./messagereport.js";
 import { messageLinks } from "./message-links.js";
@@ -14,15 +25,30 @@ import { MessageForward } from "./message-forward.js";
 import { useMessageStars } from "./message-stars.js";
 import { CustomStickers } from "./customstickers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { useLayoutEffect, useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, fetchBlob, fullName, get, post, put, del, upload } from "./api.js";
 import { Icon, navIcon } from "./shellparts.js";
 import { DocList } from "./posts.js";
 import { startCall } from "./calls.js";
 import { on, sendTyping } from "./realtime.js";
 import { navigate } from "./router.js";
-import { me } from "./session.js";
+import { me, sectionState } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, Time, duration, useLoad } from "./ui.js";
+// A first message opens a new route. Keep only its identifiers until the chat mounts.
+let firstSent = null;
+function MessageReceipt({ read }) {
+    const node = useRef(null);
+    const previous = useRef(read);
+    const en = useLocale() === "en";
+    const label = read ? (en ? "Read" : "Прочитано") : (en ? "Sent" : "Отправлено");
+    useLayoutEffect(() => {
+        if (read && !previous.current)
+            animateSocial(node.current, "receipts");
+        previous.current = read;
+    }, [read]);
+    return h("span", { class: "sn-receipt", ref: node, role: "img", "aria-label": label, title: label }, read ? h(SocialGlyph, { kind: "receipts" }) : h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
+        h("path", { d: "m5 12 4 4 10-10" })));
+}
 const title = (c) => (c.kind === "group" ? c.title || "Беседа" : c.peer ? fullName(c.peer) : "Диалог");
 function MessageField({ value, onInput }) {
     const field = useRef(null);
@@ -40,27 +66,91 @@ function MessageField({ value, onInput }) {
             }
         } });
 }
+const folders = [["", "Все"], ["personal", "Личные"], ["work", "Работа"], ["groups", "Группы"], ["channels", "Каналы"], ["drafts", "Черновики"]];
 export function ConversationsPage() {
-    const list = useLoad(() => get("/conversations"), []);
-    useEffect(() => on("message", () => list.reload()), []);
-    useEffect(() => on("message_updated", () => list.reload()), []);
-    if (list.error)
-        return h(ErrorLine, { error: list.error });
-    if (!list.data)
-        return h(Loading, null);
-    return (h("section", null,
+    useChatDesign();
+    const [folder, changeFolder] = useState(sectionState.folder);
+    function setFolder(next) { sectionState.folder = next; changeFolder(next); }
+    return h("section", null,
         h("h1", null, "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F"),
-        h(ImportantMessages, null),
+        h("div", { class: "chat-library" },
+            h(ImportantMessages, null),
+            h("a", { class: "chip", href: "/collections" }, "\u0418\u0437\u0431\u0440\u0430\u043D\u043D\u044B\u0435 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
+            h(BusinessPanel, null)),
         h(AIChatEntry, null),
-        list.data.items.length === 0 ? h(Empty, null, "\u0414\u0438\u0430\u043B\u043E\u0433\u043E\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u043A\u043E\u043C\u0443-\u043D\u0438\u0431\u0443\u0434\u044C \u0438\u0437 \u0434\u0440\u0443\u0437\u0435\u0439.") : (h("ul", { class: "conv-list" }, list.data.items.map((c) => (h("li", { key: c.id },
+        h("button", { type: "button", class: "bot-launch", onClick: () => openBotPanel() }, "\u2726 \u0427\u0430\u0442\u044B \u0441 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A\u0430\u043C\u0438 Mango"),
+        h("div", { role: "group", "aria-label": "\u041F\u0430\u043F\u043A\u0438 \u0447\u0430\u0442\u043E\u0432", class: "chat-folders" }, folders.map(([value, name]) => h("button", { type: "button", key: value, "aria-pressed": folder === value, onClick: () => setFolder(value) }, name))),
+        h(Folder, { key: `${me()?.id}:${folder}`, folder: folder }));
+}
+function Folder({ folder }) {
+    const [rows, setRows] = useState(), [cursor, setCursor] = useState(null);
+    const [busy, setBusy] = useState(false), [changing, setChanging] = useState(), [error, setError] = useState(null);
+    const sequence = useRef(0);
+    async function load(before) {
+        const seq = ++sequence.current;
+        setBusy(true);
+        setError(null);
+        try {
+            const params = new URLSearchParams({ limit: "50" });
+            if (folder)
+                params.set("folder", folder);
+            if (before)
+                params.set("before", String(before));
+            const page = await get("/conversations?" + params);
+            if (seq !== sequence.current)
+                return;
+            setRows(old => before ? [...(old ?? []), ...page.items] : page.items);
+            setCursor(page.next_cursor);
+        }
+        catch (e) {
+            if (seq === sequence.current)
+                setError(e);
+        }
+        finally {
+            if (seq === sequence.current)
+                setBusy(false);
+        }
+    }
+    useEffect(() => {
+        const update = () => void load();
+        update();
+        const off = ["message", "message_updated", "chat_channel", "chat_draft", "chat_folder", "realtime_connected"].map(e => on(e, update));
+        window.addEventListener("focus", update);
+        return () => { sequence.current++; off.forEach(fn => fn()); window.removeEventListener("focus", update); };
+    }, [folder]);
+    async function work(c) {
+        setChanging(c.id);
+        try {
+            await put(`/conversations/${c.id}/folder`, { folder: c.work ? "" : "work" });
+            await load();
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setChanging(undefined);
+        }
+    }
+    const empty = folder === "work" ? "Нажмите «В работу» рядом с беседой, чтобы добавить её сюда." : folder === "channels" ? "Владелец группы может включить режим канала в меню беседы." : folder === "drafts" ? "Включите «Облачный черновик» в нужном чате. Здесь появятся беседы с сохранённым текстом." : folder ? "В этой папке пока нет бесед." : "Диалогов пока нет. Напишите кому-нибудь из друзей.";
+    return h("div", null,
+        error && h("div", null,
+            h(ErrorLine, { error: error }),
+            h("button", { onClick: () => void load() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C")),
+        !rows && !error && h(Loading, null),
+        rows?.length === 0 && h(Empty, null, empty),
+        !!rows?.length && h("ul", { class: "conv-list" }, rows.map(c => h("li", { key: c.id, class: "chat-folder-row" },
             h("a", { href: `/im/${c.id}`, class: c.unread ? "conv unread" : "conv" },
                 c.peer ? h(Avatar, { user: c.peer }) : h("span", { class: "avatar avatar-letter group", "aria-hidden": "true" }, c.members_count),
                 h("span", { class: "conv-main" },
-                    h("span", { class: "conv-title" }, title(c)),
-                    h("span", { class: "muted conv-last" }, preview(c.last_message))),
+                    h("span", { class: "conv-title" },
+                        c.channel && "Канал · ",
+                        title(c)),
+                    h("span", { class: "muted conv-last" }, c.has_draft ? h("strong", null, "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A") : preview(c.last_message))),
                 h("span", { class: "conv-side" },
                     c.last_message && h(Time, { iso: c.last_message.created_at }),
-                    c.unread > 0 && h("span", { class: "badge", "aria-label": `непрочитанных: ${c.unread}` }, c.unread))))))))));
+                    c.unread > 0 && h("span", { class: "badge", "aria-label": `непрочитанных: ${c.unread}` }, c.unread))),
+            h("button", { type: "button", class: "chip", disabled: changing !== undefined, "aria-pressed": !!c.work, "aria-label": `${c.work ? "Убрать из папки «Работа»" : "Добавить в папку «Работа»"} · ${title(c)}`, onClick: () => void work(c) }, c.work ? "В работе ✓" : "В работу")))),
+        cursor && h("button", { disabled: busy, onClick: () => void load(cursor) }, "\u0415\u0449\u0451 \u0431\u0435\u0441\u0435\u0434\u044B"));
 }
 function preview(m) {
     if (!m)
@@ -84,6 +174,7 @@ export function DirectPage({ userId }) {
         sending.current = true;
         try {
             const m = await post(`/users/${userId}/messages`, { body: text });
+            firstSent = { chat: m.conversation_id, message: m.id, owner: m.sender_id, until: Date.now() + 8000 };
             navigate(`/im/${m.conversation_id}`, true);
         }
         catch (err) {
@@ -101,12 +192,15 @@ export function DirectPage({ userId }) {
             h("button", { class: "primary", disabled: !text.trim() }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C")),
         h(ErrorLine, { error: error })));
 }
+// No message bodies or search strings are stored. Keep a bounded set of offsets.
+const readingOffsets = sectionState.chatOffsets;
 export function ChatPage({ id }) {
     useChatDesign();
     const [editing, setEditing] = useState(null);
     const [reply, setReply] = useState(null);
     const [menu, setMenu] = useState(null);
     const [selected, setSelected] = useState([]);
+    const [titleOpen, expandTitle] = useState(false);
     const stars = useMessageStars(id);
     const [notice, setNotice] = useState("");
     const [linksToCopy, setLinksToCopy] = useState(null);
@@ -117,7 +211,11 @@ export function ChatPage({ id }) {
     currentConversation.current = id;
     const [search, setSearch] = useState("");
     const [showSearch, setShowSearch] = useState(false);
-    const draft = useRef("");
+    const cloud = useChatDraft(id);
+    const [editText, setEditText] = useState("");
+    const [miniApps, setMiniApps] = useState(false);
+    const cloudBox = useCloudBox();
+    const [showCloudBox, setShowCloudBox] = useState(false);
     const [attachMenu, setAttachMenu] = useState(false);
     const files = useChatFiles(id);
     const delivery = useRef(null);
@@ -129,6 +227,7 @@ export function ChatPage({ id }) {
     const [voice, setVoice] = useState(null);
     const [musicChoices, setMusicChoices] = useState([]);
     const [emoji, setEmoji] = useState(false);
+    const [emojiGroup, setEmojiGroup] = useState("Лица");
     const [suggestions, setSuggestions] = useState([]);
     const photoInput = useRef(null);
     const recorder = useRef(null);
@@ -263,8 +362,8 @@ export function ChatPage({ id }) {
     useEffect(() => on("message_updated", (m) => { if (m.conversation_id === id)
         updateMessage(m); }), [id]);
     function edit(m) { if (sending.current)
-        return; draft.current = text; setText(m.body || ""); setEditing(m); setReply(null); setMenu(null); }
-    function cancelEdit() { setEditing(null); setText(draft.current); }
+        return; setEditText(m.body || ""); setEditing(m); setReply(null); setMenu(null); }
+    function cancelEdit() { setEditing(null); setEditText(""); }
     async function remove(m) { setMenu(null); if (!confirm(t("trash.remove")))
         return; try {
         updateMessage(await del(`/conversations/${id}/messages/${m.id}`));
@@ -308,11 +407,44 @@ export function ChatPage({ id }) {
     const [msgs, setMsgs] = useState(null);
     const reactions = useReactions(id, (msgs ?? []).filter(m => !m.deleted_at && m.kind === "text").map(m => m.id));
     const [conv, setConv] = useState(null);
+    const [sent, setSent] = useState(() => firstSent?.chat === id && firstSent.owner === me()?.id && firstSent.until > Date.now() ? firstSent.message : null);
+    useLayoutEffect(() => {
+        if (!sent || !msgs)
+            return;
+        if (firstSent?.message === sent)
+            firstSent = null;
+        animateSocial(document.querySelector("#message-" + sent + ".mine"), "messages");
+        setSent(null);
+    }, [sent, msgs]);
     const [nativeCall, setNativeCall] = useState(() => { const value = new URLSearchParams(location.search).get("call"); return value === "audio" || value === "video" ? value : null; });
-    const [text, setText] = useState("");
+    const text = editing ? editText : cloud.text;
+    const setText = editing ? setEditText : cloud.setText;
     const [error, setError] = useState(null);
     const [typing, setTyping] = useState(false);
-    const end = useRef(null);
+    const log = useRef(null);
+    const chatKey = me()?.id + "/" + id;
+    const follow = useRef(!readingOffsets.has(chatKey));
+    const initial = useRef(true);
+    function rememberOffset() {
+        const el = log.current;
+        if (!el || !msgs || el.clientHeight === 0)
+            return;
+        follow.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 32;
+        readingOffsets.delete(chatKey);
+        if (!follow.current)
+            readingOffsets.set(chatKey, el.scrollTop);
+        if (readingOffsets.size > 60)
+            readingOffsets.delete(readingOffsets.keys().next().value);
+    }
+    useLayoutEffect(() => {
+        const el = log.current;
+        if (!el)
+            return;
+        const observer = new ResizeObserver(() => { if (follow.current)
+            el.scrollTop = el.scrollHeight; });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [id]);
     const lastTyping = useRef(0);
     const docInput = useRef(null);
     const [sticker, setSticker] = useState(null);
@@ -331,7 +463,24 @@ export function ChatPage({ id }) {
     useEffect(() => {
         setMsgs(null);
         get(`/conversations/${id}/messages?limit=50`).then((r) => setMsgs(r.items.slice().reverse()), setError);
-        get("/conversations").then((r) => setConv(r.items.find((c) => c.id === id) ?? null), () => { });
+        // Merge server watermarks monotonically, including a read that races the initial fetch.
+        let recent;
+        const syncConversation = () => get(`/conversations?conversation_id=${id}`).then(r => {
+            const next = r.items.find(c => c.id === id);
+            if (!next)
+                return;
+            setConv(old => ({ ...next, peer_read_id: Math.max(next.peer_read_id ?? 0, old?.peer_read_id ?? 0, recent && next.peer?.id === recent.user_id ? recent.up_to : 0) }));
+        }, () => { });
+        void syncConversation();
+        const offReconnect = on("realtime_connected", syncConversation);
+        const offRead = on("read", (d) => {
+            if (d.conversation_id !== id || d.user_id === me()?.id || !Number.isSafeInteger(d.up_to))
+                return;
+            if (!recent || d.up_to > recent.up_to)
+                recent = d;
+            setConv(c => c?.kind === "direct" && c.peer?.id === d.user_id && (c.peer_read_id ?? 0) < d.up_to ?
+                { ...c, peer_read_id: d.up_to } : c);
+        });
         let t;
         const offMsg = on("message", (m) => {
             if (m.conversation_id !== id)
@@ -349,10 +498,19 @@ export function ChatPage({ id }) {
             clearTimeout(t);
             t = window.setTimeout(() => setTyping(false), 4000);
         });
-        return () => { offMsg(); offTyping(); clearTimeout(t); };
+        return () => { offReconnect(); offRead(); offMsg(); offTyping(); clearTimeout(t); };
     }, [id]);
+    useLayoutEffect(() => {
+        const el = log.current;
+        if (!el || !msgs)
+            return;
+        if (initial.current || follow.current) {
+            el.scrollTop = follow.current ? el.scrollHeight : (readingOffsets.get(chatKey) ?? 0);
+            initial.current = false;
+            rememberOffset();
+        }
+    }, [msgs?.length]);
     useEffect(() => {
-        end.current?.scrollIntoView({ block: "end" });
         const last = msgs?.[msgs.length - 1];
         if (last && last.sender_id !== me()?.id)
             post(`/conversations/${id}/read`, { up_to: last.id }).catch(() => { });
@@ -367,7 +525,7 @@ export function ChatPage({ id }) {
     }, [anchor]);
     async function send(e) {
         e.preventDefault();
-        if (sending.current || submitting || recording || voiceBusy.current || videoPicker || files.pending || (!text.trim() && !files.items.length && !sticker && !track && !voice && !video))
+        if (readonly || sending.current || submitting || recording || voiceBusy.current || videoPicker || files.pending || (!text.trim() && !files.items.length && !sticker && !track && !voice && !video))
             return;
         sending.current = true;
         setSubmitting(true);
@@ -389,13 +547,16 @@ export function ChatPage({ id }) {
             if (delivery.current?.payload !== payload)
                 delivery.current = { payload, id: crypto.randomUUID() };
             const m = await post(`/conversations/${id}/messages`, { body, attachments, reply_to_id, client_id: delivery.current.id });
+            follow.current = true;
+            readingOffsets.delete(chatKey);
+            setSent(m.id);
             files.clear();
             delivery.current = null;
             setTrack(null);
             setVoice(null);
             setVideo(null);
             setReply(null);
-            setText("");
+            cloud.clearSent(body);
             setSticker(null);
             setMsgs((xs) => (xs && !xs.some((x) => x.id === m.id) ? [...xs, m] : xs));
         }
@@ -421,6 +582,20 @@ export function ChatPage({ id }) {
             void jump(target);
     }, [id, msgs === null]);
     const self = me()?.id;
+    const encrypted = cloud.saved?.encrypted || msgs?.some(m => m.encrypted);
+    const translator = useChatTranslator(id, self, !!encrypted);
+    const readonly = cloud.saved?.channel && cloud.saved.role === "member";
+    const canCompose = !editing && !readonly && !submitting && !encrypted;
+    const canSchedule = !editing && !encrypted && cloud.saved && text.trim() && !reply && !files.items.length && !files.pending && !sticker && !track && !video && !voice && !recording && !preparingVoice;
+    function insertTemplate(value) {
+        if (!canCompose || sending.current)
+            return;
+        if ((text + value).length + (text ? 1 : 0) > 4000) {
+            setNotice("Не хватает места для шаблона. Сократите сообщение.");
+            return;
+        }
+        setText(old => old ? old + "\n" + value : value);
+    }
     const visibleMessages = (msgs ?? []).filter(m => !showSearch || !search || m.body?.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return (h("section", { class: "chat" },
         h("header", { class: "chat-top" },
@@ -428,14 +603,16 @@ export function ChatPage({ id }) {
                 h(Icon, { name: "close" })),
             conv?.peer && h(Avatar, { user: conv.peer }),
             h("div", { class: "chat-identity" },
-                h("h1", null, conv ? title(conv) : "Диалог"),
+                h("h1", null,
+                    h("button", { type: "button", class: "chat-title-toggle", "aria-expanded": titleOpen, title: conv ? title(conv) : "Диалог", onClick: () => expandTitle(!titleOpen) }, conv ? title(conv) : "Диалог")),
                 h(AccountBadge, { id: conv?.peer?.id, compact: true }),
                 h(AccountSubtitle, { id: conv?.peer?.id })),
             conv?.peer && h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C", onClick: () => startCall(conv.peer) },
                 h(Icon, { name: "phone" })),
-            h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", onClick: () => setShowSearch(!showSearch) },
+            h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", "aria-expanded": showSearch, onClick: () => setShowSearch(!showSearch) },
                 h(Icon, { name: "search" })),
-            conv && h(ChatTools, { restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
+            conv && h(ChatTools, { sync: canCompose ? cloud.sync : undefined, insertTemplate: canCompose ? insertTemplate : undefined, role: cloud.saved?.role, event: !!conv.event_id, encrypted: encrypted, changed: cloud.reload, translation: translator.panel, restore: updateMessage, key: id, id: id, group: conv.kind === "group" })),
+        translator.banner,
         nativeCall && conv?.peer && h("div", { class: "music-panel" },
             h("p", null,
                 nativeCall === "video" ? "Видеозвонок" : "Аудиозвонок",
@@ -443,7 +620,11 @@ export function ChatPage({ id }) {
                 title(conv)),
             h("button", { class: "primary", onClick: () => { const video = nativeCall === "video"; setNativeCall(null); history.replaceState(null, "", location.pathname); startCall(conv.peer, video); } }, "\u041D\u0430\u0447\u0430\u0442\u044C \u0437\u0432\u043E\u043D\u043E\u043A"),
             h("button", { class: "ghost", onClick: () => { setNativeCall(null); history.replaceState(null, "", location.pathname); } }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
-        showSearch && h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value) }),
+        showSearch && h("div", { class: "chat-search-box" },
+            h("input", { autoFocus: true, type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", value: search, onInput: e => setSearch(e.currentTarget.value), onKeyDown: e => { if (e.key === "Escape" && !search)
+                    setShowSearch(false); } }),
+            !search && h(SearchLens, { messages: true }),
+            !!search && msgs && !visibleMessages.length && h("p", { role: "status" }, "\u0421\u0440\u0435\u0434\u0438 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u0445 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439 \u043D\u0435\u0442")),
         reactions.failed && h("button", { class: "link", onClick: () => void reactions.refresh() }, t("chat.retryReactions")),
         stars.error && h("div", null,
             h(ErrorLine, { error: stars.error }),
@@ -467,6 +648,7 @@ export function ChatPage({ id }) {
                 "\u0412\u044B\u0431\u0440\u0430\u043D\u043E: ",
                 selected.length),
             h("button", { class: "primary", onClick: () => copy((msgs || []).filter(m => selected.includes(m.id)).map(m => m.body || "").join("\n")) }, "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0442\u0435\u043A\u0441\u0442"),
+            !encrypted && selected.length === 1 && msgs?.some(m => selected.includes(m.id) && m.body && !m.encrypted && !m.deleted_at) && h("button", { class: "ghost", onClick: () => openBotPanel(msgs?.find(m => selected.includes(m.id) && !m.encrypted && !m.deleted_at)?.body || "") }, "\u0412 \u0437\u0430\u0434\u0430\u0447\u0443 Mango"),
             h("button", { class: "ghost", onClick: () => setSelected([]) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440")),
         forward && h(MessageForward, { key: `${id}:${forward.id}`, message: forward, close: () => setForward(null), sent: m => {
                 if (currentConversation.current !== id)
@@ -486,7 +668,7 @@ export function ChatPage({ id }) {
             pinned.attachments.filter(a => a.kind === "photo").map(a => h("img", { src: a.thumb_url ?? a.url, alt: "", style: "max-height:100px" })),
             h("button", { class: "link", onClick: () => document.getElementById(`message-${pinned.id}`)?.scrollIntoView({ block: "center" }) }, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438"),
             h("button", { class: "link", onClick: () => pin(0) }, "\u041E\u0442\u043A\u0440\u0435\u043F\u0438\u0442\u044C")),
-        h("div", { class: "chat-log", role: "log", "aria-live": "polite" },
+        h("div", { ref: log, class: "chat-log", tabIndex: 0, role: "log", "aria-label": "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439", "aria-live": "polite", onScroll: rememberOffset },
             msgs === null ? h(Loading, null) : visibleMessages.map((m, index) => (m.kind === "service" ? h("p", { key: m.id, class: "msg-service" }, m.body) : (h("div", { tabIndex: -1, id: `message-${m.id}`, key: m.id, class: m.sender_id === self ? "msg mine" : "msg" },
                 (index === 0 || new Date(visibleMessages[index - 1]?.created_at).toDateString() !== new Date(m.created_at).toDateString()) && h("div", { class: "chat-day" }, new Date(m.created_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })),
                 h("div", { class: "message-author" },
@@ -502,6 +684,7 @@ export function ChatPage({ id }) {
                         " ",
                         m.reply.snippet || t("chat.attachment"))),
                 m.encrypted ? h("em", null, "\u0417\u0430\u0448\u0438\u0444\u0440\u043E\u0432\u0430\u043D\u043D\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435") : m.body && h(ServiceCard, { body: m.body }),
+                translator.translation(m),
                 m.attachments.map((a) => (a.kind === "photo" ? h(ChatPhoto, { key: a.id, photo: a, photos: m.attachments.filter(item => item.kind === "photo"), message: m, sender: m.sender_id === self ? me() : conv?.peer?.id === m.sender_id ? conv.peer : null, onReply: () => { if (sending.current)
                         return; setReply(m); if (editing)
                         cancelEdit(); } }) :
@@ -513,18 +696,21 @@ export function ChatPage({ id }) {
                             " ",
                             h("audio", { controls: true, preload: "none", src: a.url })) :
                             a.kind === "document" ? h(DocList, { key: a.id, docs: [{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }] }) :
-                                h(VoiceNote, { key: a.id, url: a.url, seconds: a.duration_sec ?? 0 }))),
+                                h("div", { key: a.id },
+                                    h(VoiceNote, { url: a.url, seconds: a.duration_sec ?? 0 }),
+                                    a.kind === "voice" && !m.encrypted && !m.deleted_at && !encrypted && cloud.saved && h(VoiceTranscript, { voice: a.id, id: id, mid: m.id, own: m.sender_id === self })))),
                 !m.deleted_at && h(ReactionBar, { state: reactions, self: self, mid: m.id }),
                 h("div", { class: "message-meta" },
                     h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
                         new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
                         m.edited_at && !m.deleted_at && " · изменено"),
+                    m.sender_id === self && !m.deleted_at && conv && h(MessageReceipt, { read: conv.kind === "direct" && !!conv.peer && (conv.peer_read_id ?? 0) >= m.id }),
                     m.sender_id !== self && !m.deleted_at && h(MessageReport, { key: m.id, id: m.id, encrypted: m.encrypted })),
                 !m.deleted_at && m.encrypted && m.sender_id === self && h("button", { class: "ghost", onClick: () => void remove(m) }, t("trash.delete")),
                 !m.deleted_at && !m.encrypted && h("div", { class: "message-actions" },
                     h("button", { class: "icon-btn", "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C", "aria-expanded": menu === m.id, onClick: () => setMenu(menu === m.id ? null : m.id) }, "\u2022\u2022\u2022"),
                     menu === m.id && h("div", { class: "message-menu" },
-                        h("button", { disabled: submitting, onClick: () => { setReply(m); setMenu(null); if (editing)
+                        h("button", { disabled: submitting || readonly, onClick: () => { setReply(m); setMenu(null); if (editing)
                                 cancelEdit(); } },
                             "\u21A9 ",
                             t("chat.reply")),
@@ -536,7 +722,7 @@ export function ChatPage({ id }) {
                         m.body && messageLinks(m.body).length > 0 && h("button", { onClick: () => chooseLink(m.body) },
                             "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443",
                             messageLinks(m.body).length > 1 ? "…" : ""),
-                        m.sender_id === self && h("button", { onClick: () => edit(m) },
+                        m.sender_id === self && !readonly && h("button", { onClick: () => edit(m) },
                             h(Icon, { name: "edit" }),
                             "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C"),
                         m.sender_id === self && h("button", { class: "danger", onClick: () => remove(m) },
@@ -544,16 +730,22 @@ export function ChatPage({ id }) {
                             "\u0423\u0434\u0430\u043B\u0438\u0442\u044C"),
                         h("button", { onClick: () => { setSelected(xs => xs.includes(m.id) ? xs.filter(x => x !== m.id) : [...xs, m.id]); setMenu(null); } }, "\u0412\u044B\u0431\u0440\u0430\u0442\u044C"),
                         h("button", { onClick: () => { void pin(m.id); setMenu(null); } }, "\u0417\u0430\u043A\u0440\u0435\u043F\u0438\u0442\u044C"))))))),
-            typing && h("p", { class: "muted typing" }, "\u043F\u0435\u0447\u0430\u0442\u0430\u0435\u0442\u2026"),
-            h("div", { ref: end })),
-        h("fieldset", { class: "chat-composer", disabled: submitting },
+            typing && h("p", { class: "muted typing" }, "\u043F\u0435\u0447\u0430\u0442\u0430\u0435\u0442\u2026")),
+        readonly && h("p", { class: "chat-feedback" }, "\u042D\u0442\u043E \u043A\u0430\u043D\u0430\u043B. \u041F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C \u043C\u043E\u0433\u0443\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u044B."),
+        h("fieldset", { class: "chat-composer", hidden: readonly, disabled: submitting || readonly },
+            !editing && (cloud.controls || canSchedule) && h("div", { class: "chat-compose-tools" },
+                cloud.controls,
+                canSchedule &&
+                    h(ScheduleDraft, { id: id, body: text, done: (body, date) => {
+                            cloud.clearSent(body);
+                            setNotice("Отправка запланирована на " + date.toLocaleString("ru-RU"));
+                        } })),
             videoPicker && h(ChatDialog, { title: "\u0412\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: () => setVideoPicker(false) },
                 h(VideoRecorder, { key: id, close: () => setVideoPicker(false), done: v => { setVideo(v); setVideoPicker(false); } })),
             giftPicker && conv?.peer && h(ChatDialog, { title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443", close: () => setGiftPicker(false) },
                 h(ChatGifts, { key: id, recipient: conv.peer.id, close: () => setGiftPicker(false) })),
-            h("div", { class: "chat-ai-helper" },
-                h(AIText, { text: text, apply: value => { if (alive.current && !sending.current)
-                        setText(value); } })),
+            h("div", { class: "chat-ai-helper" }, !encrypted && cloud.saved && h(AIText, { text: text, apply: value => { if (alive.current && !sending.current)
+                    setText(value); } })),
             showStickers && h(ChatDialog, { title: "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", close: () => setShowStickers(false) },
                 h(CustomStickers, { select: x => { setSticker(x); setShowStickers(false); } })),
             !editing && text.trim().length > 1 && suggestions.some(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) && h("div", { class: "chat-sticker-suggestions" }, suggestions.filter(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0, 5).map(x => h("button", { title: x.title, onClick: () => { setSticker(x); setText(""); } },
@@ -567,11 +759,17 @@ export function ChatPage({ id }) {
                 h("div", { class: "chat-attachment-grid" },
                     h(AttachmentOption, { icon: "photo", title: "\u0424\u043E\u0442\u043E", description: "\u0418\u0437 \u0433\u0430\u043B\u0435\u0440\u0435\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", action: () => { photoInput.current?.click(); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "music", title: "\u041C\u0443\u0437\u044B\u043A\u0430", description: "\u0418\u0437 \u0432\u0430\u0448\u0435\u0439 \u043C\u0435\u0434\u0438\u0430\u0442\u0435\u043A\u0438", action: chooseMusic }),
-                    h(AttachmentOption, { icon: "file", title: "\u0424\u0430\u0439\u043B", description: "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u0441 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430", action: () => { docInput.current?.click(); setAttachMenu(false); } }),
+                    h(AttachmentOption, { icon: "file", title: "\u0424\u0430\u0439\u043B", description: "\u0424\u043E\u0442\u043E, \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442 \u0438\u043B\u0438 \u0430\u0440\u0445\u0438\u0432", action: () => { docInput.current?.click(); setAttachMenu(false); } }),
+                    !encrypted && cloudBox && h(AttachmentOption, { icon: "file", title: "CloudBox", description: "\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u0444\u0430\u0439\u043B \u0438\u043B\u0438 \u043F\u0430\u043F\u043A\u0443", action: () => { setShowCloudBox(true); setAttachMenu(false); } }),
+                    h(AttachmentOption, { icon: "grid", title: "\u041C\u0438\u043D\u0438-\u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435", description: "\u0418\u0437 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430 SocialNet", action: () => { setMiniApps(true); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "grid", title: "\u0421\u0435\u0440\u0432\u0438\u0441", description: "\u0420\u0430\u0437\u0434\u0435\u043B SocialNet", action: () => { setServicePicker(true); setAttachMenu(false); } }),
                     conv?.peer && h(AttachmentOption, { icon: "heart", title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A", description: "\u0414\u043B\u044F \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430", action: () => { setGiftPicker(true); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "nearby", title: "\u0413\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0438\u044F", description: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u043E\u0447\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435", action: attachLocation })),
                 h("p", { class: "chat-picker-hint" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0435. \u041E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435, \u043A\u043E\u0433\u0434\u0430 \u0431\u0443\u0434\u0435\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u044B.")),
+            showCloudBox && cloudBox && !encrypted && h(ChatDialog, { title: "CloudBox", close: () => setShowCloudBox(false), back: () => { setShowCloudBox(false); setAttachMenu(true); } },
+                h(CloudBoxPicker, { base: cloudBox, draft: text, limit: 4000, disabled: submitting, apply: value => { setText(value); setShowCloudBox(false); } })),
+            miniApps && h(ChatDialog, { title: "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u043C\u0438\u043D\u0438-\u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435\u043C", close: () => setMiniApps(false), back: () => { setMiniApps(false); setAttachMenu(true); } },
+                h(ChatMiniApps, { select: value => { setText(old => old ? old + "\n" + value : value); setMiniApps(false); } })),
             servicePicker && h(ChatDialog, { title: "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u043C", close: () => setServicePicker(false), back: () => { setServicePicker(false); setAttachMenu(true); } },
                 h("p", { class: "chat-picker-intro" }, "\u0427\u0442\u043E \u0445\u043E\u0442\u0438\u0442\u0435 \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443?"),
                 h("div", { class: "chat-service-icons" }, chatServices.map(s => h("button", { type: "button", class: "chat-service-icon", "aria-label": s.name, title: s.name, "data-label": s.name, onClick: () => { setText(t => `${t ? t + "\n" : ""}Сервис socialnet: ${s.name}\n${s.path}`); setServicePicker(false); } },
@@ -593,15 +791,33 @@ export function ChatPage({ id }) {
                 h("div", { class: "chat-choice-list" }, musicChoices.map(t => h("button", { onClick: () => { setTrack(t); setMusicChoices([]); } },
                     h(Icon, { name: "music" }),
                     t.title)))),
-            emoji && h("div", { class: "chat-emoji", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438" }, ["😀", "😂", "😊", "😍", "😮", "😢", "😡", "👍", "❤️", "🔥", "🎉", "🙏"].map(x => h("button", { onClick: () => { setText(t => t + x); setEmoji(false); } }, x))),
+            emoji && h("section", { class: "mango-emoji-panel", "aria-label": "\u042D\u043C\u043E\u0434\u0437\u0438" },
+                h("div", { class: "emoji-groups" }, Object.keys(emojiSections).map(group => h("button", { key: group, type: "button", "aria-pressed": emojiGroup === group, onClick: () => setEmojiGroup(group) }, group))),
+                h("div", { key: emojiGroup, class: "mango-emoji-grid" }, emojiSections[emojiGroup].split(" ").map(icon => h("button", { type: "button", key: icon, onClick: e => {
+                        const field = e.currentTarget.closest(".mango-emoji-panel")?.parentElement?.querySelector(".chat-form textarea");
+                        const from = field?.selectionStart ?? text.length, to = field?.selectionEnd ?? from;
+                        if (text.length + icon.length - (to - from) > 4000) {
+                            setNotice("Не хватает места для эмодзи");
+                            return;
+                        }
+                        setText(text.slice(0, from) + icon + text.slice(to));
+                        setEmoji(false);
+                        requestAnimationFrame(() => { if (field?.isConnected) {
+                            field.focus();
+                            field.setSelectionRange(from + icon.length, from + icon.length);
+                        } });
+                    } }, icon)))),
             sticker && h(DraftAttachment, { title: sticker.title, image: sticker.url, remove: () => setSticker(null) }),
-            h("form", { class: "chat-form", onSubmit: send },
+            h("form", { class: "chat-form", onSubmit: send, ...fileDrop(selected => {
+                    if (!sending.current)
+                        void files.add(selected, "document", [sticker, track, voice, video].filter(Boolean).length).catch(setError);
+                }, !!editing || submitting) },
                 (editing || reply) && h("div", { class: "message-context" },
                     h("strong", null, editing ? "Редактируемое сообщение" : t("chat.replying")),
                     h("p", null, (editing || reply)?.body || t("chat.attachment")),
                     h("button", { type: "button", "aria-label": "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C", onClick: () => editing ? cancelEdit() : setReply(null) },
                         h(Icon, { name: "close" }))),
-                h("input", { ref: docInput, type: "file", multiple: true, hidden: true, disabled: submitting, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u0430\u0439\u043B\u044B", onChange: e => { const selected = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; if (sending.current)
+                h("input", { ref: docInput, type: "file", accept: attachmentAccept, multiple: true, hidden: true, disabled: submitting, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u0430\u0439\u043B\u044B", onChange: e => { const selected = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; if (sending.current)
                         return; void files.add(selected, "document", [sticker, track, voice, video].filter(Boolean).length).catch(setError); } }),
                 h("input", { ref: photoInput, type: "file", multiple: true, accept: "image/png,image/jpeg,image/gif", hidden: true, disabled: submitting, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438", onChange: e => { const selected = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; if (sending.current)
                         return; void files.add(selected, "photo", [sticker, track, voice, video].filter(Boolean).length).catch(setError); } }),

@@ -29,9 +29,16 @@ func (s *Store) SaveFeedPreferences(ctx context.Context, user int64, p FeedPrefe
 
 // FeedMode applies preferences before pagination and always preserves post visibility.
 func (s *Store) FeedMode(ctx context.Context, viewer, before int64, limit int, mode string) ([]Post, error) {
-	selection := partnerFeed + ` OR (p.community_id IS NULL AND (p.author_id=$1 OR EXISTS
- (SELECT 1 FROM follows f WHERE f.follower_id=$1 AND f.followee_id=p.author_id)))
- OR EXISTS(SELECT 1 FROM community_members m WHERE m.user_id=$1 AND m.community_id=p.community_id)`
+	// The viewer's subscriptions are constant for the entire page. Avoid
+	// probing follows, partners and membership for every unrelated post.
+	selection := `(p.community_id IS NULL AND (p.author_id=$1 OR p.author_id IN
+ (SELECT followee_id FROM follows WHERE follower_id=$1)))
+ OR p.community_id IN (SELECT community_id FROM community_members WHERE user_id=$1)
+ OR p.id IN (SELECT pp.post_id FROM post_partners pp
+ JOIN users u ON u.id=pp.user_id JOIN posts p ON p.id=pp.post_id
+ JOIN users a ON a.id=p.author_id
+ WHERE pp.post_id < $2 AND (pp.user_id=$1 OR pp.user_id IN
+ (SELECT followee_id FROM follows WHERE follower_id=$1)) AND ` + partnerVisible + `)`
 	switch mode {
 	case "clips":
 		selection = `EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id
@@ -45,13 +52,27 @@ func (s *Store) FeedMode(ctx context.Context, viewer, before int64, limit int, m
 		selection = `(cardinality(COALESCE(fp.topics,'{}'))=0 OR EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
  WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.topics,'{}'))))`
 	}
-	return s.queryPosts(ctx, postSelect+` LEFT JOIN feed_preferences fp ON fp.user_id=$1
- WHERE p.id<$2 AND `+postVisible+trialDistribution+` AND (`+selection+`)
+	// Select a page of IDs before building any attachment/engagement JSON.
+	// Both phases share a single MVCC snapshot, including permission checks.
+	return s.queryPosts(ctx, `WITH page AS MATERIALIZED (
+ SELECT p.id FROM posts p JOIN users a ON a.id=p.author_id
+ LEFT JOIN communities c ON c.id=p.community_id
+ LEFT JOIN feed_preferences fp ON fp.user_id=$1
+ WHERE p.id<$2 AND (`+selection+`) AND `+postVisible+trialDistribution+`
  AND NOT (p.author_id=ANY(COALESCE(fp.hidden_authors,'{}')))
  AND NOT EXISTS(SELECT 1 FROM unnest(fp.hidden_words) word WHERE strpos(lower(p.text),word)>0)
  AND NOT EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
  WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.hidden_topics,'{}')))
- ORDER BY p.id DESC LIMIT $3`, viewer, before, limit)
+ ORDER BY p.id DESC LIMIT $3)
+ `+postSelect+` JOIN page ON page.id=p.id ORDER BY p.id DESC`, viewer, before, limit)
+}
+
+// RankClips reorders only a visible page after its next cursor is fixed.
+func (s *Store) RankClips(ctx context.Context, viewer int64, posts []Post) ([]Post, error) {
+	if len(posts) < 2 {
+		return posts, nil
+	}
+	return s.rankVideoPage(ctx, viewer, posts, true)
 }
 
 // ClipsFeed applies scope, search and visibility before the cursor/limit so sparse

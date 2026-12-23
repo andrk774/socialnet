@@ -78,7 +78,6 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
 @Composable fun MusicTransfer(api:SocialnetApi,onClose:()->Unit){
  var library by rememberSaveable{mutableStateOf(false)}
  var vk by remember{mutableStateOf(false)}
- if(vk){VkMusicImport(api){vk=false};return}
  var service by rememberSaveable{mutableStateOf<String?>(null)}
  var text by rememberSaveable{mutableStateOf("")};var error by remember{mutableStateOf("")}
  var owner by remember{mutableStateOf("")}
@@ -91,6 +90,12 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
   JSONObject().put("id",id).put("artist",r.entry.artist).put("title",r.entry.title)
  }}.distinctBy{it.getString("id")}
  fun back(){job?.cancel();if(service!=null){service=null;matches=emptyList();error=""}else onClose()}
+ if(vk){
+  VkMusicImport(api,onList={list->
+   text=list;service="VK";matches=emptyList();owner="";error="";playlist=false;vk=false
+  },onClose={vk=false})
+  return
+ }
  if(library){MusicListImport(api){library=false};return}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null){job=scope.launch{
   busy=true;error="";try{
@@ -142,7 +147,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
      TransferArtwork(Modifier.align(Alignment.CenterHorizontally).width(180.dp).height(130.dp))
      Text("Перенос музыки",fontSize=28.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
      Button(onClick={library=true},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.transfer_entry)+" · CSV, JSON, M3U")}
-     Button(onClick={vk=true},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.MusicNote,null);Spacer(Modifier.width(10.dp));Text("Из браузера · треки и обложки")}
+     Button(onClick={vk=true},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.MusicNote,null);Spacer(Modifier.width(10.dp));Text("Из VK · треки и обложки")}
      Text("Соберите любимые треки в SocialNet",fontSize=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
      Spacer(Modifier.height(12.dp));Text("Откуда перенести?",fontSize=24.sp,fontWeight=FontWeight.SemiBold)
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(24.dp)){
@@ -156,7 +161,7 @@ private data class TransferMatch(val entry:MusicTransferEntry,val choices:List<J
      Text("Перенос из $service",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
      OutlinedButton(enabled=!busy,onClick={library=true},modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.transfer_formats))}
      TextButton(onClick={help=true}){Text("Как подготовить список и скачать музыку?")}
-     Text("Добавьте названия песен: по одной строке в формате «Исполнитель — Название». Прямое подключение аккаунта и импорт по ссылке пока недоступны.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(if(service=="VK")"Проверьте список и найдите совпадения в SocialNet. В плейлист попадут только выбранные вами записи из каталога." else "Добавьте названия песен: по одной строке в формате «Исполнитель — Название». Прямое подключение аккаунта и импорт по ссылке пока недоступны.",color=MaterialTheme.colorScheme.onSurfaceVariant)
      SocialTextField(text,{text=it;matches=emptyList()},modifier=Modifier.fillMaxWidth(),enabled=!busy,label={Text("Список треков")},placeholder={Text("Исполнитель — Название песни")},minLines=4,maxLines=8)
      OutlinedButton(onClick={picker.launch(arrayOf("text/plain"))},enabled=!busy){Icon(Icons.Default.Description,null);Spacer(Modifier.width(8.dp));Text("Выбрать TXT-файл")}
      if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text(progress);TextButton(onClick={job?.cancel()}){Text("Остановить")}}

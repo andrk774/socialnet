@@ -25,6 +25,7 @@ import org.json.JSONObject
 private fun JSONObject.rows(key:String)=objectItems(key)
 fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm",java.util.Locale.forLanguageTag("ru")))}.getOrDefault(value)
 @Composable fun NativeFeed(api:SocialnetApi,clips:Boolean=false,authorId:Long?=null,header:(@Composable ()->Unit)?=null){
+    if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.FEED)
  val context=LocalContext.current
  fun open(path:String){openSection(context,path)}
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
@@ -53,7 +54,8 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var feedbackBusy by remember{mutableStateOf(false)}
  val listState=rememberLazyListState()
  val visiblePost by remember{derivedStateOf{val layout=listState.layoutInfo;layout.visibleItemsInfo.filter{it.key is Long}.maxByOrNull{(minOf(it.offset+it.size,layout.viewportEndOffset)-maxOf(it.offset,layout.viewportStartOffset)).coerceAtLeast(0)}?.key as? Long}}
- var selectedVideo by remember{mutableStateOf<String?>(null)}
+ val limited=limitAutoplay()
+ var selectedVideo by remember(limited){mutableStateOf<String?>(null)}
  LaunchedEffect(visiblePost){selectedVideo=null}
  val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current
  LaunchedEffect(visiblePost,mode,lifecycle){
@@ -117,7 +119,8 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  items(posts,key={it.optLong("id")}){p->
  var pending by remember(p){mutableStateOf(false)};var menu by remember{mutableStateOf(false)}
  fun mutate(block:suspend()->JSONObject){if(pending)return;pending=true;scope.launch{try{val updated=block();posts=posts.map{if(it.optLong("id")==p.optLong("id"))updated.put("shares_count",it.optInt("shares_count")) else it}}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте на сайте socialnet."else e.message.orEmpty()}finally{pending=false}}}
- Surface(color=MaterialTheme.colorScheme.surface){Column{
+ Surface(modifier = Modifier.fillMaxWidth().animateItem(placementSpec = null, fadeOutSpec = null),
+     color=MaterialTheme.colorScheme.surface){Column{
  val id=p.getLong("id")
  val author=p.optJSONObject("author")?:JSONObject();val community=p.optJSONObject("community")
  val name=community?.optString("name")?:"${author.optString("first_name")} ${author.optString("last_name")}"
@@ -140,7 +143,15 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(mode=="recommendations"&&p.optString("recommendation_reason").isNotBlank())Text(p.getString("recommendation_reason"),Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
  p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}}
- p.rows("videos").forEachIndexed{index,video->val key="${p.optLong("id")}:$index";FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})}
+ p.rows("videos").forEachIndexed { index,video ->
+  val key="${p.optLong("id")}:$index"
+  if(limited && selectedVideo!=key) {
+   Box(Modifier.padding(horizontal=8.dp).fillMaxWidth().aspectRatio(16f/9f),contentAlignment=Alignment.Center) {
+    RemoteArtwork(api,video.optString("poster_url"),Modifier.fillMaxSize(),fit=true)
+    Button(onClick={selectedVideo=key}) { Text("Загрузить видео") }
+   }
+  } else FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})
+ }
  PostActions(
   date=p.optString("created_at"),liked=p.optBoolean("liked_by_me"),likes=p.optInt("likes_count"),
   comments=p.optInt("comments_count"),shares=p.optInt("shares_count"),pending=pending,
@@ -162,6 +173,10 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  comments?.let{FeedComments(api,it,onClose={comments=null},onAdded={revision++})}
  likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated.put("shares_count",p.optInt("shares_count")) else p}})}
 }
+// Keep the full width of panoramas. Extremely tall images fit inside a bounded feed cell.
+internal fun feedPhotoRatio(width:Int, height:Int):Float =
+ (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceAtLeast(.6f)
+
 @Composable private fun NativePhoto(api:SocialnetApi,photos:List<JSONObject>,index:Int){
  val url=photos[index].optString("url")
  var viewing by remember(url){mutableStateOf(false)}
@@ -169,7 +184,11 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  var bitmap by remember(url){mutableStateOf<android.graphics.Bitmap?>(null)}
  var failed by remember(url){mutableStateOf(false)}
  LaunchedEffect(url){try{val bytes=api.download(api.mediaPath(url));bitmap=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(bytes,0,bytes.size)};failed=bitmap==null}catch(e:CancellationException){throw e}catch(e:Exception){failed=true}}
- bitmap?.let{Image(it.asImageBitmap(),"Фото публикации",Modifier.fillMaxWidth().aspectRatio((it.width.toFloat()/it.height).coerceIn(.75f,1.8f)).clickable{viewing=true},contentScale=ContentScale.Crop)}
+ bitmap?.let { photo ->
+  Image(photo.asImageBitmap(), "Фото публикации",
+   Modifier.fillMaxWidth().aspectRatio(feedPhotoRatio(photo.width, photo.height)).clickable { viewing=true },
+   contentScale=ContentScale.Fit)
+ }
  if(failed)Text("Фото недоступно",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
  if(bitmap==null&&!failed)Box(Modifier.fillMaxWidth().aspectRatio(1.4f).background(MaterialTheme.colorScheme.surfaceContainerLow),contentAlignment=Alignment.Center){CircularProgressIndicator(Modifier.size(28.dp),strokeWidth=2.dp)}
 }

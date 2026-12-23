@@ -10,7 +10,7 @@ import org.json.JSONObject
 // catch-up after every connection. socialnet uses one-time tickets, not Mango auth frames.
 class RealtimeClient(private val api:SocialnetApi) {
  val connected=MutableStateFlow(false)
- suspend fun run(onChange:suspend ()->Unit)=coroutineScope {
+ suspend fun run(onCall:()->Unit={},onChange:suspend ()->Unit)=coroutineScope {
   val changes=Channel<Unit>(Channel.CONFLATED)
   val consumer=launch{for(signal in changes)onChange()}
   var attempt=0
@@ -23,9 +23,10 @@ class RealtimeClient(private val api:SocialnetApi) {
      val url=BuildConfig.SERVER_URL.replaceFirst("http","ws")+"api/v1/ws?ticket="+ticket
      val connectionKey=api.connectionKey()
      socket=api.networkClient().newWebSocket(Request.Builder().url(url).build(),object:WebSocketListener(){
-      override fun onOpen(ws:WebSocket,response:Response){connected.value=true;changes.trySend(Unit)}
+      override fun onOpen(ws:WebSocket,response:Response){connected.value=true;changes.trySend(Unit);onCall()}
       override fun onMessage(ws:WebSocket,text:String){
        val type=runCatching{JSONObject(text).optString("type")}.getOrDefault("")
+       if(type=="call")onCall()
        if(type in setOf("message","message_reaction","message_updated","message_deleted","read","delivered","notification","conversation","message_edit","message_delete"))changes.trySend(Unit)
       }
       override fun onClosing(ws:WebSocket,code:Int,reason:String){ws.close(1000,null);done.complete(Unit)}

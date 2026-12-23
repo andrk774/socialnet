@@ -2,9 +2,9 @@
 dialog[open]:not(.call-overlay):not(.quick-chat-window):not(.chat-photo-viewer):not(.detailed-viewer):not(.photo-viewer) {
   box-sizing: border-box;
   height: max-content;
-  min-height: min(180px, 70vh);
+  min-height: min(180px, calc(var(--mu-height,100vh) * .7));
   max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(var(--mu-height,100dvh) - 32px);
   overflow: auto;
   overscroll-behavior: contain;
 }

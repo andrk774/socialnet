@@ -8,16 +8,27 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type StoryTrack struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	URL    string `json:"url"`
+}
+
 type Story struct {
-	ID         int64      `json:"id"`
-	AuthorID   int64      `json:"author_id"`
-	Photo      *Photo     `json:"photo,omitempty"`
-	Video      *PostVideo `json:"video,omitempty"`
-	Caption    string     `json:"caption"`
-	CreatedAt  time.Time  `json:"created_at"`
-	ExpiresAt  time.Time  `json:"expires_at"`
-	Seen       bool       `json:"seen"`
-	ViewsCount *int       `json:"views_count,omitempty"` // только автору
+	Track      *StoryTrack `json:"music,omitempty"`
+	Options    []string    `json:"options,omitempty"`
+	Tallies    []int64     `json:"tallies,omitempty"`
+	Choice     int         `json:"choice,omitempty"`
+	ID         int64       `json:"id"`
+	AuthorID   int64       `json:"author_id"`
+	Photo      *Photo      `json:"photo,omitempty"`
+	Video      *PostVideo  `json:"video,omitempty"`
+	Caption    string      `json:"caption"`
+	CreatedAt  time.Time   `json:"created_at"`
+	ExpiresAt  time.Time   `json:"expires_at"`
+	Seen       bool        `json:"seen"`
+	ViewsCount *int        `json:"views_count,omitempty"` // только автору
 }
 
 type StoryGroup struct {
@@ -28,7 +39,7 @@ type StoryGroup struct {
 
 // authorVisible — видимость автора историй для зрителя $1 (как профиль).
 const authorVisible = `
-	a.banned_at IS NULL AND (
+	a.banned_at IS NULL AND a.deleted_at IS NULL AND (
 		a.id = $1 OR a.profile_visibility = 'everyone'
 		OR (a.profile_visibility = 'friends'
 			AND EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = $1 AND x.followee_id = a.id)
@@ -37,14 +48,15 @@ const authorVisible = `
 		WHERE (b.blocker_id = a.id AND b.blocked_id = $1) OR (b.blocker_id = $1 AND b.blocked_id = a.id))`
 
 // CreateStory: фото — своё, видео — своё и обработанное.
-func (s *Store) CreateStory(ctx context.Context, author int64, mediaID, videoID *string, caption string) (int64, error) {
+func (s *Store) CreateStory(ctx context.Context, author int64, mediaID, videoID *string, caption string, music *string, options []string) (int64, error) {
 	var id int64
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO stories (author_id, media_id, video_id, caption)
-		SELECT $1, $2::uuid, $3::uuid, $4
+		INSERT INTO stories (author_id, media_id, video_id, caption,music_id,poll_options)
+        SELECT $1, $2::uuid, $3::uuid, $4,$5::uuid,$6
 		WHERE ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = $2::uuid AND owner_id = $1))
 		  AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM videos WHERE id = $3::uuid AND owner_id = $1 AND status = 'ready'))
-		RETURNING id`, author, mediaID, videoID, caption).Scan(&id)
+		  AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM tracks WHERE id=$5 AND removed_at IS NULL))
+        RETURNING id`, author, mediaID, videoID, caption, music, options).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrBadMedia
 	}
@@ -54,11 +66,16 @@ func (s *Store) CreateStory(ctx context.Context, author int64, mediaID, videoID 
 const storySelect = `
 	SELECT st.id, st.author_id, st.media_id::text, st.video_id::text, v.title, COALESCE(v.duration_sec, 0), v.mp4,
 	       st.caption, st.created_at, st.expires_at,
+           t.id::text,coalesce(t.title,''),coalesce(t.artist,''),st.poll_options,
+           ARRAY(SELECT (SELECT count(*) FROM story_ballots b WHERE b.story_id=st.id AND b.choice=n)
+                 FROM generate_subscripts(st.poll_options,1) n ORDER BY n),
+           COALESCE((SELECT b.choice FROM story_ballots b WHERE b.story_id=st.id AND b.voter=$1),0),
 	       EXISTS (SELECT 1 FROM story_views sv WHERE sv.story_id = st.id AND sv.viewer_id = $1),
 	       CASE WHEN st.author_id = $1 THEN (SELECT count(*) FROM story_views sv WHERE sv.story_id = st.id) END,
 	       a.id, a.username, a.first_name, a.last_name, a.avatar_media_id::text
 	FROM stories st
 	JOIN users a ON a.id = st.author_id
+	LEFT JOIN tracks t ON t.id=st.music_id AND t.removed_at IS NULL
 	LEFT JOIN videos v ON v.id = st.video_id
 	WHERE st.expires_at > now() AND (st.video_id IS NULL OR (v.status = 'ready' AND video_visible_to($1,v.id))) AND ` + authorVisible + ` AND story_audience_allows($1,a.id)`
 
@@ -81,9 +98,16 @@ func (s *Store) queryStories(ctx context.Context, sql string, args ...any) ([]St
 			author       UserCard
 			avatar       *string
 		)
+		var track StoryTrack
+		var musicID *string
 		if err := rows.Scan(&st.ID, &st.AuthorID, &mediaID, &vid, &vTitle, &vDur, &vMP4, &st.Caption, &st.CreatedAt,
-			&st.ExpiresAt, &st.Seen, &views, &author.ID, &author.Username, &author.FirstName, &author.LastName, &avatar); err != nil {
+			&st.ExpiresAt, &musicID, &track.Title, &track.Artist, &st.Options, &st.Tallies, &st.Choice, &st.Seen, &views, &author.ID, &author.Username, &author.FirstName, &author.LastName, &avatar); err != nil {
 			return nil, err
+		}
+		if musicID != nil {
+			track.ID = *musicID
+			track.URL = AudioURL(track.ID)
+			st.Track = &track
 		}
 		st.ViewsCount = views
 		if mediaID != nil {
@@ -179,4 +203,40 @@ func (s *Store) DeleteStory(ctx context.Context, author, storyID int64) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// Only a current viewer may vote, and the endpoint never returns individual voters.
+func (s *Store) StoryVote(ctx context.Context, viewer, id int64, choice int) ([]int64, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var size int
+	err = tx.QueryRow(ctx, `SELECT cardinality(st.poll_options) FROM stories st
+ JOIN users a ON a.id=st.author_id LEFT JOIN videos v ON v.id=st.video_id
+ WHERE st.id=$2 AND st.author_id<>$1 AND st.expires_at>now() AND st.poll_options IS NOT NULL
+ AND (st.video_id IS NULL OR (v.status='ready' AND video_visible_to($1,v.id)))
+ AND `+authorVisible+` AND story_audience_allows($1,a.id) FOR SHARE OF st`, viewer, id).Scan(&size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if choice < 1 || choice > size {
+		return nil, ErrNotFound
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO story_ballots(story_id,voter,choice) VALUES($1,$2,$3)
+ ON CONFLICT(story_id,voter) DO UPDATE SET choice=excluded.choice`, id, viewer, choice)
+	if err != nil {
+		return nil, err
+	}
+	var counts []int64
+	err = tx.QueryRow(ctx, `SELECT ARRAY(SELECT count(b.voter) FROM generate_series(1,$2::int) n
+ LEFT JOIN story_ballots b ON b.story_id=$1 AND b.choice=n GROUP BY n ORDER BY n)`, id, size).Scan(&counts)
+	if err != nil {
+		return nil, err
+	}
+	return counts, tx.Commit(ctx)
 }

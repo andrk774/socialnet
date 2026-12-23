@@ -49,15 +49,37 @@ internal data class PeopleFilters(
     }
 }
 
+// Keep a fixed surface while the keyboard animates. Only its inner viewport
+// changes height. Scrolling fields cannot start a competing sheet drag.
+@Composable internal fun DirectoryFilterDialog(onClose:()->Unit,content:@Composable ()->Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest=onClose,
+        properties=androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth=false, decorFitsSystemWindows=false
+        )
+    ) {
+        Box(Modifier.fillMaxSize().systemBarsPadding().padding(top=12.dp),
+            contentAlignment=Alignment.BottomCenter) {
+            Surface(
+                Modifier.widthIn(max=640.dp).fillMaxSize(),
+                shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),
+                color=MaterialTheme.colorScheme.surface
+            ) {
+                Box(Modifier.fillMaxSize().imePadding()) { content() }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun PeopleFiltersSheet(initial:PeopleFilters,onClose:()->Unit,onApply:(PeopleFilters)->Unit) {
     var value by remember { mutableStateOf(initial) }
     var page by remember { mutableStateOf("") }
-    val scroll=rememberScrollState()
-    LaunchedEffect(page) { scroll.scrollTo(0) }
+    val scroll=key(page) { rememberScrollState() }
     val families=listOf("Не женат / не замужем","В отношениях","Помолвлен(а)","Женат / замужем","Всё сложно","В активном поиске","Влюблён(а)")
-    ModalBottomSheet(onDismissRequest=onClose,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.93f).imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    DirectoryFilterDialog(onClose) {
+    if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.FILTERS)
+        Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 if(page.isNotEmpty()) IconButton(onClick={page=""}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"Назад к фильтрам")}
                 Text(when(page){"education"->"Образование";"family"->"Семейное положение";else->"Фильтры"},Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
@@ -103,8 +125,8 @@ internal data class PeopleFilters(
                 }
             }
             value.error?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
-            Button(enabled=value.error==null,onClick={if(page.isNotEmpty())page="" else onApply(value)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(16.dp)) { Text(if(page.isEmpty())"Показать результаты" else "Готово") }
-            TextButton(onClick={value=PeopleFilters()},modifier=Modifier.fillMaxWidth()){Text("Очистить")}
+            Button(enabled=value.error==null,onClick={if(page.isNotEmpty())page="" else onApply(value)},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(16.dp)) { Text(if(page.isEmpty())"Показать результаты" else "Готово") }
+            TextButton(onClick={value=PeopleFilters()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Очистить")}
             Spacer(Modifier.height(4.dp))
         }
     }

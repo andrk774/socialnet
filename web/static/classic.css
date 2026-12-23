@@ -1,0 +1,21 @@
+.classic-choice {cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.classic-choice input[type=checkbox] {width:20px;height:20px;flex-shrink:0;accent-color:var(--malachite)}
+html[data-layout=classic] {--radius-s:4px;--radius-m:6px;--font:Arial,sans-serif}
+html[data-layout=classic] :is(.post,.feed-card,.wall-post,.side-card,.profile-card,.feed-composer) {
+  border:1px solid var(--line);border-radius:6px;box-shadow:none;
+}
+html[data-layout=classic] .topbar {box-shadow:none;border-bottom:1px solid var(--line)}
+html[data-layout=classic]:not([data-theme=dark]) .topbar {background:#416487;color:#fff}
+html[data-layout=classic]:not([data-theme=dark]) .topbar :is(.brand,.header-player,.nav-toggle) {color:#fff}
+html[data-layout=classic][data-theme=light] body {background:#edf0f4}
+@media(prefers-color-scheme:light) {
+  html[data-layout=classic]:not([data-theme=dark]) body {background:#edf0f4}
+}
+@media(prefers-color-scheme:dark) {
+  html[data-layout=classic]:not([data-theme]) .topbar {background:#243951}
+}
+@media(min-width:800px) {
+  html[data-layout=classic] :is(.post,.feed-card,.wall-post,.feed-composer){padding:14px 18px;margin-block:0 10px}
+  html[data-layout=classic] :is(.post-body,.post-text) {font-size:.9375rem;line-height:1.45}
+  html[data-layout=classic] .topbar-in {min-height:46px;gap:12px}
+}

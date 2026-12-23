@@ -1,0 +1,8 @@
+<resources>
+    <string name="music_auto_recent">Недавно добавленные</string>
+    <string name="music_auto_search">Поиск музыки</string>
+    <string name="music_widget_name">Музыка · Socialnet</string>
+    <string name="music_widget_empty">Выбрать музыку</string>
+    <string name="music_widget_previous">Предыдущий трек</string>
+    <string name="music_cover_description">Обложка · %1$s</string>
+</resources>

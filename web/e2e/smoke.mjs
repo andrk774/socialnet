@@ -49,19 +49,20 @@ async function newUser(name, viewport = { width: 1280, height: 860 }) {
       problems.push(`${name}: failed ${r.method()} ${r.url()} ${r.failure()?.errorText}`);
   });
   await page.goto(base + "/");
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await page.getByRole("button", { name: "Создать аккаунт", exact: true }).click();
   await page.getByLabel("Имя", { exact: true }).fill(name === "anna" ? "Анна" : "Борис");
   await page.getByLabel("Имя пользователя").fill(name);
   await page.getByLabel("Почта").fill(`${name}@example.com`);
-  await page.getByLabel("Пароль").fill(`password-${name}`);
+  await page.locator('input[name="password"]').fill(`password-${name}`);
   // без отметок форма не отправляется: каждая обязательна и отдельна
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  const submit = page.getByRole("button", { name: "Создать аккаунт", exact: true });
+  assert.equal(await submit.isDisabled(), true, "consents are mandatory");
   assert.equal(await page.getByLabel("Текст записи",{exact:true}).count(), 0, "registered without consents");
   await page.getByLabel("Мне исполнилось 18 лет").check();
   await page.getByLabel(/Принимаю пользовательское соглашение/).check();
   await page.getByLabel(/Даю согласие на обработку/).check();
   if (name === "anna") await page.screenshot({ path: `${shots}/00-register.png`, fullPage: true });
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  await submit.click();
   await openComposer(page);
   return { ctx, page };
 }
@@ -150,6 +151,7 @@ const anna = await newUser("anna");
     await p.getByRole("button", { name: "Моя музыка", exact: true }).click();
   await p.getByRole("button", { name: "Добавить в плейлист: Проверка музыки", exact: true }).first().click();
     await p.getByRole("button", { name: "Мой тестовый плейлист", exact: true }).click();
+    await p.locator("summary.music-tab").click();
     await p.getByRole("button", { name: "Плейлисты", exact: true }).click();
     await p.locator('.playlist-card').filter({ hasText: "Мой тестовый плейлист" }).click();
     await p.locator('.tracks').getByText("Проверка музыки", { exact: true }).waitFor();
@@ -157,7 +159,7 @@ const anna = await newUser("anna");
     await p.getByRole("heading", { name: "Результаты поиска" }).waitFor();
     await p.locator('.tracks').getByText("Проверка музыки", { exact: true }).waitFor();
     await p.getByRole("button", { name: "Главная", exact: true }).click();
-    await p.getByRole("button", { name: "☷ Настроить", exact: true }).click();
+    await p.locator(".music-mix").getByRole("button", { name: "Настроить", exact: true }).click();
     await p.getByLabel("Мой тестовый плейлист", { exact: true }).check();
     await p.getByRole("button", { name: "По списку", exact: true }).click();
     await p.getByRole("button", { name: "Применить", exact: true }).click();
@@ -230,7 +232,8 @@ const anna = await newUser("anna");
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile horizontal overflow");
   await p.locator('.tabbar').getByRole("button", { name: "Ещё", exact: true }).click();
   await p.getByRole("dialog", { name: "Все разделы" }).waitFor();
-  await p.locator('.tabbar').getByRole("button", { name: "Ещё", exact: true }).click();
+  await p.getByRole("dialog", { name: "Все разделы" }).getByRole("button", { name: "Закрыть меню", exact: true }).click();
+  await p.getByRole("dialog", { name: "Все разделы" }).waitFor({state:"hidden"});
   await p.screenshot({ path: `${shots}/01d-mobile-feed.png` });
   await p.setViewportSize({ width: 1280, height: 860 });
 }
@@ -240,7 +243,7 @@ const anna = await newUser("anna");
   const g = await (await anna.ctx.browser().newContext({ locale: "ru-RU" })).newPage();
   await g.goto(base + "/");
   const started = g.waitForResponse((r) => r.url().endsWith("/api/v1/auth/qr/start"));
-  await g.getByRole("button", { name: "Вход по QR-коду с телефона" }).click();
+  await g.getByRole("button", { name: "QR-код", exact:true }).click();
   const { url } = await (await started).json();
   await g.locator(".qr-login img[src^='data:image/svg+xml']").waitFor();
   await g.getByText(/Код действует ещё \d+ с\./).waitFor();
@@ -400,7 +403,7 @@ await bob.page.screenshot({ path: `${shots}/08-poll-bookmarks.png`, fullPage: tr
 const pdf = "%PDF-1.4\n% маршрут\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
 await anna.page.goto(base + "/");
 await openComposer(anna.page);
-await anna.page.locator(".composer input[type=file]:not([accept])").setInputFiles({ name: "Маршрут.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) });
+await anna.page.locator(".composer input[type=file][accept*='pdf']").setInputFiles({ name: "Маршрут.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) });
 await anna.page.locator(".composer .doc").getByText("Маршрут").waitFor();
 await openComposer(anna.page);
 await anna.page.getByLabel("Текст записи",{exact:true}).fill("Маршрут на субботу");
@@ -815,7 +818,7 @@ await anna.page.getByRole("tab", { name: "Пользователи" }).click();
 await anna.page.getByPlaceholder(/id, почта/).fill("bob");
 await anna.page.getByRole("button", { name: "Найти" }).click();
 await anna.page.getByRole("link", { name: "Борис" }).click();
-await anna.page.getByText("Журнал безопасности").waitFor();
+await anna.page.getByRole("heading",{name:"Журнал безопасности",exact:true}).waitFor();
 await anna.page.locator(".admin-card").getByText(/Текущий пароль посмотреть нельзя/).waitFor();
 await anna.page.getByRole("button", { name: "Отправить ссылку для сброса пароля" }).click();
 await anna.page.getByText(/Письмо со ссылкой отправлено/).waitFor();
@@ -872,7 +875,7 @@ if (clip) {
     p.on("pageerror", (e) => problems.push(`video(${hls}): ${e.message}`));
     await p.goto(base + "/");
     await p.getByLabel("Почта").fill("anna@example.com");
-    await p.getByLabel("Пароль").fill("password-anna");
+    await p.getByLabel("Пароль", {exact:true}).fill("password-anna");
     await p.getByRole("button", { name: "Войти" }).click();
     await openComposer(p);
     await p.goto(base + "/u/anna");
@@ -906,7 +909,7 @@ const mp = await phone.newPage();
 await mp.goto(base + "/");
 await mp.getByRole("button", { name: "Войти" }).first().waitFor();
 await mp.getByLabel("Почта").fill("bob@example.com");
-await mp.getByLabel("Пароль").fill("password-bob");
+await mp.getByLabel("Пароль", {exact:true}).fill("password-bob");
 await mp.getByRole("button", { name: "Войти" }).click();
 await openComposer(mp);
 // что вылезает за экран: так причина видна сразу, даже если шрифты на машине другие
@@ -1013,7 +1016,7 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await p.getByRole('button',{name:'Истории',exact:true}).click();
   await p.getByLabel('Состояние историй').selectOption('archive');
   await p.getByRole('button',{name:'Аудитория',exact:true}).click();
-  await p.getByText('Демография и устройства зрителей пока не собираются. Данных для диаграмм аудитории нет.').waitFor();
+  await p.getByRole('heading',{name:'Зрители историй'}).waitFor(); await p.getByText('За этот период недостаточно данных.',{exact:true}).waitFor();
   await p.goto(base+'/help/comments');
   const commentsDownload=p.waitForEvent('download');
   await p.getByRole('button',{name:'Скачать мои комментарии',exact:true}).click();
@@ -1027,8 +1030,9 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await p.getByRole('heading', {name:'Пока ничего не нашлось', exact:true}).waitFor();
   assert.equal(await p.locator('.help-question').count(),0);
   await p.goto(base+'/legal-info');
-  await p.locator('.info-links a').first().waitFor();
-  for(const a of await p.locator('.info-links a').all()) {
+  await p.locator('.sg-list a').first().waitFor();
+  assert.equal(await p.locator('.sg-list a').count(),5);
+  for(const a of await p.locator('.sg-list a').all()) {
     const response=await p.request.get(new URL(await a.getAttribute('href'),base).href);
     assert.equal(response.status(),200,'legal document link');
   }
@@ -1087,7 +1091,7 @@ await dp.screenshot({ path: `${shots}/07-login-dark.png` });
   await factor.locator('.backup-codes').waitFor();
   const backup=(await factor.locator('.backup-codes').textContent()).split('\n')[0];
   await factor.getByRole('button',{name:'Я сохранил коды'}).click();
-  await p.getByText('Двухфакторная защита включена',{exact:true}).waitFor();
+  await p.locator('.security-factor').getByText('Двухфакторная защита включена',{exact:true}).waitFor();
   // A 204 has no response stream: fetch resolves before Chromium dispatches
   // loadingFinished. Wait for that event before reloading the document.
   const disabled = p.waitForResponse(r => r.request().method() === 'POST' && r.status() === 204 && new URL(r.url()).pathname === '/api/v1/users/me/2fa/disable');

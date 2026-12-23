@@ -5,7 +5,7 @@
     <string name="library_search">Название или исполнитель</string>
     <string name="library_clear">Очистить поиск</string>
     <string name="library_downloads">Загрузки</string>
-    <string name="library_select">Выбрать</string>
+    <string name="library_select">Редактировать мои треки</string>
     <string name="library_done">Готово</string>
     <string name="library_import">Перенос музыки</string>
     <string name="library_queued">Добавлено в очередь: %1$d</string>

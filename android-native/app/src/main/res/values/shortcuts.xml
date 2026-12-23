@@ -1,0 +1,5 @@
+<resources>
+    <string name="quick_messages">Сообщения</string>
+    <string name="quick_friends">Друзья</string>
+    <string name="quick_updates">Уведомления</string>
+</resources>

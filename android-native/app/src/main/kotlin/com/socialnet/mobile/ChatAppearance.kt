@@ -58,11 +58,12 @@ internal data class ChatColors(val background:Color,val bottom:Color,val glass:C
      Text(if(chat.username.isNotBlank())"@${chat.username}"else if(chat.kind=="direct")"Личная переписка"else "Беседа",fontSize=12.sp,color=colors.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
    }
+   if(chat.kind=="group")IconButton(onClick={vm.calls.roomChat=chat}){Icon(Icons.Default.VideoCall,"Комната звонка")}
    if(chat.peerId>0)Box{
     IconButton(onClick={calls=true}){Icon(Icons.Default.Call,"Звонок")}
     SocialDropdownMenu(expanded=calls,onDismissRequest={calls=false}){
-     SocialDropdownMenuItem(text={Text("Аудиозвонок")},leadingIcon={Icon(Icons.Default.Call,null)},onClick={calls=false;openSection(context,"im/${chat.id}?call=audio")})
-     SocialDropdownMenuItem(text={Text("Видеозвонок")},leadingIcon={Icon(Icons.Default.Videocam,null)},onClick={calls=false;openSection(context,"im/${chat.id}?call=video")})
+     SocialDropdownMenuItem(text={Text("Аудиозвонок")},leadingIcon={Icon(Icons.Default.Call,null)},onClick={calls=false;vm.calls.dial(vm.recordingOwner,chat.toContact(),false)})
+     SocialDropdownMenuItem(text={Text("Видеозвонок")},leadingIcon={Icon(Icons.Default.Videocam,null)},onClick={calls=false;vm.calls.dial(vm.recordingOwner,chat.toContact(),true)})
     }
    }
    Box{

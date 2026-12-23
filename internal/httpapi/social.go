@@ -77,6 +77,18 @@ func (s *Server) handleFriendsList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "private", "friends list is hidden")
 		return
 	}
+	if self && r.URL.Query().Get("preview") == "1" {
+		summary, err := s.store.FriendPreview(r.Context(), target.ID, func(row store.PresenceRow) bool {
+			v := s.presence(row.UserID, row.LastSeen, row.Visibility, false, row.Rel)
+			return v.Online != nil && *v.Online
+		})
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, summary)
+		return
+	}
 	p := pageParams(r)
 	items, err := s.store.Friends(r.Context(), target.ID, p.After, p.Limit)
 	if err != nil {

@@ -50,6 +50,7 @@ func (s *Server) initMetrics() {
 	}
 	reg.Gauge("socialnet_ws_connections", "Открытые WebSocket-соединения на этом экземпляре.",
 		func() float64 { return float64(s.hub.Connections()) })
+	reg.GaugeVec("socialnet_rank_pilot_pages", "Страницы рекомендаций с момента запуска API.", "result", s.store.RankStats)
 	reg.GaugeVec("socialnet_db_pool_connections", "Соединения пула PostgreSQL.", "state", s.store.PoolStats)
 	reg.GaugeVec("socialnet_queue_depth", "Ожидающие задачи и открытые тревоги.", "queue", func() map[string]float64 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -117,7 +118,7 @@ func (s *Server) MetricsHandler() http.Handler {
 func (s *Server) audit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body []byte
-		if r.Body != nil && r.Method != http.MethodGet && !strings.HasSuffix(r.URL.Path, "/draft") {
+		if r.Body != nil && r.Method != http.MethodGet && !strings.Contains(r.URL.Path, "/yookassa") && !strings.HasSuffix(r.URL.Path, "/draft") {
 			body, _ = io.ReadAll(io.LimitReader(r.Body, 4096))
 			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
 		}

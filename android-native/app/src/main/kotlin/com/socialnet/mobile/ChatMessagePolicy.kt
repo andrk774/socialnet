@@ -5,7 +5,24 @@ import org.json.JSONObject
 data class ChatQuote(val id:Long, val author:String="", val snippet:String="", val deleted:Boolean=false)
 internal data class ChatReaction(val user:Long, val name:String, val emoji:String)
 internal val quickReactions=listOf("❤️","🔥","😂","👍","💩")
-internal val chatReactions=quickReactions+listOf("😮","😢")
+internal val legacyReactions=quickReactions+listOf("😮","😢")
+internal val chatReactions=quickReactions+listOf(
+    "⁉️", "😭", "😡", "👎", "👌", "😁",
+    "🤔", "🙏", "😘", "😍", "🎉", "🤡",
+    "🤝", "😮", "😢", "😎", "😇", "🐺",
+    "😈", "😴", "😜", "🙄", "💔", "😌",
+    "👋", "😩", "😥", "😳", "👀", "🌚",
+    "💯", "💃", "😯", "✅", "🏆", "🤣",
+    "🥳", "🥰", "🤗", "😅", "😬", "🤯",
+    "😱", "💪", "👏", "✨", "🌟", "🥹",
+    "💖", "🫶", "💋", "😋", "😏", "😑",
+    "🤦",
+    "😊", "🚀", "⭐", "🫡", "😄", "🥭",
+    "🌈", "🎁", "💡", "🐱", "🦋", "🍀",
+)
+internal fun supportedReactions(advertised: Set<String>):List<String> =
+    if (advertised.containsAll(legacyReactions)) chatReactions.filter { it in advertised }
+    else legacyReactions
 internal fun Line.canQuote() = !encrypted && !deleted && !service && id>0
 internal fun Line.canForward() = canQuote() &&
  (body.isNotBlank() || files.isNotEmpty() || photos.isNotEmpty() || media.isNotEmpty())

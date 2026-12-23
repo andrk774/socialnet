@@ -12,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.CancellationException
 
-@Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit){
+@Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit,onAccounts:()->Unit = {}){
  var accountMenu by remember{mutableStateOf(false)}
  var aiSupported by remember{mutableStateOf(false)}
  LaunchedEffect(api){try{aiSupported=api.request("/ai/status").optBoolean("text")}catch(e:CancellationException){throw e}catch(_:Exception){aiSupported=false}}
@@ -27,7 +27,7 @@ import kotlinx.coroutines.CancellationException
  "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Люди" to "search"),
  "Путешествия" to listOf("Походы" to "hikes","Записать трек" to "record","Попутчики" to "companions","Подвоз" to "rides","Статьи" to "articles","Сборы" to "fundraisers","Офлайн" to "offline"),
  "Медиатека" to listOf("Кабинет автора" to "studio","Фото" to "photos","Музыка" to "music","Видео" to "videos","Клипы" to "clips","Закладки" to "bookmarks","Документы" to "documents","Отложенные" to "scheduled"),
- "Игры" to listOf("Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
+ "Игры" to listOf("Ледовый рейд · Морской бой" to "static/games/fleet/index.html","Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
  "Сервисы" to listOf("Реклама" to "ads","Сервисы" to "services","Кошелёк" to "wallet","Плюс" to "plus","Настройки" to "settings","Админка" to "admin"),
  "Информация" to listOf("Авторам" to "authors","Для сообществ" to "business","Разработчикам" to "developers","О socialnet" to "about","Правовая информация" to "legal-info","Защита данных" to "legal/privacy","Цифровой комфорт" to "safety","Помощь" to "help"))
 
@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
     IconButton(onClick={accountMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Меню аккаунта")}
     SocialDropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}){
      SocialDropdownMenuItem(text={Text("Мой профиль")},leadingIcon={Icon(Icons.Outlined.Person,null)},enabled=username.isNotBlank(),onClick={accountMenu=false;onOpen("u/$username")})
+     SocialDropdownMenuItem(text={Text("Сменить аккаунт")},leadingIcon={Icon(Icons.Outlined.SwitchAccount,null)},onClick={accountMenu=false;onAccounts()})
      SocialDropdownMenuItem(text={Text("Настройки")},leadingIcon={Icon(Icons.Outlined.Settings,null)},onClick={accountMenu=false;onOpen("settings")})
      SocialDropdownMenuItem(text={Text("Помощь")},leadingIcon={Icon(Icons.Outlined.HelpOutline,null)},onClick={accountMenu=false;onOpen("help")})
      HorizontalDivider()
@@ -57,24 +58,68 @@ import kotlinx.coroutines.CancellationException
   Text("На телевизор")
  }
  SocialSearch(query,{query=it},"Найти раздел",Modifier.fillMaxWidth())
- groups.forEach{(group,entries)->val shown=entries.filter{it.first.contains(query,true)&&(it.second!="assistant"||aiSupported)&&(it.second!="ads"||advertisingSupported)&&(it.second!="admin"||role in listOf("admin","moderator"))};if(shown.isNotEmpty()){
-  Text(group,Modifier.padding(start=12.dp,top=8.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-  Column{shown.chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-   pair.forEach{(title,path)->Surface(onClick={onOpen(path)},shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.weight(1f)){
-    Row(Modifier.heightIn(min=60.dp).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-     Icon(sectionIcon(path),null,Modifier.size(26.dp),tint=MaterialTheme.colorScheme.primary)
-     Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
+ val term = query.trim()
+ val visible = groups.mapNotNull { (group, entries) ->
+    val links = entries.filter { (title, path) ->
+        (title.contains(term, true) || group.contains(term, true)) &&
+            (path != "assistant" || aiSupported) && (path != "ads" || advertisingSupported) &&
+            (path != "admin" || role in listOf("admin", "moderator"))
     }
-   }}
-   if(pair.size==1)Spacer(Modifier.weight(1f))
-  }}}
- }}
+    if (links.isEmpty()) null else group to links
+ }
+ if (visible.isEmpty()) {
+    Text("Разделы не найдены", style = MaterialTheme.typography.titleMedium)
+    TextButton(onClick = { query = "" }) { Text("Показать все разделы") }
+ }
+ val colors = MaterialTheme.colorScheme
+ BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val columns = (maxWidth.value / (164f * scale)).toInt().coerceIn(1, 4)
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        visible.forEach { (group, links) ->
+            val (fill, ink) = when (group) {
+                "Медиатека", "Игры" -> colors.tertiaryContainer to colors.onTertiaryContainer
+                "Путешествия", "Сервисы" -> colors.secondaryContainer to colors.onSecondaryContainer
+                else -> colors.primaryContainer to colors.onPrimaryContainer
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(group, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold)
+                    Text(links.size.toString(), style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant)
+                }
+                links.chunked(columns).forEach { linksInRow ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        linksInRow.forEach { (title, path) ->
+                            Surface(onClick = { onOpen(path) }, shape = RoundedCornerShape(16.dp),
+                                color = colors.surfaceContainerLow,
+                                modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                Row(Modifier.heightIn(min = 60.dp).padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Box(Modifier.size(34.dp).background(fill, RoundedCornerShape(11.dp)),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(sectionIcon(path), null, Modifier.size(21.dp), tint = ink)
+                                    }
+                                    Text(title, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                        repeat(columns - linksInRow.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+ }
  TextButton(onClick=onLogout,modifier=Modifier.padding(8.dp)){Icon(Icons.Outlined.Logout,null);Text("Выйти из аккаунта")}
  }
 }
 
 private fun sectionIcon(path:String)=when(path){
- "static/games/tetris/index.html","services?tab=game"->Icons.Outlined.SportsEsports
+ "static/games/fleet/index.html","static/games/tetris/index.html","services?tab=game"->Icons.Outlined.SportsEsports
  "studio"->Icons.Outlined.BarChart
  "assistant"->Icons.Outlined.AutoAwesome
  "feed","feeds"->Icons.Outlined.ViewAgenda

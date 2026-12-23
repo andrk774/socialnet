@@ -29,9 +29,10 @@ type AdminNotificationDelivery struct {
 	Receipt   *AdminNotificationReceipt
 }
 
-func (s *Store) AdminNotificationRecipientCount(ctx context.Context) (int, error) {
+func (s *Store) AdminNotificationRecipientCount(ctx context.Context, scope AdminScope) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM users WHERE `+notificationRecipients).Scan(&n)
+	where, args := scope.predicate()
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM `+adminProfiles+` WHERE `+notificationRecipients+" AND "+where, args...).Scan(&n)
 	return n, err
 }
 func (s *Store) AdminNotificationBatch(ctx context.Context, actor int64, key string) (*AdminNotificationBatch, error) {
@@ -42,13 +43,19 @@ func (s *Store) AdminNotificationBatch(ctx context.Context, actor int64, key str
 	}
 	return b, err
 }
-func (s *Store) QueueAdminNotifications(ctx context.Context, actor int64, key, kind, body string, ids []int64, all, sendEmail bool) (*AdminNotificationBatch, error) {
+func (s *Store) QueueAdminNotifications(ctx context.Context, actor int64, key, kind, body string, ids []int64, all, sendEmail bool, scope *AdminScope) (*AdminNotificationBatch, error) {
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
 	payload := []any{kind, body, ids, all}
 	if sendEmail {
 		payload = append(payload, true)
+	}
+	if scope != nil {
+		if all || len(ids) != 0 || !scope.Valid() || !scope.Active() {
+			return nil, ErrConflict
+		}
+		payload = append(payload, scope)
 	}
 	encoded, _ := json.Marshal(payload)
 	hash := sha256.Sum256(encoded)
@@ -70,10 +77,16 @@ func (s *Store) QueueAdminNotifications(ctx context.Context, actor int64, key, k
 			return err
 		}
 		var recipients []int64
-		if err = tx.QueryRow(ctx, `SELECT COALESCE(array_agg(id ORDER BY id),'{}'::bigint[]) FROM users WHERE `+notificationRecipients+` AND ($1::boolean OR id=ANY($2::bigint[]))`, all, ids).Scan(&recipients); err != nil {
+		if scope != nil {
+			where, args := scope.predicate()
+			err = tx.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY id),'{}'::bigint[]) FROM `+adminProfiles+` WHERE `+notificationRecipients+" AND "+where, args...).Scan(&recipients)
+		} else {
+			err = tx.QueryRow(ctx, `SELECT COALESCE(array_agg(id ORDER BY id),'{}'::bigint[]) FROM users WHERE `+notificationRecipients+` AND ($1::boolean OR id=ANY($2::bigint[]))`, all, ids).Scan(&recipients)
+		}
+		if err != nil {
 			return err
 		}
-		if !all && len(recipients) != len(ids) {
+		if scope == nil && !all && len(recipients) != len(ids) {
 			return ErrNotFound
 		}
 		b.Total = len(recipients)

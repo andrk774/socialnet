@@ -2,12 +2,80 @@ package com.socialnet.mobile
 
 import java.io.*
 
-internal data class AttachmentKind(val route:String,val kind:String,val maxBytes:Long)
-internal fun attachmentKind(mime:String,name:String):AttachmentKind = when {
- mime.startsWith("audio/") || name.substringAfterLast('.',"").lowercase() in setOf("m4a","aac","ogg","mp3","wav") -> AttachmentKind("/voice","voice",10L*1024*1024)
- mime.startsWith("video/") || name.substringAfterLast('.',"").lowercase() in setOf("mp4","webm","mov","mkv","m4v") -> AttachmentKind("/video-messages","video",50L*1024*1024)
- mime in setOf("image/jpeg","image/png","image/gif") -> AttachmentKind("/media","photo",10L*1024*1024)
- else -> AttachmentKind("/documents","document",50L*1024*1024)
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+
+internal data class AttachmentKind(val route: String, val kind: String, val maxBytes: Long, val mime: String)
+
+private const val MIB = 1024L * 1024
+private fun extension(name: String) = name.trim().substringAfterLast('.', "").lowercase()
+
+// Document providers can return null or application/octet-stream for photos.
+// This only selects an upload route. The server validates the actual image bytes.
+internal fun attachmentMime(raw: String?, name: String): String {
+    val type = raw.orEmpty().substringBefore(';').trim().lowercase()
+    return when (type) {
+        "image/jpg", "image/pjpeg", "image/jpeg" -> "image/jpeg"
+        "image/x-png", "image/png" -> "image/png"
+        "", "*/*", "image/*", "application/octet-stream", "binary/octet-stream", "application/unknown" ->
+            when (extension(name)) {
+                "jpg", "jpeg" -> "image/jpeg"
+                "png" -> "image/png"
+                "gif" -> "image/gif"
+                else -> "application/octet-stream"
+            }
+        else -> type
+    }
+}
+
+internal fun attachmentKind(mime: String?, name: String): AttachmentKind {
+    val type = attachmentMime(mime, name)
+    val ext = extension(name)
+    return when {
+        type == "image/jpeg" || type == "image/png" -> AttachmentKind("/media", "photo", 10 * MIB, type)
+        // The file picker preserves animated GIFs in the same way as the website.
+        type == "image/gif" && ext != "gif" -> AttachmentKind("/media", "photo", 10 * MIB, type)
+        type.startsWith("audio/") || ext in setOf("m4a","aac","ogg","mp3","wav") ->
+            AttachmentKind("/voice", "voice", 5 * MIB, type)
+        type.startsWith("video/") || ext in setOf("mp4","webm","mov","mkv","m4v") ->
+            AttachmentKind("/video-messages", "video", 50 * MIB, type)
+        else -> AttachmentKind("/documents", "document", 50 * MIB, type)
+    }
+}
+
+// A chat upload must never enter the public photo library, even if sending the
+// message fails later. Keep streaming and legacy byte-array payloads identical.
+internal fun attachmentForm(path: String, name: String, file: RequestBody, purpose: String): MultipartBody =
+    MultipartBody.Builder().setType(MultipartBody.FORM)
+        .addFormDataPart("file", name, file)
+        .apply { if (path == "/media") addFormDataPart("purpose", purpose) }
+        .build()
+
+internal fun uploadError(path: String, status: Int): String? = when (path) {
+    "/media" -> when (status) {
+        413 -> "Фото больше 10 МБ. Уменьшите размер файла и повторите загрузку."
+        415 -> "Выберите фотографию в формате JPEG, PNG или GIF."
+        422 -> "Не удалось прочитать фото. Проверьте файл или уменьшите изображение до 40 Мп и 8000 пикселей по каждой стороне."
+        else -> null
+    }
+    "/documents" -> when (status) {
+        413 -> "Для отправки в чате выберите документ до 50 МБ."
+        415 -> "Формат документа не поддерживается или расширение не совпадает с содержимым. Проверьте файл."
+        else -> null
+    }
+    "/voice" -> when (status) {
+        413 -> "Голосовое сообщение должно быть не больше 5 МБ."
+        415 -> "Выберите аудио в формате OGG, WebM, M4A, MP3 или WAV."
+        422 -> "Выберите аудио длительностью от 0,5 секунды до 5 минут."
+        else -> null
+    }
+    "/video-messages" -> when (status) {
+        413 -> "Видео в чате должно быть не больше 50 МБ."
+        415 -> "Для видео в чате выберите MP4 или WebM."
+        422 -> "Выберите видео от 0,5 до 60 секунд и до 4096 пикселей по каждой стороне."
+        else -> null
+    }
+    else -> null
 }
 
 // Individually authenticated chunks keep video out of the JSON outbox and bound memory usage.

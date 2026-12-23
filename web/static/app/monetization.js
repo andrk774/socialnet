@@ -1,7 +1,24 @@
+import { can } from "./session.js";
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, put } from "./api.js";
 import { useLoad, Loading, ErrorLine } from "./ui.js";
+function saveRevenue(days) {
+    // Only UTC dates and integral counters. Never export buyer identifiers.
+    const content = ["Дата UTC;Сумма после возвратов (коп.);Покупки"];
+    for (const row of days) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(row.day) || !Number.isSafeInteger(row.net) || !Number.isSafeInteger(row.orders)) {
+            alert("Сводка содержит неполные данные. Обновите страницу.");
+            return;
+        }
+        content.push([row.day, row.net, row.orders].join(";"));
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\uFEFF", content.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    link.download = "mango-revenue-" + new Date().toISOString().slice(0, 10) + ".csv";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
 const segments = { new: "Новички", returning: "Вернувшиеся", paying: "Платящие", whales: "Крупные плательщики", all: "Все" };
 const statuses = { backlog: "Бэклог", planned: "Запланировано", running: "В работе", review: "Разбор результатов", done: "Завершено", stopped: "Остановлено" };
 const ratio = (a, b) => b ? a / b : null;
@@ -49,6 +66,7 @@ export function MonetizationTab() {
         h("section", null,
             h("div", { class: "row" },
                 h("h2", null, "\u041C\u043E\u043D\u0435\u0442\u0438\u0437\u0430\u0446\u0438\u044F"),
+                can("system.manage") && h("a", { href: "/admin?tab=yookassa" }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u042EKassa"),
                 h("label", null,
                     "\u041F\u0435\u0440\u0438\u043E\u0434 ",
                     h("select", { value: days, onChange: e => setDays(+e.currentTarget.value) }, [7, 30, 90].map(d => h("option", { value: d },
@@ -115,6 +133,7 @@ export function MonetizationTab() {
                 ". \u042D\u0442\u043E \u043D\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043C\u044B\u0435 \u0441\u0447\u0451\u0442\u0447\u0438\u043A\u0438, \u0430 \u043D\u0435 \u0441\u0442\u0440\u043E\u0433\u0430\u044F \u043F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u0432\u043E\u0440\u043E\u043D\u043A\u0430. \u041D\u0435\u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043D\u043D\u044B\u0439 \u0437\u0430\u043A\u0430\u0437 \u043D\u0435 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u043E\u0442\u043A\u0430\u0437\u043E\u043C.")),
         h("section", null,
             h("h2", null, "\u0414\u043E\u0445\u043E\u0434 \u043F\u043E \u0434\u043D\u044F\u043C"),
+            m.daily.length > 0 && h("button", { onClick: () => saveRevenue(m.daily) }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0441\u0432\u043E\u0434\u043A\u0443 CSV"),
             m.daily.length ? h("div", { class: "monetization-table" },
                 h("table", null,
                     h("thead", null,

@@ -1,0 +1,19 @@
+<resources>
+    <string name="music_insights">My listening stats</string>
+    <string name="music_insights_subtitle">Top songs, artists and your year in music</string>
+    <string name="music_insights_year">Your %1$d in music</string>
+    <string name="music_insights_current_year">This year</string>
+    <string name="music_insights_30">30 days</string>
+    <string name="music_insights_90">90 days</string>
+    <string name="music_insights_all">All time</string>
+    <string name="music_insights_empty">No listens recorded for this period yet.</string>
+    <string name="music_insights_days">Active days</string>
+    <string name="music_insights_tracks">Tracks</string>
+    <string name="music_insights_artists">Artists</string>
+    <string name="music_insights_day_count">%1$d d</string>
+    <string name="music_insights_note">Each track counts once per UTC day. Rankings reflect the number of days you listened. Hidden and removed tracks are excluded.</string>
+    <string name="music_insights_top_tracks">Top tracks</string>
+    <string name="music_insights_top_artists">Top artists</string>
+    <string name="music_insights_months">Active days by month</string>
+    <string name="music_insights_about_picks">Picks use your artist follows, genres, saved tracks and recent listening.</string>
+</resources>

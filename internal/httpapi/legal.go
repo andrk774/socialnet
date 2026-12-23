@@ -2,8 +2,13 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,6 +31,40 @@ func (s *Server) legalOperator() legal.Operator {
 		Email: email, SiteURL: s.cfg.AppURL}
 }
 
+// An operator publication increments every document version independently of the
+// template revision. No change is made to existing acceptances on installation.
+type legalEdition struct {
+	op      legal.Operator
+	rev     int
+	version string
+}
+
+func (s *Server) currentEdition(ctx context.Context) (legalEdition, error) {
+	e := legalEdition{op: s.legalOperator(), rev: legal.Revision, version: legal.Docs[0].Version}
+	var n int
+	var published time.Time
+	err := s.store.Pool().QueryRow(ctx, `SELECT name,inn,address,email,revision,published_at FROM legal_operators ORDER BY revision DESC LIMIT 1`).Scan(&e.op.Name, &e.op.INN, &e.op.Address, &e.op.Email, &n, &published)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return e, nil
+	}
+	if err != nil {
+		return e, err
+	}
+	e.rev += n
+	e.version = fmt.Sprintf("%s · №%d", max(e.version, published.UTC().Format("2006-01-02")), e.rev)
+	return e, nil
+}
+
+func (s *Server) editionFor(w http.ResponseWriter, r *http.Request) (legalEdition, bool) {
+	e, err := s.currentEdition(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return e, false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return e, true
+}
+
 // handleLegalPage: GET /legal/{doc} — документ как обычная HTML-страница
 // (без входа и без скриптов: её читают до регистрации и поисковики).
 func (s *Server) handleLegalPage(w http.ResponseWriter, r *http.Request) {
@@ -34,13 +73,19 @@ func (s *Server) handleLegalPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	blocks, err := legal.Render(d, s.legalOperator())
+	e, ok := s.editionFor(w, r)
+	if !ok {
+		return
+	}
+	op := e.op
+	d.Version = e.version
+	blocks, err := legal.Render(d, op)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
 	var b bytes.Buffer
-	if err := legal.Page.Execute(&b, map[string]any{"Doc": d, "Blocks": blocks, "All": legal.Docs}); err != nil {
+	if err := legal.Page.Execute(&b, map[string]any{"Doc": d, "Blocks": blocks, "All": legal.Docs, "Demo": op.INN == "0000000000"}); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -59,24 +104,35 @@ type legalDocView struct {
 	URL     string `json:"url"`
 }
 
-func legalDocs() []legalDocView {
+func (e legalEdition) docs() []legalDocView {
 	out := make([]legalDocView, len(legal.Docs))
 	for i, d := range legal.Docs {
-		out[i] = legalDocView{Key: d.Key, Title: d.Title, Version: d.Version, URL: "/legal/" + d.Key}
+		out[i] = legalDocView{Key: d.Key, Title: d.Title, Version: e.version, URL: "/legal/" + d.Key}
 	}
 	return out
 }
 
 // handleLegal: GET /api/v1/legal — список документов и текущая редакция.
-func (s *Server) handleLegal(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"revision": legal.Revision, "documents": legalDocs()})
+func (s *Server) handleLegal(w http.ResponseWriter, r *http.Request) {
+	e, ok := s.editionFor(w, r)
+	if !ok {
+		return
+	}
+	op := e.op
+	demo := op.INN == "0000000000"
+	details := ""
+	if demo {
+		details = op.Name + " · ИНН " + op.INN + " · " + op.Address
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revision": e.rev, "documents": e.docs(), "operator_name": op.Name, "test_operator": demo, "demo_details": details})
 }
 
 // consentRequest — три отдельные отметки; ни одна не ставится за пользователя.
 type consentRequest struct {
-	AgeConfirmed bool `json:"age_confirmed"` // мне есть 18 лет
-	AcceptTerms  bool `json:"accept_terms"`  // принимаю соглашение и политику
-	PDConsent    bool `json:"pd_consent"`    // согласие на обработку ПДн
+	LegalRevision int  `json:"legal_revision"`
+	AgeConfirmed  bool `json:"age_confirmed"` // мне есть 18 лет
+	AcceptTerms   bool `json:"accept_terms"`  // принимаю соглашение и политику
+	PDConsent     bool `json:"pd_consent"`    // согласие на обработку ПДн
 }
 
 func (c consentRequest) validate(errs map[string]string) {
@@ -91,17 +147,29 @@ func (c consentRequest) validate(errs map[string]string) {
 	}
 }
 
-func (s *Server) recordConsent(r *http.Request, user int64) error {
+func (s *Server) consentEdition(w http.ResponseWriter, r *http.Request, rev int) (legalEdition, bool) {
+	e, ok := s.editionFor(w, r)
+	if ok && rev != 0 && rev != e.rev {
+		writeError(w, 409, "legal_changed", "Документы обновились. Обновите страницу и ознакомьтесь с новой редакцией.")
+		return e, false
+	}
+	return e, ok
+}
+func (s *Server) recordConsent(r *http.Request, user int64, e legalEdition) error {
 	docs := map[string]string{"age18": "1"}
 	for _, d := range legal.Docs {
-		docs[d.Key] = d.Version
+		docs[d.Key] = e.version
 	}
-	return s.store.AcceptLegal(r.Context(), user, legal.Revision, docs, clientIP(r), r.UserAgent())
+	return s.store.AcceptLegal(r.Context(), user, e.rev, docs, clientIP(r), r.UserAgent())
 }
 
 // handleConsents: GET /api/v1/users/me/consents — что принято и надо ли принять заново.
 func (s *Server) handleConsents(w http.ResponseWriter, r *http.Request) {
 	me := userIDFrom(r.Context())
+	e, ok := s.editionFor(w, r)
+	if !ok {
+		return
+	}
 	rev, err := s.store.LegalRev(r.Context(), me)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -113,8 +181,8 @@ func (s *Server) handleConsents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"required": rev < legal.Revision, "revision": legal.Revision, "accepted_revision": rev,
-		"documents": legalDocs(), "log": log,
+		"required": rev < e.rev, "revision": e.rev, "accepted_revision": rev,
+		"documents": e.docs(), "log": log,
 	})
 }
 
@@ -131,7 +199,11 @@ func (s *Server) handleAcceptConsents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := userIDFrom(r.Context())
-	if err := s.recordConsent(r, me); err != nil {
+	e, ok := s.consentEdition(w, r, req.LegalRevision)
+	if !ok {
+		return
+	}
+	if err := s.recordConsent(r, me, e); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -162,6 +234,7 @@ func consentGate(next http.Handler) http.Handler {
 // и отозвать согласие на обработку персональных данных.
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Reason   string `json:"reason"`
 		Password string `json:"password"`
 	}
 	if !decodeJSON(w, r, &req) {
@@ -175,7 +248,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	if !s.checkPassword(w, r, v.ID, req.Password) {
 		return
 	}
-	files, err := s.store.DeleteAccount(r.Context(), v.ID)
+	files, err := s.store.DeleteAccountReason(r.Context(), v.ID, req.Reason)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

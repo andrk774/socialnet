@@ -1,4 +1,17 @@
+import { useCommentMotion } from "./socialmotion.js";
+import { GalleryImage } from "./gallerymotion.js";
+import { ActionMark } from "./actionmarks.js";
+export { ActionMark };
+import { fileDrop } from "./file-drop.js";
+import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
+import {VideoFailure} from "./mango-ui.js";
+import { useLayoutEffect } from "../vendor/preact/hooks.js";
+import { usePostDraft } from "./postdraft.js";
+import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
+import { ChatDialog } from "./chatdialog.js";
+import { AIText } from "./ai.js";
 import { Credit } from "./studio.js";
+import {TopicMix} from "./topicmix.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { translate as wallText, useLocale as useWallLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
@@ -7,12 +20,13 @@ import { ContentLocation } from "./api.js";
 import { VideoControls } from "./videocontrols.js";
 import { VideoSummary } from "./videosummary.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { Audience, Comment, Doc, Page, Photo, Poll, Post, PostDocument, PostVideo, Reaction, Route, Scheduled, UserCard, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
+import { ApiError, Audience, Comment, Doc, Page, Photo, Poll, Post, PostDocument, PostVideo, Reaction, Route, Scheduled, UserCard, api, del, fileSize, fullName, get, patch, post, put, saveFile, upload } from "./api.js";
 import { me } from "./session.js";
 import { RouteCard, km } from "./routes.js";
-import { Avatar, Empty, ErrorLine, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
+import { Avatar, Empty, ErrorLine, showActionError, Loading, RichText, Time, UserLink, duration, useLoad } from "./ui.js";
 import { ReportButton } from "./report.js";
 import { Icon } from "./shellparts.js";
+import {VideoDiscussion,VideoText,useDiscussionOrder} from "./videodiscussion.js";
 import { CommentExtras, CommentMedia, emptyDraft } from "./commenttools.js";
 import { LivePostCard, LivePostPicker, livePostId } from "./livepost.js";
 
@@ -32,15 +46,11 @@ export function communityEmoji(id: number, fresh = false): Promise<Emoji[]> {
 }
 
 function ReactionIcon({ r, custom }: { r: string; custom: Emoji[] }) {
-  if (r === "like") return <Heart filled />;
+  if (r === "like") return <ActionMark item="summary" kind="heart" active />;
   const std = reactions.find(([k]) => k === r);
   if (std) return <>{std[1]}</>;
   const e = custom.find((x) => x.reaction === r);
   return e ? <img class="emoji" src={e.url} alt={`:${e.shortcode}:`} title={`:${e.shortcode}:`} width={20} height={20} /> : <>👍</>;
-}
-
-function Heart({ filled = false }: { filled?: boolean }) {
-  return <svg class={filled ? "heart-icon heart-active" : "heart-icon"} width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width="2.15" stroke-linejoin="round"><path d="M12 21.5C9.4 19.9 1.7 14.5 1.7 8.2C1.7 2.7 8.2 0.6 12 5.5C15.8 0.6 22.3 2.7 22.3 8.2C22.3 14.5 14.6 19.9 12 21.5Z"/></svg>;
 }
 
 function ActionIcon({kind}:{kind:"comment"|"share"}) {
@@ -69,7 +79,14 @@ interface PollDraft { question: string; options: string[]; multiple: boolean; an
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-export function Composer({ communityId, onPosted, compact = false }: { communityId?: number; onPosted: (p: Post) => void; compact?: boolean }) {
+type ComposerProps = { communityId?: number; onPosted: (p: Post) => void; compact?: boolean };
+export function Composer(props:ComposerProps) {
+  return <PostEditor key={`${me()?.id}:${props.communityId??"personal"}`} {...props}/>;
+}
+function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
+  const cloudBox=useCloudBox();
+  const [showCloudBox,setShowCloudBox]=useState(false);
+  const [editorVersion,setEditorVersion]=useState(0);
   const [place,setPlace] = useState<ContentLocation|null>(null);
   const [placePicker,setPlacePicker] = useState(false);
   const [advanced, setAdvanced] = useState(!compact);
@@ -78,7 +95,24 @@ export function Composer({ communityId, onPosted, compact = false }: { community
   const [livePicker, setLivePicker] = useState(false);
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
+  // Pending files are browser-local. Drafts and posts only ever contain saved photos.
+  type PendingPhoto = { file: File; url: string; controller: AbortController };
+  const pending = useRef<PendingPhoto[]>([]);
+  const [previews, setPreviews] = useState<PendingPhoto[]>([]);
+  const sendingPhotos = useRef(false);
+  useLayoutEffect(() => () => {
+    for (const p of pending.current) { p.controller.abort(); URL.revokeObjectURL(p.url); }
+    pending.current = [];
+  }, []);
+  function removePreview(p: PendingPhoto) {
+    if (!pending.current.includes(p)) return;
+    p.controller.abort();
+    URL.revokeObjectURL(p.url);
+    pending.current = pending.current.filter(x => x !== p);
+    setPreviews(pending.current);
+  }
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [hideEnds, setHideEnds] = useState("200");
   const [poll, setPoll] = useState<PollDraft | null>(null);
@@ -86,64 +120,80 @@ export function Composer({ communityId, onPosted, compact = false }: { community
   const [picked, setPicked] = useState<number[]>([]);
   const [trial,setTrial]=useState(false);
   const [when, setWhen] = useState<string | null>(null);
+  const [series,setSeries]=useState(0);
+  useEffect(()=>setSeries(0),[communityId,when===null,!!poll]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
-  const [draftRevision, setDraftRevision] = useState<number | null>(null);
   const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
-  const draftReady = useRef(false);
-  useEffect(() => {
-    let active = true;
-    draftReady.current = false;
-    get<{ revision: number }>(draftPath).then(d => {
-      if (active) { setDraftRevision(d.revision); draftReady.current = true; if (d.revision) setNote("В аккаунте есть черновик. Нажмите «Загрузить черновик», чтобы продолжить."); }
-    }, e => { if (active) setError(e); });
-    return () => { active = false; };
-  }, [draftPath]);
-  async function saveDraft() {
-    if (!draftReady.current || draftRevision === null) return;
-    setBusy(true); setError(null);
-    try {
-      const d = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: { text, photos, docs, videos, routes, poll, audience, picked, when, place } });
-      setDraftRevision(d.revision); setNote("Черновик сохранён в аккаунте и доступен на других устройствах.");
-    } catch (e) { setError(e); } finally { setBusy(false); }
-  }
-  async function loadDraft() {
-    if ((text || photos.length || docs.length || videos.length || routes.length || poll) && !confirm("Заменить содержимое редактора сохранённым черновиком?")) return;
-    setBusy(true); setError(null);
-    try {
-      const d = await get<{ revision: number; data: { place?: ContentLocation|null; text?: string; photos?: Photo[]; docs?: Doc[]; videos?: PostVideo[]; routes?: Route[]; poll?: PollDraft | null; audience?: Audience; picked?: number[]; when?: string | null } }>(draftPath);
-      setPlace(d.data.place ?? null); setText(d.data.text ?? ""); setPhotos(d.data.photos ?? []); setDocs(d.data.docs ?? []); setRoutes(d.data.routes ?? []);
-      setVideos(d.data.videos ?? []);
-      setPoll(d.data.poll ?? null); setAudience(d.data.audience ?? "everyone"); setPicked(d.data.picked ?? []); setWhen(d.data.when ?? null);
-      setDraftRevision(d.revision); draftReady.current = true; setNote("Черновик загружен.");
-    } catch (e) { setError(e); } finally { setBusy(false); }
-  }
+  const fields={text,photos,docs,videos,routes,poll,audience,picked,when,place,trial,hideEnds};
+  type Draft = typeof fields;
+  const encode=(v:Draft)=>v.text||v.photos.length||v.docs.length||v.videos.length||v.routes.length||
+    v.poll||v.place||v.when||v.audience!=="everyone"||v.picked.length||v.trial?JSON.stringify(v):"{}";
+  const draft=usePostDraft<Draft>(draftPath,encode(fields),data=>{
+    const value:Draft={
+      text:data.text??"", photos:data.photos??[], docs:data.docs??[], videos:data.videos??[], routes:data.routes??[],
+      poll:data.poll??null, audience:data.audience??"everyone", picked:data.picked??[], when:data.when??null,
+      place:data.place??null, trial:data.trial??false, hideEnds:data.hideEnds??"200",
+    };
+    setText(value.text); setPhotos(value.photos); setDocs(value.docs); setVideos(value.videos); setRoutes(value.routes);
+    setPoll(value.poll); setAudience(value.audience); setPicked(value.picked); setWhen(value.when); setPlace(value.place);
+    setTrial(value.trial); setHideEnds(value.hideEnds);
+    if(value.when||value.poll||value.audience!=="everyone")setAdvanced(true);
+    return encode(value);
+  });
   const file = useRef<HTMLInputElement>(null);
   const docFile = useRef<HTMLInputElement>(null);
   const gpxFile = useRef<HTMLInputElement>(null);
   const friends = useLoad(() => (audience === "list" ? get<Page<UserCard>>(`/users/${me()!.id}/friends?limit=50`) : Promise.resolve(null)), [audience]);
 
-  async function addPhotos(files: FileList | null) {
-    if (!files) return;
+  async function addPhotos(files: FileList | File[] | null) {
+    if (!files || busy) return;
+    const room = Math.max(0, 10 - photos.length - pending.current.length);
+    const next = Array.from(files).slice(0, room).map(file => ({
+      file, url: URL.createObjectURL(file), controller: new AbortController()
+    }));
+    if (file.current) file.current.value = "";
+    if (!next.length) return;
     setError(null);
-    for (const f of Array.from(files).slice(0, 10 - photos.length)) {
-      try {
-        const p = await upload<Photo>("/media", f);
-        setPhotos((xs) => [...xs, p]);
-      } catch (e) { setError(e); }
-    }
+    pending.current = [...pending.current, ...next];
+    setPreviews(pending.current);
+    if (sendingPhotos.current) return;
+    sendingPhotos.current = true;
+    try {
+      while (pending.current.length) {
+        const item = pending.current[0];
+        const signal = item.controller.signal;
+        try {
+          const saved = await uploadAttachment<Photo>("photo", item.file, { signal });
+          if (!signal.aborted) setPhotos(xs => [...xs, saved]);
+        } catch (e) {
+          if (!signal.aborted) showActionError(e, setError, "Не удалось загрузить фото");
+        } finally { removePreview(item); }
+      }
+    } finally { sendingPhotos.current = false; }
   }
 
-  async function addDocs(files: FileList | null) {
-    if (!files) return;
+  async function addFiles(files: File[]) {
+    if (!files.length || busy || uploadingDocs) return;
     setError(null);
-    for (const f of Array.from(files).slice(0, 10 - docs.length)) {
-      try {
-        const d = await upload<Doc>("/documents", f);
-        setDocs((xs) => [...xs, d]);
-      } catch (e) { setError(e); }
-    }
+    const images = files.filter(isPhotoFile);
+    const documents = files.filter(f => !isPhotoFile(f));
+    const photoRoom = Math.max(0, 10 - photos.length - pending.current.length);
+    const docRoom = Math.max(0, 10 - docs.length);
+    if (images.length) void addPhotos(images);
+    if (images.length > photoRoom || documents.length > docRoom)
+      showActionError(new ApiError(400, "attachment_limit", wallText("upload.limit")), setError);
+    if (!documents.length || !docRoom) return;
+    setUploadingDocs(true);
+    try {
+      for (const f of documents.slice(0, docRoom)) {
+        try {
+          const d = await uploadAttachment<Doc>("document", f);
+          setDocs(xs => [...xs, d]);
+        } catch (e) { showActionError(e, setError, "Не удалось загрузить файл"); }
+      }
+    } finally { setUploadingDocs(false); }
   }
 
   async function addRoute(files: FileList | null) {
@@ -156,6 +206,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
 
   async function submit(e: Event) {
     e.preventDefault();
+    if (busy || uploadingDocs || pending.current.length) return;
     setBusy(true); setError(null); setNote("");
     const body: Record<string, unknown> = { text, location:place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
     if(trial&&videos.length===1&&!when&&!communityId&&audience==="everyone")body.trial=true;
@@ -163,43 +214,47 @@ export function Composer({ communityId, onPosted, compact = false }: { community
     else { body.audience = audience; if (audience === "list") body.audience_ids = picked; }
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
     if (when) body.publish_at = new Date(when).toISOString();
+    if (when && communityId && !poll && series) body.repeat_days=series;
     try {
+      if(!await draft.pause())return;
       const r = await post<Post | Scheduled>("/posts", body);
+      setEditorVersion(v=>v+1);
       setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
-      if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
+      setAudience("everyone"); setPicked([]); setHideEnds("200");
+      await draft.clear();
+      if(body.repeat_days) setNote("Запланировано 4 публикации. Любую можно изменить или отменить в разделе «Отложенные».");
+      else if (when) setNote(`Запись выйдет ${new Date((r as Scheduled).publish_at).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. Её можно перенести в разделе «Отложенные».`);
       else onPosted(r as Post);
-      if (draftRevision !== null && draftRevision > 0) {
-        try {
-          const cleared = await put<{ revision: number }>(draftPath, { revision: draftRevision, data: {} });
-          setDraftRevision(cleared.revision);
-        } catch {
-          setNote("Запись отправлена. Сохранённый черновик не очищен: возможно, он изменён на другом устройстве.");
-        }
-      }
-    } catch (err) { setError(err); } finally { setBusy(false); }
+    } catch (err) { showActionError(err, setError); } finally { draft.resume(); setBusy(false); }
   }
 
   const setOpt = (i: number, v: string) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
   const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
   const liveId = livePostId(text, location.origin);
   return (
-    <form class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
+    <form {...fileDrop(addFiles, busy || uploadingDocs)} class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
       <div class="composer-input-row">{compact && me() && <Avatar user={me()!} size={40} />}
       <label class="sr-only" for="composer-text">Текст записи</label>
-      <textarea id="composer-text" placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
+      <textarea id="composer-text" disabled={busy} placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
       </div>
+      <AIText key={editorVersion} text={text} apply={setText} publication disabled={busy}/>
       {videos.length > 0 && <ul class="doc-list">{videos.map(v=><li key={v.id} class="doc"><Icon name="video"/><span class="doc-name">{v.title}</span><button type="button" class="icon-btn" aria-label={`Убрать видео ${v.title}`} onClick={()=>setVideos(videos.filter(x=>x.id!==v.id))}>×</button></li>)}</ul>}
       {videos.length===1&&!when&&!communityId&&audience==="everyone"&&<label><input type="checkbox" checked={trial} onChange={e=>setTrial(e.currentTarget.checked)}/> Пробный показ на 24 часа. В ленте клип увидит новая аудитория. По прямой ссылке доступен всем. Затем появится у подписчиков. Нужен свой открытый клип до 3 минут.</label>}
       {videoPicker && <PostVideoPicker selected={videos} close={()=>setVideoPicker(false)} choose={v=>{setVideos([...videos,v]);setVideoPicker(false);}}/>}
-      {photos.length > 0 && (
+      {(photos.length > 0 || previews.length > 0) && (
         <ul class="composer-photos">
           {photos.map((p) => (
             <li key={p.id}>
               <img src={p.thumb_url} alt="" />
-              <button type="button" class="icon-btn" aria-label="Убрать фото" onClick={() => setPhotos(photos.filter((x) => x !== p))}>×</button>
+              <button type="button" class="icon-btn" aria-label="Убрать фото" onClick={() => setPhotos(xs => xs.filter(x => x !== p))}>×</button>
             </li>
           ))}
+          {previews.map(p => <li key={p.url} class="sn-photo-pending">
+            <img src={p.url} alt={p.file.name} />
+            <span role="status">Загрузка…</span>
+            <button type="button" class="icon-btn" aria-label="Отменить загрузку фото" onClick={() => removePreview(p)}>×</button>
+          </li>)}
         </ul>
       )}
       {docs.length > 0 && (
@@ -258,29 +313,41 @@ export function Composer({ communityId, onPosted, compact = false }: { community
         <div class="row tight">
           <label for="publish-at">Опубликовать</label>
           <input id="publish-at" type="datetime-local" value={when} min={localInput(new Date())} onInput={(e) => setWhen((e.target as HTMLInputElement).value)} />
+          {communityId&&!poll&&<label>Повтор <select value={series} onChange={e=>setSeries(+e.currentTarget.value)}>
+            <option value={0}>Один раз</option><option value={1}>4 дня подряд</option><option value={7}>4 недели подряд</option>
+          </select></label>}
           <button type="button" class="link" onClick={() => setWhen(null)}>Сейчас</button>
         </div>
       )}
       <ErrorLine error={error} />
       {note && <p class="note" role="status">{note}</p>}
+      {draft.status&&<p class="post-draft-hint" role="status">{draft.status}
+        {draft.needsLoad&&<button type="button" class="link" disabled={busy || uploadingDocs || previews.length > 0} onClick={draft.reload}>Загрузить версию из аккаунта</button>}
+      </p>}
       {livePicker && <LivePostPicker close={()=>setLivePicker(false)} choose={id=>{setText(value=>`${value.trim()}${value.trim()?"\n":""}${location.origin}/live/${id}`);setLivePicker(false);}}/>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={photos[0]?.url}/>}
       <div class="row composer-advanced" hidden={!advanced}>
-        <button type="button" class="ghost" disabled={busy || draftRevision === null} onClick={saveDraft}>Сохранить черновик</button>
-        <button type="button" class="ghost" disabled={busy} onClick={loadDraft}>Загрузить черновик</button>
+        <button type="button" class="ghost" disabled={busy || uploadingDocs || previews.length > 0 || draft.needsLoad} onClick={draft.save}>Сохранить черновик</button>
+        <button type="button" class="ghost" disabled={busy || uploadingDocs || previews.length > 0} onClick={draft.reload}>Загрузить черновик</button>
       </div>
       {place && <div class="geo-attached"><LocationLink place={place}/><button type="button" class="link" onClick={()=>setPlace(null)}>Убрать место</button></div>}
       {placePicker && <LocationPicker initial={place} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{setPlace(value);setPlacePicker(false);}}/>}
+      {showCloudBox&&cloudBox&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)}>
+        <CloudBoxPicker onPhoto={image=>{
+          if(busy || photos.length + pending.current.length >= 10) return false;
+          void addPhotos([image]);setShowCloudBox(false);return true;
+        }} base={cloudBox} draft={text} limit={10000} disabled={busy} apply={value=>{setText(value);setShowCloudBox(false)}}/>
+      </ChatDialog>}
       <div class="composer-bar">
         <div class="composer-tools">
           <button type="button" class="ghost composer-attachment" title="Прикрепить трансляцию" aria-label="Прикрепить трансляцию" aria-expanded={livePicker} disabled={liveId!==null} onClick={()=>setLivePicker(!livePicker)}><Icon name="video"/><span>Эфир</span></button>
           <button type="button" class="ghost composer-attachment" title="Указать место" aria-label="Указать место" onClick={()=>setPlacePicker(true)}><Icon name="map"/></button>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/gif" multiple hidden onChange={(e) => addPhotos((e.target as HTMLInputElement).files)} />
-          <input ref={docFile} type="file" multiple hidden onChange={(e) => addDocs((e.target as HTMLInputElement).files)} />
+          <input ref={docFile} type="file" multiple hidden accept={attachmentAccept} onChange={e => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; void addFiles(files); }} />
           <input ref={gpxFile} type="file" accept=".gpx,application/gpx+xml" hidden data-kind="gpx" onChange={(e) => addRoute((e.target as HTMLInputElement).files)} />
-          <button title="Фото" aria-label="Фото" type="button" class="ghost composer-attachment" onClick={() => file.current?.click()} disabled={photos.length >= 10}><Icon name="photo"/>{compact && <span>Фото</span>}</button>
+          <button title="Фото" aria-label="Фото" type="button" class="ghost composer-attachment" onClick={() => file.current?.click()} disabled={busy || photos.length + previews.length >= 10}><Icon name="photo"/>{compact && <span>Фото</span>}</button>
           {compact && <button type="button" class="ghost composer-attachment" disabled={videos.length>=10} onClick={()=>setVideoPicker(true)}><Icon name="video"/><span>Видео</span></button>}
-          <button title="Документ" aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={docs.length >= 10}><Icon name="file"/>{compact && <span>Файл</span>}</button>
+          <button title={wallText("upload.hint")} aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={busy || uploadingDocs || (docs.length >= 10 && photos.length + previews.length >= 10)}><Icon name="file"/>{compact && <span>Файл</span>}</button>
           {compact && <button type="button" class="ghost composer-more" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Ещё <span aria-hidden="true">⌄</span></button>}
           <span class="track-pick composer-advanced" hidden={!advanced}>
             <button title="Трек GPX" aria-label="Трек GPX" type="button" class="ghost" onClick={() => gpxFile.current?.click()} disabled={routes.length >= 3}><Icon name="map"/></button>
@@ -290,6 +357,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
               <option value="500">скрыть 500 м</option><option value="1000">скрыть 1 км</option>
             </select></span>
           </span>
+          {advanced&&cloudBox&&<button type="button" class="ghost composer-attachment" style="width:auto" aria-haspopup="dialog" disabled={busy} onClick={()=>setShowCloudBox(true)}>CloudBox</button>}
           {advanced && <button title="Опрос" aria-label="Опрос" type="button" class="ghost" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false })}><Icon name="poll"/></button>}
           {advanced && <button title="Отложить" aria-label="Отложить" type="button" class="ghost" aria-pressed={when !== null} onClick={() => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null)}><Icon name="calendar"/></button>}
           {!communityId && advanced && (
@@ -298,7 +366,7 @@ export function Composer({ communityId, onPosted, compact = false }: { community
             </select></span>
           )}
         </div>
-        <button type="submit" class="primary" disabled={busy || empty || (audience === "list" && picked.length === 0 && !communityId)}>
+        <button type="submit" class="primary" disabled={busy || uploadingDocs || previews.length > 0 || empty || (audience === "list" && picked.length === 0 && !communityId)}>
           {busy ? "Публикуем…" : when ? "Запланировать" : "Опубликовать"}
         </button>
       </div>
@@ -387,7 +455,7 @@ function PollView({ postId, initial }: { postId: number; initial: Poll }) {
   );
 }
 
-export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post; onTune?:(p:Post)=>void; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
+export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { initial: Post; profileTools?:h.JSX.Element|null; onTune?:(p:Post)=>void; onDelete?: () => void; onHide?: (p: Post) => Promise<void> }) {
   const exposure=useRef<HTMLElement>(null);
   useEffect(()=>{const el=exposure.current;if(!el||!window.IntersectionObserver)return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();void post(`/posts/${initial.id}/view`).catch(()=>{})}},{threshold:0.25});observer.observe(el);return()=>observer.disconnect()},[initial.id]);
   const [p, setP] = useState(initial);
@@ -400,11 +468,10 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
   const mine = me()?.id === p.author.id;
 
   const [error, setError] = useState<unknown>(null);
-  // любое действие с записью: ошибка показывается под записью, а состояние
-  // меняется только после ответа сервера — интерфейс не врёт о несохранённом
+  // Состояние записи меняется только после ответа сервера.
   const act = async (fn: () => Promise<void>) => {
     setError(null);
-    try { await fn(); } catch (e) { setError(e); }
+    try { await fn(); } catch (e) { showActionError(e, setError); }
   };
 
   const [custom, setCustom] = useState<Emoji[]>([]);
@@ -412,10 +479,13 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
 
   const react = (r: Reaction | string | null) => act(async () => {
     setPicking(null);
-    const res = r === null || r === p.my_reaction
+    const removing = r === null || r === p.my_reaction;
+    const res = removing
       ? await api<{ likes_count: number }>("DELETE", `/posts/${p.id}/reactions`)
       : await post<{ likes_count: number }>(`/posts/${p.id}/reactions`, { reaction: r });
-    setP(await get<Post>(`/posts/${p.id}`).catch(() => ({ ...p, likes_count: res.likes_count })));
+    setP(prev => ({...prev, my_reaction: removing ? null : r, likes_count: res.likes_count}));
+    const updated = await get<Post>(`/posts/${p.id}`).catch(() => null);
+    if (updated) setP(prev => ({...prev, reactions: updated.reactions}));
   });
 
   const remove = () => act(async () => {
@@ -432,7 +502,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
 
   const changeAudience = (a: Audience, select: HTMLSelectElement) => act(async () => {
     select.value = p.audience; // пока сервер не подтвердил, показываем сохранённое значение
-    if (a === "list") { alert("Выбрать отдельных друзей можно при создании записи."); return; }
+    if (a === "list") { setError(new ApiError(400,"audience_edit","Выбрать отдельных друзей можно при создании записи.")); return; }
     setP(await patch<Post>(`/posts/${p.id}`, { audience: a }));
   });
 
@@ -458,12 +528,14 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
         </div>
         <div class="post-tools">
           <button class="icon-btn" aria-label={wallText("chat.react")} aria-expanded={picking==="head"} onClick={()=>{setExtras(false);setPicking(picking==="head" ? null : "head");}}><Icon name="smile"/></button>
-          <button class="icon-btn post-bookmark" aria-label={wallText(p.bookmarked?"post.unsave":"post.save")} aria-pressed={p.bookmarked} onClick={bookmark}><Icon name="bookmark"/></button>
+          <button class="icon-btn post-bookmark" aria-label={wallText(p.bookmarked?"post.unsave":"post.save")} aria-pressed={p.bookmarked} onClick={bookmark}><ActionMark kind="bookmark" item={p.id} active={!!p.bookmarked}/></button>
           <button class="icon-btn" aria-label={wallText("post.actions")} aria-expanded={extras} onClick={()=>{setPicking(null);setExtras(!extras);}}>•••</button>
         </div>
       </header>
       {picking==="head" && <div class="post-palette">{picker}</div>}
       {extras && <div class="post-extras">
+        {profileTools}
+        {profileTools!==undefined && mine && !p.location && <button type="button" class="chip" onClick={()=>{setExtras(false);setPlacePicker(true)}}>Указать место</button>}
         {mine && !p.community && (
           <select class="chip-select" aria-label={wallText("post.audience")} value={p.audience} onChange={(e) => changeAudience(e.currentTarget.value as Audience,e.currentTarget)}>
             {(Object.keys(audienceLabel) as Audience[]).filter((a) => a !== "list" || p.audience === "list").map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
@@ -472,7 +544,7 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
         {mine ? <button class="chip" onClick={remove}>{wallText("post.remove")}</button> : <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
         <span class="muted">{wallText("post.views")} · {p.views??0}</span>
       </div>}
-      {(p.location || mine) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
+      {(p.location || (mine && profileTools===undefined)) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
       {(p.recommendation_reason || (onHide && !mine)) && <p class="muted post-text">{p.recommendation_reason && <span>{reasonText(p.recommendation_reason)}</span>} {onHide && !mine && <button class="link" onClick={() => act(() => onHide(p))}>{wallText("post.hide")}</button>} {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
       <Credit item={p} key={p.id}/>
@@ -496,7 +568,8 @@ export function PostView({ initial, onDelete, onHide, onTune }: { initial: Post;
             title={wallText(p.my_reaction ? "post.unlike" : "post.like")}
             onClick={() => (p.my_reaction ? react(null) : react("like"))}
             onContextMenu={(e) => { e.preventDefault(); setPicking(picking==="foot"?null:"foot"); }}>
-            {p.my_reaction ? <ReactionIcon r={p.my_reaction} custom={custom} /> : <Heart />}
+            {p.my_reaction && p.my_reaction !== "like" ? <ReactionIcon r={p.my_reaction} custom={custom} />
+              : <ActionMark kind="heart" item={p.id} active={p.my_reaction === "like"}/>}
             <span class="sr-only">{mineR ? `Ваша реакция: ${mineR[2]}. Убрать` : mineCustom ? `Ваша реакция: ${mineCustom.shortcode}. Убрать` : wallText("post.like")}</span>
           </button>
           {picking==="foot" && picker}
@@ -609,17 +682,19 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
     if (e.key === "ArrowRight") { e.preventDefault(); move(1); }
   }}>
     <div class="photo-viewer-layout">
-      <button class="photo-close" aria-label="Закрыть просмотр" onClick={close} autoFocus>×</button>
+      <button type="button" class="photo-close sn-view-close" aria-label="Закрыть просмотр" onClick={close} autoFocus>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5L19 19M5 19L19 5"/></svg>
+      </button>
       <div class="photo-stage">
         <div class="photo-image-wrap">
-          <img key={p.photos[index].id} src={p.photos[index].url} alt={`Фотография ${index + 1} из ${p.photos.length}`} />
+          <GalleryImage step={move} photos={p.photos} index={index} label={`Фотография ${index + 1} из ${p.photos.length}`}/>
           {p.photos.length > 1 && <><button class="photo-prev" aria-label="Предыдущая фотография" onClick={() => move(-1)}>‹</button><button class="photo-next" aria-label="Следующая фотография" onClick={() => move(1)}>›</button></>}
         </div>
         <footer class="photo-toolbar"><span>{index + 1} / {p.photos.length}</span><a href={p.photos[index].url} target="_blank" rel="noopener" data-external>Открыть оригинал</a><a href={`/p/${p.id}`}>К публикации</a></footer>
       </div>
       <aside class="photo-details">
         <header class="photo-author"><Avatar user={p.author} /><div>{p.community ? <a href={`/c/${p.community.slug}`}>{p.community.name}</a> : <UserLink user={p.author} />}<div class="muted"><Time iso={p.created_at} /></div></div></header>
-        <div class="photo-description"><div class="photo-actions"><button class="chip" aria-pressed={!!p.my_reaction} onClick={react} aria-label="Нравится"><Heart filled={!!p.my_reaction} /></button><ReactionUsers postId={p.id} count={p.likes_count} /><button class="chip" aria-pressed={p.bookmarked} onClick={bookmark}>{p.bookmarked ? "В закладках" : "В закладки"}</button></div>{p.text && <p class="post-text"><RichText text={p.text} /></p>}<ErrorLine error={error} /></div>
+        <div class="photo-description"><div class="photo-actions"><button class="chip" aria-pressed={!!p.my_reaction} onClick={react} aria-label="Нравится"><ActionMark kind="heart" item={p.id} active={!!p.my_reaction}/></button><ReactionUsers postId={p.id} count={p.likes_count} /><button class="chip" aria-pressed={p.bookmarked} onClick={bookmark}><ActionMark kind="bookmark" item={p.id} active={!!p.bookmarked}/>{p.bookmarked ? "В закладках" : "В закладки"}</button></div>{p.text && <p class="post-text"><RichText text={p.text} /></p>}<ErrorLine error={error} /></div>
         <Comments post={p} onCount={onCount} />
       </aside>
     </div>
@@ -643,11 +718,57 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   useEffect(()=>{if(!id||!["queued","processing"].includes(experience?.caption_status??""))return;let alive=true;let timer:number;const poll=()=>{timer=window.setTimeout(async()=>{try{const data=await get<VideoExperience>(`/videos/${id}/experience`);if(alive){setExperience(data);if(data.caption_status==="ready")setCaptions(data.captions)}}catch{}if(alive)poll()},5000)};poll();return()=>{alive=false;clearTimeout(timer)}},[id,experience?.caption_status]);
   async function retryCaptions(){if(editBusy||!experience)return;setEditBusy(true);setError(null);try{await post(`/videos/${id}/captions/retry`,{});setExperience({...experience,caption_status:"queued",caption_retry:false})}catch(e){setError(e)}finally{setEditBusy(false)}}
   useEffect(()=>{if(!experience?.captions){setCaptionURL("");return;}const url=URL.createObjectURL(new Blob([experience.captions],{type:"text/vtt"}));setCaptionURL(url);return()=>URL.revokeObjectURL(url);},[experience?.captions]);
-  useEffect(()=>{if(switching.current&&ref.current){ref.current.preload="metadata";ref.current.load();}},[quality]);
+  const [mp4Only,setMp4Only]=useState(false);
+  const attempted=useRef(new Set<string>());
+  const waiting=useRef(0);
+  const stopWaiting=()=>window.clearTimeout(waiting.current);
+  useEffect(()=>{
+    attempted.current.clear(); setMp4Only(false); setError(null);
+    return stopWaiting;
+  },[id]);
+  function watchBuffer() {
+    const el=ref.current;
+    if(!el||el.paused||el.ended)return;
+    stopWaiting();
+    const start=el.currentTime;
+    waiting.current=window.setTimeout(()=>{
+      if(!el.paused && !el.ended && el.readyState<3 && el.currentTime===start) recover();
+    },12000);
+  }
+  // Source errors do not bubble. Let the browser try the next <source>
+  // before taking over, and try each actual URL at most once.
+  function recover() {
+    const el=ref.current;
+    if(!el)return;
+    stopWaiting();
+    const failed=el.currentSrc || el.querySelectorAll("source")[el.querySelectorAll("source").length-1]?.src;
+    if(!failed || attempted.current.has(failed))return;
+    attempted.current.add(failed);
+    const sources=experience?.video.mp4_sources??{};
+    const choices=[quality,"360p",...Object.keys(sources),""];
+    const alternative=choices.find(q=>{
+      const url=q?sources[q]:mp4Default;
+      return url && !attempted.current.has(new URL(url,location.href).href);
+    });
+    switching.current??={position:el.currentTime||0,playing:!el.paused||el.error!==null};
+    if(alternative!==undefined) {
+      setMp4Only(true);setQuality(alternative);setError(null);
+      return;
+    }
+    const resume=switching.current;
+    switching.current=null;
+    setError(new VideoFailure(()=>{
+      attempted.current.clear();setError(null);
+      switching.current=resume;
+      if(mp4Only||quality){setMp4Only(false);setQuality("");}
+      else {el.preload="metadata";el.load();}
+    }));
+  }
+  useEffect(()=>{if(switching.current&&ref.current){ref.current.preload="metadata";ref.current.load();}},[quality,mp4Only]);
   function changeQuality(next:string){
     const el=ref.current;if(next===quality||!el)return;
     switching.current??={position:Number.isFinite(el.currentTime)?el.currentTime:0,playing:!el.paused&&!el.ended};
-    setError(null);setQuality(next);
+    stopWaiting();attempted.current.clear();setMp4Only(false);setError(null);setQuality(next);
   }
   function loaded(){
     const el=ref.current;if(!el)return;el.playbackRate=speed;
@@ -661,16 +782,16 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   }
   // Браузер берёт первый источник, который умеет играть: HLS (Safari, iOS,
   // Android — с подстройкой качества под сеть) или MP4 (остальные).
-  const hls = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+  const hls = !mp4Only && !!src && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
   const mp4Default=mp4||experience?.video.mp4_url;
   const mp4Source=quality?(experience?.video.mp4_sources?.[quality]||mp4Default):mp4Default;
   const availableQualities=hls?(experience?.video.qualities??[]):Object.keys(experience?.video.mp4_sources??{}).sort((a,b)=>parseInt(a)-parseInt(b));
   return (
     <figure class="video"><div class="video-stage">
       {hls || mp4Source ? (
-        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={()=>{switching.current=null;setError(new Error("Не удалось загрузить видео. Выберите другое качество или повторите позже."));}} preload="none" poster={poster} playsInline>
-          {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" />}
-          {mp4Source && <source src={mp4Source} type="video/mp4" />}
+        <video ref={ref} onPlay={()=>{tick.current=performance.now();onPlay?.()}} onTimeUpdate={()=>progress()} onPause={()=>{if(!switching.current)progress(true)}} onEnded={()=>progress(true)} onLoadedMetadata={loaded} onError={recover} onWaiting={watchBuffer} onPlaying={stopWaiting} preload="none" poster={poster} playsInline>
+          {hls && <source src={quality&&id?`/video/${id}/${quality}.m3u8`:src} type="application/vnd.apple.mpegurl" onError={mp4Source?undefined:recover} />}
+          {mp4Source && <source src={mp4Source} type="video/mp4" onError={recover} />}
           {captionURL&&<track key={captionURL} kind="subtitles" label="Субтитры" src={captionURL} onLoad={e=>{const track=e.currentTarget.track;for(const cue of Array.from(track.cues??[]))if(cue instanceof VTTCue&&cue.line==="auto")cue.line=-4}} default/>}
         </video>
       ) : (
@@ -692,11 +813,32 @@ export function Video({ src, mp4, poster, title, onPlay }: { src: string; mp4?: 
   );
 }
 
-export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: (n: number) => void; onReport?: (c: Comment) => void }) {
-  const roots = useLoad(() => get<Page<Comment>>(`/posts/${p.id}/comments?limit=50`), [p.id]);
+export function Comments({ post: p, onCount, onReport }: { post: Post & {discussion?:VideoDiscussion}; onCount: (n: number) => void; onReport?: (c: Comment) => void }) {
+  const motion=useCommentMotion(p.id);
+  const order=useDiscussionOrder(me()?.id,p.id,!!p.discussion);
+  const roots=useLoad(order.load,[p.id]);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [text, setText] = useState("");
   const [draft,setDraft]=useState(emptyDraft);
+  const [attaching,setAttaching]=useState(false);
+  async function attachComment(selected:File[]) {
+    if (attaching || sending) return;
+    const left=10-draft.photos.length-draft.documents.length-draft.videos.length-draft.tracks.length-Number(!!draft.personal);
+    if(selected.length>left){setError(new ApiError(400,"attachment_limit",wallText("upload.limit")));return;}
+    setAttaching(true);setError(null);
+    try {
+      for(const f of selected) {
+        if(isPhotoFile(f)){
+          const photo=await uploadAttachment<Photo>("photo",f);
+          setDraft(d=>({...d,photos:[...d.photos,photo]}));
+        } else {
+          const doc=await uploadAttachment<Doc>("document",f);
+          setDraft(d=>({...d,documents:[...d.documents,doc]}));
+        }
+      }
+    }catch(e){showActionError(e,setError,"Не удалось загрузить вложение");}
+    finally{setAttaching(false);}
+  }
   const [sending,setSending]=useState(false);
   const [error, setError] = useState<unknown>(null);
   const [expanded, setExpanded] = useState<Record<number, Comment[]>>({});
@@ -708,11 +850,12 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 
   async function send(e: Event) {
     e.preventDefault();
-    if(sending)return;
+    if(sending||attaching)return;
     setSending(true);
     setError(null);
     try {
-      await post(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+      const created=await post<{id:number}>(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
+      motion.sent(created.id);
       setText("");
       setDraft(emptyDraft());
       const root = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
@@ -724,24 +867,28 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
   }
 
   async function remove(c: Comment) {
-    await del(`/comments/${c.id}`);
+    try{await del(`/comments/${c.id}`)}catch(e){setError(e);return}
+    if(c.id===order.pin)order.toggle(c.id);
+    onCount(Math.max(0,p.comments_count-1));
     roots.reload();
     if (c.parent_id) setExpanded((x) => ({ ...x, [c.parent_id!]: (x[c.parent_id!] ?? []).filter((r) => r.id !== c.id) }));
   }
 
   const reactComment=async(c:Comment,r:string)=>{try{if(r===c.my_reaction)await del(`/comments/${c.id}/reactions`);else await post(`/comments/${c.id}/reactions`,{reaction:r});roots.reload();if(c.parent_id){const root=roots.data?.items.find(x=>x.id===c.parent_id);if(root)await loadReplies(root)}}catch(e){setError(e)}};
   const one = (c: Comment) => (
-    <li key={c.id} class="comment" id={`comment-${c.id}`}>
+    <li key={c.id} class="comment" ref={el=>motion.row(c.id,el)} id={`comment-${c.id}`}>
       <Avatar user={c.author} size={28} />
       <div>
         <UserLink user={c.author} />{c.reply_to && <span class="muted"> ответ {c.reply_to.first_name}</span>}
-        <p><RichText text={c.text} /></p>
+        {order.pin===c.id&&<small class="video-pin-note">Закреплено у меня</small>}
+        <p><VideoText text={c.text} video={p.discussion}/></p>
         <CommentMedia c={c}/>
         <div class="comment-meta">
           <Time iso={c.created_at} />
+          {p.discussion&&!c.parent_id&&<button class="link" aria-pressed={order.pin===c.id} onClick={()=>order.toggle(c.id)}>{order.pin===c.id?"Открепить":"Закрепить у меня"}</button>}
           <button class="link" onClick={() => { setReplyTo(c); setText(`${c.author.first_name}, `); }}>Ответить</button>
           <button class="link" title="Скопировать ссылку на публикацию" onClick={()=>navigator.clipboard.writeText(`${location.origin}/p/${p.id}`).catch(setError)}>Поделиться</button>
-          <button class="chip" aria-label="Нравится комментарий" aria-pressed={!!c.my_reaction} onClick={()=>reactComment(c,c.my_reaction||"like")}>{c.my_reaction?<ReactionIcon r={c.my_reaction} custom={[]}/>:<Heart/>}</button>
+          <button class="chip" aria-label="Нравится комментарий" aria-pressed={!!c.my_reaction} onClick={()=>reactComment(c,c.my_reaction||"like")}>{c.my_reaction && c.my_reaction!=="like"?<ReactionIcon r={c.my_reaction} custom={[]}/>:<ActionMark kind="heart" item={c.id} active={c.my_reaction==="like"}/>}</button>
           <details class="comment-reaction-menu"><summary aria-label="Выбрать реакцию на комментарий">…</summary><div>{reactions.map(([id,emoji,label])=><button title={label} aria-label={label} onClick={e=>{void reactComment(c,id);e.currentTarget.closest("details")?.removeAttribute("open");}}>{emoji}</button>)}</div></details>
           <ReactionUsers postId={c.id} count={c.likes_count} comment/>
           {me()?.id === c.author.id && <button class="link" onClick={() => remove(c)}>Удалить</button>}
@@ -757,14 +904,17 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 
   return (
     <section class="comments" aria-label="Комментарии">
-      {roots.error ? <ErrorLine error={roots.error} /> : !roots.data ? <Loading /> : <ul>{roots.data.items.map(one)}</ul>}
-      {roots.data?.next_cursor&&<button class="link" onClick={async()=>{try{const old=roots.data!;const page=await get<Page<Comment>>(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);roots.set({...page,items:[...old.items,...page.items]});}catch(e){setError(e)}}}>Показать следующие комментарии</button>}
-      <CommentExtras value={draft} onChange={setDraft} disabled={sending}/>
-      <form class="comment-form" onSubmit={send}>
+      {p.discussion&&!!roots.data?.items.length&&order.controls(!!roots.data.next_cursor)}
+      {p.discussion&&roots.data&&!roots.data.items.length&&!roots.error&&<p class="muted">Пока нет комментариев. Напишите первым.</p>}
+      {roots.error ? <ErrorLine error={roots.error} /> : !roots.data ? <Loading /> : <ul ref={motion.list}>{order.sorted(roots.data.items).map(one)}</ul>}
+      {roots.data?.next_cursor&&<button class="link" onClick={async()=>{try{const old=roots.data!;const page=await get<Page<Comment>>(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);roots.set({...page,items:[...old.items,...page.items.filter(c=>!old.items.some(x=>x.id===c.id))]});}catch(e){setError(e)}}}>Показать следующие комментарии</button>}
+      <CommentExtras value={draft} onChange={setDraft} disabled={sending||attaching}/>
+      {attaching&&<small role="status">Загружаем вложения…</small>}
+      <form class="comment-form" onSubmit={send} {...fileDrop(attachComment, sending||attaching)}>
         {replyTo && <p class="muted">Ответ для {replyTo.author.first_name} <button type="button" class="link" onClick={() => setReplyTo(null)}>отменить</button></p>}
         <label class="sr-only" for={`c-${p.id}`}>Комментарий</label>
         <input id={`c-${p.id}`} value={text} maxLength={2000} placeholder="Написать комментарий" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
-        <button class="primary" disabled={sending||(!text.trim()&&!draft.sticker&&!draft.personal&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
+        <button class="primary" disabled={sending||attaching||(!text.trim()&&!draft.sticker&&!draft.personal&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
       </form>
       <ErrorLine error={error} />
     </section>
@@ -772,7 +922,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post; onCount: 
 }
 
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header }: { path: string; empty: string; header?: (add: (p: Post) => void) => h.JSX.Element | null }) {
+export function PostList({ path, empty, header, appendRef, profileWall }: { profileWall?:boolean; appendRef?:{current:((p:Post)=>void)|undefined}; path: string; empty: string; header?: (add: (p: Post) => void, isEmpty:boolean) => h.JSX.Element | null }) {
   useWallLocale();
   const [tuning,setTuning]=useState<Post|null>(null);
   const [pinned,setPinned]=useState<Post|null>(null);
@@ -821,23 +971,30 @@ export function PostList({ path, empty, header }: { path: string; empty: string;
   if (items === null && !busy && !error) load();
 
   const ordered=items&&pinned?[pinned,...items.filter(x=>x.id!==pinned.id)]:items;
-  const renderPost=(p:Post)=><PostView key={p.id} initial={p} onTune={recommendations?setTuning:undefined} onHide={recommendations?hide:undefined} onDelete={()=>{
+  const pinControl=(p:Post)=><button disabled={busy} class={profileWall?"chip":"link"} onClick={()=>void pinPost(p.id)}>{wallText(pinned?.id===p.id?"wall.remove":"wall.pin")}</button>;
+  const renderPost=(p:Post)=><PostView key={p.id} initial={p} profileTools={profileWall?(canPin?pinControl(p):null):undefined} onTune={recommendations?setTuning:undefined} onHide={recommendations?hide:undefined} onDelete={()=>{
     if(pinned?.id===p.id)setPinned(null);
     setItems(xs=>xs?.filter(x=>x.id!==p.id)??[]);
   }}/>;
   const add = (p: Post) => setItems((xs) => [p, ...(xs ?? [])]);
+  useLayoutEffect(()=>{
+    if(!appendRef)return;
+    appendRef.current=add;
+    return ()=>{appendRef.current=undefined};
+  },[appendRef]);
   return (
     <div class="post-list">
-      {header?.(add)}
+      {header?.(add,ordered?.length===0&&!error)}
       {tuning&&<PreferenceDialog source={tuning} close={()=>setTuning(null)} saved={()=>{
         setTuning(null);window.dispatchEvent(new Event("feed-preferences-updated"));void load();
       }}/>}
+      {recommendations&&items&&key===path&&!error&&<TopicMix items={items}/>}
       {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
       {ordered===null?<Loading/>:ordered.length===0?<Empty>{empty}</Empty>:
         ordered.map(p=>canPin||pinned?.id===p.id?<section key={p.id}>
           {pinned?.id===p.id&&<strong>📌 {wallText("wall.pinned")}</strong>}
-          {canPin&&<button disabled={busy} class="link" onClick={()=>void pinPost(p.id)}>{wallText(pinned?.id===p.id?"wall.remove":"wall.pin")}</button>}
+          {canPin&&!profileWall&&pinControl(p)}
           {renderPost(p)}
         </section>:renderPost(p))}
       {cursor && <button class="ghost more" disabled={busy} onClick={() => load(cursor)}>Показать ещё</button>}

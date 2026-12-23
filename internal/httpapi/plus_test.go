@@ -21,6 +21,7 @@ func TestPlusSubscription(t *testing.T) {
 		t.Fatalf("status: %v", st)
 	}
 	anna.req("POST", p("/plus/buy"), map[string]any{"idempotency_key": "short"}, 422)
+	anna.req("POST", p("/plus/buy"), map[string]any{"idempotency_key": "outdated-price", "price": 198}, 409)
 	anna.req("POST", p("/plus/buy"), map[string]any{"idempotency_key": "buy-plus-0001"}, 402) // нет монет
 	mint(t, admin, anna.ID, 500, "mint-anna-plus")
 
@@ -41,7 +42,7 @@ func TestPlusSubscription(t *testing.T) {
 	}
 	st := anna.req("GET", p("/plus"), nil, 200)
 	exp, _ := time.Parse(time.RFC3339Nano, st["expires_at"].(string))
-	if st["active"] != true || time.Until(exp) < 29*24*time.Hour {
+	if st["active"] != true || st["auto_renew"] != false || time.Until(exp) < 29*24*time.Hour {
 		t.Fatalf("plus: %v", st)
 	}
 	// второй период продлевает от конца текущего
@@ -92,6 +93,7 @@ func TestPlusSubscription(t *testing.T) {
 		t.Fatalf("csv: %d %q", resp.StatusCode, csv)
 	}
 
+	anna.req("PATCH", p("/plus"), map[string]any{"auto_renew": true}, 200)
 	// автопродление: денег не хватит — выключается и приходит уведомление
 	if _, err := srv.store.Pool().Exec(t.Context(), `UPDATE subscriptions SET expires_at = now() + interval '10 minutes' WHERE user_id = $1`, anna.ID); err != nil {
 		t.Fatal(err)

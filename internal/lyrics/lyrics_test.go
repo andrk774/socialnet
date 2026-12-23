@@ -50,7 +50,10 @@ func TestRejectMismatchesAndInvalidResponses(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			c := New()
-			c.http.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			c.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/api/search" {
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+				}
 				return &http.Response{StatusCode: tt.code, Body: io.NopCloser(strings.NewReader(tt.body))}, nil
 			})
 			got := c.Lookup(context.Background(), "Test Song", "Test Artist", 120)
@@ -102,7 +105,10 @@ func TestCompleteArtistCredits(t *testing.T) {
 	} {
 		t.Run(tt.requested+" / "+tt.returned, func(t *testing.T) {
 			c := New()
-			c.http.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			c.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/api/search" {
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+				}
 				body := strings.ReplaceAll(fixture, "Test Artist", tt.returned)
 				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})

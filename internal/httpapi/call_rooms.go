@@ -62,6 +62,7 @@ func (s *Server) handleCallRooms(w http.ResponseWriter, r *http.Request) {
 		}
 		var req struct {
 			Conversation int64  `json:"conversation_id"`
+			Lobby        bool   `json:"lobby"`
 			Title        string `json:"title"`
 		}
 		if !decodeJSON(w, r, &req) {
@@ -103,6 +104,7 @@ func (s *Server) handleCallRooms(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		state := conference.New(req.Title, v.ID)
+		state.Lobby = req.Lobby
 		if _, err = pool.Exec(ctx, `DELETE FROM call_rooms WHERE expires_at < now()`); err != nil {
 			s.internalError(w, r, err)
 			return
@@ -161,7 +163,7 @@ func (s *Server) handleCallRooms(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if slices.Contains([]string{"chat", "caption", "reaction", "zone_create"}, a.Action) && !s.msgLimiter.allow("conference:"+strconv.FormatInt(v.ID, 10)) {
+	if slices.Contains([]string{"chat", "caption", "reaction", "zone_create", "board_add", "request_entry"}, a.Action) && !s.msgLimiter.allow("conference:"+strconv.FormatInt(v.ID, 10)) {
 		writeError(w, 429, "rate_limited", "Слишком много действий, попробуйте позже")
 		return
 	}
@@ -212,6 +214,7 @@ func (s *Server) handleCallRooms(w http.ResponseWriter, r *http.Request) {
 	// A removed host cannot leave an ownerless room with recording or broadcast running.
 	if !slices.Contains(members, room.Owner) {
 		room.Ended = true
+		room.Queue = nil
 		room.People = nil
 		room.Signals = nil
 		room.Recording = ""
@@ -237,6 +240,8 @@ func (s *Server) handleCallRooms(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if p := room.Person(a.Client); p != nil && p.ID == v.ID && p.Session == v.SID {
 		p.Seen = now
+	} else {
+		room.TouchTicket(v.ID, v.SID, a.Client, now)
 	}
 	room.Revision++
 	raw, err = json.Marshal(room)

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SocialNet · На телевизоре</title>
+<link rel="stylesheet" href="/static/tv.css">
+<script src="/static/tv.js" defer></script>
+</head>
+<body>
+<header><strong><b>S</b> socialnet <span>TV</span></strong><button id="exit" hidden>Отключить</button></header>
+<main>
+ <section id="pair">
+  <div>
+   <h1 id="heading">Смотрите на<br>большом экране</h1>
+   <p id="guide">Наведите камеру телефона на QR-код или откройте «На телевизор» в плеере SocialNet и введите код.</p>
+   <div id="digits" aria-live="polite">··· ···</div>
+   <small id="expires"></small>
+   <button id="accept" hidden>Подключить</button>
+   <button id="reset" hidden>Новый код</button>
+  </div>
+  <img id="qr" hidden alt="QR-код для подключения телефона">
+ </section>
+ <section id="stage" hidden>
+  <video id="player" playsinline preload="metadata"></video>
+  <div id="art"><img id="cover" hidden alt=""><span id="note">♫</span></div>
+  <div id="info"><small id="number"></small><h2 id="title"></h2><p id="artist"></p>
+   <div id="lyrics" aria-label="Текст песни"></div><small id="timing"></small>
+  </div>
+  <div id="controls"><button id="prev" aria-label="Предыдущий трек">❮</button><button id="toggle">Пауза</button><button id="next" aria-label="Следующий трек">❯</button>
+   <output id="time"></output><input type="range" id="seek" min="0" step="1" value="0" aria-label="Позиция">
+   <button id="words" aria-pressed="true">Караоке</button><button id="full">Во весь экран</button>
+  </div>
+ </section>
+</main>
+<footer id="notice" role="status"></footer>
+</body>
+</html>

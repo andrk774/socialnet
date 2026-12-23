@@ -16,11 +16,60 @@ internal object AutoDiagnostics {
     private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"auto-diagnostic.enc"))
     private val binding="socialnet:auto-diagnostic:v1".toByteArray()
     private fun cipher()=LocalStorageCipher("socialnet_auto_diagnostic_v1")
-    fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
-    fun enable(c:Context,value:Boolean){prefs(c).edit().putBoolean("enabled",value).commit();if(value)schedule(c)else{clear(c);WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-now");WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-periodic")}}
+    // Previous releases assumed consent by default. Never migrate it as explicit consent.
+    fun enabled(c:Context): Boolean {
+        val preferences = prefs(c)
+        val owner = preferences.getString("owner", null)
+        return !owner.isNullOrBlank() && preferences.getString("consent-owner-v2", null) == owner
+    }
+    fun healthEnabled(c: Context) = enabled(c) && Diagnostics.enabled(c) &&
+        prefs(c).getBoolean("version-health", false)
+    fun enableHealth(c: Context, value: Boolean) {
+        prefs(c).edit().putBoolean("version-health", value && enabled(c)).apply()
+    }
+    suspend fun startup(c: Context, account: Long) {
+        if (!healthEnabled(c) || pending(c) != null) return
+        val now = System.currentTimeMillis()
+        val key = "health-ok-" + BuildConfig.VERSION_CODE
+        if (now - prefs(c).getLong(key, 0L) < TimeUnit.DAYS.toMillis(1)) return
+        try {
+            if (MobileSync.get(c).api.reportHealth(account.toString(), BuildConfig.VERSION_CODE, false) { healthEnabled(c) }) {
+                prefs(c).edit().putLong(key, now).apply()
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* A later launch may report startup. */ }
+    }
+    fun install(c: Context) {
+        if (!prefs(c).getBoolean("on-demand-v1", false)) {
+            WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-periodic")
+            prefs(c).edit().putBoolean("on-demand-v1", true).apply()
+        }
+        if (enabled(c)) schedule(c)
+        else if (!prefs(c).getBoolean("migrated-v2", false)) {
+            // Stop periodic jobs left by older versions that did not require consent.
+            enable(c, false)
+            prefs(c).edit().putBoolean("migrated-v2", true).apply()
+        }
+    }
+
+    @Synchronized fun enable(c:Context,value:Boolean) {
+        val consent = if (value) prefs(c).getString("owner", null) else null
+        clear(c)
+        prefs(c).edit().putString("consent-owner-v2", consent).remove("version-health").remove("enabled").commit()
+        if (enabled(c)) schedule(c)
+        else {
+            WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-now")
+            WorkManager.getInstance(c).cancelUniqueWork("auto-diagnostics-periodic")
+        }
+    }
     @Synchronized fun clear(c:Context){file(c).delete()}
     fun lastSent(c:Context)=prefs(c).getLong("sent_at",0)
-    fun owner(c:Context,value:String){prefs(c).edit().putString("owner",value).apply()}
+    @Synchronized fun owner(c:Context,value:String) {
+        if (prefs(c).getString("owner", null) != value) {
+            clear(c)
+            prefs(c).edit().putString("owner",value).remove("consent-owner-v2").remove("version-health").apply()
+        }
+    }
     @Synchronized fun pending(c:Context):JSONObject? = runCatching {
         val f=file(c);if(!f.baseFile.exists())return@runCatching null
         if(f.baseFile.length()>12000){f.delete();return@runCatching null}
@@ -30,12 +79,12 @@ internal object AutoDiagnostics {
     @Synchronized fun capture(c:Context,error:Throwable){
         if(!enabled(c)||pending(c)!=null||System.currentTimeMillis()-lastSent(c)<TimeUnit.DAYS.toMillis(1))return
         val p=JSONObject().put("id",UUID.randomUUID().toString()).put("at",System.currentTimeMillis()).put("owner",prefs(c).getString("owner",""))
+            .put("version",BuildConfig.VERSION_CODE).put("health",healthEnabled(c))
             .put("body","SocialNet Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nAndroid API: ${Build.VERSION.SDK_INT}\n"+DiagnosticText.crash(error))
         val f=file(c);val output=f.startWrite();try{output.write(cipher().encrypt(p.toString().toByteArray(),binding));f.finishWrite(output)}catch(e:Throwable){f.failWrite(output);throw e}
     }
     @Synchronized fun sent(c:Context,id:String){if(pending(c)?.optString("id")==id)clear(c);prefs(c).edit().putLong("sent_at",System.currentTimeMillis()).putString("sent_id",id).commit()}
-    fun schedule(c:Context){if(!enabled(c))return;val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();val manager=WorkManager.getInstance(c)
-        manager.enqueueUniquePeriodicWork("auto-diagnostics-periodic",ExistingPeriodicWorkPolicy.KEEP,PeriodicWorkRequestBuilder<AutoDiagnosticsWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).build())
+    fun schedule(c:Context){if(!enabled(c)||!file(c).baseFile.exists())return;val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();val manager=WorkManager.getInstance(c)
         manager.enqueueUniqueWork("auto-diagnostics-now",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<AutoDiagnosticsWorker>().setConstraints(constraints).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build())
     }
 }
@@ -45,13 +94,19 @@ class AutoDiagnosticsWorker(c:Context,p:WorkerParameters):CoroutineWorker(c,p){
         val c=applicationContext;if(!AutoDiagnostics.enabled(c)||!Diagnostics.enabled(c))return Result.success()
         return try{
             val api=MobileSync.get(c).api;if(!api.hasSession())return Result.success()
-            val owner=api.request("/users/me").getLong("id").toString();AutoDiagnostics.owner(c,owner)
             val report=AutoDiagnostics.pending(c)?:return Result.success()
-            if(report.optString("owner").let{it.isNotEmpty()&&it!=owner}){AutoDiagnostics.clear(c);return Result.success()}
+            val owner=api.request("/users/me",allowOffline=false).getLong("id").toString()
+            if(report.optString("owner")!=owner){AutoDiagnostics.clear(c);return Result.success()}
             val id=report.getString("id");val subject="Автодиагностика Android $id"
             // Retrying a lost response first checks this owner's existing report.
             if(!api.deliverDiagnostic(owner,id,subject,report.getString("body")){AutoDiagnostics.enabled(c)&&Diagnostics.enabled(c)}){AutoDiagnostics.clear(c);return Result.success()}
-            AutoDiagnostics.sent(c,id);Result.success()
+            AutoDiagnostics.sent(c,id)
+            if (report.optBoolean("health") && AutoDiagnostics.healthEnabled(c)) {
+                try { api.reportHealth(owner, report.getInt("version"), true) { AutoDiagnostics.healthEnabled(c) } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Reporting a release metric must never re-submit the ticket. */ }
+            }
+            Result.success()
         }catch(e:CancellationException){throw e}catch(_:Exception){Result.retry()}
     }
 }

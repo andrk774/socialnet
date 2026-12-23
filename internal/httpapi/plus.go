@@ -62,8 +62,13 @@ func (s *Server) handlePlus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleBuyPlus(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IdempotencyKey string `json:"idempotency_key"`
+		Price          *int64 `json:"price"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Price != nil && *req.Price != s.cfg.PlusPrice {
+		writeError(w, 409, "changed", "Цена подписки изменилась. Обновите страницу.")
 		return
 	}
 	key := strings.TrimSpace(req.IdempotencyKey)

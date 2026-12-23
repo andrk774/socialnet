@@ -98,6 +98,9 @@ func (s *Server) handleChatTopics(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"items": out})
 		return
 	}
+	if !s.canDeliverToChat(w, r, c, userIDFrom(ctx)) {
+		return
+	}
 	var t chatTopic
 	if !decodeJSON(w, r, &t) {
 		return
@@ -138,7 +141,7 @@ func (s *Server) handleScheduledMessages(w http.ResponseWriter, r *http.Request)
 	pool := s.store.Pool()
 	ctx := r.Context()
 	if r.Method == "GET" {
-		rows, err := pool.Query(ctx, `SELECT id,body,send_at,status,error,topic_id FROM scheduled_messages WHERE conversation_id=$1 AND sender_id=$2 ORDER BY id DESC LIMIT 100`, c.ID, me)
+		rows, err := pool.Query(ctx, `SELECT id,body,send_at,status,error,topic_id FROM scheduled_messages WHERE conversation_id=$1 AND sender_id=$2 ORDER BY (status='pending') DESC, CASE WHEN status='pending' THEN send_at END, id DESC LIMIT 100`, c.ID, me)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -177,13 +180,47 @@ func (s *Server) handleScheduledMessages(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(204)
 		return
 	}
+	if !s.canDeliverToChat(w, r, c, me) {
+		return
+	}
+	if c.HasEncrypted {
+		writeError(w, 422, "encrypted_chat", "Отложенная отправка не поддерживает сквозное шифрование.")
+		return
+	}
+	if r.Method == http.MethodPatch {
+		id, ok := pathID(w, r, "scheduled")
+		if !ok {
+			return
+		}
+		var req struct {
+			SendAt time.Time `json:"send_at"`
+		}
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		if !validChatSchedule(req.SendAt, time.Now()) {
+			writeError(w, 422, "invalid_schedule", "Выберите время от 30 секунд до 365 дней вперёд.")
+			return
+		}
+		tag, err := pool.Exec(ctx, `UPDATE scheduled_messages SET send_at=$4 WHERE id=$1 AND sender_id=$2 AND conversation_id=$3 AND status='pending'`, id, me, c.ID, req.SendAt)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			writeError(w, 409, "not_pending", "Отправка уже обработана.")
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
 	var m scheduledMessage
 	if !decodeJSON(w, r, &m) {
 		return
 	}
 	m.Body = strings.TrimSpace(m.Body)
-	if len([]rune(m.Body)) < 1 || len([]rune(m.Body)) > 4000 || m.SendAt.Before(time.Now().Add(30*time.Second)) || m.SendAt.After(time.Now().Add(365*24*time.Hour)) {
-		writeError(w, 422, "invalid_schedule", "text and future time required")
+	if len([]rune(m.Body)) < 1 || len([]rune(m.Body)) > 4000 || !validChatSchedule(m.SendAt, time.Now()) {
+		writeError(w, 422, "invalid_schedule", "Укажите текст и время от 30 секунд до 365 дней вперёд.")
 		return
 	}
 	if m.TopicID != nil {
@@ -204,7 +241,14 @@ func (s *Server) handleScheduledMessages(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	m.Status = "pending"
+	m.SenderID = me
+	m.ConversationID = c.ID
+	m.Error = ""
 	writeJSON(w, 201, m)
+}
+
+func validChatSchedule(at, now time.Time) bool {
+	return !at.Before(now.Add(30*time.Second)) && !at.After(now.Add(365*24*time.Hour))
 }
 
 // PublishDueMessages preserves the membership and direct-message privacy rules at delivery.
@@ -235,7 +279,7 @@ func (s *Server) PublishDueMessages(ctx context.Context) error {
 		if e != nil && !errors.Is(e, store.ErrNotFound) {
 			return e
 		}
-		allowed := e == nil
+		allowed := e == nil && !c.HasEncrypted && (!c.Channel || c.MyRole != "member")
 		if allowed {
 			u, e := s.store.UserByID(ctx, m.SenderID)
 			if e != nil {
@@ -259,7 +303,7 @@ func (s *Server) PublishDueMessages(ctx context.Context) error {
 			allowed = allowed && peer.BannedAt == nil
 		}
 		if !allowed {
-			if _, e = pool.Exec(ctx, `UPDATE scheduled_messages SET status='failed',error='Delivery permission changed' WHERE id=$1 AND status='pending'`, m.ID); e != nil {
+			if _, e = pool.Exec(ctx, `UPDATE scheduled_messages SET status='failed',error='Delivery permission changed' WHERE id=$1 AND status='pending' AND send_at<=now()`, m.ID); e != nil {
 				return e
 			}
 			continue
@@ -269,7 +313,7 @@ func (s *Server) PublishDueMessages(ctx context.Context) error {
 			continue
 		}
 		if errors.Is(e, store.ErrNotFound) {
-			if _, e = pool.Exec(ctx, `UPDATE scheduled_messages SET status='failed',error='Conversation or topic unavailable' WHERE id=$1 AND status='pending'`, m.ID); e != nil {
+			if _, e = pool.Exec(ctx, `UPDATE scheduled_messages SET status='failed',error='Conversation or topic unavailable' WHERE id=$1 AND status='pending' AND send_at<=now()`, m.ID); e != nil {
 				return e
 			}
 			continue

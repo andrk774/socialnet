@@ -1,0 +1,36 @@
+name: SocialNet
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: NO
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SocialNet:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.socialnet.ios
+        INFOPLIST_FILE: Info.plist
+  SocialNetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.socialnet.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: SocialNet
+schemes:
+  SocialNet:
+    build:
+      targets:
+        SocialNet: all
+        SocialNetTests: [test]
+    test:
+      targets: [SocialNetTests]

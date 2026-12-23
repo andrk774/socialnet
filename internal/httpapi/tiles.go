@@ -211,6 +211,11 @@ func (s *Server) handleClientConfig(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	network, err := s.getDesign(r.Context(), false)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	key := ""
 	if v.TwoGIS {
 		key = v.Key
@@ -221,6 +226,7 @@ func (s *Server) handleClientConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
+		"network": network,
 		"map": map[string]any{
 			"enabled":          v.OSM || v.TwoGIS || v.Yandex,
 			"osm_enabled":      v.OSM,

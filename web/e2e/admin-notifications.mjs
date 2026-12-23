@@ -10,7 +10,11 @@ const output=process.env.ADMIN_NOTIFICATION_SCREENSHOTS||'.qa/admin-notification
 async function login(name,path){
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
- await page.goto(base);await page.evaluate(async name=>{const api=await import('/static/app/api.js');await api.login(name+'@example.com','password-'+name);},name);
+ await page.goto(base);
+ await page.locator('.auth-form [name=identifier]').fill(name+'@example.com');
+ await page.locator('.auth-form input[autocomplete=current-password]').fill('password-'+name);
+ await page.getByRole('button',{name:'Войти',exact:true}).click();
+ await page.getByLabel('Меню аккаунта',{exact:true}).waitFor();
  await page.goto(base+path);return page;
 }
 async function inbox(page){return page.evaluate(async()=>{const api=await import('/static/app/api.js');return (await api.get('/notifications')).items;});}
@@ -21,6 +25,21 @@ try{
  const anna=await login('anna','/notifications');
  const bob=await login('bob','/notifications');
  const bell=admin.getByRole('button',{name:'Отправить уведомление: anna',exact:true});
+ await admin.setViewportSize({width:390,height:844});
+ const cities=admin.locator('.admin-cities');
+ await cities.locator('summary').click();
+ await cities.getByRole('searchbox').fill('Каз');
+ await cities.getByRole('checkbox',{name:/Казань/}).check();
+ await cities.getByRole('button',{name:'Готово'}).click();
+ await admin.getByText('Показано: 1',{exact:true}).waitFor();
+ await admin.getByRole('button',{name:'Выбрать по фильтрам (1)',exact:true}).click();
+ await admin.getByRole('button',{name:'Уведомить выбранных',exact:true}).click();
+ await admin.getByRole('dialog').getByText('Казань',{exact:true}).waitFor();
+ await admin.keyboard.press('Escape');
+ await admin.getByRole('button',{name:'Все города',exact:true}).click();
+ await admin.getByRole('button',{name:'Выбрать всех пользователей (3)',exact:true}).waitFor();
+ assert(await admin.getByRole('button',{name:'Уведомить выбранных',exact:true}).isDisabled());
+ await admin.setViewportSize({width:1440,height:1000});
  await bell.click();
  let dialog=admin.getByRole('dialog',{name:'Отправить уведомление',exact:true});
  assert(await dialog.getByRole('button',{name:'Отправить (1)',exact:true}).isDisabled());

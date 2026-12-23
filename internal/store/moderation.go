@@ -135,6 +135,7 @@ func (s *Store) CreateMessageReport(ctx context.Context, reporter, target int64,
 }
 
 type Report struct {
+	Automatic  bool       `json:"automatic,omitempty"`
 	Excerpt    string     `json:"submitted_excerpt,omitempty"`
 	ID         int64      `json:"id"`
 	Reporter   UserCard   `json:"reporter"`
@@ -181,7 +182,7 @@ func (s *Store) reports(ctx context.Context, where string, arg any, after int64,
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id, u.id, u.username, u.first_name, u.last_name, u.avatar_media_id::text,
 		       r.target_type, r.target_id, r.target_uuid::text, r.reason, COALESCE(r.submitted_excerpt,''), r.status, r.handled_by, r.created_at, r.handled_at,
-		       t.title, t.snippet, t.author_id, t.hidden, t.ref, au.username
+		       t.title, t.snippet, t.author_id, t.hidden, t.ref, au.username, COALESCE(u.system_identity='service',false)
 		FROM reports r JOIN users u ON u.id = r.reporter_id
 		LEFT JOIN LATERAL (`+reportTargetSQL+`) t ON true
 		LEFT JOIN users au ON au.id = t.author_id
@@ -198,7 +199,7 @@ func (s *Store) reports(ctx context.Context, where string, arg any, after int64,
 		var hidden *bool
 		if err := rows.Scan(&r.ID, &r.Reporter.ID, &r.Reporter.Username, &r.Reporter.FirstName, &r.Reporter.LastName,
 			&avatar, &r.TargetType, &r.TargetID, &r.TargetUUID, &r.Reason, &r.Excerpt, &r.Status, &r.HandledBy, &r.CreatedAt, &r.HandledAt,
-			&title, &snippet, &author, &hidden, &ref, &authorName); err != nil {
+			&title, &snippet, &author, &hidden, &ref, &authorName, &r.Automatic); err != nil {
 			return nil, err
 		}
 		if author != nil {

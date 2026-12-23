@@ -30,7 +30,7 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-internal data class AppRelease(val code:Long,val name:String,val size:Long,val sha256:String,val url:String,val notes:String)
+internal data class AppRelease(val code:Long,val name:String,val size:Long,val sha256:String,val url:String,val notes:String,val mandatory:Boolean=false)
 
 internal object UpdatePolicy {
     fun channel(debug:Boolean) = if(debug) "debug" else "release"
@@ -49,7 +49,15 @@ internal object UpdatePolicy {
 
 /** Public, credential-free endpoint. Never reuse the authenticated API client for APK downloads. */
 internal class UpdateRepository(private val context:Context) {
-    private companion object { val downloadLock = Mutex() }
+    private companion object {
+        val downloadLock = Mutex()
+        @Synchronized fun bucket(context: Context): Int {
+            val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+            val existing = prefs.getInt("rollout", -1)
+            if (existing in 0..99) return existing
+            return kotlin.random.Random.nextInt(100).also { prefs.edit().putInt("rollout", it).apply() }
+        }
+    }
     private val base=BuildConfig.SERVER_URL
     private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(20,TimeUnit.SECONDS).readTimeout(45,TimeUnit.SECONDS).callTimeout(15,TimeUnit.MINUTES).build()
@@ -60,16 +68,20 @@ internal class UpdateRepository(private val context:Context) {
         val channel=UpdatePolicy.channel(BuildConfig.DEBUG)
         val url=base.trimEnd('/')+"/static/downloads/android/$channel.json"
         require(UpdatePolicy.trustedUrl(base,url)) { "Обновления требуют HTTPS-сервер" }
-        client.newCall(Request.Builder().url(url).header("Cache-Control","no-cache").build()).execute().use { response ->
-            if(response.code==404)return@withContext null
+        client.newCall(Request.Builder().url(url).header("Cache-Control","no-cache").header("X-SocialNet-Rollout", bucket(context).toString()).build()).execute().use { response ->
+            if(response.code==404 || response.code==204)return@withContext null
             check(response.isSuccessful){"Сервер обновлений недоступен (${response.code})"}
             val bytes=response.body.byteStream().use{input->val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(4096);while(output.size()<=65536){val n=input.read(buffer);if(n<0)break;output.write(buffer,0,n)};output.toByteArray()}
             check(bytes.size<=65536){"Некорректный ответ сервера обновлений"}
             val json=JSONObject(bytes.toString(Charsets.UTF_8))
             check(json.getString("packageName")==context.packageName){"Обновление предназначено для другого приложения"}
             check(json.getInt("minSdk")<=Build.VERSION.SDK_INT){"Для обновления требуется более новая версия Android"}
+            val notes = json.optString("notes").trim()
+            val marker = "[обязательно]"
+            val required = json.opt("mandatory") == true || notes.startsWith(marker) ||
+                json.optLong("minSupportedVersionCode", 0L) > BuildConfig.VERSION_CODE
             AppRelease(json.getLong("versionCode"),json.getString("versionName"),json.getLong("size"),
-                json.getString("sha256"),json.getString("url"),json.optString("notes")).also{UpdatePolicy.validate(it,base)}
+                json.getString("sha256"),json.getString("url"),notes.removePrefix(marker).trim(), required).also{UpdatePolicy.validate(it,base)}
         }
     }
     fun downloaded(release:AppRelease)=File(directory,release.sha256+".apk")
@@ -113,7 +125,7 @@ internal class UpdateRepository(private val context:Context) {
     }
 }
 
-class AppUpdateModel(app:Application):AndroidViewModel(app) {
+class AppUpdateModel @JvmOverloads constructor(app:Application, autoCheck:Boolean=true):AndroidViewModel(app) {
     private val repository=UpdateRepository(app)
     internal var release by mutableStateOf<AppRelease?>(null);private set
     var busy by mutableStateOf(false);private set
@@ -122,7 +134,17 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
     var ready by mutableStateOf(false);private set
     var status by mutableStateOf("Проверьте, доступна ли новая версия");private set
     private var job:Job?=null
-    init { checkUpdate() }
+    init { if(autoCheck) checkUpdate() }
+    internal fun beginInline(value:AppRelease){
+        if(busy || value.code<=BuildConfig.VERSION_CODE)return
+        release=value
+        resumable=false
+        ready=false
+        download()
+    }
+    internal fun dismissInline(){
+        if(!busy && release?.mandatory!=true) release=null
+    }
     fun checkUpdate(){if(busy)return;job=viewModelScope.launch{
         busy=true;ready=false;release=null;status="Проверяем обновления…"
         try{val result=repository.latest();release=result?.takeIf{it.code>BuildConfig.VERSION_CODE}
@@ -142,8 +164,15 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
     override fun onCleared(){repository.cancelDownload();super.onCleared()}
     fun install(context:Context){val selected=release?:return;if(busy||!ready)return
         job=viewModelScope.launch{busy=true
+            var verified=false
             try{
                 withContext(Dispatchers.IO){repository.verify(repository.downloaded(selected),selected)}
+                verified=true
+                if(context is androidx.lifecycle.LifecycleOwner &&
+                    !context.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+                    status="Вернитесь в приложение и нажмите «Установить»"
+                    return@launch
+                }
                 if(!context.packageManager.canRequestPackageInstalls()){
                     status="Разрешите установку обновлений для SocialNet, затем вернитесь и нажмите «Установить»"
                     context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+context.packageName)))
@@ -152,7 +181,10 @@ class AppUpdateModel(app:Application):AndroidViewModel(app) {
                     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     status="Подтвердите обновление в окне Android. При отмене можно повторить установку"
                 }
-            }catch(e:CancellationException){throw e}catch(e:Exception){status=e.message?:"Не удалось открыть установку"}finally{busy=false}
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(!verified){ready=false;resumable=false}
+                status=if(verified)"Не удалось открыть установку" else "Не удалось проверить файл. Скачайте обновление ещё раз"
+            }finally{busy=false}
         }
     }
 }

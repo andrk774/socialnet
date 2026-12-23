@@ -15,7 +15,7 @@ services:
       - pgdata:/var/lib/postgresql/data
     # Порт открыт только на localhost: подключаться из psql/DBeaver на своей машине.
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${SOCIALNET_DB_PORT:-5432}:5432"
     networks: [default, backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U socialnet -d socialnet"]
@@ -200,7 +200,7 @@ services:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${SOCIALNET_MAIL_PORT:-8025}:8025"
 
   # Локальное S3-совместимое хранилище (SeaweedFS). Бесплатные образы MinIO
   # с октября 2025 не публикуются. Ключи — из deploy/seaweedfs/s3.json,

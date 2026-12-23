@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put, del, fullName } from "./api.js";
@@ -7,42 +8,108 @@ import { navigate, query } from "./router.js";
 import { startCall } from "./calls.js";
 const groups = [["university", "Друзья по вузу"], ["school", "Друзья по школе"], ["colleagues", "Коллеги"], ["close", "Близкие друзья"], ["family", "Родственники"]];
 export function FriendsPage({ userId }) {
-    const target = Number(query("user")) || userId, self = target === userId;
-    const [tab, setTab] = useState("friends"), [find, setFind] = useState(""), [counts, setCounts] = useState({}), [filter, setFilter] = useState(""), [group, setGroup] = useState("");
-    return h("section", { class: "people-page" },
-        h("header", { class: "hub-heading" },
+    const target = Number(query("user")) || userId;
+    return h(FriendsHub, { key: target, target: target, self: target === userId });
+}
+function FriendsHub({ target, self }) {
+    const [tab, setTab] = useState(query("tab") === "online" ? "online" : "friends"), [counts, setCounts] = useState({});
+    const [filter, setFilter] = useState(""), [group, setGroup] = useState(""), [filters, setFilters] = useState(false);
+    const [revision, refresh] = useState(0);
+    const list = tab === "friends" || tab === "online";
+    const heading = useRef(null);
+    function switchTo(id) {
+        setTab(id);
+        setFilter("");
+        setGroup("");
+        setFilters(false);
+        heading.current?.scrollIntoView({ block: "nearest" });
+    }
+    function findPeople() { navigate("/search?type=users" + (filter.trim().length >= 2 ? "&q=" + encodeURIComponent(filter.trim()) : "")); }
+    function count(id, n) { setCounts(old => old[id] === n ? old : { ...old, [id]: n }); }
+    const requests = [["incoming", "Входящие"], ["outgoing", "Исходящие"]];
+    return h("section", { class: "friends-hub", "aria-label": "\u0414\u0440\u0443\u0437\u044C\u044F" },
+        h("div", { class: self ? "friend-stream" : "friend-stream friend-public" },
+            self && list && h(RequestPreview, { userId: target, open: () => switchTo("incoming"), accepted: () => refresh(v => v + 1) }),
+            h("section", { class: "friend-directory" },
+                h("div", { class: "friend-bar", ref: heading },
+                    h("nav", { "aria-label": "\u0414\u0440\u0443\u0437\u044C\u044F \u0438 \u0437\u0430\u044F\u0432\u043A\u0438" }, (list ? [["friends", "Все друзья"], ["online", "Онлайн"]] : requests).map(([id, label]) => h("button", { key: id, type: "button", "aria-pressed": tab === id, onClick: () => switchTo(id) },
+                        label,
+                        counts[id] !== undefined && h("span", null, counts[id])))),
+                    list ? h("button", { class: "primary friend-find", onClick: findPeople }, "\u041D\u0430\u0439\u0442\u0438 \u0434\u0440\u0443\u0437\u0435\u0439") :
+                        h("button", { class: "friend-return", onClick: () => switchTo("friends") }, "\u041C\u043E\u0438 \u0434\u0440\u0443\u0437\u044C\u044F")),
+                self && list && h("button", { class: "friend-mobile-requests", onClick: () => switchTo("incoming") },
+                    "\u0417\u0430\u044F\u0432\u043A\u0438 \u0432 \u0434\u0440\u0443\u0437\u044C\u044F",
+                    h(Icon, { name: "chevron" })),
+                h("div", { class: "friend-search" },
+                    h(Icon, { name: "search" }),
+                    h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0432 \u0441\u043F\u0438\u0441\u043A\u0435", placeholder: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0437\u0430\u043F\u0440\u043E\u0441", maxLength: 64, value: filter, onInput: e => setFilter(e.currentTarget.value) }),
+                    self && list && h("button", { "aria-label": "\u0424\u0438\u043B\u044C\u0442\u0440 \u043F\u043E \u0441\u043F\u0438\u0441\u043A\u0443", title: "\u0424\u0438\u043B\u044C\u0442\u0440 \u043F\u043E \u0441\u043F\u0438\u0441\u043A\u0443", "aria-expanded": filters, class: group ? "filtered" : "", onClick: () => setFilters(v => !v) },
+                        h("svg", { viewBox: "0 0 24 24", width: "21", height: "21", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", "aria-hidden": "true" },
+                            h("path", { d: "M3 7h10m5 0h3M3 17h3m5 0h10" }),
+                            h("circle", { cx: "15.5", cy: "7", r: "2.5" }),
+                            h("circle", { cx: "8.5", cy: "17", r: "2.5" })))),
+                filters && h("label", { class: "friend-category" },
+                    "\u0421\u043F\u0438\u0441\u043E\u043A",
+                    h("select", { "aria-label": "\u0421\u043F\u0438\u0441\u043E\u043A", value: group, onChange: e => setGroup(e.currentTarget.value) },
+                        h("option", { value: "" }, "\u0412\u0441\u0435 \u0441\u043F\u0438\u0441\u043A\u0438"),
+                        groups.map(([key, label]) => h("option", { key: key, value: key }, label)))),
+                group && !filters && h("button", { class: "friend-clear", onClick: () => setGroup("") },
+                    groups.find(([id]) => id === group)?.[1],
+                    " ",
+                    h(Icon, { name: "close" })),
+                h(FriendsList, { key: `${tab}:${revision}`, userId: target, self: self, tab: tab, filter: filter.trim().replace(/^@/, ""), group: group, onCount: count }))),
+        self && h("aside", { class: "friends-sidebar" },
+            h("nav", { "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0434\u0440\u0443\u0437\u0435\u0439" },
+                [["friends", "Мои друзья"], ["incoming", "Заявки в друзья"], ["outgoing", "Исходящие заявки"]].map(([id, label]) => h("button", { key: id, "aria-pressed": id === "friends" ? list : tab === id, onClick: () => switchTo(id) }, label)),
+                h("button", { onClick: findPeople }, "\u041F\u043E\u0438\u0441\u043A \u0434\u0440\u0443\u0437\u0435\u0439")),
+            h(FriendSuggestions, { key: revision })));
+}
+function RequestPreview({ userId, open, accepted }) {
+    const [rows, setRows] = useState([]);
+    const [busy, setBusy] = useState(false), [error, setError] = useState(null);
+    useEffect(() => {
+        const c = new AbortController();
+        get("/friends/requests?direction=incoming&limit=2", c.signal)
+            .then(r => { if (!c.signal.aborted)
+            setRows(r.items ?? []); })
+            .catch(() => { });
+        return () => c.abort();
+    }, [userId]);
+    async function act(id, accept) {
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            await post(`/users/${id}/friend` + (accept ? "" : "/reject"));
+            setRows(old => old.filter(r => r.id !== id));
+            if (accept) {
+                celebrate("friends");
+                accepted();
+            }
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    if (!rows.length)
+        return null;
+    return h("section", { class: "friend-inbox" },
+        h("h2", null, "\u0417\u0430\u044F\u0432\u043A\u0438 \u0432 \u0434\u0440\u0443\u0437\u044C\u044F"),
+        h(ErrorLine, { error: error }),
+        rows.map(u => h("article", { key: u.id, class: "friend-request" },
+            h("a", { href: `/u/${u.username}` },
+                h(Avatar, { user: u, size: 62 }),
+                h("strong", null, fullName(u))),
             h("div", null,
-                h("span", { class: "eyebrow" }, "\u0412\u0410\u0428 \u041A\u0420\u0423\u0413"),
-                h("h1", null, "\u0414\u0440\u0443\u0437\u044C\u044F"),
-                h("p", { class: "muted" }, "\u041B\u044E\u0434\u0438, \u0441 \u043A\u043E\u0442\u043E\u0440\u044B\u043C\u0438 \u0445\u043E\u0447\u0435\u0442\u0441\u044F \u043E\u0441\u0442\u0430\u0432\u0430\u0442\u044C\u0441\u044F \u043D\u0430 \u0441\u0432\u044F\u0437\u0438")),
-            h(Icon, { name: "people" })),
-        h("nav", { class: "hub-tabs", "aria-label": "\u0414\u0440\u0443\u0437\u044C\u044F \u0438 \u0437\u0430\u044F\u0432\u043A\u0438" }, [["friends", "Все друзья"], ["online", "Онлайн"], ...(self ? [["incoming", "Входящие"], ["outgoing", "Исходящие"]] : [])].map(([id, label]) => h("button", { class: tab === id ? "active" : "", "aria-pressed": tab === id, onClick: () => { setTab(id); setFilter(""); setGroup(""); } },
-            label,
-            counts[id] !== undefined && h("span", null,
-                " \u00B7 ",
-                counts[id])))),
-        h("form", { class: "hub-search", onSubmit: e => { e.preventDefault(); if (find.trim().length >= 2)
-                navigate(`/search?q=${encodeURIComponent(find.trim())}&type=users`); } },
-            h(Icon, { name: "search" }),
-            h("input", { "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043B\u044E\u0434\u0435\u0439", value: find, onInput: e => setFind(e.currentTarget.value), placeholder: "\u041D\u0430\u0439\u0442\u0438 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0430 \u0432 SocialNet", minLength: 2, maxLength: 64 }),
-            h("button", { class: "primary", disabled: find.trim().length < 2 }, "\u041D\u0430\u0439\u0442\u0438")),
-        h("div", { class: "friends-layout" },
-            h("div", null,
-                h("div", { class: "friends-filter" },
-                    h("label", null,
-                        "\u041F\u043E\u0438\u0441\u043A \u0432 \u0441\u043F\u0438\u0441\u043A\u0435",
-                        h("input", { value: filter, placeholder: "\u0418\u043C\u044F \u0438\u043B\u0438 \u0438\u043C\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B", onInput: e => setFilter(e.currentTarget.value) })),
-                    self && ["friends", "online"].includes(tab) && h("label", null,
-                        "\u0421\u043F\u0438\u0441\u043E\u043A",
-                        h("select", { value: group, onChange: e => setGroup(e.currentTarget.value) },
-                            h("option", { value: "" }, "\u0412\u0441\u0435 \u0441\u043F\u0438\u0441\u043A\u0438"),
-                            groups.map(([key, label]) => h("option", { value: key }, label))))),
-                h(FriendsList, { key: `${target}:${tab}`, userId: target, self: self, tab: tab, filter: filter, group: group, onCount: (name, n) => setCounts(old => old[name] === n ? old : { ...old, [name]: n }) })),
-            h("aside", { class: "friends-sidebar" },
-                h("nav", { "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0434\u0440\u0443\u0437\u0435\u0439" },
-                    [["friends", "Мои друзья"], ["incoming", "Заявки в друзья"], ["outgoing", "Исходящие заявки"]].filter(([key]) => self || key === "friends").map(([key, label]) => h("button", { "aria-pressed": tab === key, onClick: () => { setTab(key); setFilter(""); setGroup(""); } }, label)),
-                    h("button", { onClick: () => document.querySelector('[aria-label="Поиск людей"]')?.focus() }, "\u041D\u0430\u0439\u0442\u0438 \u0434\u0440\u0443\u0437\u0435\u0439")),
-                self && h(FriendSuggestions, null))));
+                h("button", { class: "primary", disabled: busy, onClick: () => void act(u.id, true) }, "\u041F\u0440\u0438\u043D\u044F\u0442\u044C \u0437\u0430\u044F\u0432\u043A\u0443"),
+                h("button", { class: "link", disabled: busy, onClick: () => void act(u.id, false) }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C \u0437\u0430\u044F\u0432\u043A\u0443")))),
+        h("button", { class: "all-requests", onClick: open },
+            "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0432\u0441\u0435 \u0437\u0430\u044F\u0432\u043A\u0438 ",
+            h(Icon, { name: "chevron" })));
 }
 function FriendsList({ userId, self, tab, filter, group, onCount }) {
     const [items, setItems] = useState([]), [next, setNext] = useState(null), [loading, setLoading] = useState(true), [busy, setBusy] = useState(null), [error, setError] = useState(null);
@@ -108,8 +175,10 @@ function FriendsList({ userId, self, tab, filter, group, onCount }) {
     async function act(id, action) { if (busy !== null)
         return; if (action === "remove" && !confirm("Удалить этого человека из друзей?"))
         return; setBusy(id); setError(null); try {
-        if (action === "accept")
+        if (action === "accept") {
             await post(`/users/${id}/friend`);
+            celebrate("friends");
+        }
         else if (action === "reject")
             await post(`/users/${id}/friend/reject`);
         else
@@ -147,16 +216,20 @@ function FriendsList({ userId, self, tab, filter, group, onCount }) {
         h("div", { class: "friends-rows" }, visible.map(u => h("article", { class: "person-card", key: u.id },
             h("a", { href: `/u/${u.username}`, class: "person-identity" },
                 h("span", { class: "friend-avatar" },
-                    h(Avatar, { user: u, size: 72 }),
+                    h(Avatar, { user: u, size: 76 }),
                     online?.has(u.id) && h("span", { class: "friend-online", "aria-label": "\u041E\u043D\u043B\u0430\u0439\u043D" })),
                 h("span", null,
                     h("strong", null, fullName(u)),
-                    h("small", null,
+                    !/^id_[0-9a-f]{20,}$/i.test(u.username) && h("small", { title: "@" + u.username },
                         "@",
                         u.username))),
-            h("div", { class: "person-actions" }, isFriends ? h(Fragment, null,
-                h("a", { class: "ghost-link", href: `/im/u/${u.id}` }, "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435"),
-                h("button", { class: "ghost", onClick: () => startCall(u) }, "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C")) : tab === "incoming" ? h(Fragment, null,
+            h("div", { class: isFriends ? "person-actions direct-actions" : "person-actions" }, isFriends ? h(Fragment, null,
+                h("a", { class: "ghost-link friend-message", href: `/im/u/${u.id}`, title: "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", "aria-label": `Написать сообщение · ${fullName(u)}` },
+                    h(Icon, { name: "message" }),
+                    h("span", null, "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435")),
+                h("button", { class: "ghost friend-call", title: "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C", "aria-label": `Позвонить · ${fullName(u)}`, onClick: () => startCall(u) },
+                    h(Icon, { name: "phone" }),
+                    h("span", null, "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C"))) : tab === "incoming" ? h(Fragment, null,
                 h("button", { class: "primary", disabled: busy !== null, onClick: () => void act(u.id, "accept") }, "\u041F\u0440\u0438\u043D\u044F\u0442\u044C"),
                 h("button", { class: "ghost", disabled: busy !== null, onClick: () => void act(u.id, "reject") }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C")) : h("button", { class: "ghost", disabled: busy !== null, onClick: () => void act(u.id, "cancel") }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u044F\u0432\u043A\u0443")),
             self && isFriends && h(FriendMenu, { user: u, categories: categories.find(x => x.id === u.id)?.categories || [], busy: busy !== null, remove: () => void act(u.id, "remove"), setCategory: (key, v) => void category(u.id, key, v) })))),
@@ -183,6 +256,7 @@ function FriendMenu({ user, categories, busy, remove, setCategory }) {
                     label)))));
 }
 function FriendSuggestions() {
+    const [expanded, expand] = useState(false);
     const [items, setItems] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
     useEffect(() => { let active = true; get("/friends/suggestions").then(r => { if (active)
         setItems(r.items); }, e => { if (active)
@@ -191,16 +265,18 @@ function FriendSuggestions() {
         h("h2", null, "\u0412\u043E\u0437\u043C\u043E\u0436\u043D\u044B\u0435 \u0434\u0440\u0443\u0437\u044C\u044F"),
         h(ErrorLine, { error: error }),
         error && h("button", { class: "ghost", onClick: () => { setError(null); setRevision(v => v + 1); } }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C"),
-        items === null && !error ? h(Loading, null) : items?.length === 0 ? h("p", { class: "muted" }, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439 \u043F\u043E \u043E\u0431\u0449\u0438\u043C \u0437\u043D\u0430\u043A\u043E\u043C\u0441\u0442\u0432\u0430\u043C. \u041D\u0430\u0439\u0434\u0438\u0442\u0435 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0430 \u043F\u043E \u0438\u043C\u0435\u043D\u0438.") : items?.slice(0, 5).map(u => h("article", { key: u.id },
+        items === null && !error ? h(Loading, null) : items?.length === 0 ? h("p", { class: "muted" }, "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439 \u043F\u043E \u043E\u0431\u0449\u0438\u043C \u0437\u043D\u0430\u043A\u043E\u043C\u0441\u0442\u0432\u0430\u043C. \u041D\u0430\u0439\u0434\u0438\u0442\u0435 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0430 \u043F\u043E \u0438\u043C\u0435\u043D\u0438.") : items?.slice(0, expanded ? items.length : 5).map(u => h("article", { key: u.id },
             h("a", { class: "person-identity", href: `/u/${u.username}` },
                 h(Avatar, { user: u, size: 44 }),
-                h("strong", null, fullName(u))),
-            h("small", null,
-                "\u041E\u0431\u0449\u0438\u0445 \u0434\u0440\u0443\u0437\u0435\u0439: ",
-                u.mutual_count),
-            h("button", { class: "ghost", disabled: busy, onClick: async () => { if (busy)
+                h("span", null,
+                    h("strong", null, fullName(u)),
+                    h("small", null,
+                        "\u041E\u0431\u0449\u0438\u0445 \u0434\u0440\u0443\u0437\u0435\u0439: ",
+                        u.mutual_count))),
+            h("button", { class: "add-person", title: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u0434\u0440\u0443\u0437\u044C\u044F", "aria-label": `Добавить в друзья · ${fullName(u)}`, disabled: busy, onClick: async () => { if (busy)
                     return; setBusy(true); setError(null); try {
                     await post(`/users/${u.id}/friend`);
+                    celebrate("friends");
                     setItems(old => old?.filter(x => x.id !== u.id) || []);
                 }
                 catch (e) {
@@ -208,5 +284,7 @@ function FriendSuggestions() {
                 }
                 finally {
                     setBusy(false);
-                } } }, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C"))));
+                } } },
+                h(Icon, { name: "plus" })))),
+        items && items.length > 5 && h("button", { class: "ghost all-suggestions", onClick: () => expand(!expanded) }, expanded ? "Свернуть" : "Показать всех"));
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -80,5 +81,49 @@ func TestMobileLoginProofReplayRevocation(t *testing.T) {
 	}
 	if w := exchange(code, verifier); w.Code != 401 {
 		t.Fatal("expired code accepted")
+	}
+	var logins int
+	if err := s.store.Pool().QueryRow(ctx, `SELECT count(*) FROM security_events WHERE user_id=$1 AND type IN ('login_mobile','login_oidc')`, user.ID).Scan(&logins); err != nil || logins != 1 {
+		t.Fatal("mobile success must be counted once", logins, err)
+	}
+}
+
+func TestActivityBrowserLoginRecordedOnce(t *testing.T) {
+	_, s, _ := setupFull(t, 100)
+	ctx := t.Context()
+	user, err := s.store.OIDCUser(ctx, "mango", "https://id.example", "login-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "https://app.test/callback", nil)
+	r = r.WithContext(context.WithValue(r.Context(), identityContextKey{}, identitySession{"mango", "https://id.example", "login-check", "web-sid"}))
+	w := httptest.NewRecorder()
+	s.startSession(w, r, user, http.StatusSeeOther)
+	if w.Code != 200 {
+		t.Fatal("web login", w.Code)
+	}
+	refresh := httptest.NewRequest("POST", "https://app.test/api/v1/auth/refresh", nil)
+	// The login also clears the old path-scoped cookie. Apply the browser's
+	// cookie rules so the deletion marker is not treated as a credential.
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar.SetCookies(r.URL, w.Result().Cookies())
+	for _, c := range jar.Cookies(refresh.URL) {
+		refresh.AddCookie(c)
+	}
+	rotated := httptest.NewRecorder()
+	s.handleRefresh(rotated, refresh)
+	if rotated.Code != 200 {
+		t.Fatal("web refresh", rotated.Code)
+	}
+	events, err := s.store.SecurityEvents(ctx, user.ID, 1<<63-1, 20)
+	if err != nil || len(events) != 1 || events[0].Type != "login_oidc" {
+		t.Fatal("unexpected sign-in count", len(events), err)
+	}
+	card, err := s.store.AdminUserCard(ctx, user.ID)
+	if err != nil || card.LastLoginAt == nil || !card.LastLoginAt.Equal(events[0].CreatedAt) {
+		t.Fatal("missing login time", err)
 	}
 }

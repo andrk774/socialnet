@@ -1,4 +1,7 @@
-import { AdminSearchHistory } from "./searchhistory.js";
+import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
+import { AudiencePanel, UserAudience } from "./audience.js";
+import { StaffActivity } from "./staffactivity.js";
+import { SearchStatistics } from "./searchhistory.js";
 import { translate as t } from "./i18n.js";
 import { LocalizationPanel } from "./localization.js";
 import { StaffAccessPanel, PrivateReviewPanel } from "./staff.js";
@@ -9,6 +12,8 @@ import { ReportChat } from "./reportchat.js";
 import { LiveAdmin } from "./liveadmin.js";
 import { TicketsPage } from "./tickets.js";
 import { MapsAdmin } from "./mapsadmin.js";
+import { FinanceTab } from "./finance.js";
+import { YooKassaTab } from "./yookassa.js";
 import { MonetizationTab } from "./monetization.js";
 // Админка: сводка, пользователи, жалобы, тревоги, журнал аудита.
 // Модератор видит только жалобы. Паролей здесь нет и быть не может:
@@ -29,26 +34,41 @@ import { SystemTab } from "./system.js";
 import { ErrorTrackerPage } from "./errortracker.js";
 import { ViewCountsAdmin } from "./viewcounts.js";
 const tabs = [
-    ["stats", "Сводка", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["users", "Пользователи", "users.read"],
+    ["stats", "Сводка", "analytics.read"], ["audience", "Аудитория", "analytics.read"], ["view-counts", "Просмотры", "system.manage"], ["recommendations", "Рекомендации", "system.read"], ["users", "Пользователи", "users.read"],
     ["reports", "Жалобы", "reports.read"], ["notices", "Предупреждения", "notices.manage"],
     ["tickets", "Поддержка и ошибки", "support.read"], ["localization", "Переводы", "localization.edit|localization.publish"], ["verification", "Верификация", "verification.manage"],
     ["roles", "Полномочия", "access.manage"], ["private", "Служебный просмотр", "private.messages.read|private.photos.read"],
     ["ads", "Реклама", "ads.read"], ["video-analytics", "Видеоаналитика", "analytics.read"],
     ["audio-analytics", "Аудиоаналитика", "analytics.read"], ["live", "Эфиры", "system.read"],
-    ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"],
+    ["maps", "Карты", "system.read"], ["monetization", "Монетизация", "finance.manage"], ["finance", "Финансы", "finance.manage"], ["yookassa", "ЮKassa", "finance.manage"],
     ["system", "Система", "system.read|system.manage"], ["android-releases", "Обновления APK", "releases.manage"], ["errors", "Ошибки приложения", "system.read"], ["security", "Журнал безопасности", "security.read"],
     ["alerts", "Тревоги", "security.read"], ["audit", "Журнал", "audit.read"],
 ];
 export function AdminPage() {
     const isAdmin = can("system.manage");
-    const available = tabs.filter(([, , permission]) => permission.split("|").some(can));
+    const available = tabs.filter(([key, , permission]) => (key !== "yookassa" || isAdmin) && permission.split("|").some(can));
     const requested = query("tab");
     const tab = available.find(([key]) => key === requested)?.[0] ?? available[0]?.[0];
     const user = query("user");
+    const [linkError, setLinkError] = useState("");
+    useEffect(() => {
+        if (tab !== "users" || user || !/^#mango=[0-9a-f]{64}$/.test(location.hash))
+            return;
+        const link = location.hash.slice(7);
+        history.replaceState(history.state, "", location.pathname + location.search);
+        let active = true;
+        post("/staff/activity/resolve", { link }).then(row => {
+            if (active && Number.isSafeInteger(row.id) && row.id > 0)
+                navigate("/admin?tab=users&user=" + row.id, true);
+        }).catch(() => { if (active)
+            setLinkError("Связанный аккаунт не найден или недостаточно полномочий SocialNet."); });
+        return () => { active = false; };
+    }, [tab, user]);
     if (!available.length)
         return h("section", null,
             h("h1", null, "\u041D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u0430"));
     return (h("section", { class: "admin" },
+        h("mango-projects", { current: "social" }),
         h("header", { class: "admin-heading" },
             h("div", null,
                 h("span", { class: "admin-eyebrow" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 socialnet"),
@@ -64,7 +84,11 @@ export function AdminPage() {
             tab === "live" && h(LiveAdmin, null),
             tab === "maps" && h(MapsAdmin, null),
             tab === "monetization" && h(MonetizationTab, null),
-            tab === "stats" && h(StatsTab, null),
+            tab === "finance" && h(FinanceTab, null),
+            tab === "yookassa" && h(YooKassaTab, null),
+            tab === "stats" && h(StatsTab, { key: me()?.id, user: me().id }),
+            tab === "recommendations" && h(RecommendationPanel, null),
+            tab === "audience" && h(AudiencePanel, null),
             tab === "view-counts" && h(ViewCountsAdmin, null),
             tab === "video-analytics" && h(MediaAnalytics, { key: "video", kind: "video" }),
             tab === "audio-analytics" && h(MediaAnalytics, { key: "audio", kind: "audio" }),
@@ -73,6 +97,7 @@ export function AdminPage() {
             tab === "errors" && h(ErrorTrackerPage, null),
             tab === "roles" && h(StaffAccessPanel, null),
             tab === "private" && h(PrivateReviewPanel, null),
+            tab === "users" && !user && linkError && h("p", { role: "alert" }, linkError),
             tab === "users" && (user ? h(UserCardView, { key: user, id: +user }) : h(UsersTab, null)),
             tab === "reports" && h(ReportsTab, null),
             tab === "notices" && h(NoticesTab, null),
@@ -80,32 +105,64 @@ export function AdminPage() {
             tab === "security" && h(StaffSecurityTab, { isAdmin: isAdmin }),
             tab === "audit" && h(AuditTab, null))));
 }
-function StatsTab() {
-    const s = useLoad(() => get("/admin/stats"), []);
-    if (s.error)
-        return h(ErrorLine, { error: s.error });
-    if (!s.data)
-        return h(Loading, null);
-    const d = s.data;
-    const tiles = [
-        ["Пользователей", d.users], ["Новых за сутки", d.users_new_24h], ["Новых за неделю", d.users_new_7d],
-        ["Заходили за сутки", d.active_24h], ["Заблокировано", d.banned],
-        ["Записей за сутки", d.posts_24h], ["Комментариев за сутки", d.comments_24h], ["Сообщений за сутки", d.messages_24h],
-        ["Открытых жалоб", d.open_reports, "/admin?tab=reports"], ["Тревог детектора", d.open_alerts, "/admin?tab=alerts"],
-        ["Новых сообщений об уязвимостях", d.new_vulnerability_reports], ["Отложенных записей", d.scheduled_posts_pending],
-        ["Документов", d.documents], ["Оплачено за 30 дней", (d.paid_kopecks_30d / 100).toLocaleString("ru", { style: "currency", currency: "RUB" })],
-    ];
-    return (h("ul", { class: "tiles" }, tiles.map(([label, value, href]) => (h("li", { key: label, class: href && Number(value) > 0 ? "tile attn" : "tile" },
-        h("span", { class: "tile-value" }, typeof value === "number" ? value.toLocaleString("ru") : value),
-        href ? h("a", { href: href }, label) : h("span", null, label))))));
-}
 const roleLabel = { user: "пользователь", moderator: "модератор", admin: "администратор" };
+const cityName = (name) => name || "Город не указан или скрыт";
 export function UsersTab() {
+    const [q, setQ] = useState("");
+    const [applied, setApplied] = useState({ q: "", filter: "all", cities: [] });
+    const [cityQuery, searchCity] = useState("");
+    const places = useLoad(() => get("/admin/user-cities"), []);
+    const cities = applied.cities;
+    function choose(name) {
+        setApplied({ ...applied, cities: cities.includes(name) ? cities.filter(v => v !== name) : [...cities, name] });
+    }
+    const choices = (places.data?.items || []).filter(x => cityName(x.name).toLocaleLowerCase().includes(cityQuery.trim().toLocaleLowerCase()));
+    return h("section", { class: "admin-user-panel", "aria-label": "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438" },
+        h("div", { class: "admin-section-heading" },
+            h("div", null,
+                h("h2", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438"),
+                h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0435\u0439 \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \u043D\u0430 \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A \u0434\u043B\u044F \u043B\u0438\u0447\u043D\u043E\u0433\u043E \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F."))),
+        h(SearchStatistics, null),
+        h("form", { class: "row admin-search", onSubmit: (e) => { e.preventDefault(); setApplied({ ...applied, q }); } },
+            h("label", { class: "sr-only", for: "admin-q" }, "\u041F\u043E\u0438\u0441\u043A"),
+            h("input", { id: "admin-q", type: "search", placeholder: "id, \u043F\u043E\u0447\u0442\u0430, \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u0438\u043C\u044F", value: q, maxLength: 100, onInput: (e) => setQ(e.target.value) }),
+            h("label", { class: "sr-only", for: "admin-filter" }, "\u0424\u0438\u043B\u044C\u0442\u0440"),
+            h("select", { id: "admin-filter", value: applied.filter, onChange: (e) => { setApplied({ ...applied, filter: e.target.value }); } },
+                h("option", { value: "all" }, "\u0412\u0441\u0435"),
+                h("option", { value: "banned" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435"),
+                h("option", { value: "staff" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u044B \u0438 \u0430\u0434\u043C\u0438\u043D\u044B"),
+                h("option", { value: "unverified" }, "\u041F\u043E\u0447\u0442\u0430 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430")),
+            h("button", { class: "primary" }, "\u041D\u0430\u0439\u0442\u0438")),
+        h("div", { class: "city-tools" },
+            h("details", { class: "admin-cities", onKeyDown: e => { if (e.key === "Escape") {
+                    e.currentTarget.open = false;
+                    e.currentTarget.querySelector("summary")?.focus();
+                } } },
+                h("summary", null,
+                    "\u0413\u043E\u0440\u043E\u0434\u0430 \u00B7 ",
+                    cities.length || "Все"),
+                h("div", { class: "city-menu" },
+                    h("input", { type: "search", "aria-label": "\u041D\u0430\u0439\u0442\u0438 \u0433\u043E\u0440\u043E\u0434", placeholder: "\u041D\u0430\u0439\u0442\u0438 \u0433\u043E\u0440\u043E\u0434", value: cityQuery, onInput: e => searchCity(e.currentTarget.value) }),
+                    h(ErrorLine, { error: places.error }),
+                    !places.data && !places.error ? h(Loading, null) : null,
+                    places.data && !choices.length ? h("p", { class: "muted" }, "\u0413\u043E\u0440\u043E\u0434\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B") : null,
+                    h("div", { class: "city-options" }, choices.map(({ name, total }) => h("label", { key: name },
+                        h("input", { type: "checkbox", checked: cities.includes(name), disabled: cities.length >= 24 && !cities.includes(name), onChange: () => choose(name) }),
+                        h("span", null, cityName(name)),
+                        h("small", null, total)))),
+                    h("small", { class: "muted" }, "\u0414\u043E 24 \u0433\u043E\u0440\u043E\u0434\u043E\u0432. \u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0439 \u0433\u043E\u0440\u043E\u0434 \u0438\u0437 \u043F\u0440\u043E\u0444\u0438\u043B\u044F."),
+                    h("button", { type: "button", class: "primary", onClick: e => { const d = e.currentTarget.closest("details"); d.open = false; d.querySelector("summary")?.focus(); } }, "\u0413\u043E\u0442\u043E\u0432\u043E"))),
+            cities.map(name => h("button", { type: "button", class: "ghost city-chip", key: name, onClick: () => choose(name), "aria-label": `Убрать город ${cityName(name)}` },
+                cityName(name),
+                " \u00D7")),
+            cities.length > 0 && h("button", { type: "button", class: "ghost", onClick: () => { setApplied({ ...applied, cities: [] }); searchCity(""); } }, "\u0412\u0441\u0435 \u0433\u043E\u0440\u043E\u0434\u0430")),
+        h(UserResults, { key: JSON.stringify(applied), applied: applied }));
+}
+function UserResults({ applied }) {
     const [editing, setEditing] = useState(null);
     const [notifying, setNotifying] = useState(null);
     const [selected, setSelected] = useState([]);
     const [selectAll, setSelectAll] = useState(false);
-    const [total, setTotal] = useState(null);
     const [bulk, setBulk] = useState(false);
     const batchStorage = `socialnet-admin-notification:${me()?.id}`;
     const [batch, setBatch] = useState(() => { try {
@@ -114,55 +171,59 @@ export function UsersTab() {
     catch {
         return "";
     } });
-    useEffect(() => { get("/admin/notification-recipients").then(r => setTotal(r.total), () => setTotal(null)); }, []);
+    const params = new URLSearchParams({ q: applied.q, filter: applied.filter });
+    for (const name of applied.cities)
+        params.append("city", name);
+    const limited = applied.cities.length > 0;
+    const count = useLoad(() => get("/admin/notification-recipients" + (limited ? "?" + params : "")), []);
+    const total = count.data?.total ?? null;
     function queued(id) { try {
         sessionStorage.setItem(batchStorage, id);
     }
     catch { /* Sending must still succeed when browser storage is unavailable. */ } setBatch(id); setBulk(false); setNotifying(null); }
-    const [q, setQ] = useState("");
-    const [applied, setApplied] = useState({ q: "", filter: "all" });
     const [extra, setExtra] = useState([]);
     const list = useLoad(() => {
         setExtra([]);
-        return get(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}`);
+        return get(`/admin/users?limit=50&${params}`);
     }, [applied.q, applied.filter]);
     const [cursor, setCursor] = useState(null);
     const next = cursor ?? list.data?.next_cursor ?? null;
+    const [moreBusy, setMoreBusy] = useState(false);
+    const [moreError, setMoreError] = useState(null);
     async function more() {
-        if (!next)
+        if (!next || moreBusy)
             return;
-        const r = await get(`/admin/users?limit=50&filter=${applied.filter}&q=${encodeURIComponent(applied.q)}&before=${next}`);
-        setExtra((xs) => [...xs, ...r.items]);
-        setCursor(r.next_cursor ?? 0);
+        setMoreBusy(true);
+        setMoreError(null);
+        try {
+            const r = await get(`/admin/users?limit=50&${params}&before=${next}`);
+            setExtra((xs) => [...xs, ...r.items]);
+            setCursor(r.next_cursor ?? 0);
+        }
+        catch (e) {
+            setMoreError(e);
+        }
+        finally {
+            setMoreBusy(false);
+        }
     }
     const all = [...(list.data?.items ?? []), ...extra];
-    return (h("section", { class: "admin-user-panel", "aria-label": "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F\u043C\u0438" },
-        h("div", { class: "admin-section-heading" },
-            h("div", null,
-                h("h2", null, "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438"),
-                h("p", { class: "muted" }, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F: \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442 \u0435\u043C\u0443 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u043E\u0442 SocialNet.")),
-            list.data && h("span", { class: "admin-result-count" },
-                "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E: ",
-                all.length,
-                next ? "+" : "")),
-        h("form", { class: "row admin-search", onSubmit: (e) => { e.preventDefault(); setCursor(null); setApplied({ ...applied, q }); } },
-            h("label", { class: "sr-only", for: "admin-q" }, "\u041F\u043E\u0438\u0441\u043A"),
-            h("input", { id: "admin-q", type: "search", placeholder: "id, \u043F\u043E\u0447\u0442\u0430, \u0438\u043C\u044F \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u0438\u043B\u0438 \u0438\u043C\u044F", value: q, maxLength: 100, onInput: (e) => setQ(e.target.value) }),
-            h("label", { class: "sr-only", for: "admin-filter" }, "\u0424\u0438\u043B\u044C\u0442\u0440"),
-            h("select", { id: "admin-filter", value: applied.filter, onChange: (e) => { setCursor(null); setApplied({ ...applied, filter: e.target.value }); } },
-                h("option", { value: "all" }, "\u0412\u0441\u0435"),
-                h("option", { value: "banned" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435"),
-                h("option", { value: "staff" }, "\u041C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u044B \u0438 \u0430\u0434\u043C\u0438\u043D\u044B"),
-                h("option", { value: "unverified" }, "\u041F\u043E\u0447\u0442\u0430 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430")),
-            h("button", { class: "primary" }, "\u041D\u0430\u0439\u0442\u0438")),
+    return (h(Fragment, null,
+        list.data && h("span", { class: "admin-result-count" },
+            "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E: ",
+            all.length,
+            next ? "+" : ""),
+        h(ErrorLine, { error: count.error || moreError }),
         h("div", { class: "admin-bulk-actions", "aria-label": "\u041F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F" },
             h("button", { class: "ghost", disabled: total === null || total === 0, onClick: () => { setSelectAll(true); setSelected([]); } },
-                "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0432\u0441\u0435\u0445 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0435\u0439",
+                limited ? "Выбрать по фильтрам" : "Выбрать всех пользователей",
                 total !== null ? ` (${total})` : ""),
             h("span", { role: "status" }, selectAll ? `Выбраны все доступные пользователи (${total})` : `Выбрано: ${selected.length}`),
             h("button", { class: "ghost", disabled: !selectAll && !selected.length, onClick: () => { setSelectAll(false); setSelected([]); } }, "\u0421\u043D\u044F\u0442\u044C \u0432\u044B\u0431\u043E\u0440"),
-            h("button", { class: "primary", disabled: !selectAll && !selected.length, onClick: () => setBulk(true) }, "\u0423\u0432\u0435\u0434\u043E\u043C\u0438\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0445")),
-        selectAll && h("p", { class: "muted" }, "\u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0441\u0430\u0439\u0442\u0430, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0434\u0440\u0443\u0433\u0438\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0438 \u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u0421\u043F\u0438\u0441\u043E\u043A \u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435."),
+            h("button", { class: "primary", disabled: !can("users.manage") || (!selectAll && !selected.length), onClick: () => setBulk(true) }, "\u0423\u0432\u0435\u0434\u043E\u043C\u0438\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0445")),
+        selectAll && h("p", { class: "muted" },
+            limited ? "Получатели из выбранных городов с учётом поиска и фильтра, включая другие страницы." : "Все пользователи сайта, включая другие страницы.",
+            " \u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0438 \u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u044B \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B. \u0421\u043F\u0438\u0441\u043E\u043A \u0444\u0438\u043A\u0441\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0435."),
         batch && h(AdminNotificationProgress, { key: batch, requestId: batch, onDismiss: () => { setBatch(""); try {
                 sessionStorage.removeItem(batchStorage);
             }
@@ -181,7 +242,7 @@ export function UsersTab() {
                         h("th", { scope: "col" }, "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435"))),
                 h("tbody", null, all.map((u) => (h("tr", { key: u.id },
                     h("td", null,
-                        h("input", { type: "checkbox", "aria-label": `Выбрать ${fullName(u)}`, disabled: u.is_bot || !!u.banned_at || selectAll, checked: !u.is_bot && !u.banned_at && (selectAll || selected.includes(u.id)), onChange: e => setSelected(ids => e.currentTarget.checked ? [...ids, u.id] : ids.filter(id => id !== u.id)) })),
+                        h("input", { type: "checkbox", "aria-label": `Выбрать ${fullName(u)}`, disabled: u.deleted || u.is_bot || !!u.banned_at || selectAll, checked: !u.deleted && !u.is_bot && !u.banned_at && (selectAll || selected.includes(u.id)), onChange: e => setSelected(ids => e.currentTarget.checked ? [...ids, u.id] : ids.filter(id => id !== u.id)) })),
                     h("td", null,
                         h("div", { class: "admin-person" },
                             h(Avatar, { user: u, size: 38 }),
@@ -192,6 +253,7 @@ export function UsersTab() {
                                     u.username,
                                     " \u00B7 #",
                                     u.id),
+                                u.public_city && h("small", { class: "muted admin-person-city" }, u.public_city),
                                 u.banned_at && h("span", { class: "pill bad" }, "\u0417\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D"),
                                 u.is_bot && h("span", { class: "pill" }, "\u0411\u043E\u0442")))),
                     h("td", null,
@@ -203,12 +265,12 @@ export function UsersTab() {
                         h(Time, { iso: u.created_at })),
                     h("td", null,
                         h("div", { class: "admin-user-actions" },
-                            h("button", { class: "icon-btn admin-notify-trigger", disabled: u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
+                            h("button", { class: "icon-btn admin-notify-trigger", disabled: !can("users.manage") || u.deleted || u.is_bot || !!u.banned_at, "aria-label": `Отправить уведомление: ${fullName(u)}`, title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435", onClick: () => { setNotifying(u); } },
                                 h(Icon, { name: "bell" })),
                             h("button", { class: "ghost", onClick: () => setEditing(u.id) }, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C")))))))))),
-        next ? h("button", { class: "ghost more", onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451") : null,
+        next ? h("button", { class: "ghost more", disabled: moreBusy, onClick: more }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451") : null,
         notifying && h(AdminNotificationDialog, { users: [notifying], selection: { user_ids: [notifying.id], all: false, total: 1 }, onClose: () => setNotifying(null), onSent: queued }),
-        bulk && h(AdminNotificationDialog, { users: all.filter(u => selected.includes(u.id)), selection: { user_ids: selectAll ? [] : selected, all: selectAll, total: selectAll ? total ?? 0 : selected.length }, onClose: () => setBulk(false), onSent: queued }),
+        bulk && h(AdminNotificationDialog, { users: all.filter(u => selected.includes(u.id)), selection: { user_ids: selectAll ? [] : selected, all: selectAll && !limited, scope: selectAll && limited ? applied : undefined, total: selectAll ? total ?? 0 : selected.length }, onClose: () => setBulk(false), onSent: queued }),
         editing !== null && h(UserEditDialog, { key: editing, id: editing, onClose: () => setEditing(null), onSaved: (id, role) => { list.set({ ...list.data, items: list.data.items.map(u => u.id === id ? { ...u, role } : u) }); setExtra(xs => xs.map(u => u.id === id ? { ...u, role } : u)); } })));
 }
 function UserEditDialog({ id, onClose, onSaved }) {
@@ -404,6 +466,7 @@ function AdminProfileEditor({ user: u, onSaved }) {
         note && h("p", { class: "note", role: "status" }, note));
 }
 const eventLabel = {
+    login_oidc: "Вход через Mango ID", login_mobile: "Вход через Mango ID с телефона",
     register: "Регистрация", login: "Вход", login_new_device: "Вход с нового устройства", login_failed: "Неудачный вход", qr_login_approved: "Подтвердил вход по QR-коду",
     "2fa_failed": "Неверный код 2FA", "2fa_enabled": "Включена 2FA", "2fa_disabled": "Отключена 2FA",
     backup_code_used: "Вход по резервному коду", backup_codes_regenerated: "Новые резервные коды",
@@ -412,6 +475,35 @@ const eventLabel = {
     refresh_token_reuse: "Повтор refresh-токена (возможна кража)", app_authorized: "Доступ приложению",
     app_revoked: "Доступ приложения отозван", app_created: "Создано приложение", app_secret_rotated: "Новый секрет приложения",
 };
+function UserTimeline({ user }) {
+    const [includePosts, setIncludePosts] = useState(false);
+    const wall = useLoad(() => includePosts
+        ? get(`/users/${user.id}/posts?limit=10`)
+        : Promise.resolve({ items: [], next_cursor: null }), [includePosts, user.id]);
+    const entries = [
+        { at: user.created_at, label: "Регистрация аккаунта" },
+        ...user.recent_security_events.filter(e => e.type !== "register")
+            .map(e => ({ at: e.created_at, label: eventLabel[e.type] ?? e.type })),
+    ];
+    if (user.banned_at)
+        entries.push({ at: user.banned_at, label: "Блокировка аккаунта" });
+    if (includePosts)
+        for (const post of wall.data?.items ?? []) {
+            const kind = post.author.id === user.id ? "Публикация" : "Соавторство";
+            entries.push({ at: post.created_at, label: kind + " № " + post.id, href: "/p/" + post.id });
+        }
+    entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return h("details", { class: "admin-timeline" },
+        h("summary", null, "\u0425\u0440\u043E\u043D\u043E\u043B\u043E\u0433\u0438\u044F \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439"),
+        h("p", { class: "muted" }, "\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u044F, \u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u043A\u0430 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u044F \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438."),
+        h("label", { class: "row" },
+            h("input", { type: "checkbox", checked: includePosts, onChange: e => setIncludePosts(e.currentTarget.checked) }),
+            "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 10 \u0437\u0430\u043F\u0438\u0441\u0435\u0439, \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0445 \u043C\u043D\u0435 \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435"),
+        includePosts && wall.error != null && h("p", { class: "muted" }, "\u0417\u0430\u043F\u0438\u0441\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B."),
+        h("ol", null, entries.map((item, i) => h("li", { key: i },
+            h("time", { dateTime: item.at }, new Date(item.at).toLocaleString("ru")),
+            item.href ? h("a", { href: item.href }, item.label) : h("span", null, item.label)))));
+}
 function UserCardView({ id }) {
     const card = useLoad(() => get(`/admin/users/${id}`), [id]);
     const [error, setError] = useState(null);
@@ -507,7 +599,9 @@ function UserCardView({ id }) {
                     u.balance,
                     " \u043C\u043E\u043D\u0435\u0442",
                     u.debt > 0 && `, долг ${u.debt}`))),
-        h(AdminSearchHistory, { key: id, id: id }),
+        h(UserTimeline, { key: u.id, user: u }),
+        !u.is_bot && !u.deleted && h(StaffActivity, { key: u.id, id: u.id }),
+        can("analytics.read") && !u.is_bot && h(UserAudience, { key: id, id: id }),
         h(AdminSubscription, { subscription: u.subscription }),
         can("finance.manage") && h(BalanceAdjustment, { id: id, balance: u.balance, debt: u.debt, onSaved: () => card.reload() }),
         can("users.manage") && h(AdminProfileEditor, { key: id, user: u, onSaved: () => card.reload() }),
@@ -525,7 +619,7 @@ function UserCardView({ id }) {
         h(ErrorLine, { error: error }),
         h("div", { class: "row" },
             h("h3", null, "\u0416\u0443\u0440\u043D\u0430\u043B \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u0438"),
-            h("button", { class: "ghost", disabled: !u.recent_security_events.length, onClick: () => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.") }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B")),
+            h("button", { class: "ghost", disabled: !can("security.manage") || !u.recent_security_events.length, onClick: () => confirm("Очистить журнал безопасности этого пользователя? События будут скрыты из списка и сохранены для проверок безопасности.") && run(() => post(`/admin/users/${u.id}/security-events/clear`), "Журнал безопасности очищен.") }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0436\u0443\u0440\u043D\u0430\u043B")),
         u.recent_security_events.length === 0 ? h(Empty, null, "\u0421\u043E\u0431\u044B\u0442\u0438\u0439 \u043D\u0435\u0442.") : (h("ul", { class: "plain-list" }, u.recent_security_events.map((e) => (h("li", { key: e.id },
             h("span", null,
                 eventLabel[e.type] ?? e.type,
@@ -581,10 +675,25 @@ function ReportCard({ r }) {
                 "@",
                 t.author))));
 }
+// Local hints only. Never send report text to an external provider.
+function reportHint(reason) {
+    const groups = [
+        [/угро[жз]|шантаж|травл|оскорб|harass|threat/iu, "Возможна травля. Проверьте контекст и срочность обращения."],
+        [/мошенн|обман|фишинг|fraud|scam/iu, "Возможно мошенничество. Проверьте содержание публикации и связанные жалобы."],
+        [/спам|рассыл|реклам|spam/iu, "Возможен спам. Сверьте с другими публикациями автора."],
+        [/личн.{0,6}данн|персональн|приватн|privacy/iu, "Вопрос приватности. Проверьте, какие сведения видны другим людям."]
+    ];
+    return groups.find(([match]) => match.test(reason))?.[1] ?? "Тема не определена. Проверьте материал вручную.";
+}
 function ReportsTab() {
+    const [urgentOnly, setUrgentOnly] = useState(false);
     const [status, setStatus] = useState("open");
     const list = useLoad(() => get(`/mod/reports?status=${status}&limit=50`), [status]);
     const [error, setError] = useState(null);
+    const rows = list.data?.items ?? [];
+    const urgent = rows.filter(r => r.review?.urgent);
+    const assisted = status === "open" && rows.some(r => r.review);
+    const visible = assisted && urgentOnly ? urgent : rows;
     const resolve = (r, action) => {
         const note = action === "dismiss" ? "" : prompt(action === "ban" ? "Причина блокировки" : "Комментарий (необязательно)") ?? null;
         if (note === null || (action === "ban" && !note))
@@ -599,16 +708,36 @@ function ReportsTab() {
                 h("option", { value: "open" }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0435"),
                 h("option", { value: "resolved" }, "\u0420\u0435\u0448\u0451\u043D\u043D\u044B\u0435"),
                 h("option", { value: "dismissed" }, "\u041E\u0442\u043A\u043B\u043E\u043D\u0451\u043D\u043D\u044B\u0435"))),
+        assisted && h("section", { class: "card" },
+            h("strong", null, "Mango Moderator"),
+            h("p", null,
+                "\u0422\u0440\u0435\u0431\u0443\u044E\u0442 \u0432\u043D\u0438\u043C\u0430\u043D\u0438\u044F \u043D\u0430 \u044D\u0442\u043E\u0439 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \u00B7 ",
+                urgent.length,
+                " \u0438\u0437 ",
+                rows.length,
+                ". \u041F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043D \u043F\u043E \u043F\u0440\u0430\u0432\u0438\u043B\u0430\u043C. \u0420\u0435\u0448\u0435\u043D\u0438\u0435 \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u0435\u0442 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440."),
+            h("label", null,
+                h("input", { type: "checkbox", checked: urgentOnly, onChange: () => setUrgentOnly(v => !v) }),
+                " \u0422\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u043D\u044B\u0435")),
         h(ErrorLine, { error: error ?? list.error }),
-        !list.data ? h(Loading, null) : list.data.items.length === 0 ? h(Empty, null, "\u0416\u0430\u043B\u043E\u0431 \u043D\u0435\u0442.") : (h("ul", { class: "plain-list reports" }, list.data.items.map((r) => (h("li", { key: r.id, "data-type": r.target_type },
+        !list.data ? h(Loading, null) : visible.length === 0 ? h(Empty, null, assisted && urgentOnly ? "Приоритетных жалоб на этой странице нет." : "Жалоб нет.") : (h("ul", { class: "plain-list reports" }, visible.map((r) => (h("li", { key: r.id, "data-type": r.target_type },
             h("span", null,
                 h(ReportCard, { r: r }),
+                r.automatic && h("p", null,
+                    h("strong", null, "\u0410\u0432\u0442\u043E\u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430"),
+                    " \u00B7 \u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u043C \u0434\u043E \u0440\u0435\u0448\u0435\u043D\u0438\u044F \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442 \u043F\u0435\u0440\u0435\u0434 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435\u043C."),
                 r.submitted_excerpt && h("div", { class: "card" },
                     h("strong", null, t("report.unverified")),
                     h("blockquote", { class: "staff-message-text" }, r.submitted_excerpt)),
                 "\u00AB",
                 r.reason,
                 "\u00BB",
+                h("br", null),
+                r.review ? h("p", null,
+                    r.review.urgent && h("strong", null, "\u0412 \u043F\u0435\u0440\u0432\u0443\u044E \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u00B7 "),
+                    r.review.advice) : h("small", { class: "muted" },
+                    "\u041F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0430 \u043F\u043E \u0442\u0435\u043A\u0441\u0442\u0443 \u0436\u0430\u043B\u043E\u0431\u044B \u00B7 ",
+                    reportHint(r.reason)),
                 h("br", null),
                 h("span", { class: "muted" },
                     "\u043E\u0442 ",

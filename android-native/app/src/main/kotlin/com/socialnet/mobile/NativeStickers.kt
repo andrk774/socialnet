@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -37,25 +42,60 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
  private fun run(block:suspend ()->Unit){if(busy)return;busy=true;error="";notice="";task=scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{busy=false}}}
  private suspend fun list(){val rows=api.request("/stickers").optJSONArray("items");items=if(rows==null)emptyList()else(0 until rows.length()).map{NativeSticker.from(rows.getJSONObject(it))}}
  fun load()=run{list();aiEnabled=try{api.request("/ai/status").optBoolean("images")}catch(e:CancellationException){throw e}catch(_:Exception){null}}
+ fun stamp(icon:String)=run{
+  val bytes=withContext(Dispatchers.Default){stampPng(icon)}
+  result=NativeSticker.from(api.upload("/media","stamp.png","image/png",bytes,purpose="sticker"))
+  title=stampLabels.getValue(icon)
+ }
  fun generate()=run{check(aiEnabled==true){"Генерация изображений недоступна"};val text=prompt.trim();require(text.length in 3..1000);result=NativeSticker.from(api.request("/ai/generate",JSONObject().put("kind","image").put("prompt",text)));if(title.isBlank())title="Стикер с ИИ"}
  fun upload(context:android.content.Context,uri:Uri)=run{
   val mime=context.contentResolver.getType(uri).orEmpty();require(mime in listOf("image/png","image/jpeg","image/gif")){"Выберите PNG, JPEG или GIF"}
   val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{input->val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192);while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=10*1024*1024){"Картинка должна быть не больше 10 МБ"};out.write(buffer,0,n)};out.toByteArray()}?:error("Не удалось прочитать картинку")}
-  result=NativeSticker.from(api.upload("/media","sticker."+when(mime){"image/png"->"png";"image/gif"->"gif";else->"jpg"},mime,bytes));if(title.isBlank())title="Мой стикер"
+  result=NativeSticker.from(api.upload("/media","sticker."+when(mime){"image/png"->"png";"image/gif"->"gif";else->"jpg"},mime,bytes,purpose="sticker"));if(title.isBlank())title="Мой стикер"
  }
  fun save()=run{val photo=result?:return@run;val name=title.trim();require(name.length in 1..64);api.request("/stickers",JSONObject().put("id",photo.id).put("title",name));result=null;title="";list();notice="Стикер добавлен. Выберите его и нажмите «Отправить» в чате."}
  fun clear(){task?.cancel();items=emptyList();result=null;prompt="";title="";error="";notice="";aiEnabled=null}
 }
 
-@Composable fun NativeStickers(state:NativeStickerState,api:SocialnetApi,onSelect:(NativeSticker)->Unit,onClose:()->Unit){
+@Composable fun NativeStickers(state:NativeStickerState,api:SocialnetApi,onSelect:(NativeSticker)->Unit,onClose:()->Unit,onEmoji:((String)->Boolean)?=null){
+ var group by remember{mutableStateOf(emojiSections.keys.first())}
+ var emojiTab by remember{mutableStateOf(false)}
+ var tooLong by remember{mutableStateOf(false)}
  val context=LocalContext.current
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){it?.let{uri->state.upload(context,uri)}}
  LaunchedEffect(state){state.load()}
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
   Surface(Modifier.fillMaxSize()) { Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp)){
-   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Мои стикеры",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall);IconButton(onClick=onClose){Icon(Icons.Default.Close,"Закрыть стикеры")}}
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(emojiTab)"Эмодзи" else "Мои стикеры",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall);IconButton(onClick=onClose){Icon(Icons.Default.Close,"Закрыть стикеры")}}
+   if(onEmoji!=null){
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     FilterChip(selected=!emojiTab,onClick={emojiTab=false},label={Text("Стикеры")})
+     FilterChip(selected=emojiTab,onClick={emojiTab=true},label={Text("Эмодзи")})
+    }
+    if(emojiTab){
+     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      for(name in emojiSections.keys)FilterChip(selected=group==name,onClick={group=name},label={Text(name)})
+     }
+     if(tooLong)Text("В сообщении уже 4000 символов",color=MaterialTheme.colorScheme.error)
+     key(group){LazyVerticalGrid(columns=GridCells.Adaptive(50.dp),modifier=Modifier.weight(1f)){
+      items(emojiSections.getValue(group).split(" ")){icon->
+       TextButton(onClick={if(onEmoji(icon))onClose() else tooLong=true},contentPadding=PaddingValues(0.dp),
+        modifier=Modifier.height(52.dp)){Text(icon,style=MaterialTheme.typography.headlineSmall)}
+      }
+     }}
+    }
+   }
+   if(!emojiTab){
    if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(vertical=12.dp)){
+    item{
+     Text("Готовые стикеры",style=MaterialTheme.typography.titleMedium)
+     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      for((icon,label) in stampLabels)OutlinedButton(onClick={state.stamp(icon)},enabled=!state.busy){
+       Text("$icon $label")
+      }
+     }
+    }
     if(state.error.isNotBlank())item{Text(state.error,color=MaterialTheme.colorScheme.error)}
     if(state.notice.isNotBlank())item{Text(state.notice,color=MaterialTheme.colorScheme.primary)}
     if(state.items.isEmpty()&&!state.busy)item{Text("Пока нет стикеров. Добавьте картинку или создайте с ИИ.")}
@@ -72,4 +112,5 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
    }
   }}
  }
+}
 }

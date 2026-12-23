@@ -1,3 +1,7 @@
+import { activeAnimations } from "./api.js";
+import { Loader } from "./loaders.js";
+import { useMe } from "./session.js";
+import { MangoStatus, screenFor, VideoFailure } from "./mango-ui.js";
 import { tr, translate, useLocale } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useState } from "../vendor/preact/hooks.js";
@@ -84,7 +88,7 @@ export function errorText(e) {
     return tr("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
 }
 const messages = {
-    invalid_credentials: "Неверная почта или пароль.",
+    invalid_credentials: "Проверьте почту или логин и пароль.",
     rate_limited: "Слишком много попыток. Подождите минуту.",
     email_taken: "Эта почта уже зарегистрирована.",
     username_taken: "Это имя пользователя уже занято.",
@@ -96,9 +100,67 @@ const messages = {
     wallet_debt: "Сначала нужно погасить долг за возвращённую покупку.",
     already_claimed: "Бонус уже получен сегодня. Возвращайтесь завтра.",
 };
-export function ErrorLine({ error }) {
+export function ErrorNotice({ message, title, close }) {
+    return h("div", { class: "error sn-error-card", role: "alert" },
+        h("span", { class: "sn-error-symbol", "aria-hidden": "true" },
+            h("svg", { width: "21", height: "21", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" },
+                h("circle", { cx: "12", cy: "12", r: "9" }),
+                h("path", { d: "M12 7.5v5M12 16v.1" }))),
+        h("div", { class: "sn-error-body" },
+            title && h("strong", null, title),
+            h("span", null, message)),
+        close && h("button", { type: "button", "aria-label": tr("Скрыть ошибку"), onClick: close },
+            h("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" },
+                h("path", { d: "m6 6 12 12M6 18 18 6" }))));
+}
+let nextError = 0;
+const actionErrorEvent = "sn-action-error";
+// Native dialogs use the browser's top layer. Keep errors inside them.
+export function showActionError(error, fallback, title = "") {
+    const detail = { id: ++nextError, title: tr(title), message: errorText(error) };
+    if (document.querySelector("dialog[open]") ||
+        window.dispatchEvent(new CustomEvent(actionErrorEvent, { detail, cancelable: true })))
+        fallback(error);
+}
+function PopupError({ item, remove }) {
+    const [hover, setHover] = useState(false);
+    const [focus, setFocus] = useState(false);
+    useEffect(() => {
+        if (hover || focus)
+            return;
+        const timer = setTimeout(() => remove(item.id), Math.max(8000, item.message.length * 70));
+        return () => clearTimeout(timer);
+    }, [item, hover, focus]);
+    return h("div", { class: "sn-error-popup", onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onFocusIn: () => setFocus(true), onFocusOut: () => setFocus(false), onKeyDown: e => { if (e.key === "Escape") {
+            e.stopPropagation();
+            remove(item.id);
+        } } },
+        h(ErrorNotice, { ...item, close: () => remove(item.id) }));
+}
+export function ErrorToasts() {
+    const [items, setItems] = useState([]);
+    useEffect(() => {
+        function add(e) {
+            e.preventDefault();
+            const next = e.detail;
+            setItems(old => [next, ...old.filter(x => x.message !== next.message || x.title !== next.title)].slice(0, 3));
+        }
+        window.addEventListener(actionErrorEvent, add);
+        return () => window.removeEventListener(actionErrorEvent, add);
+    }, []);
+    const remove = (id) => setItems(old => old.filter(x => x.id !== id));
+    return items.length ? h("div", { class: "sn-error-stack" }, items.map(item => h(PopupError, { key: item.id, item: item, remove: remove }))) : null;
+}
+export function ErrorLine({ error, page, retry }) {
     useLocale();
-    return error ? h("p", { class: "error", role: "alert" }, errorText(error)) : null;
+    if (error instanceof VideoFailure)
+        return h(MangoStatus, { kind: "video", compact: true, retry: error.retry, detail: error.message });
+    if (error && page) {
+        const kind = screenFor(error instanceof ApiError ? error.status : 0, navigator.onLine, page === "page" ? undefined : page);
+        if (kind !== null)
+            return h(MangoStatus, { kind: kind, retry: retry });
+    }
+    return error ? h(ErrorNotice, { message: errorText(error) }) : null;
 }
 // useLoad: загрузка данных с повтором по reload().
 export function useLoad(fn, deps) {
@@ -117,7 +179,10 @@ export function Empty({ children }) {
     return h("p", { class: "empty" }, children);
 }
 export function Loading() {
-    return h("p", { class: "loading", "aria-live": "polite" }, tr("Загрузка…"));
+    const style = activeAnimations(useMe()).page_loader;
+    return h("p", { class: "loading sn-page-loading" + (style === "off" ? "" : " mu-skeleton"), role: "status", "aria-live": "polite" },
+        h(Loader, { style: style }),
+        tr("Загрузка…"));
 }
 export const duration = (s) => {
     const seconds = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0;

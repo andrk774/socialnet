@@ -1,0 +1,23 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="messages" android:icon="@drawable/quick_messages"
+        android:shortcutShortLabel="@string/quick_messages">
+        <intent android:action="com.socialnet.mobile.OPEN_DESTINATION"
+            android:targetPackage="com.socialnet.mobile" android:targetClass="com.socialnet.mobile.MainActivity">
+            <extra android:name="destination" android:value="Чаты"/>
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="friends" android:icon="@drawable/quick_friends"
+        android:shortcutShortLabel="@string/quick_friends">
+        <intent android:action="com.socialnet.mobile.OPEN_DESTINATION"
+            android:targetPackage="com.socialnet.mobile" android:targetClass="com.socialnet.mobile.MainActivity">
+            <extra android:name="destination" android:value="Друзья"/>
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="updates" android:icon="@drawable/quick_updates"
+        android:shortcutShortLabel="@string/quick_updates">
+        <intent android:action="com.socialnet.mobile.OPEN_DESTINATION"
+            android:targetPackage="com.socialnet.mobile" android:targetClass="com.socialnet.mobile.MainActivity">
+            <extra android:name="destination" android:value="Уведомления"/>
+        </intent>
+    </shortcut>
+</shortcuts>

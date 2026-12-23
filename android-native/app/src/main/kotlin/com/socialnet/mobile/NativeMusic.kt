@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,9 +28,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -42,37 +47,89 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 internal fun time(ms:Int)="${ms/60000}:${(ms/1000%60).toString().padStart(2,'0')}"
-@Composable internal fun Cover(api:SocialnetApi,t:JSONObject?,modifier:Modifier,fit:Boolean=false,original:Boolean=false,emitColor:Boolean=true,onColor:(Color)->Unit={}){
- var refreshed by remember(t){mutableStateOf(t)}
- // Refresh metadata for old restored queues; offline playback keeps its cached cover.
- LaunchedEffect(t?.optString("id"),fit){if(fit)t?.optString("id")?.takeIf{it.isNotBlank()}?.let{id->try{refreshed=api.request("/tracks/$id")}catch(e:CancellationException){throw e}catch(_:Exception){}}}
- val url=musicCoverURL(refreshed,if(original)ArtworkVariant.ORIGINAL else if(fit)ArtworkVariant.LARGE else ArtworkVariant.THUMB)
- var targetPixels by remember{mutableIntStateOf(if(fit)1080 else 160)}
- var bitmap by remember(url){mutableStateOf<android.graphics.Bitmap?>(null)}
- var shade by remember(url){mutableStateOf(Color(0xFF354B43))}
- val notifyColor by rememberUpdatedState(onColor)
- LaunchedEffect(shade,emitColor){if(emitColor)notifyColor(shade)}
- LaunchedEffect(url,targetPixels){if(url.isNotBlank())try{val bytes=api.download(api.mediaPath(url));bitmap=withContext(Dispatchers.Default){val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds);val options=BitmapFactory.Options().apply{inSampleSize=artworkSampleSize(bounds.outWidth,bounds.outHeight,targetPixels)};BitmapFactory.decodeByteArray(bytes,0,bytes.size,options)}
- bitmap?.let{b->shade=withContext(Dispatchers.Default){var r=0L;var g=0L;var blue=0L;var count=0;for(y in 0 until b.height step maxOf(1,b.height/24))for(x in 0 until b.width step maxOf(1,b.width/24)){val c=b.getPixel(x,y);val red=android.graphics.Color.red(c);val green=android.graphics.Color.green(c);val bl=android.graphics.Color.blue(c);val weight=1+(maxOf(red,green,bl)-minOf(red,green,bl))/24;r+=red*weight;g+=green*weight;blue+=bl*weight;count+=weight};Color(android.graphics.Color.rgb((r/count*0.65).toInt(),(g/count*0.65).toInt(),(blue/count*0.65).toInt()))}}}catch(e:CancellationException){throw e}catch(_:Exception){}}
- Box(modifier.onSizeChanged{targetPixels=maxOf(it.width,it.height).coerceIn(64,2048)}.clip(RoundedCornerShape(if(fit)24.dp else 12.dp)).background(Brush.linearGradient(listOf(Color(0xFF345B64),Color(0xFF19172C)))),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap!!.asImageBitmap(),if(fit)"Обложка: ${t?.optString("title").orEmpty()}"else null,Modifier.fillMaxSize(),contentScale=if(fit)ContentScale.Fit else ContentScale.Crop)else Icon(Icons.Default.MusicNote,null,Modifier.size(48.dp),tint=Color.White)}
-}
 private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
-@Composable fun MusicMini(api:SocialnetApi,s:MusicSession,onOpen:()->Unit){s.current?.let{t->
- Surface(color=MaterialTheme.colorScheme.surfaceContainer,contentColor=VkBlue){Column{
- HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
- Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
- IconButton(onClick={s.toggle()},enabled=!s.loading){if(s.loading)CircularProgressIndicator(Modifier.size(22.dp),color=VkBlue,strokeWidth=2.dp)else Icon(if(s.playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Пуск / пауза",Modifier.size(22.dp))}
- Column(Modifier.weight(1f).clickable(onClick=onOpen).padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally){
- Text(t.optString("title"),color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
- Text(t.optString("artist").trim('\uFEFF'),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+@Composable internal fun MiniPlayerAction(
+ mini:Boolean,playing:Boolean,loading:Boolean,onNext:()->Unit,onClose:()->Unit
+){
+ if(mini && !playing && !loading){
+  IconButton(onClick=onClose){Icon(Icons.Default.Close,"Закрыть плеер",Modifier.size(26.dp))}
+ }else{
+  IconButton(onClick=onNext,enabled=!loading){Icon(Icons.Default.SkipNext,stringResource(R.string.player_next),Modifier.size(28.dp))}
  }
- IconButton(onClick={s.toggleSaved()},enabled=!s.saving){Icon(if(s.saved)Icons.Default.Check else Icons.Default.Add,if(s.saved)"Убрать из моей музыки"else "Добавить в мою музыку")}
- IconButton(onClick={if(s.playing)s.next()else s.close()},enabled=!s.loading){Icon(if(s.playing)Icons.Default.SkipNext else Icons.Default.Close,if(s.playing)"Следующий трек"else "Закрыть плеер",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
- }
- }}
-}}
+}
+
+@Composable fun MusicMini(api: SocialnetApi, s: MusicSession, onOpen: () -> Unit) {
+    val track = s.current ?: return
+    if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.MINI)
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surface) {
+        Column {
+            TrackConcertBanner(api, track)
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                color = lerp(colors.surface, colors.primary, .08f),
+                contentColor = colors.onSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = .13f))
+            ) {
+                Column {
+                    CompactPlayback(api, track, s, onOpen, mini = true)
+                    if (s.duration > 0) {
+                        key(track.optString("id")) {
+                            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                                PlayerTimeline(s, colors.primary, compact = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun CompactPlayback(
+    api: SocialnetApi, track: JSONObject, s: MusicSession, onOpen: () -> Unit, mini: Boolean = false
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .padding(start = if (mini) 9.dp else 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = stringResource(if (mini) R.string.player_expand else R.string.player_back), onClick = onOpen)
+            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(api, track, Modifier.size(44.dp), emitColor = false, activeTrack = true)
+            Column(Modifier.weight(1f).padding(start = 9.dp, end = 2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(track.optString("title"), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (track.optBoolean("explicit")) Text(" E ", style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 4.dp).border(1.dp, LocalContentColor.current.copy(alpha = .55f), RoundedCornerShape(3.dp)))
+                }
+                Text(track.optString("artist").trim('\uFEFF'), color = LocalContentColor.current.copy(alpha = .74f),
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        IconButton(onClick = { s.toggleSaved() }, enabled = !s.saving) {
+            Icon(if (s.saved) Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,
+                stringResource(if (s.saved) R.string.player_unsave else R.string.player_save_track),
+                tint = if (mini && s.saved && !s.saving) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+        }
+        IconButton(onClick = { s.toggle() }, enabled = !s.loading) {
+            val ink = if (mini) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current
+            Box(Modifier.size(40.dp).background(if (mini) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+                contentAlignment = Alignment.Center) {
+                if (s.loading) CircularProgressIndicator(Modifier.size(20.dp), color = ink, strokeWidth = 2.dp)
+                else Icon(if (s.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    stringResource(if (s.playing) R.string.player_pause else R.string.player_play), Modifier.size(26.dp), tint = ink)
+            }
+        }
+        MiniPlayerAction(mini, s.playing, s.loading, onNext = { s.next() }, onClose = { s.close() })
+    }
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun MusicFull(api:SocialnetApi,s:MusicSession,onClose:()->Unit){
+    if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.PLAYER)
  val context=LocalContext.current
  ObserveMusicAnalysis(s)
  val mixScope=rememberCoroutineScope()
@@ -96,12 +153,14 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
   }
  }
  var artistPage by remember{mutableStateOf<String?>(null)}
- var showLargeCover by rememberSaveable{mutableStateOf(false)}
+ var preview by remember(api,s.current){mutableStateOf<android.graphics.Bitmap?>(null)}
  var sheet by remember{mutableStateOf("")}
  val credit=s.current?.optString("artist").orEmpty().trim('\uFEFF')
  val names=remember(credit){musicArtists(credit)}
  val artistLabel=stringResource(if(names.size>1) R.string.player_artists else R.string.player_go_artist)
  val lyricsLabel=stringResource(R.string.player_lyrics)
+ val feedback=rememberTrackFeedback(api,s,s.current?.optString("id").orEmpty())
+ var removeOffline by remember { mutableStateOf<JSONObject?>(null) }
  fun showArtist(){
   sheet=if(names.size>1) "artists" else ""
   if(names.size==1) artistPage=names.first()
@@ -110,72 +169,160 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  var coverColor by remember(s.current?.optString("id")){mutableStateOf(Color(0xFF354B43))}
  var waveColor by remember(s.current?.optString("id")){mutableStateOf(Color(0xFF65E5A5))}
  MaterialTheme(colorScheme=com.socialnet.mobile.theme.SocialDarkColors){
- Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
- Surface(Modifier.fillMaxSize(),color=Color(0xFF111918),contentColor=Color.White){
- Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(coverColor,coverColor.copy(alpha=.65f),Color(0xFF101218)))).systemBarsPadding().verticalScroll(rememberScrollState())){
+ val showPanel=sheet=="lyrics" || sheet=="queue"
+ val panelTrack=s.current
+ Dialog(onDismissRequest={if(showPanel || sheet=="cover")sheet="" else onClose()},properties=DialogProperties(usePlatformDefaultWidth=false)){
+ if(sheet=="cover"){
+  LargeMusicCover(api,panelTrack,coverColor,preview){sheet=""}
+  return@Dialog
+ }
+ // Render the tabs inside the player window. A second modal can compete with
+ // the full-screen dialog for focus, available height and insets.
+ if(showPanel && panelTrack!=null){
+  PlaybackSheet(api,s,panelTrack,coverColor,waveColor=waveColor,lyrics=sheet=="lyrics",
+   select={sheet=if(it)"lyrics" else "queue"},savePlaylist={playlist=s.queue.toList()},dismiss={sheet=""})
+  return@Dialog
+ }
+ val shade by androidx.compose.animation.animateColorAsState(lerp(Color(0xFF14151D),coverColor,.55f),label="Цвет обложки")
+ val accent by androidx.compose.animation.animateColorAsState(lerp(waveColor, Color.White, .55f), label="Акцент плеера")
+ Surface(Modifier.fillMaxSize(),color=Color.Black,contentColor=Color.White){
+ Column(Modifier.fillMaxSize().then(if(sheet=="actions") Modifier.blur(10.dp) else Modifier)
+     .background(Brush.verticalGradient(listOf(shade, Color(0xFF121219), Color(0xFF0C0D12))))
+     .systemBarsPadding()){
  MusicPlayerHeader(s,onClose,{sheet="tv"}){s.current?.let{shareMusic(context,it)}}
  if(mixing)LinearProgressIndicator(Modifier.fillMaxWidth())
- BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=20.dp),contentAlignment=Alignment.Center){
- val side=minOf((maxWidth-32.dp).coerceAtLeast(1.dp),520.dp)
+ BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+ val compact=maxHeight<570.dp
+ val coverHeight=(maxHeight-(if(compact) 302.dp else 376.dp)).coerceAtLeast(128.dp)
+ val gap=if(compact) 6.dp else 12.dp
+ Column(Modifier.fillMaxSize().playerPullDown(onClose).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.SpaceEvenly){
+ BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=gap),contentAlignment=Alignment.Center){
+ val side=minOf(maxWidth*.81f,coverHeight,480.dp)
  val pager=rememberPagerState(initialPage=s.index.coerceAtLeast(0),pageCount={s.queue.size})
- LaunchedEffect(s.index){if(s.index in s.queue.indices&&pager.currentPage!=s.index)pager.animateScrollToPage(s.index)}
- LaunchedEffect(pager){snapshotFlow{pager.settledPage}.collect{page->if(!pager.isScrollInProgress&&page in s.queue.indices&&page!=s.index)s.start(s.queue,page)}}
- HorizontalPager(state=pager,contentPadding=PaddingValues(horizontal=(maxWidth-side)/2),pageSpacing=16.dp,modifier=Modifier.fillMaxWidth(),key={s.queue[it].optString("id")+it}){page->
+ // Finish syncing external track changes before accepting a user swipe.
+ LaunchedEffect(pager,s.index,s.queue){
+  if(s.index !in s.queue.indices)return@LaunchedEffect
+  if(pager.currentPage!=s.index)pager.animateScrollToPage(s.index)
+  snapshotFlow{if(pager.isScrollInProgress)null else pager.settledPage}.collect{page->
+   if(page!=null && page in s.queue.indices && page!=s.index)s.start(s.queue,page)
+  }
+ }
+ HorizontalPager(state=pager,flingBehavior=PagerDefaults.flingBehavior(state=pager,snapPositionalThreshold=.28f),contentPadding=PaddingValues(horizontal=(maxWidth-side)/2),pageSpacing=16.dp,modifier=Modifier.fillMaxWidth(),key={s.queue[it].optString("id")+it}){page->
  val track=s.queue[page]
- Column(horizontalAlignment=Alignment.CenterHorizontally){Box{
- Cover(api,track,Modifier.size(side).clickable(onClickLabel="Увеличить обложку"){showLargeCover=true},fit=true,emitColor=page==s.index,onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
- FilledIconButton(onClick={showLargeCover=true},modifier=Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Black.copy(alpha=.45f),contentColor=Color.White)){Icon(Icons.Default.OpenInFull,"Увеличить обложку")}
+ Column(Modifier.graphicsLayer {
+     val distance=kotlin.math.abs(pager.currentPage-page+pager.currentPageOffsetFraction).coerceAtMost(1f)
+     scaleX=1f-.04f*distance
+     scaleY=1f-.14f*distance
+     alpha=1f-.55f*distance
+ },horizontalAlignment=Alignment.CenterHorizontally){Box{
+ Cover(api,track,Modifier.size(side).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel=if(page==s.index)"Увеличить обложку" else "Включить трек"){
+     if(page==s.index)sheet="cover" else mixScope.launch{pager.animateScrollToPage(page)}
+ },fit=true,animate=s.animationStyle!="line" && s.playing && page==s.index && sheet.isEmpty(),emitColor=page==s.index,onLoaded={preview=it},onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
+ if(page==s.index) CoverExpandButton(Modifier.align(Alignment.BottomEnd).padding(8.dp)){sheet="cover"}
  }
- if(track.optString("cover_url").isBlank())Text("У трека нет обложки",Modifier.padding(top=8.dp),color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
  }
  }
  }
- Column(Modifier.fillMaxWidth().padding(horizontal=16.dp)){
- Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(s.current?.optString("title").orEmpty(),style=MaterialTheme.typography.headlineMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Text(credit,modifier=Modifier.clickable(enabled=names.isNotEmpty(),onClickLabel=artistLabel){showArtist()}.padding(vertical=5.dp),color=Color(0xFFB3B3B3),maxLines=1,overflow=TextOverflow.Ellipsis)};FilledIconButton(onClick={s.toggleSaved()},enabled=!s.saving,modifier=Modifier.size(44.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White,contentColor=Color.Black)){Icon(if(s.saved)Icons.Default.Check else Icons.Default.Add,if(s.saved)"Убрать из моей музыки"else "Добавить в мою музыку")};Spacer(Modifier.width(12.dp));FilledIconButton(onClick={sheet="actions"},modifier=Modifier.size(44.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White.copy(alpha=.18f),contentColor=Color.White)){Icon(Icons.Default.MoreVert,"Действия с треком")}}
- Row(Modifier.fillMaxWidth().padding(vertical=20.dp).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){s.current?.let{t->Button(onClick={if(s.downloaded(t))s.removeDownload(t)else s.download(t)},enabled=s.downloadState(t).let{it.isBlank()||it=="Повторить"},shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=Color.White.copy(alpha=.18f),contentColor=Color.White)){Icon(if(s.downloaded(t))Icons.Default.DownloadDone else Icons.Default.Download,null);Spacer(Modifier.width(8.dp));Text(if(s.downloaded(t))"Скачано"else s.downloadState(t).ifBlank{"Скачать"})};Button(onClick={s.current?.let{playlist=listOf(it)}},shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=Color.White.copy(alpha=.18f),contentColor=Color.White)){Icon(Icons.Default.PlaylistAdd,null);Spacer(Modifier.width(8.dp));Text("В плейлист")}}
+ Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+     .padding(horizontal = if (compact) 14.dp else 20.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(s.current?.optString("title").orEmpty(), fontSize = if (compact) 21.sp else 24.sp,
+                lineHeight = 29.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(credit, modifier = Modifier.clickable(enabled = names.isNotEmpty(), onClickLabel = artistLabel) { showArtist() }
+                .padding(vertical = 4.dp), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = { s.toggleSaved() }, enabled = !s.saving) {
+            Icon(if (s.saved) Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,
+                stringResource(if (s.saved) R.string.player_unsave else R.string.player_save_track),
+                Modifier.size(29.dp), tint = if (s.saved && !s.saving) accent else LocalContentColor.current)
+        }
+        IconButton(onClick = { sheet="actions" }) {
+            Icon(Icons.Default.MoreHoriz, stringResource(R.string.player_actions), Modifier.size(28.dp))
+        }
+    }
+    if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (s.error.isNotBlank()) {
+        Text(s.error, color = Color(0xFFFFB4AB), maxLines = 2)
+        TextButton(onClick = { s.retry() }) { Text(stringResource(R.string.player_retry)) }
+    }
+    key(s.current?.optString("id")) {
+        PlayerTimeline(s, waveColor)
+    }
+    MusicAnalysisSummary(s)
+    PlayerTransport(s, compact, accent)
+    s.current?.let { t ->
+        val stored = s.downloaded(t)
+        val transfer = s.downloadState(t)
+        PlayerShortcuts(feedback, stored, transfer, !s.downloadsBusy, !mixing,
+            animation = { sheet = "animation" },
+            download = { if (stored) removeOffline = t else s.download(t) },
+            playlist = { playlist = listOf(t) },
+            mix = { makeMix(t) })
+    }
  }
- if(s.loading)LinearProgressIndicator(Modifier.fillMaxWidth());if(s.error.isNotBlank()){Text(s.error,color=Color(0xFFFFB4AB),maxLines=2);TextButton(onClick={s.retry()}){Text("Повторить загрузку")}}
- PlaybackWave(s.playing,Modifier.fillMaxWidth().height(if(s.animationStyle=="spectrum")72.dp else 48.dp),color=waveColor,progress=if(s.duration>0)s.elapsed.toFloat()/s.duration else 0f,onSeek=if(s.duration>0&&!s.loading)({fraction:Float->s.seek((fraction*s.duration).toInt())})else null,spectrum=if(s.analysisEnabled)s.spectrum else null,showSpectrum=s.analysisEnabled&&s.spectrumMode,amplitudeScale=s.waveAmplitude,bassGain=s.bassSensitivity,visualStyle=s.animationStyle,frequencyScale=s.waveFrequency,hapticSeek=s.hapticSeek)
- MusicAnalysisSummary(s)
- Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(time(s.elapsed),style=MaterialTheme.typography.labelMedium);Text("−"+time((s.duration-s.elapsed).coerceAtLeast(0)),style=MaterialTheme.typography.labelMedium)}
- Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=28.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){IconToggleButton(s.shuffle,{s.changeShuffle(it)}){Icon(Icons.Default.Shuffle,"Перемешать",tint=if(s.shuffle)Color.White else Color.White.copy(alpha=.45f))};IconButton(onClick={s.previous()},modifier=Modifier.size(56.dp)){Icon(Icons.Default.SkipPrevious,"Предыдущий",Modifier.size(40.dp))};IconButton(onClick={s.toggle()},enabled=!s.loading,modifier=Modifier.size(80.dp)){Icon(if(s.playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Пуск / пауза",Modifier.size(72.dp))};IconButton(onClick={s.next()},modifier=Modifier.size(56.dp)){Icon(Icons.Default.SkipNext,"Следующий",Modifier.size(40.dp))};IconButton(onClick={s.cycleRepeat()}){Icon(if(s.repeat)Icons.Default.RepeatOne else Icons.Default.Repeat,when{ s.repeat->"Повтор трека: включён";s.repeatAll->"Повтор очереди: включён";else->"Повтор выключен"},tint=if(s.repeat||s.repeatAll)Color.White else Color.White.copy(alpha=.45f))}}
  }
- Surface(color=coverColor,contentColor=Color.White,shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp)){
- Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=16.dp),horizontalArrangement=Arrangement.SpaceBetween){TextButton(onClick={sheet="queue"}){Text("Очередь  ${s.queue.size}",color=Color.White,style=MaterialTheme.typography.titleMedium)};TextButton(onClick={sheet="lyrics"}){Text(lyricsLabel,color=Color.White,style=MaterialTheme.typography.titleMedium)}}
+ }
+ Surface(color=lerp(Color(0xFF21222A),shade,.30f),contentColor=Color.White,shape=RoundedCornerShape(topStart=20.dp,topEnd=20.dp)){
+     Column(horizontalAlignment=Alignment.CenterHorizontally){
+         Box(Modifier.fillMaxWidth().height(20.dp).playerSwipe(up=true){sheet="queue"}
+             .clickable(onClickLabel="Открыть очередь"){sheet="queue"},contentAlignment=Alignment.Center){
+             Box(Modifier.size(36.dp,4.dp).background(Color.White.copy(.24f),RoundedCornerShape(2.dp)))
+         }
+         Row(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+             TextButton(modifier=Modifier.weight(1f).playerSwipe(up=true){sheet="queue"},onClick={sheet="queue"}){
+                 Text("Очередь",color=Color.White,style=MaterialTheme.typography.titleMedium)
+                 Spacer(Modifier.width(6.dp))
+                 Text(s.queue.size.toString(),Modifier.background(Color.White.copy(.1f),RoundedCornerShape(18.dp)).padding(horizontal=6.dp,vertical=2.dp),
+                     color=Color.White,style=MaterialTheme.typography.labelMedium)
+             }
+             TextButton(modifier=Modifier.weight(1f).playerSwipe(up=true){sheet="lyrics"},onClick={sheet="lyrics"}){
+                 Text(lyricsLabel,color=Color.White,style=MaterialTheme.typography.titleMedium)
+             }
+         }
+     }
  }
  }}}
- if(showLargeCover)LargeMusicCover(api,s.current,coverColor){showLargeCover=false}
+ removeOffline?.let{track->
+     AlertDialog(onDismissRequest={removeOffline=null},title={Text("Удалить скачанную копию?")},
+         text={Text(track.optString("title")+" останется в вашей музыке.")},
+         confirmButton={TextButton(onClick={s.removeDownload(track);removeOffline=null}){Text("Удалить")}},
+         dismissButton={TextButton(onClick={removeOffline=null}){Text("Отмена")}})
+ }
  if(sheet=="tv"){
   val target=s.current?.let { track -> tvMedia(BuildConfig.SERVER_URL,track.optString("url"),track.optString("title"),track.optString("artist"))?.takeIf { it.music } }
-  TvOutput(target,audio=true,position={tvStart(s.positionMs,s.duration.toLong())},pause={s.pause()},resume={s.seek(it);s.resume()}){sheet=""}
+  val tvQueue=remember(s.queue){s.queue.mapNotNull{track->tvMedia(BuildConfig.SERVER_URL,track.optString("url"),track.optString("title"),track.optString("artist"))?.takeIf{it.music}}.takeIf{it.size==s.queue.size}.orEmpty()}
+  TvOutput(target,audio=true,queue=tvQueue,index=s.index,position={tvStart(s.positionMs,s.duration.toLong())},pause={s.pause()},resume={s.seek(it);s.resume()}){sheet=""}
  }else if(sheet=="artists") {
   val track=s.current
   if(track!=null && names.isNotEmpty()) PlayerArtists(api,s,track,dismiss={sheet=""}){name->sheet="";artistPage=name}
   else LaunchedEffect(Unit){sheet=""}
- }else if(sheet=="lyrics"){
+ }else if(showPanel || sheet=="cover"){
+  if(panelTrack==null)LaunchedEffect(Unit){sheet=""}
+ }else if(sheet=="actions"||sheet=="album"){
   val track=s.current
-  if(track!=null) PlayerLyrics(api,s,track,coverColor){sheet=""}
-  else LaunchedEffect(Unit){sheet=""}
- }else if(sheet.isNotBlank())ModalBottomSheet(onDismissRequest={sheet=""},containerColor=if(sheet=="queue")coverColor else Color(0xFF1D2020),contentColor=Color.White){Column(Modifier.fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState())){if(sheet=="queue")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){TextButton(onClick={sheet="queue"}){Text("Очередь  ${s.queue.size}",color=Color.White,style=MaterialTheme.typography.titleLarge)};TextButton(onClick={sheet="lyrics"}){Text(lyricsLabel,color=Color.White,style=MaterialTheme.typography.titleLarge)}}else Text(if(sheet=="actions")"Действия с треком"else if(sheet=="animation")"Анимация"else "Настройки звука",style=MaterialTheme.typography.headlineSmall)
- if(sheet=="actions"){
- s.current?.let{t->
- ListItem(headlineContent={Text(t.optString("title"))},supportingContent={Text(t.optString("artist"))},leadingContent={Cover(api,t,Modifier.size(52.dp))})
-
- PlayerAction("Добавить в плейлист",Icons.Default.PlaylistAdd){playlist=listOf(t);sheet=""}
- PlayerAction(if(s.downloaded(t))"Удалить скачанную копию"else "Скачать",Icons.Default.Download,enabled=s.downloadState(t).let{it.isBlank()||it=="Повторить"}){if(s.downloaded(t))s.removeDownload(t)else s.download(t);sheet=""}
- PlayerAction(stringResource(R.string.player_share_track),Icons.Default.Share){shareMusic(context,t)}
- PlayerAction(stringResource(R.string.player_start_mix),Icons.Default.Shuffle){sheet="";makeMix(t)}
- PlayerAction(artistLabel,Icons.Default.Person,enabled=names.isNotEmpty()){showArtist()}
- PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
- PlayerAction(stringResource(R.string.player_song_lyrics),Icons.Default.Article){sheet="lyrics"}
- PlayerAction("Выбрать устройство",Icons.Default.Cast){sheet="tv"}
- PlayerAction("Эквалайзер",Icons.Default.Tune){sheet="equalizer"}
- PlayerAction("Анимация",Icons.Default.GraphicEq){sheet="animation"}
- PlayerAction("Настройки воспроизведения",Icons.Default.Settings){sheet="settings"}
- PlayerAction("Остановить и закрыть плеер",Icons.Default.Close){s.close();sheet="";onClose()}
- PlayerAction(if(s.saved)"Удалить из моей музыки"else "Добавить в мою музыку",if(s.saved)Icons.Default.RemoveCircleOutline else Icons.Default.Add,enabled=!s.saving){s.toggleSaved();sheet=""}
- }
- }else if(sheet=="equalizer"){MusicEqualizerControls(s)}else if(sheet=="animation"){MusicAnalysisControls(s)}else if(sheet=="queue"){OutlinedButton(onClick={playlist=s.queue.toList()},enabled=s.queue.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlaylistAdd,null);Text("Сохранить как плейлист")};MusicQueue(s,api)}else{
+  if(track==null)LaunchedEffect(Unit){sheet=""}
+  else if(sheet=="album")AlbumSheet(api,s,track){sheet=""}
+  else TrackActions(api,s,track,feedback,names.size,openArtist=::showArtist,
+   mix={sheet="";makeMix(track)},playlist={playlist=listOf(track);sheet=""},navigate={sheet=it})
+ }else if(sheet.isNotBlank())ModalBottomSheet(onDismissRequest={sheet=""},containerColor=Color(0xFF1D2020),contentColor=Color.White){
+  Column(Modifier.fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState())){
+   Text(when(sheet){"animation"->"Анимация";"equalizer"->"Эквалайзер";else->"Настройки воспроизведения"},style=MaterialTheme.typography.headlineSmall)
+   if(sheet=="settings"){
+    ListenControls(api,s)
+    s.current?.let { t ->
+     val start=s.elapsed/1000
+     val end=minOf(start+30,t.optInt("duration_sec"))
+     if(end>start)PlayerAction("Поделиться фрагментом · "+time(start*1000)+" – "+time(end*1000),Icons.Default.Share){
+      shareMusic(context,t,start to end)
+     }
+    }
+    PlayerAction("Очередь воспроизведения",Icons.Default.QueueMusic){sheet="queue"}
+    PlayerAction(stringResource(R.string.player_song_lyrics),Icons.Default.Article){sheet="lyrics"}
+    PlayerAction("Выбрать устройство",Icons.Default.Cast){sheet="tv"}
+    PlayerAction("Анимация",Icons.Default.GraphicEq){sheet="animation"}
+   }
+   if(sheet=="equalizer"){MusicEqualizerControls(s)}else if(sheet=="animation"){MusicAnalysisControls(s)}else{
  Row(verticalAlignment=Alignment.CenterVertically){Text("Сохранять кэш музыки",Modifier.weight(1f));Switch(s.cacheEnabled,{s.changeCacheEnabled(it)})}
  Text("Треки сохраняются после начала прослушивания, в том числе через мобильный интернет. Полностью сохранённые треки доступны без сети.",style=MaterialTheme.typography.bodySmall)
  Text("Кэш: ${"%.1f".format(s.cacheBytes/1048576.0)} МБ · ${s.cachedTracks.size} треков")
@@ -187,16 +334,26 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  Text("Плавный переход · ${s.crossfade} с");Slider(s.crossfade.toFloat(),{s.changeCrossfade(it.toInt())},valueRange=0f..12f,steps=11);Text("0 — без перехода",style=MaterialTheme.typography.bodySmall)
  Text("Громкость");Slider(s.volume,{s.setLoudness(it)})
  MusicAnalysisControls(s)
- Text(if(s.sleepAt>0)"Таймер сна включён" else "Таймер сна");Row{listOf(0,15,30,60).forEach{m->TextButton(onClick={s.sleep(m)}){Text(if(m==0)"Выкл." else "$m мин")}}}
+ Text(when{ s.sleepAt == -1L -> "Пауза после текущего трека"; s.sleepAt>0 -> "Таймер сна включён"; else -> "Таймер сна" })
+ Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+  listOf(0,-1,15,30,45,60,90).forEach{m->TextButton(onClick={s.sleep(m)}){Text(when(m){0->"Выкл."; -1->"До конца трека"; else->"$m мин"})}}
+ }
  PlayerAction("Эквалайзер · "+(MusicEqualizer.preset(s.eqMode)?.title?:"Свой режим"),Icons.Default.Tune){sheet="equalizer"}
+ PlayerAction("Остановить и закрыть плеер",Icons.Default.Close){s.close();sheet="";onClose()}
  };Spacer(Modifier.height(24.dp))}}
  playlist?.let{PlayerPlaylistDialog(api,it){playlist=null}}
  artistPage?.let{ArtistScreen(api,s,it){artistPage=null}}
  }
 }
 
-@Composable private fun LargeMusicCover(api:SocialnetApi,track:JSONObject?,color:Color,onClose:()->Unit){
- Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
+@Composable internal fun CoverExpandButton(modifier:Modifier=Modifier, onClick:()->Unit){
+ FilledIconButton(onClick=onClick,modifier=modifier.size(48.dp),
+  colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Black.copy(alpha=.58f),contentColor=Color.White)){
+  Icon(Icons.Default.OpenInFull,"Смотреть обложку")
+ }
+}
+
+@Composable internal fun LargeMusicCover(api:SocialnetApi,track:JSONObject?,color:Color,preview:android.graphics.Bitmap?,onClose:()->Unit){
   Surface(Modifier.fillMaxSize(),color=Color(0xFF101218),contentColor=Color.White){
    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color,Color(0xFF101218)))).systemBarsPadding()){
     Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -205,7 +362,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(12.dp),contentAlignment=Alignment.Center){
      val side=minOf(maxWidth,maxHeight,720.dp).coerceAtLeast(1.dp)
-     Cover(api,track,Modifier.size(side),fit=true,original=true,emitColor=false)
+     Cover(api,track,Modifier.size(side),fit=true,original=true,emitColor=false,preview=preview)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
      Text(track?.optString("title").orEmpty(),style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -213,7 +370,6 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
     }
    }
   }
- }
 }
 
 

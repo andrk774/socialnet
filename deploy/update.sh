@@ -22,6 +22,22 @@ domain="$(grep -E '^DOMAIN=' .env | cut -d= -f2- || true)"
 smtp="$(grep -E '^SMTP_HOST=' .env | cut -d= -f2- || true)"
 [[ -n "$smtp" ]] || die "в .env не задан SMTP_HOST: без почты не работают подтверждение и сброс пароля"
 
+say "Проверка места и конфигурации"
+python3 deploy/preflight.py
+"${compose[@]}" config --quiet
+[[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "В рабочей копии есть изменения."
+# A stopped database may still contain data. Start only the database and
+# wait for readiness before running a backup of an existing installation.
+services=$("${compose[@]}" ps --all --services)
+volume=$("${compose[@]}" config --format json | python3 -c 'import sys,json; print(json.load(sys.stdin)["volumes"]["pgdata"]["name"])')
+volumes=$(docker volume ls --format '{{.Name}}')
+if grep -qx db <<<"$services" || grep -Fqx -- "$volume" <<<"$volumes"; then
+    "${compose[@]}" up -d --no-deps --no-recreate --wait --wait-timeout 90 db
+    say "Копия базы перед обновлением"
+    "${compose[@]}" run --rm -T --no-deps -e DB_AUTO_MIGRATE=false backup backup || die "копия не удалась — обновление остановлено"
+    python3 deploy/preflight.py
+fi
+
 say "Код"
 before="$(git rev-parse HEAD)"
 git fetch -q origin
@@ -29,11 +45,8 @@ git log --oneline "HEAD..origin/master" || true
 git pull -q --ff-only
 after="$(git rev-parse HEAD)"
 
-if "${compose[@]}" ps --status running --services 2>/dev/null | grep -qx db; then
-	say "Копия базы перед обновлением"
-	"${compose[@]}" run --rm -T backup backup || die "копия не удалась — обновление остановлено, сайт работает на прежней версии"
-fi
-
+"${compose[@]}" config --quiet
+python3 deploy/preflight.py
 say "Сборка"
 "${compose[@]}" build --pull
 
@@ -56,13 +69,13 @@ if [[ -z "$ok" ]]; then
 
 Сайт не отвечает по HTTPS. Частые причины: DNS ещё не указывает на сервер,
 закрыт порт 80/443, Let's Encrypt временно ограничил выдачу.
-Вернуть прежнюю версию кода:  git checkout $before && $0
+Для возврата используйте зафиксированную версию $before и предыдущие образы
 (миграции базы назад не откатываются; копия снята перед обновлением)
 TXT
 	exit 1
 fi
 
-docker image prune -f >/dev/null
+# Keep the previous image available until a verified release has aged out.
 if [[ "$before" == "$after" ]]; then
 	echo "Код не менялся ($after), контейнеры пересобраны."
 else

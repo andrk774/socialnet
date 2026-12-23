@@ -12,18 +12,27 @@ const server=http.createServer((req,res)=>{
  if(p==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><style>body{padding:16px}#mount{max-width:960px;margin:auto}</style><div id="mount"></div></html>');return}
  const file=path.resolve(root,'.'+p.replace(/^\/static/,''));if(!file.startsWith(path.resolve(root)+path.sep)){res.writeHead(403).end();return}try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
 });
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const page=await browser.newPage({viewport:{width:1200,height:950}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const playerContext=await browser.newContext({viewport:{width:1200,height:950}});const page=await playerContext.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.addInitScript(()=>{
+  window.coverTransitions=0;
+  const animate=Element.prototype.animate;
+  Element.prototype.animate=function(frames,options) {
+    if(options?.id==='sn-music' && this.matches('.deck-cover'))window.coverTransitions++;
+    return animate.call(this,frames,options);
+  };
+});
 const base='http://127.0.0.1:'+server.address().port;
 async function mount(){await page.goto(base);await page.evaluate(async()=>{const {h,render}=await import('/static/vendor/preact/index.js');const {setMe}=await import('/static/app/session.js');setMe({id:1,username:'qa',first_name:'QA',last_name:''});const {MusicPage}=await import('/static/app/music.js');render(h(MusicPage,{userId:1}),document.getElementById('mount'))})}
 try{
 await mount();await page.locator('.discovery-card').filter({hasText:'Микс по артисту'}).first().click();
 await page.locator('.music-selection-close').waitFor();await page.setViewportSize({width:390,height:900});
-await page.locator('.music-selection').scrollIntoViewIfNeeded();await page.screenshot({path:out+'/music-selection-mobile.png'});
+await page.locator('.music-selection').scrollIntoViewIfNeeded();await page.screenshot({animations:'disabled',path:out+'/music-selection-mobile.png'});
 assert(await page.locator('.music-selection').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
 await page.getByRole('button',{name:'Слушать всё',exact:true}).click();await page.getByRole('button',{name:'Пауза',exact:true}).waitFor();
 await page.getByRole('button',{name:'Закрыть подборку',exact:true}).click();await page.locator('.music-selection').waitFor({state:'detached'});await page.getByRole('button',{name:'Пауза',exact:true}).click();
 await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1200,height:950});
 await mount();await page.getByRole('button',{name:'Моя музыка',exact:true}).click();await page.getByRole('button',{name:'Слушать: Тестовый звук — Свет над городом',exact:true}).click();await page.getByRole('button',{name:'Пауза',exact:true}).waitFor();await page.getByRole('button',{name:'Пауза',exact:true}).click();
+await page.waitForFunction(()=>window.coverTransitions>0);
 assert.equal(await page.getByRole('combobox',{name:'Анимация плеера'}).count(),0);
 assert.equal(await page.locator('.music-deck .music-visualizer').getAttribute('data-style'),'wave');
 await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();await page.getByRole('button',{name:'Анимация',exact:true}).click();
@@ -31,14 +40,33 @@ for(const [style,name] of [['line','Обычная линия'],['wave','Син�
 await page.getByRole('button',{name:'Синусоидальная волна',exact:true}).click();
 assert.equal(await page.locator('.animation-preview .music-visualizer-art').count(),6);
 assert.notEqual(await page.locator('.animation-preview[data-style="wave"] path').first().getAttribute('d'),await page.locator('.animation-preview[data-style="pulse"] path').first().getAttribute('d'));
-await page.screenshot({path:out+'/music-animation-menu.png'});
-await page.setViewportSize({width:390,height:900});await page.screenshot({path:out+'/music-animation-mobile.png'});
+const marker=page.getByRole('checkbox',{name:'Метка перемотки на волне и спектре'});
+await marker.uncheck();
+assert.equal(await page.locator('.animation-preview[data-style="wave"] .timeline-thumb').count(),0);
+assert.equal(await page.locator('.animation-preview[data-style="line"] .timeline-thumb').count(),1);
+assert.equal(await page.evaluate(()=>localStorage.getItem('sn-player-marker')),'off');
+const peer=await page.context().newPage();
+await peer.goto(page.url());
+await peer.evaluate(()=>localStorage.setItem('sn-player-marker','on'));
+await page.waitForFunction(()=>document.querySelector('.animation-preview[data-style="spectrum"] .timeline-thumb')!==null);
+await peer.close();
+await page.screenshot({animations:'disabled',path:out+'/music-animation-menu.png'});
+await page.setViewportSize({width:390,height:900});await page.screenshot({animations:'disabled',path:out+'/music-animation-mobile.png'});
 assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
 await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.animation-preview[data-style="wave"] .wave-fill').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
 await page.setViewportSize({width:1200,height:950});await page.keyboard.press('Escape');
 await page.getByRole('slider',{name:'Позиция воспроизведения'}).fill('4.2');await page.getByRole('slider',{name:'Позиция воспроизведения'}).dispatchEvent('input');
 await page.getByRole('button',{name:'Повтор выключен'}).click();await page.getByRole('button',{name:'Повтор всей очереди'}).waitFor();
-await page.getByRole('button',{name:'Очередь воспроизведения'}).click();assert.equal(await page.locator('.deck-queue article').count(),3);await page.getByRole('button',{name:'Поднять трек 3'}).click();assert.match(await page.locator('.deck-queue article').nth(1).innerText(),/Вечерний маршрут/);await page.getByRole('button',{name:'Убрать из очереди трек 3'}).click();assert.equal(await page.locator('.deck-queue article').count(),2);await page.screenshot({animations:'disabled',path:out+'/music-queue-desktop.png'});await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Очередь воспроизведения'}).click();assert.equal(await page.locator('.deck-queue article').count(),3);const filter=page.getByLabel('Поиск в очереди');
+await filter.fill('  РАССВЕТ ');
+await page.locator('.deck-queue article[data-position="1"]').waitFor();
+assert.equal(await page.locator('.deck-queue article').count(),1);
+await filter.fill('неизвестный трек');
+await page.waitForFunction(()=>!document.querySelector('.deck-queue article'));
+await page.getByRole('button',{name:'К текущему',exact:true}).click();
+await page.locator('.deck-queue .current').waitFor();
+assert.equal(await page.locator('.deck-queue article').count(),3);
+await page.getByRole('button',{name:'Поднять трек 3'}).click();assert.match(await page.locator('.deck-queue article').nth(1).innerText(),/Вечерний маршрут/);await page.getByRole('button',{name:'Убрать из очереди трек 3'}).click();assert.equal(await page.locator('.deck-queue article').count(),2);await page.screenshot({animations:'disabled',path:out+'/music-queue-desktop.png'});await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Вперемешку',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Вперемешку',exact:true}).getAttribute('aria-pressed'),'true');
 await page.getByRole('button',{name:'Настройки плеера'}).click();await page.getByLabel('Таймер сна',{exact:true}).selectOption('15');await page.getByLabel('Плавный переход',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Эквалайзер: выключен'}).click();await page.getByRole('slider',{name:'Низкие',exact:true}).fill('3');await page.getByRole('slider',{name:'Низкие',exact:true}).dispatchEvent('input');await page.screenshot({animations:'disabled',path:out+'/music-settings-desktop.png'});await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();
@@ -75,6 +103,93 @@ const engineResult=await page.evaluate(async()=>{
  await new Promise(r=>setTimeout(r,500));e.seek(10.2);await new Promise(r=>setTimeout(r,600));const overlap=!!e.incoming&&e.incoming.audio.volume>0&&e.current.audio.volume<1;
  await new Promise(r=>setTimeout(r,1800));const adopted=e.current?.track.id==='engine2'&&e.current.audio.currentTime>1;
  e.setEQ(true,[3,0,-2]);const eq=e.current.filters.length===3&&e.current.filters[0].gain.value===3;
- e.setSleep(.001);await new Promise(r=>setTimeout(r,500));const sleep=e.current.audio.paused&&e.state.message.includes('Таймер');e.destroy();return{overlap,adopted,eq,sleep,transitions,clean:e.current===null&&e.incoming===null}
-});assert.deepEqual(engineResult,{overlap:true,adopted:true,eq:true,sleep:true,transitions:1,clean:true});console.log('PASS: real audio crossfade overlap/adoption, EQ filters, sleep deadline and resource cleanup.');
-}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});
+ const leveling=e.setLeveling(true)&&e.current.compressor.ratio.value===3&&!e.setLeveling(false);
+ e.setSleep(-1);e.seek(11.6);
+ await new Promise(r=>setTimeout(r,1050));
+ const endPause=e.current.audio.paused&&e.sleepUntil===0&&!e.incoming&&transitions===1;
+ e.seek(0);e.toggle();await new Promise(r=>setTimeout(r,200));
+ e.setSleep(.001);await new Promise(r=>setTimeout(r,500));const sleep=e.current.audio.paused&&e.state.message.includes('Таймер');e.destroy();return{overlap,adopted,eq,leveling,endPause,sleep,transitions,clean:e.current===null&&e.incoming===null}
+});assert.deepEqual(engineResult,{overlap:true,adopted:true,eq:true,leveling:true,endPause:true,sleep:true,transitions:1,clean:true});console.log('PASS: real audio crossfade overlap/adoption, EQ filters, sleep deadline and resource cleanup.');
+// Track 1 was saved in the deck. Add another copy for this account and one
+// for a different account, then test actual playback with networking disabled.
+await page.goto(base);
+await page.route('**/api/v1/tracks/track1/lyrics',route=>route.fulfill({json:{
+ text:"First\nSecond",cues:[{ms:1500,line:"First"},{ms:4000,line:"Second"}],can_edit:true
+}}));
+await page.evaluate(async tracks=>{
+ const {h,render}=await import('/static/vendor/preact/index.js');
+ const {MusicDownloads,OfflineMusic}=await import('/static/app/offlinemusic.js');
+ render(h('div',{},h('aside',{id:'extra'},h(MusicDownloads,{userId:1,track:tracks[1]})),
+   h('aside',{id:'other'},h(MusicDownloads,{userId:2,track:tracks[2]})),
+   h(OfflineMusic,{userId:1})), document.getElementById('mount'));
+},tracks);
+for(const scope of ['#other','#extra']){
+ await page.locator(scope).getByText('Сохранить офлайн',{exact:true}).click();
+ await page.locator(scope).getByText('Удалить офлайн',{exact:true}).waitFor();
+}
+await page.getByText('Музыка офлайн · 2',{exact:true}).waitFor();
+assert.equal(await page.locator('.offline-music-row').count(),2);
+await page.getByRole('button',{name:/^Слушать всё/}).click();
+const player=page.locator('.offline-music-player');
+await player.getByText('Текст песни',{exact:true}).click();
+await player.getByText('Сохранить текст офлайн',{exact:true}).click();
+await player.getByText('Second',{exact:true}).waitFor();
+await page.context().setOffline(true);
+await player.locator('audio').evaluate(el=>el.currentTime=11.7);
+await player.getByText(/Медленный рассвет/).waitFor();
+await page.waitForFunction(()=>document.querySelector('.offline-music-player audio')?.currentTime>0);
+await player.getByText('Предыдущий',{exact:true}).click();
+await player.getByText('Текст песни · сохранён',{exact:true}).click();
+await player.locator('audio').evaluate(el=>el.pause());
+await player.getByText('Second',{exact:true}).click();
+assert.equal(await player.locator('audio').evaluate(el=>el.currentTime),4);
+await page.locator('.offline-music-row').first().getByText('Удалить офлайн',{exact:true}).click();
+await page.getByText('Музыка офлайн · 1',{exact:true}).waitFor();
+assert.equal(await player.count(),0);
+assert.deepEqual(await page.evaluate(async()=>Promise.all(['1','2'].map(async id=>{
+ const cache=await caches.open('sn-offline-music-'+id);
+ return (await cache.keys()).map(k=>new URL(k.url).pathname);
+}))),[['/offline/music/track2'],['/offline/music/track3']]);
+await page.context().setOffline(false);
+assert.deepEqual(errors,[]);
+console.log('PASS: offline audio queue, timed lyrics, copy deletion and per-account isolation.');
+// Host actions retain the same device lease while reopening a vote.
+await page.goto(base);
+const saves=[];
+await page.route('**/api/v1/music/listen',route=>{
+ if(route.request().method()==="GET")return route.fulfill({json:{friends:[],state:null}});
+ saves.push(route.request().postDataJSON());
+ return route.fulfill({json:{revision:'r'+saves.length}});
+});
+await page.route('**/api/v1/music/listen/1/votes',route=>route.fulfill({json:{
+ round:"first",track_id:tracks[0].id,options:tracks.slice(1).map(t=>({...t,mine:false,votes:0}))
+}}));
+await page.evaluate(async tracks=>{
+ const {h,render}=await import('/static/vendor/preact/index.js');
+ const {ListenControls}=await import('/static/app/listen.js');
+ render(h(ListenControls,{owner:1,queue:tracks,position:0,audio:{current:new Audio()},active:true,
+  autoAllowed:false,promote:()=>{},restore:()=>{}}),document.getElementById('mount'));
+},tracks);
+await page.getByRole('button',{name:/Слушать вместе/}).click();
+await page.getByText('Включить для друзей',{exact:true}).click();
+const live=page.getByRole('button',{name:'В эфире для друзей',exact:true});
+await live.click();
+await page.getByText('Новое голосование',{exact:true}).click();
+await page.getByText('Начать голосование',{exact:true}).click();
+await live.click();
+await page.getByText('Следующий трек · голосование',{exact:true}).waitFor();
+await page.getByText('Закрыть голосование и продолжить эфир',{exact:true}).click();
+await live.click();
+await page.getByText('Отключить синхронизацию',{exact:true}).click();
+await page.getByRole('button',{name:/Слушать вместе/}).waitFor();
+for(let i=1;i<saves.length;i++)assert.equal(saves[i].revision,'r'+i);
+assert.deepEqual(saves.find(s=>s.poll)?.poll,['track2','track3']);
+assert.equal(saves.at(-2).sharing,true);
+assert.equal(saves.at(-2).poll,undefined);
+assert.equal(saves.at(-1).sharing,false);
+assert.deepEqual(errors,[]);
+console.log('PASS: host opens and closes a ballot without ending the room or taking over another device.');
+}catch(error){
+  await page.screenshot({path:path.join(out,'failure.png'),timeout:2500}).catch(()=>{});
+  throw error;
+ }finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});

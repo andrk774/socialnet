@@ -12,7 +12,12 @@ import (
 )
 
 func (s *Server) handleAdminNotificationCount(w http.ResponseWriter, r *http.Request) {
-	n, err := s.store.AdminNotificationRecipientCount(r.Context())
+	scope := adminScope(r.URL.Query())
+	if !scope.Valid() {
+		writeError(w, 422, "validation_failed", "Проверьте фильтры пользователей.")
+		return
+	}
+	n, err := s.store.AdminNotificationRecipientCount(r.Context(), scope)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -21,19 +26,20 @@ func (s *Server) handleAdminNotificationCount(w http.ResponseWriter, r *http.Req
 }
 func (s *Server) handleAdminNotificationBatch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		SendEmail bool    `json:"send_email"`
-		RequestID string  `json:"request_id"`
-		Kind      string  `json:"kind"`
-		Body      string  `json:"body"`
-		UserIDs   []int64 `json:"user_ids"`
-		All       bool    `json:"all"`
+		Scope     *store.AdminScope `json:"scope"`
+		SendEmail bool              `json:"send_email"`
+		RequestID string            `json:"request_id"`
+		Kind      string            `json:"kind"`
+		Body      string            `json:"body"`
+		UserIDs   []int64           `json:"user_ids"`
+		All       bool              `json:"all"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
 	req.Body = strings.TrimSpace(req.Body)
 	req.RequestID = strings.ToLower(req.RequestID)
-	invalid := !validUUID(req.RequestID) || (req.Kind != "service" && req.Kind != "team") || req.Body == "" || utf8.RuneCountInString(req.Body) > 4000 || strings.ContainsRune(req.Body, 0) || len(req.UserIDs) > 10000 || (req.All && len(req.UserIDs) > 0) || (!req.All && len(req.UserIDs) == 0)
+	invalid := !validUUID(req.RequestID) || (req.Kind != "service" && req.Kind != "team") || req.Body == "" || utf8.RuneCountInString(req.Body) > 4000 || strings.ContainsRune(req.Body, 0) || len(req.UserIDs) > 10000 || (req.All && len(req.UserIDs) > 0) || (!req.All && len(req.UserIDs) == 0 && req.Scope == nil) || (req.Scope != nil && (req.All || len(req.UserIDs) > 0 || !req.Scope.Valid() || !req.Scope.Active()))
 	for _, id := range req.UserIDs {
 		if id <= 0 {
 			invalid = true
@@ -43,7 +49,7 @@ func (s *Server) handleAdminNotificationBatch(w http.ResponseWriter, r *http.Req
 		writeError(w, 422, "validation_failed", "Выберите получателей, тип и текст уведомления (1–4000 символов).")
 		return
 	}
-	b, err := s.store.QueueAdminNotifications(r.Context(), userIDFrom(r.Context()), req.RequestID, req.Kind, req.Body, req.UserIDs, req.All, req.SendEmail)
+	b, err := s.store.QueueAdminNotifications(r.Context(), userIDFrom(r.Context()), req.RequestID, req.Kind, req.Body, req.UserIDs, req.All, req.SendEmail, req.Scope)
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, 409, "conflict", "Запрос уже принят с другим текстом или получателями.")
 		return

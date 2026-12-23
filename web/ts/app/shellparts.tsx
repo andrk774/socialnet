@@ -71,7 +71,7 @@ export function Icon({ name }: { name: string }) {
 }
 export function navIcon(href: string) {
   if (href.startsWith("/u/")) return "profile";
-  return ({ "/": "feed", "/feeds": "feeds", "/im": "message", "/nearby": "nearby", "/calls": "phone", "/notifications": "bell", "/communities": "people", "/friends": "people", "/hikes": "hike", "/record": "route", "/companions": "people", "/rides": "car", "/articles": "file", "/fundraisers": "heart", "/offline": "offline", "/photos": "photo", "/music": "music", "/videos": "video", "/clips": "clips", "/bookmarks": "bookmark", "/documents": "file", "/scheduled": "clock", "/dating":"heart", "/market":"bag", "/spoken":"music", "/games":"game", "/loyalty":"diamond", "/ads": "ads", "/services": "grid", "/wallet": "wallet", "/plus": "plus", "/settings": "settings", "/search": "search", "/admin": "shield", "/help": "help", "/maps": "map" } as Record<string, string>)[href] ?? "grid";
+  return ({ "/": "feed", "/feeds": "feeds", "/im": "message", "/nearby": "nearby", "/calls": "phone", "/notifications": "bell", "/communities": "people", "/friends": "people", "/hikes": "hike", "/record": "route", "/companions": "people", "/rides": "car", "/articles": "file", "/fundraisers": "heart", "/offline": "offline", "/photos": "photo", "/music": "music", "/videos": "video", "/clips": "clips", "/bookmarks": "bookmark", "/documents": "file", "/scheduled": "clock", "/dating":"heart", "/market":"bag", "/spoken":"music", "/games":"game", "/learn":"file", "/loyalty":"diamond", "/ads": "ads", "/services": "grid", "/wallet": "wallet", "/plus": "plus", "/settings": "settings", "/search": "search", "/admin": "shield", "/help": "help", "/maps": "map" } as Record<string, string>)[href] ?? "grid";
 }
 
 type Theme = "system" | "light" | "dark";
@@ -85,6 +85,7 @@ export function AccountMenu({ user }: { user: Self }) {
     if (theme === "system") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("sn-theme", theme); } catch { /* storage may be unavailable */ }
+    window.dispatchEvent(new Event("sn-theme-change"));
   }, [theme]);
   useEffect(()=>{const sync=()=>{try{const value=localStorage.getItem("sn-theme");setTheme(value==="light"||value==="dark"?value:"system");}catch{}};window.addEventListener("sn-theme-change",sync);return()=>window.removeEventListener("sn-theme-change",sync);},[]);
   useEffect(() => {
@@ -105,7 +106,7 @@ export function AccountMenu({ user }: { user: Self }) {
         <a href="/help"><Icon name="settings" />Помощь</a>
         <a href="/bookmarks"><Icon name="bookmark" />Мои закладки</a>
         <a href="/settings"><Icon name="settings" />Настройки</a>
-        <button onClick={() => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")}><Icon name="theme" />Тема: {{ system: "Системная", light: "Светлая", dark: "Тёмная" }[theme]}</button>
+        <button class="mango-theme" data-mode={theme} onClick={() => setTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system")}><Icon name="theme" />Тема: {{ system: "Системная", light: "Светлая", dark: "Тёмная" }[theme]}</button>
         <button onClick={() => void logout().catch(() => {})}><Icon name="exit" />Выйти</button>
       </nav>
       <AccountSwitcher user={user}/>

@@ -52,3 +52,32 @@ func TestSend(t *testing.T) {
 		})
 	}
 }
+
+func TestCallWakeIsShortLivedAndPrivate(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Message struct {
+				Token        string            `json:"token"`
+				Data         map[string]string `json:"data"`
+				Android      map[string]string `json:"android"`
+				Notification any               `json:"notification"`
+			} `json:"message"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+		}
+		m := payload.Message
+		if m.Token != "test-device" || len(m.Data) != 3 || m.Data["kind"] != "socialnet_call" || m.Data["binding"] != "test-binding" || m.Data["user_id"] != "17" || m.Notification != nil {
+			t.Error("unexpected data in call notification")
+		}
+		if m.Android["ttl"] != "45s" || m.Android["priority"] != "HIGH" || m.Android["collapse_key"] != "socialnet_calls" {
+			t.Error("notification may outlive a ringing call or suppress chat messages")
+		}
+		_, _ = w.Write([]byte(`{"name":"test/1"}`))
+	}))
+	defer srv.Close()
+	client := Client{http: srv.Client(), endpoint: srv.URL}
+	if _, err := client.SendCall(context.Background(), "test-device", "test-binding", "17"); err != nil {
+		t.Fatal(err)
+	}
+}

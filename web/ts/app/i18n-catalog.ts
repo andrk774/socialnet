@@ -112,6 +112,34 @@ export const catalog = {
     "ru": "Имя пользователя",
     "en": "Username"
   },
+  "auth.username.example": {
+    "ru": "Например, dark774",
+    "en": "For example, dark774"
+  },
+  "auth.username.hint": {
+    "ru": "От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _.",
+    "en": "Use 3 to 32 letters A–Z, digits or underscores."
+  },
+  "auth.username.cyrillic": {
+    "ru": "В имени есть кириллица. Переключитесь на английскую раскладку и введите имя заново.",
+    "en": "The username contains Cyrillic letters. Switch to an English keyboard and retype it."
+  },
+  "auth.username.spaces": {
+    "ru": "Уберите пробелы и невидимые символы внутри имени.",
+    "en": "Remove spaces and invisible characters inside the username."
+  },
+  "auth.username.characters": {
+    "ru": "Используйте только латинские буквы, цифры и знак _.",
+    "en": "Use only letters A–Z, digits and underscores."
+  },
+  "auth.username.length": {
+    "ru": "Введите от 3 до 32 символов.",
+    "en": "Enter 3 to 32 characters."
+  },
+  "auth.username.reserved": {
+    "ru": "Это имя зарезервировано. Выберите другое.",
+    "en": "This username is reserved. Choose a different one."
+  },
   "auth.confirm": {
     "ru": "Подтвердить",
     "en": "Confirm"
@@ -128,9 +156,21 @@ export const catalog = {
     "ru": "Сначала проверьте текущую версию перевода.",
     "en": "Review the current translation before publishing."
   },
+  "ui.dismiss_error": {
+    "ru": "Скрыть ошибку",
+    "en": "Dismiss error"
+  },
+  "ui.photo_upload_failed": {
+    "ru": "Не удалось загрузить фото",
+    "en": "Could not upload photo"
+  },
+  "ui.file_upload_failed": {
+    "ru": "Не удалось загрузить файл",
+    "en": "Could not upload file"
+  },
   "errors.invalid_credentials": {
-    "ru": "Неверная почта или пароль.",
-    "en": "Incorrect email or password."
+    "ru": "Проверьте почту или логин и пароль.",
+    "en": "Check your email or username and password."
   },
   "errors.forbidden": {
     "ru": "Недостаточно прав.",
@@ -3307,5 +3347,121 @@ export const catalog = {
   "history.audit": {
     "ru": "Доступ на 30 минут. Основание и каждый просмотр попадут в журнал. Доступны только запросы общего поиска, сохранённые с согласия пользователя.",
     "en": "Access lasts 30 minutes. The reason and every view are logged. Only global searches saved with the user’s consent are available."
+  },
+  "auth.screen.identifier": {
+    "ru": "Почта или логин",
+    "en": "Email or username"
+  },
+  "auth.screen.signInTo": {
+    "ru": "Вход в {name}",
+    "en": "Sign in to {name}"
+  },
+  "auth.screen.alternative": {
+    "ru": "или с помощью",
+    "en": "or continue with"
+  },
+  "auth.screen.remember": {
+    "ru": "Сохранить вход",
+    "en": "Keep me signed in"
+  },
+  "auth.screen.rememberHint": {
+    "ru": "Снимите галочку на чужом устройстве. Тогда вход сохранится только на время сеанса браузера.",
+    "en": "On a shared device, uncheck to sign in only for this browser session."
+  },
+  "auth.screen.hide": {
+    "ru": "Скрыть пароль",
+    "en": "Hide password"
+  },
+  "auth.screen.show": {
+    "ru": "Показать пароль",
+    "en": "Show password"
+  },
+  "auth.screen.newPass": {
+    "ru": "От 8 символов",
+    "en": "At least 8 characters"
+  },
+  "auth.screen.other": {
+    "ru": "Войти другим способом",
+    "en": "Sign in another way"
+  },
+  "auth.screen.qrTitle": {
+    "ru": "QR-код",
+    "en": "QR code"
+  },
+  "auth.screen.how": {
+    "ru": "Как войти по QR-коду",
+    "en": "How to sign in with a QR code"
+  },
+  "auth.screen.scan": {
+    "ru": "Наведите камеру телефона на QR-код",
+    "en": "Point your phone camera at the QR code"
+  },
+  "auth.screen.phone": {
+    "ru": "Откройте камеру телефона, где вы уже вошли в SocialNet.",
+    "en": "Open the camera on a phone signed in to SocialNet."
+  },
+  "auth.screen.confirm": {
+    "ru": "Подтвердите вход",
+    "en": "Confirm sign-in"
+  },
+  "auth.screen.retry": {
+    "ru": "Введите почту или логин",
+    "en": "Enter your email or username"
+  },
+  "auth.screen.notice": {
+    "ru": "Нажимая «Войти», вы принимаете",
+    "en": "By signing in, you accept the"
+  },
+  "auth.screen.privacy": {
+    "ru": "политику конфиденциальности",
+    "en": "privacy policy"
+  },
+  "auth.screen.welcome": {
+    "ru": "Добро пожаловать!",
+    "en": "Welcome!"
+  },
+  "auth.screen.passwordHint": {
+    "ru": "Введите пароль",
+    "en": "Enter your password"
+  },
+  "auth.screen.otherLogin": {
+    "ru": "Или войдите через",
+    "en": "Or sign in with"
+  },
+  "auth.screen.otherRegistration": {
+    "ru": "Или зарегистрируйтесь через",
+    "en": "Or sign up with"
+  },
+  "auth.screen.firstNameExample": {
+    "ru": "Анна",
+    "en": "Anna"
+  },
+  "auth.screen.lastNameExample": {
+    "ru": "Иванова",
+    "en": "Smith"
+  },
+  "upload.photoSize": {
+    "ru": "Выберите изображение размером до 10 МБ.",
+    "en": "Choose an image up to 10 MB."
+  },
+  "upload.invalidPhoto": {
+    "ru": "Не удалось открыть «{name}». Выберите исправное изображение JPEG, PNG или GIF.",
+    "en": "Could not open “{name}”. Choose a valid JPEG, PNG or GIF image."
+  },
+  "upload.usePhotos": {
+    "ru": "Добавьте «{name}» через раздел «Фото».",
+    "en": "Add “{name}” in Photos."
+  },
+  "upload.invalidDocument": {
+    "ru": "Не удалось загрузить «{name}». Проверьте формат и расширение файла. Можно прикрепить документ, электронную книгу, GIF или архив.",
+    "en": "Could not upload “{name}”. Check the format and extension. You can attach a document, e-book, GIF or archive."
+  },
+  "upload.hint": {
+    "ru": "JPG и PNG прикрепятся как фото. Также можно выбрать документы, GIF и архивы.",
+    "en": "JPG and PNG will be attached as photos. You can also select documents, GIFs and archives."
+  },
+  "upload.limit": {
+    "ru": "К записи можно прикрепить до 10 фото и до 10 документов. Часть файлов пропущена.",
+    "en": "Posts can include up to 10 photos and 10 documents. Some files were skipped."
   }
 } as const;

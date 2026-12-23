@@ -1,9 +1,49 @@
+import {entrySource} from "./entry-source.js";
 import type { AreaNotice } from "./notices.js";
 // Клиент API. Access-токен живёт только в памяти вкладки (не в localStorage —
 // его не украдёт XSS из хранилища), refresh-токен — в HttpOnly-cookie.
 
 export interface UserCard { id: number; username: string; first_name: string; last_name: string; avatar_url: string | null }
+export type MarkEffect = "classic" | "spark" | "glow" | "bubbles" | "off";
+export type CarouselStyle = "slide" | "coverflow" | "fade" | "off";
+export type CartStyle = "fly" | "pulse" | "off";
+export type CursorStyle = "glow" | "spark" | "bubbles" | "ribbons";
+export type LoaderStyle = "ring" | "bar" | "wave" | "dots" | "off";
+export const socialOptions = {
+  messages: ["lift", "pop", "fade", "off"],
+  receipts: ["draw", "glow", "pop", "off"],
+  notifications: ["swing", "pop", "glow", "off"],
+  friends: ["pop", "lift", "glow", "off"],
+  subscriptions: ["glow", "pop", "lift", "off"],
+  stories: ["zoom", "slide", "fade", "off"],
+  music: ["slide", "spin", "fade", "off"],
+  comments: ["lift", "fade", "pop", "off"],
+  navigation: ["glow", "slide", "pop", "off"],
+  gifts: ["swing", "lift", "pop", "off"],
+  search: ["scan", "zoom", "swing", "off"],
+  coins: ["spin", "pop", "glow", "off"],
+} as const;
+export type SocialAction = keyof typeof socialOptions;
+export type SocialStyle = typeof socialOptions[SocialAction][number];
+type SocialPreferences = {[K in SocialAction]: typeof socialOptions[K][number]};
+export interface ActionAnimations extends SocialPreferences {
+  enabled:boolean;
+  heart: MarkEffect; bookmark: MarkEffect; cursor_trail: boolean; cursor_style: CursorStyle;
+  page_loader: LoaderStyle; download: LoaderStyle; carousel: CarouselStyle; cart: CartStyle; revision: number;
+}
+export const defaultAnimations: ActionAnimations = {
+  heart:"classic", bookmark:"classic", cursor_trail:false, cursor_style:"glow", page_loader:"ring", download:"ring", carousel:"slide", cart:"fly", revision:0,
+  enabled:true, messages:"lift", receipts:"draw", notifications:"swing", friends:"pop", subscriptions:"glow", stories:"zoom", music:"slide", comments:"lift", navigation:"glow", gifts:"swing", coins:"spin", search:"scan"
+};
+const pausedAnimations:ActionAnimations = {
+  ...defaultAnimations,enabled:false,heart:"off",bookmark:"off",download:"off",page_loader:"off",carousel:"off",cart:"off",
+  messages:"off", receipts:"off", notifications:"off", friends:"off", subscriptions:"off", stories:"off", music:"off", comments:"off", navigation:"off", gifts:"off", coins:"off", search:"off"
+};
+export function activeAnimations(user:Self|null|undefined):ActionAnimations {
+  return user?.animations?.enabled===false ? pausedAnimations : user?.animations ?? defaultAnimations;
+}
 export interface Self extends UserCard {
+  animations?: ActionAnimations;
 	permissions?: string[];
   search_history_enabled?: boolean;
   email: string; email_verified: boolean; status_text: string; city: string; about: string;
@@ -37,6 +77,7 @@ export interface Mark {
 export interface ContentLocation { lat:number; lon:number; name:string }
 export interface Post { studio?:{trial?:string;partners?:string[];product?:{id:number;title:string;price:number;stock:number}}; views?: number; shares_count?: number;
  recommendation_reason?: string;
+ recommendation_factors?: string[];
  location?: ContentLocation | null;
   id: number; author: UserCard; community?: { id: number; slug: string; name: string }; text: string;
   photos: Photo[]; tracks: PostTrack[]; videos: PostVideo[]; documents: PostDocument[]; routes: Route[]; poll: Poll | null;
@@ -57,7 +98,7 @@ export interface Attachment {
   artist?: string; duration_sec?: number; ext?: string; size?: number;
 }
 export interface Message { reply?:{id:number; author_id?:number; author?:string; snippet?:string; deleted:boolean}; id: number; conversation_id: number; sender_id: number; kind: "text" | "service"; body?: string; encrypted: boolean; attachments: Attachment[]; created_at: string; edited_at?:string; deleted_at?:string }
-export interface Conversation { id: number; kind: "direct" | "group"; title?: string; members_count?: number; event_id?: number; peer?: UserCard; last_message: Message; unread: number }
+export interface Conversation { peer_read_id?:number; id: number; kind: "direct" | "group"; title?: string; members_count?: number; event_id?: number; peer?: UserCard; last_message: Message; unread: number }
 export interface Page<T> { items: T[]; next_cursor: number | null }
 export interface ApiErrorBody { error: { code: string; message: string; fields?: Record<string, string> } }
 
@@ -74,10 +115,30 @@ let localSignOut = false;
 const signOutKey = "sn-session-signed-out";
 function explicitlySignedOut() { try { return localSignOut || localStorage.getItem(signOutKey) === "1"; } catch { return localSignOut; } }
 function rememberSignOut(value: boolean) { localSignOut = value; try { if (value) localStorage.setItem(signOutKey, "1"); else localStorage.removeItem(signOutKey); } catch { /* storage may be unavailable */ } }
-function acceptLogin(t: string) { rememberSignOut(false); setToken(t); }
+const accountKey="sn-account-changed";
+function readAccountVersion(){try{return localStorage.getItem(accountKey)}catch{return null}}
+let accountVersion=readAccountVersion();
+function accountChanged(){
+  try{
+    localStorage.removeItem("sn-offline-owner");
+    localStorage.setItem(accountKey,String(Date.now())+"-"+Math.random());
+    accountVersion=readAccountVersion();
+  }catch{/* Browser storage can be disabled. */}
+}
+function acceptLogin(t: string) { rememberSignOut(false); accountChanged(); setToken(t); }
 // Called only by the completion document emitted after a verified OIDC login.
 // It enables normal HttpOnly-cookie restoration; it does not grant a session.
-export function completeProviderLogin() { rememberSignOut(false); }
+export function completeProviderLogin() { rememberSignOut(false); accountChanged(); }
+function syncAccount(){
+  if(accountVersion!==readAccountVersion()){
+    setToken(null);
+    window.location.replace("/");
+  }
+}
+if(typeof window!=="undefined"){
+  window.addEventListener("storage",e=>{if(e.key===accountKey)syncAccount()});
+  window.addEventListener("pageshow",e=>{if(e.persisted)syncAccount()});
+}
 if (typeof window !== "undefined") window.addEventListener("storage", e => { if (e.key === signOutKey && e.newValue === "1") setToken(null); });
 let refreshing: Promise<boolean> | null = null;
 const listeners = new Set<(signedIn: boolean) => void>();
@@ -111,6 +172,7 @@ export async function withSessionDeadline<T>(operation: (signal: AbortSignal) =>
 
 export function refresh(): Promise<boolean> {
   const rotate = async (signal: AbortSignal) => {
+      if(accountVersion!==readAccountVersion()){syncAccount();return false}
       if (explicitlySignedOut()) { setToken(null); return false; }
       const revision = authRevision;
       const res = await fetch("/api/v1/auth/refresh", { method: "POST", credentials: "same-origin", signal });
@@ -135,6 +197,7 @@ export function refresh(): Promise<boolean> {
 }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown, retry = true, signal?: AbortSignal): Promise<T> {
+  const accountAtStart=accountVersion;
   const headers: Record<string, string> = {};
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -152,7 +215,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   // Consume the rejected response before retrying. Leaving its body unread
   // keeps the original request alive even after the retry succeeds.
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-    if (await refresh()) return api<T>(method, path, body, false, signal);
+    if (accountAtStart===accountVersion && await refresh() && accountAtStart===accountVersion && accountAtStart===readAccountVersion()) return api<T>(method, path, body, false, signal);
   }
   if (!res.ok) {
     const e = (data as ApiErrorBody | null)?.error;
@@ -170,21 +233,21 @@ export const del = <T = unknown>(path: string) => api<T>("DELETE", path);
 export const patch = <T = unknown>(path: string, body?: unknown) => api<T>("PATCH", path, body);
 export const put = <T = unknown>(path: string, body?: unknown) => api<T>("PUT", path, body);
 
-export async function login(email: string, password: string): Promise<{ mfa_token?: string }> {
-  const r = await api<{ access_token?: string; mfa_required?: boolean; mfa_token?: string }>("POST", "/auth/login", { email, password });
+export async function login(email: string, password: string, remember = true): Promise<{ mfa_token?: string }> {
+  const r = await api<{ access_token?: string; mfa_required?: boolean; mfa_token?: string }>("POST", remember ? "/auth/login" : "/auth/login?session=browser", { email, password });
   if (r.mfa_required) return { mfa_token: r.mfa_token };
   acceptLogin(r.access_token!);
   return {};
 }
 
-export async function verify2FA(mfa_token: string, code: string) {
+export async function verify2FA(mfa_token: string, code: string, remember = true) {
   const backup = code.includes("-") || code.length > 8;
-  const r = await api<{ access_token: string }>("POST", "/auth/2fa/verify", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
+  const r = await api<{ access_token: string }>("POST", remember ? "/auth/2fa/verify" : "/auth/2fa/verify?session=browser", backup ? { mfa_token, backup_code: code } : { mfa_token, code });
   acceptLogin(r.access_token);
 }
 
 export async function register(fields: { email: string; username: string; password: string; first_name: string; last_name: string; age_confirmed: boolean; accept_terms: boolean; pd_consent: boolean }) {
-  const r = await api<{ access_token: string }>("POST", "/auth/register", fields);
+  const r = await api<{ access_token: string }>("POST", "/auth/register", {...fields, source:entrySource()});
   acceptLogin(r.access_token);
 }
 
@@ -200,41 +263,78 @@ export async function qrLoginPoll(id: string, poll_token: string): Promise<boole
 
 export async function logout() {
   rememberSignOut(true);
+  try{localStorage.removeItem("sn-offline-owner")}catch{}
   let redirect = "";
   try { try { const result = await api<{url:string}>("POST", "/auth/oidc/logout"); redirect=result.url; } catch { await api("POST", "/auth/logout"); } } finally {
     setToken(null);
     // маршруты, сохранённые для офлайна, не остаются на чужом устройстве
-    if (typeof caches !== "undefined") { for(const name of await caches.keys()) if((name.startsWith("sn-offline-music-")||name.startsWith("sn-offline-video-"))) await caches.delete(name); await caches.delete("sn-offline-routes").catch(() => false); await caches.delete("sn-offline-tiles").catch(() => false); }
+    if (typeof caches !== "undefined") { for(const name of await caches.keys()) if((name.startsWith("sn-offline-music-")||name.startsWith("sn-offline-video-")||name.startsWith("sn-motion-"))) await caches.delete(name); await caches.delete("sn-offline-routes").catch(() => false); await caches.delete("sn-offline-tiles").catch(() => false); }
     if(redirect) window.location.assign(redirect);
   }
 }
 
-export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
+export async function upload<T>(path: string, file: File, fields: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
   const fd = new FormData();
   if (path === "/media" && !fields.purpose) fd.append("purpose", "photo");
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   fd.append("file", file);
-  return api<T>("POST", path, fd);
+  return api<T>("POST", path, fd, true, signal);
 }
 
 export const fullName = (u: UserCard) => [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username;
 
 // fetchBlob — бинарный ответ с авторизацией (голосовые сообщения).
-export async function fetchBlob(path: string, retry = true): Promise<Blob> {
+export async function fetchBlob(path: string, retry = true, progress?: (percent:number|null)=>void): Promise<Blob> {
   const res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "same-origin" });
-  if (res.status === 401 && retry && (await refresh())) return fetchBlob(path, false);
+  if (res.status === 401 && retry && (await refresh())) return fetchBlob(path, false, progress);
   if (!res.ok) throw new ApiError(res.status, "http_" + res.status, res.statusText);
-  return res.blob();
+  if(!progress || !res.body) return res.blob();
+  // A compressed body is decoded by fetch before the reader sees it.
+  const length=res.headers.has("Content-Encoding") ? 0 : Number(res.headers.get("Content-Length"));
+  const reader=res.body.getReader();
+  const chunks:BlobPart[]=[];
+  let size=0;
+  try {
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;
+      chunks.push(new Uint8Array(value));
+      progress(length>0?Math.min(99,Math.floor(100*size/length)):null);
+    }
+  } finally { reader.releaseLock(); }
+  if(length>0 && !res.headers.has("content-encoding") && size!==length)throw new Error("Файл загрузился не полностью.");
+  return new Blob(chunks,{type:res.headers.get("Content-Type")||""});
 }
+
+let nextTransfer=0;
+export type TransferNotice = {id:number; name:string; state:"start"|"progress"|"sent"|"error"; percent:number|null};
 
 // saveFile — скачать документ: он закрыт токеном, поэтому не простой ссылкой.
 export async function saveFile(path: string, name: string) {
-  const url = URL.createObjectURL(await fetchBlob(path));
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click();
-  setTimeout(() => a.remove(), 0);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const id=++nextTransfer;
+  let last:number|null=null;
+  function notify(state:TransferNotice["state"],percent:number|null=null) {
+    window.dispatchEvent(new CustomEvent<TransferNotice>("sn-file-transfer",{detail:{id,name,state,percent}}));
+  }
+  notify("start");
+  try {
+    const blob=await fetchBlob(path,true,percent=>{
+      if (percent!==last) { last=percent; notify("progress",percent); }
+    });
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url; a.download=name;
+    try { document.body.appendChild(a); a.click(); }
+    finally {
+      setTimeout(()=>a.remove(),0);
+      setTimeout(()=>URL.revokeObjectURL(url),60_000);
+    }
+    notify("sent");
+  } catch (error) {
+    notify("error");
+    throw error;
+  }
 }
 
 export function fileSize(n: number): string {

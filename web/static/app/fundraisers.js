@@ -1,14 +1,17 @@
+import { celebrate } from "./socialmotion.js";
 // Сборы сообществ: цель, срок, прогресс, пожертвования монетами.
 import { h } from "../vendor/preact/index.js";
 import { useState } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
+import { coins } from "./coins.js";
 import { Empty, ErrorLine, Loading, UserLink, useLoad } from "./ui.js";
 const nf = new Intl.NumberFormat("ru");
 const dayFmt = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long" });
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 function FundCard({ f, onChange, showCommunity }) {
     const [open, setOpen] = useState(false);
-    const [amount, setAmount] = useState("100");
+    const [amount, setAmount] = useState("");
+    const [busy, setBusy] = useState(false);
     const [memo, setMemo] = useState("");
     const [anon, setAnon] = useState(false);
     const [key, setKey] = useState(newKey);
@@ -18,15 +21,22 @@ function FundCard({ f, onChange, showCommunity }) {
     const pct = Math.min(100, Math.round((f.raised / f.goal) * 100));
     const donate = async (e) => {
         e.preventDefault();
+        if (busy || !confirm(`Перевести ${coins(+amount)} сообществу «${f.community.name}» на сбор «${f.title}»?`))
+            return;
+        setBusy(true);
         setError(null);
         try {
             await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key });
+            celebrate("coins");
             setKey(newKey());
             setThanks(true);
             onChange();
         }
         catch (err) {
             setError(err);
+        }
+        finally {
+            setBusy(false);
         }
     };
     return (h("li", { class: "fund" },
@@ -35,7 +45,7 @@ function FundCard({ f, onChange, showCommunity }) {
             " \u00B7 ",
             h("a", { href: `/c/${f.community.slug}` }, f.community.name)),
         f.description && h("p", { class: "ad-body" }, f.description),
-        h("div", { class: "progress", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": f.goal, "aria-valuenow": f.raised, "aria-label": "\u0421\u043E\u0431\u0440\u0430\u043D\u043E" },
+        h("div", { class: "progress", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": f.goal, "aria-valuenow": Math.min(f.raised, f.goal), "aria-label": "\u0421\u043E\u0431\u0440\u0430\u043D\u043E" },
             h("div", { class: "progress-bar", style: { width: `${pct}%` } })),
         h("p", { class: "muted" },
             "\u0421\u043E\u0431\u0440\u0430\u043D\u043E ",
@@ -55,14 +65,14 @@ function FundCard({ f, onChange, showCommunity }) {
         open && f.open && !thanks && (h("form", { class: "row", onSubmit: donate },
             h("label", null,
                 "\u041C\u043E\u043D\u0435\u0442",
-                h("input", { type: "number", min: 1, value: amount, onInput: (e) => setAmount(e.target.value) })),
+                h("input", { type: "number", min: 1, max: 1000000, required: true, disabled: busy, value: amount, onInput: (e) => setAmount(e.target.value) })),
             h("label", null,
                 "\u041F\u043E\u0436\u0435\u043B\u0430\u043D\u0438\u0435",
-                h("input", { value: memo, maxLength: 200, onInput: (e) => setMemo(e.target.value) })),
+                h("input", { disabled: busy, value: memo, maxLength: 200, onInput: (e) => setMemo(e.target.value) })),
             h("label", { class: "check" },
-                h("input", { type: "checkbox", checked: anon, onChange: (e) => setAnon(e.target.checked) }),
-                " \u0430\u043D\u043E\u043D\u0438\u043C\u043D\u043E"),
-            h("button", { class: "primary" }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C"))),
+                h("input", { type: "checkbox", disabled: busy, checked: anon, onChange: (e) => setAnon(e.target.checked) }),
+                " \u0441\u043A\u0440\u044B\u0442\u044C \u0438\u043C\u044F \u0432 \u0441\u043F\u0438\u0441\u043A\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438"),
+            h("button", { class: "primary", disabled: busy }, busy ? "Переводим…" : "Отправить"))),
         open && donations.data && donations.data.donations.length > 0 && (h("ul", { class: "plain-list donations" }, donations.data.donations.map((d, i) => h("li", { key: i },
             d.user ? h(UserLink, { user: d.user }) : h("span", { class: "muted" }, "\u0410\u043D\u043E\u043D\u0438\u043C"),
             " \u2014 ",

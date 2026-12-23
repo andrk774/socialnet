@@ -36,7 +36,7 @@ func (s *Server) handleCreateStaffReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	req.Reason = strings.TrimSpace(req.Reason)
-	if req.SubjectID <= 0 || (req.Scope != "messages" && req.Scope != "photos" && req.Scope != "search") || utf8.RuneCountInString(req.Reason) < 10 || utf8.RuneCountInString(req.Reason) > 1000 {
+	if req.SubjectID <= 0 || !reviewScope(req.Scope) || utf8.RuneCountInString(req.Reason) < 10 || utf8.RuneCountInString(req.Reason) > 1000 {
 		writeError(w, 422, "validation", "Выберите пользователя, раздел и укажите основание (10–1000 символов)")
 		return
 	}
@@ -50,7 +50,7 @@ func (s *Server) handleCreateStaffReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var found bool
-	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND system_identity IS NULL)`, req.SubjectID).Scan(&found); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND system_identity IS NULL AND deleted_at IS NULL)`, req.SubjectID).Scan(&found); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -59,7 +59,13 @@ func (s *Server) handleCreateStaffReview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	review := staffReview{SubjectID: req.SubjectID, Scope: req.Scope, Reason: req.Reason}
-	if err = tx.QueryRow(r.Context(), `INSERT INTO staff_access_reviews(actor_id,subject_id,scope,reason) VALUES($1,$2,$3,$4) RETURNING id::text,expires_at`, userIDFrom(r.Context()), req.SubjectID, req.Scope, req.Reason).Scan(&review.ID, &review.ExpiresAt); err != nil {
+	until, ok := s.activityPermission(w, r, tx, review)
+	if !ok {
+		return
+	}
+	if err = tx.QueryRow(r.Context(), `INSERT INTO staff_access_reviews(actor_id,subject_id,scope,reason,expires_at)
+ VALUES($1,$2,$3,$4,least(now()+interval '30 minutes',$5::timestamptz))
+ RETURNING id::text,expires_at`, userIDFrom(r.Context()), req.SubjectID, req.Scope, req.Reason, until).Scan(&review.ID, &review.ExpiresAt); err != nil {
 		s.internalError(w, r, err)
 		return
 	}
@@ -72,8 +78,8 @@ func (s *Server) handleCreateStaffReview(w http.ResponseWriter, r *http.Request)
 func (s *Server) lockPrivatePermission(w http.ResponseWriter, r *http.Request, tx pgx.Tx, scope string) bool {
 	var id int64
 	// Serialize with grant revocation. Recheck the account inside the transaction.
-	err := tx.QueryRow(r.Context(), `SELECT a.user_id FROM staff_access a JOIN users u ON u.id=a.user_id WHERE a.user_id=$1 AND $2=ANY(a.permissions) AND u.banned_at IS NULL
- AND ($3 <> 'search' OR (u.role='admin' AND 'users.read'=ANY(a.permissions)))
+	err := tx.QueryRow(r.Context(), `SELECT a.user_id FROM staff_access a JOIN users u ON u.id=a.user_id WHERE a.user_id=$1 AND $2=ANY(a.permissions) AND u.banned_at IS NULL AND u.deleted_at IS NULL
+ AND ($3 IN ('messages','photos') OR (u.role='admin' AND 'users.read'=ANY(a.permissions)))
  FOR SHARE OF a,u`, userIDFrom(r.Context()), "private."+scope+".read", scope).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) || viewerFrom(r.Context()).API {
 		writeError(w, 403, "permission_denied", "Нет отдельного разрешения на этот раздел приватных данных")
@@ -101,7 +107,8 @@ func (s *Server) beginPrivateRead(w http.ResponseWriter, r *http.Request, scope 
 		_ = tx.Rollback(r.Context())
 		return nil, review, false
 	}
-	err = tx.QueryRow(r.Context(), `SELECT subject_id,scope,reason,expires_at FROM staff_access_reviews WHERE id=$1 AND actor_id=$2 AND scope=$3 AND revoked_at IS NULL AND expires_at>now() FOR SHARE`, review.ID, userIDFrom(r.Context()), scope).Scan(&review.SubjectID, &review.Scope, &review.Reason, &review.ExpiresAt)
+	err = tx.QueryRow(r.Context(), `SELECT subject_id,scope,reason,expires_at FROM staff_access_reviews WHERE id=$1 AND actor_id=$2 AND scope=$3 AND revoked_at IS NULL AND expires_at>now()
+ AND EXISTS (SELECT 1 FROM users WHERE id=staff_access_reviews.subject_id AND deleted_at IS NULL AND system_identity IS NULL) FOR SHARE`, review.ID, userIDFrom(r.Context()), scope).Scan(&review.SubjectID, &review.Scope, &review.Reason, &review.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(r.Context())
 		writeError(w, 404, "review_unavailable", "Просмотр закрыт, истёк или недоступен")
@@ -110,6 +117,10 @@ func (s *Server) beginPrivateRead(w http.ResponseWriter, r *http.Request, scope 
 	if err != nil {
 		_ = tx.Rollback(r.Context())
 		s.internalError(w, r, err)
+		return nil, review, false
+	}
+	if _, ok := s.activityPermission(w, r, tx, review); !ok {
+		_ = tx.Rollback(r.Context())
 		return nil, review, false
 	}
 	return tx, review, true

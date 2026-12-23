@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useState, useRef } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
@@ -15,6 +16,8 @@ function useAction(done) {
         say("");
         try {
             await post(route, body);
+            if (route === "/wallet/transfer")
+                celebrate("coins");
             done();
             say(success);
         }
@@ -31,7 +34,34 @@ function useAction(done) {
             note) };
 }
 const pct = (n, total) => total ? Math.round(n * 100 / total) : 0;
+export function retentionAdvice(v) {
+    if (v.plays < 10)
+        return "Для подсказки нужно хотя бы 10 зрителей.";
+    // Compare adjacent windows, to reduce noise from isolated skipped seconds.
+    if (v.measured >= 10 && v.seconds.length >= 6) {
+        const width = Math.min(5, Math.floor(v.seconds.length / 3));
+        const mean = (at) => v.seconds.slice(at, at + width).reduce((a, b) => a + b, 0) / width;
+        let drop = 0, at = 0;
+        for (let i = width; i <= v.seconds.length - width; i++) {
+            const change = mean(i - width) - mean(i);
+            if (change > drop) {
+                drop = change;
+                at = i;
+            }
+        }
+        if (drop / v.measured >= .15)
+            return "На " + (at + 1) + "-й секунде доля зрителей в среднем на " + pct(drop, v.measured) + " п. п. ниже, чем за предыдущие " + width + " с. Проверьте этот переход и попробуйте сократить паузу перед ним.";
+    }
+    if (v.quarter / v.plays < .6)
+        return "Первую четверть посмотрели " + pct(v.quarter, v.plays) + "% зрителей. Попробуйте показать результат в начале и сократить вступление.";
+    if (v.finish / v.plays < .4)
+        return "До конца дошли " + pct(v.finish, v.plays) + "% зрителей. Попробуйте более короткий монтаж и сравните долю досмотров.";
+    if (v.converted === 0)
+        return "После просмотра пока нет новых подписок. Расскажите в финале, когда выйдет продолжение.";
+    return "Досмотрели " + pct(v.finish, v.plays) + "% зрителей. Сравните с другим клипом той же длины, меняя только первые кадры.";
+}
 function Retention({ video: v }) {
+    const [second, pick] = useState(1);
     const series = [["Начали", v.plays], ["25%", v.quarter], ["50%", v.half], ["75%", v.three], ["Досмотрели", v.finish]];
     return h("section", { class: "sn-retention" },
         h("strong", null, v.title),
@@ -43,11 +73,57 @@ function Retention({ video: v }) {
                 " \u00B7 ",
                 pct(n, v.plays),
                 "%"))),
+        !!v.measured && !!v.seconds?.length && h("details", { class: "second-retention" },
+            h("summary", null, "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u043F\u043E \u0441\u0435\u043A\u0443\u043D\u0434\u0430\u043C"),
+            h("p", null,
+                "\u0417\u0440\u0438\u0442\u0435\u043B\u0435\u0439 \u0441 \u043F\u043E\u0441\u0435\u043A\u0443\u043D\u0434\u043D\u044B\u043C\u0438 \u0434\u0430\u043D\u043D\u044B\u043C\u0438 \u00B7 ",
+                v.measured,
+                ". \u041F\u043E\u0432\u0442\u043E\u0440\u043D\u044B\u0435 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u044B \u0437\u0430 \u043E\u0434\u043D\u0443 \u0441\u0435\u043A\u0443\u043D\u0434\u0443 \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437."),
+            h("div", { class: "second-chart", "aria-hidden": "true" }, v.seconds.map((n, i) => h("span", { key: i, title: `${i + 1} с · ${n}`, class: i === second - 1 ? "picked" : "", style: { height: `${Math.max(2, pct(n, v.measured))}%` }, onPointerMove: () => pick(i + 1), onClick: () => pick(i + 1) }))),
+            h("input", { "aria-label": "\u0421\u0435\u043A\u0443\u043D\u0434\u0430 \u043A\u043B\u0438\u043F\u0430", type: "range", min: "1", max: v.seconds.length, value: second, onInput: e => pick(+e.currentTarget.value) }),
+            h("output", null,
+                second,
+                " \u0441 \u00B7 ",
+                v.seconds[second - 1],
+                " \u0437\u0440. \u00B7 ",
+                pct(v.seconds[second - 1], v.measured),
+                "%")),
+        h("p", null,
+            h("strong", null, "\u041F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0430 \u0430\u0432\u0442\u043E\u0440\u0443"),
+            " \u00B7 ",
+            retentionAdvice(v)),
         h("small", null,
             "\u041F\u043E\u0434\u043F\u0438\u0441\u0430\u043B\u0438\u0441\u044C \u0437\u0430 \u0441\u0443\u0442\u043A\u0438 \u043F\u043E\u0441\u043B\u0435 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430 \u00B7 ",
             v.converted));
 }
+function TrialComparison({ rows }) {
+    const trials = rows.filter(x => x.trial), published = rows.filter(x => !x.trial && x.clips?.length);
+    if (!trials.length)
+        return null;
+    const rate = (items) => {
+        const views = items.reduce((s, r) => s + r.reach, 0);
+        const events = items.reduce((s, r) => s + r.likes + r.comments + r.shares, 0);
+        return views ? (100 * events / views).toLocaleString("ru", { maximumFractionDigits: 1 }) : "—";
+    };
+    return h("section", { class: "sn-trial-comparison" },
+        h("h2", null, "\u041A\u0430\u043A \u0438\u0434\u0443\u0442 \u043F\u0440\u043E\u0431\u043D\u044B\u0435 \u043F\u043E\u043A\u0430\u0437\u044B"),
+        h("p", null, "\u0420\u0435\u0430\u043A\u0446\u0438\u0438, \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438 \u0438 \u043F\u0435\u0440\u0435\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 100 \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u0432. \u0421\u0440\u0430\u0432\u043D\u0435\u043D\u0438\u0435 \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044F\u043C \u0431\u0435\u0437 \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442 \u043A\u043B\u0438\u043F\u0430."),
+        h("p", null,
+            "\u0423 \u043E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u043D\u043D\u044B\u0445 \u043A\u043B\u0438\u043F\u043E\u0432 \u00B7 ",
+            rate(published),
+            " (\u0437\u0430\u043F\u0438\u0441\u0435\u0439 ",
+            published.length,
+            ")"),
+        trials.map(t => h("article", { key: t.id },
+            h("a", { href: "/p/" + t.id }, t.title || "Клип №" + t.id),
+            h("strong", null, rate([t])),
+            h("span", null,
+                t.reach,
+                " \u043F\u0440\u043E\u0441\u043C."))),
+        h("small", null, "\u041F\u0440\u043E\u0431\u0430 \u0434\u043B\u0438\u0442\u0441\u044F \u0434\u043E 24 \u0447\u0430\u0441\u043E\u0432. \u0417\u0430\u0442\u0435\u043C \u043A\u043B\u0438\u043F \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u043B\u0435\u043D\u0442\u0435. \u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0435\u0433\u043E \u0440\u0430\u043D\u044C\u0448\u0435 \u043C\u043E\u0436\u043D\u043E \u0432 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0435 \u043D\u0438\u0436\u0435."));
+}
 export function Studio() {
+    const creator = useMe();
     const [cid, group] = useState(0), [area, search] = useState("");
     const data = useLoad(() => get("/studio?area=" + encodeURIComponent(area) + (cid ? "&community=" + cid : "")), [cid, area]);
     const { busy, result, send } = useAction(data.reload);
@@ -58,7 +134,8 @@ export function Studio() {
             h("header", null,
                 h("h1", null, "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F \u0438 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438"),
                 h("a", { href: "/studio" }, "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0430\u0432\u0442\u043E\u0440\u0430"),
-                h("a", { href: "/statistics" }, "\u041F\u043E \u0434\u0430\u0442\u0430\u043C")),
+                h("a", { href: "/statistics" }, "\u041F\u043E \u0434\u0430\u0442\u0430\u043C"),
+                creator && h("a", { href: "/digital?author=" + creator.id }, "\u0422\u043E\u0432\u0430\u0440\u044B \u0438 \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438")),
             h("label", null,
                 "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438",
                 h("select", { value: cid, onChange: e => group(+e.currentTarget.value) },
@@ -68,6 +145,7 @@ export function Studio() {
                 h("b", null, sum(k).toLocaleString("ru")),
                 ["Просмотры", "Реакции", "Комментарии", "Пересылки"][i]))),
             h("small", null, "\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 100 \u0437\u0430\u043F\u0438\u0441\u0435\u0439. \u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u044B \u0441\u0447\u0438\u0442\u0430\u044E\u0442\u0441\u044F \u043F\u043E \u0443\u043D\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u043C \u0437\u0440\u0438\u0442\u0435\u043B\u044F\u043C \u043A\u0430\u0436\u0434\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0438. \u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u043A\u043B\u0438\u043F\u043E\u0432 \u0437\u0430 30 \u0434\u043D\u0435\u0439. \u0414\u043E\u0441\u043C\u043E\u0442\u0440\u043E\u043C \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u0435 \u043E\u0442 95% \u0440\u043E\u043B\u0438\u043A\u0430.")),
+        h(TrialComparison, { rows: rows }),
         h(ErrorLine, { error: data.error }),
         result,
         !d && !data.error && h(Loading, null),

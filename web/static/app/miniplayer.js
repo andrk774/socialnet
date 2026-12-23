@@ -1,6 +1,10 @@
+import { animateTargets } from "./socialmotion.js";
+import { useEffect } from "../vendor/preact/hooks.js";
 import { h } from "../vendor/preact/index.js";
 import { ArtistLink } from "./musicartist.js";
 export function MiniPlayer({ player }) {
+    useEffect(() => { if (player)
+        animateTargets("music", ".header-player-title"); }, [player?.id]);
     if (!player)
         return null;
     return h("div", { class: "header-player", role: "group", "aria-label": "\u041C\u0443\u0437\u044B\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043C\u0438\u043D\u0438-\u043F\u043B\u0435\u0435\u0440" },

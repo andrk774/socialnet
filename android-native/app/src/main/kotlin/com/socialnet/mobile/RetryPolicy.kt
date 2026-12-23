@@ -59,7 +59,7 @@ data class RetryPolicy(
       require(attempt >= 0) { "attempt не может быть отрицательным" }
       return when {
         !error.isRetryable -> false
-        error is AppError.Network || error is AppError.Timeout -> true
+        error is AppError.Network || error is AppError.Timeout || error is AppError.RateLimited -> true
         else -> attempt < maxAttemptsForServerErrors
       }
     }
@@ -71,10 +71,15 @@ data class RetryPolicy(
         random: Random = Random.Default,
     ): Long {
         require(attempt >= 0) { "attempt не может быть отрицательным" }
-        val serverHint = (error as? AppError.RateLimited)?.retryAfterSeconds?.takeIf { it >= 0 }
+        val serverHint = (error as? AppError.RateLimited)?.retryAfterSeconds?.takeIf { it > 0 }
         return if (serverHint == null) delayMillis(attempt, random)
         else if (serverHint > Long.MAX_VALUE / 1_000) Long.MAX_VALUE
-        else serverHint * 1_000
+        else maxOf(baseDelayMillis, serverHint * 1_000)
+    }
+
+    fun retryAt(now: Long, error: AppError, attempt: Int): Long {
+        val delay = effectiveDelayMillis(error, attempt)
+        return if (now > Long.MAX_VALUE - delay) Long.MAX_VALUE else now + delay
     }
 
     companion object {

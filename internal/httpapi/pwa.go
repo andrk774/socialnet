@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"socialnet/web"
 )
 
 // buildServiceWorker подставляет в web/static/sw.js список файлов оболочки
@@ -18,10 +20,16 @@ func buildServiceWorker(static map[string]staticFile) []byte {
 		return nil
 	}
 	_, bundled := static["/static/app/bundle.js"]
+	_, stylesBundled := static["/static/entry.css"]
 	var assets []string
 	for name := range static {
 		// The bundle contains these modules; avoid downloading them twice.
 		if bundled && name != "/static/app/bundle.js" && strings.HasPrefix(name, "/static/app/") {
+			continue
+		}
+		// Skip the unbundled copies but keep independent styles such as Leaflet.
+		if stylesBundled && strings.HasSuffix(name, ".css") &&
+			strings.Contains(web.EntryStyles, `@import ".`+name+`";`) {
 			continue
 		}
 		// The Arcade catalog owns explicit per-game downloads and removal.
@@ -31,7 +39,7 @@ func buildServiceWorker(static map[string]staticFile) []byte {
 		// Optional downloads, camera models and UI experiments are not the
 		// offline shell. Fetch them only when the user opens those features.
 		if strings.HasPrefix(name, "/static/downloads/") || strings.HasPrefix(name, "/static/call-effects/") ||
-			strings.HasPrefix(name, "/static/ui-pilot/") {
+			strings.HasPrefix(name, "/static/ui-pilot/") || strings.HasPrefix(name, "/static/mail-examples/") {
 			continue
 		}
 		if name == "/static/sw.js" || name == "/static/index.html" || strings.HasSuffix(name, "/LICENSE") ||
@@ -74,5 +82,16 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "no-cache")
+	var manifest map[string]any
+	if network, err := s.getDesign(r.Context(), false); err == nil && network.Revision > 0 && json.Unmarshal(f.data, &manifest) == nil {
+		d := network.Design
+		manifest["name"], manifest["short_name"] = d.Name, d.Name
+		if d.Tagline != "" {
+			manifest["description"] = d.Tagline
+		}
+		manifest["theme_color"] = map[string]string{"blue": "#216abe", "forest": "#087459", "plum": "#7142b4", "sunset": "#ae442a"}[d.Palette]
+		_ = json.NewEncoder(w).Encode(manifest)
+		return
+	}
 	_, _ = w.Write(f.data)
 }

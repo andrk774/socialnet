@@ -1,8 +1,14 @@
+import { reorder, MangoStatus } from "./mango-ui.js";
+import { CoverPrompt, PlaylistArt } from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
+import { MusicYearBanner, PlayMark, HomeTracks } from "./musichome.js";
 import { MusicDeck } from "./musicdeck.js";
-import { MusicDiscovery } from "./musicdiscovery.js";
+import { musicFragment } from "./musicfragment.js";
+import { waveBatch } from "./musicrecommendations.js";
+import { MusicDiscovery, YearInMusic } from "./musicdiscovery.js";
 import { MusicArtist, ArtistLink, artistHref } from "./musicartist.js";
 import { connectPlayback, publishPlayback } from "./playback.js";
+import { ListenControls } from "./listen.js";
 import { MusicFriends } from "./musicfriends.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -14,6 +20,63 @@ import { navigate, usePath } from "./router.js";
 import { MusicDownloads, OfflineMusic } from "./offlinemusic.js";
 import { MusicImport } from "./musicimport.js";
 import { VKMusicImport } from "./browsermusicimport.js";
+const primaryTabs = [
+    ["home", "Главная"], ["mine", "Моя музыка"],
+];
+const discoveryTabs = [
+    ["browse", "Обзор", "grid"], ["radio", "Радио", "music"], ["updates", "Обновления", "bell"],
+];
+const extraTabs = [
+    ["playlists", "Плейлисты", "feeds"], ["offline", "Офлайн", "download"], ["year", "Музыкальный профиль", "calendar"],
+];
+const mainTabs = [...primaryTabs, ...discoveryTabs];
+function MusicTabs({ tab, select, listen }) {
+    const more = useRef(null);
+    const current = extraTabs.find(([id]) => id === tab);
+    const compact = discoveryTabs.find(([id]) => id === tab);
+    function close() {
+        if (more.current)
+            more.current.open = false;
+    }
+    function returnFocus() {
+        close();
+        more.current?.querySelector("summary")?.focus();
+    }
+    useEffect(() => {
+        const outside = (e) => {
+            if (more.current?.open && !more.current.contains(e.target))
+                close();
+        };
+        document.addEventListener("pointerdown", outside);
+        document.addEventListener("focusin", outside);
+        window.addEventListener("sn-navigate", close);
+        return () => {
+            document.removeEventListener("pointerdown", outside);
+            document.removeEventListener("focusin", outside);
+            window.removeEventListener("sn-navigate", close);
+        };
+    }, []);
+    return h("nav", { "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043C\u0443\u0437\u044B\u043A\u0438" },
+        mainTabs.map(([id, label]) => h("button", { key: id, "data-section": id, type: "button", class: tab === id ? "music-tab active" : "music-tab", "aria-pressed": tab === id, onClick: () => select(id) }, label)),
+        h("details", { class: "music-more", ref: more, onKeyDown: e => {
+                if (e.key === "Escape" && more.current?.open) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    returnFocus();
+                }
+            } },
+            h("summary", { class: current ? "music-tab active" : compact ? "music-tab compact-current" : "music-tab", "aria-label": current ? "Ещё разделы музыки · " + current[1] : "Ещё" },
+                h("span", { class: "more-tab-name" }, current ? (tab === "year" ? "Профиль" : current[1]) : "Ещё"),
+                compact && h("span", { class: "compact-tab-name" }, compact[1]),
+                h(Icon, { name: "chevron" })),
+            h("div", { class: "music-more-list" },
+                [...discoveryTabs, ...extraTabs].map(([id, label, icon]) => h("button", { key: id, "data-section": id, class: "music-more-item", type: "button", "aria-pressed": tab === id, onClick: () => { returnFocus(); select(id); } },
+                    h(Icon, { name: icon }),
+                    label)),
+                h("button", { type: "button", class: "music-more-item listen-together", "aria-haspopup": "dialog", onClick: () => { returnFocus(); listen(); } },
+                    h(Icon, { name: "people" }),
+                    "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435 \u00B7 \u041C\u043E\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430"))));
+}
 export function MusicPage({ userId, active = true, onPlayerChange }) {
     const [tab, setTab] = useState("home");
     useEffect(() => {
@@ -39,6 +102,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     const [query, setQuery] = useState("");
     const [search, setSearch] = useState("");
     const results = useLoad(() => search.length >= 2 ? get(`/search?type=tracks&q=${encodeURIComponent(search)}`) : Promise.resolve(null), [search]);
+    const openListening = useRef(null);
     const uploadDialog = useRef(null);
     const transferDialog = useRef(null);
     function openTransfer() { transferDialog.current?.showModal(); }
@@ -71,6 +135,14 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     const artistPage = path.split("?")[0] === "/music/artist";
     const artistName = new URLSearchParams(path.split("?")[1] ?? "").get("name")?.trim() ?? "";
     const sharedParams = new URLSearchParams(path.split("?")[1] ?? "");
+    const [fragment, setFragment] = useState(null);
+    useEffect(() => {
+        if (fragment && !paused && elapsed >= fragment.end) {
+            audio.current?.pause();
+            setFragment(null);
+            setRestoreNotice("Фрагмент завершён. Нажмите воспроизведение, чтобы слушать дальше.");
+        }
+    }, [elapsed, fragment, paused]);
     const sharedValue = sharedParams.get("track") ?? "";
     const sharedTrackId = path.split("?")[0] === "/music" && sharedParams.getAll("track").length === 1 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sharedValue) ? sharedValue.toLowerCase() : "";
     useEffect(() => {
@@ -139,22 +211,27 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         void get("/tracks/" + encodeURIComponent(sharedTrackId)).then(track => {
             if (!alive || version !== selectionVersion.current)
                 return;
+            const clip = musicFragment(sharedParams, track.duration_sec);
+            const start = clip?.start ?? 0;
+            setWave(null);
+            setRepeat("off");
+            setFragment(clip);
             audio.current?.pause();
-            if (audio.current)
-                audio.current.currentTime = 0;
+            if (audio.current && playing?.id === track.id)
+                audio.current.currentTime = start;
             setAutoplay(false);
-            setResumeAt(0);
-            setElapsed(0);
+            setResumeAt(start);
+            setElapsed(start);
             setPaused(true);
             setShuffle(false);
             setPosition(0);
             setQueue([track]);
             setRestored(true);
-            setRestoreNotice("Трек по ссылке. Нажмите воспроизведение.");
+            setRestoreNotice(clip ? `Фрагмент ${duration(start)} — ${duration(clip.end)}. Нажмите воспроизведение.` : "Трек по ссылке. Нажмите воспроизведение.");
         }).catch(() => { if (alive && version === selectionVersion.current)
             setSharedLinkError("Трек по ссылке недоступен. Проверьте подключение или откройте ссылку повторно."); });
         return () => { alive = false; };
-    }, [userId, sharedTrackId]);
+    }, [userId, sharedTrackId, sharedParams.getAll("start").join(","), sharedParams.getAll("end").join(",")]);
     useEffect(() => { if (!restored)
         return; try {
         if (queue.length)
@@ -177,6 +254,51 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     catch {
         return [];
     } });
+    const [wave, setWave] = useState(null);
+    const waveRound = useRef(0);
+    useEffect(() => {
+        if (!wave || repeat !== "off")
+            return;
+        if (!queue.length) {
+            setWave(null);
+            return;
+        }
+        if (queue.length - position > 3)
+            return;
+        const batch = waveBatch(wave, tracks, recent, queue, ++waveRound.current);
+        if (!batch.length) {
+            setWave(null);
+            return;
+        }
+        const trim = Math.max(0, position - 50);
+        setQueue([...queue.slice(trim), ...batch]);
+        setPosition(position - trim);
+    }, [wave, queue, position, repeat]);
+    function updateHidden(id, hidden) {
+        if (!wave)
+            return;
+        const ids = wave.hidden.filter(value => value !== id);
+        if (hidden)
+            ids.push(id);
+        setWave({ ...wave, hidden: ids });
+        if (hidden)
+            setQueue(q => q.filter((track, i) => i <= position || track.id !== id));
+    }
+    function startWave(w) {
+        if (!w) {
+            setWave(null);
+            return;
+        }
+        waveRound.current = 0;
+        const batch = waveBatch(w, tracks, recent, [], 0);
+        if (batch.length) {
+            if (playing?.id === batch[0].id && audio.current?.paused)
+                void audio.current.play().catch(() => setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));
+            play(batch);
+            setWave(w);
+            setRepeat("off");
+        }
+    }
     function heard(t) { setRecent(old => { const next = [t, ...old.filter(x => x.id !== t.id)].slice(0, 24); try {
         localStorage.setItem(`sn-listening-${userId}`, JSON.stringify(next));
     }
@@ -189,11 +311,14 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         void audio.current?.play().catch(() => { });
     else
         setPosition(index); }
-    function moveQueue(index, offset) { const target = index + offset; if (target < 0 || target >= queue.length)
-        return; const next = [...queue]; [next[index], next[target]] = [next[target], next[index]]; setQueue(next); if (position === index)
-        setPosition(target);
-    else if (position === target)
-        setPosition(index); setShuffle(false); }
+    function moveQueue(index, offset) {
+        const next = reorder(queue, index, index + offset, position);
+        if (next.rows === queue)
+            return;
+        setQueue(next.rows);
+        setPosition(next.current);
+        setShuffle(false);
+    }
     function removeQueue(index) { setQueue(queue.filter((_, i) => i !== index)); if (index < position)
         setPosition(position - 1);
     else if (index === position) {
@@ -232,7 +357,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
     catch (e) {
         setError(e);
     } };
-    const play = (items, index = 0) => { selectionVersion.current++; userStarted.current = true; setSharedLinkError(""); setRestored(true); setAutoplay(true); setResumeAt(0); setRestoreNotice(""); setShuffle(false); setQueue(items); setPosition(index); };
+    const play = (items, index = 0) => { setFragment(null); setWave(null); selectionVersion.current++; userStarted.current = true; setSharedLinkError(""); setRestored(true); setAutoplay(true); setResumeAt(0); setRestoreNotice(""); setShuffle(false); setQueue(items); setPosition(index); };
     const toggleTrack = (items, index) => {
         const el = audio.current;
         if (playing?.id !== items[index].id || !el) {
@@ -245,12 +370,44 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
         else
             el.pause();
     };
-    useEffect(() => { connectPlayback({ toggle: toggleTrack, seek: (time) => { if (audio.current)
-            audio.current.currentTime = time; } }); return () => connectPlayback(null); }, [queue, position]);
+    useEffect(() => {
+        connectPlayback({ toggle: toggleTrack, mix: mixFromTrack, playlistChanged: playlists.reload,
+            libraryRemoved: id => {
+                setTracks(old => old.filter(t => t.id !== id));
+                setQueue(old => old.map(t => t.id === id ? { ...t, in_my_music: false } : t));
+            },
+            next: (track) => { if (!playing)
+                play([track]);
+            else {
+                setShuffle(false);
+                setQueue(q => [...q.slice(0, position + 1), track, ...q.slice(position + 1)]);
+            } },
+            seek: (time) => { if (audio.current)
+                audio.current.currentTime = time; } });
+        return () => connectPlayback(null);
+    }, [queue, position]);
     useEffect(() => { publishPlayback(playing ? { id: String(playing.id), paused, elapsed, length } : null); }, [playing?.id, paused, elapsed, length]);
     useEffect(() => () => publishPlayback(null), []);
-    useEffect(() => { onPlayerChange?.(playing ? { title: playing.title, artist: playing.artist, paused, previousEnabled: position > 0, nextEnabled: position + 1 < queue.length || repeat === "queue", previous: () => choosePosition(Math.max(0, position - 1)), toggle: () => toggleTrack(queue, position), next: nextTrack } : null); }, [queue, position, paused, shuffle, repeat, onPlayerChange]);
+    useEffect(() => { onPlayerChange?.(playing ? { id: playing.id, title: playing.title, artist: playing.artist, paused, previousEnabled: position > 0, nextEnabled: position + 1 < queue.length || repeat === "queue", previous: () => choosePosition(Math.max(0, position - 1)), toggle: () => toggleTrack(queue, position), next: nextTrack } : null); }, [queue, position, paused, shuffle, repeat, onPlayerChange]);
     useEffect(() => () => onPlayerChange?.(null), [onPlayerChange]);
+    useEffect(() => {
+        if (!playing)
+            return;
+        const onCommand = (event) => {
+            const { op, report } = event.detail;
+            if (op === "toggle")
+                toggleTrack(queue, position);
+            if (op === "previous" && position > 0)
+                choosePosition(position - 1);
+            if (op === "next")
+                nextTrack();
+            const index = op === "next" ? (queue[position + 1] ? position + 1 : repeat === "queue" ? 0 : position) : op === "previous" ? Math.max(0, position - 1) : position;
+            const track = queue[index] || playing;
+            report(track.artist + " · " + track.title);
+        };
+        window.addEventListener("mango-player-command", onCommand);
+        return () => window.removeEventListener("mango-player-command", onCommand);
+    }, [playing, queue, position, repeat, paused]);
     useEffect(() => { if (!active) {
         for (const ref of [uploadDialog, transferDialog, createDialog, mixDialog, addDialog])
             ref.current?.close();
@@ -332,17 +489,79 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             setShuffle(false);
             setRepeat("off");
             play([track, ...related, ...others]);
+            return true;
         }
         catch (e) {
             setError(e);
+            return false;
         }
         finally {
             setBusy(false);
         }
     }
     const openPlaylist = (id) => act(async () => { setSelected(await get(`/playlists/${id}`)); setTab("playlists"); setQuery(""); });
+    useEffect(() => {
+        if (!active || path.split("?")[0] !== "/music")
+            return;
+        const section = sharedParams.get("section");
+        const playlist = sharedParams.get("playlist");
+        if (section === "year" || section === "mine") {
+            setTab(section);
+            setSelected(null);
+            setQuery("");
+            setSearch("");
+        }
+        else if (playlist && /^[1-9]\d*$/.test(playlist)) {
+            const abort = new AbortController();
+            setQuery("");
+            setSearch("");
+            setSelected(null);
+            setTab("playlists");
+            setError(null);
+            get(`/playlists/${playlist}`, abort.signal).then(p => { if (!abort.signal.aborted)
+                setSelected(p); }, e => { if (!abort.signal.aborted)
+                setError(e); });
+            return () => abort.abort();
+        }
+        return undefined;
+    }, [active, path]);
     const available = selected && tab === "playlists" ? selected.tracks ?? [] : tracks;
     const visible = search.length >= 2 ? results.data?.items ?? [] : available;
+    function changeTab(id) {
+        if (id === "offline")
+            audio.current?.pause();
+        setTab(id);
+        setSelected(null);
+        setQuery("");
+        setSearch("");
+        setError(null);
+    }
+    function trackCommands(t, close) {
+        return h(Fragment, null,
+            h("button", { disabled: busy, onClick: e => {
+                    e.currentTarget.closest("details")?.removeAttribute("open");
+                    close?.();
+                    void mixFromTrack(t);
+                } }, "\u041C\u0438\u043A\u0441 \u043F\u043E \u0442\u0440\u0435\u043A\u0443"),
+            h("button", { onClick: () => {
+                    close?.();
+                    if (!playing)
+                        play([t]);
+                    else {
+                        setShuffle(false);
+                        setQueue(q => [...q.slice(0, position + 1), t, ...q.slice(position + 1)]);
+                    }
+                } }, "\u0412\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0441\u0442\u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0439"),
+            h("button", { onClick: () => { close?.(); setAddTrack(t); setDialogError(null); addDialog.current?.showModal(); } }, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442"),
+            h("button", { onClick: () => { close?.(); setDialogError(null); createDialog.current?.showModal(); } }, "\u041D\u043E\u0432\u044B\u0439 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442"),
+            tracks.some(x => x.id === t.id) && h("button", { class: "danger", onClick: () => {
+                    if (!confirm("Убрать «" + t.title + "» из моей музыки?"))
+                        return;
+                    close?.();
+                    void act(async () => { await del(`/tracks/${t.id}/my-music`); await load(); results.reload(); });
+                } }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0438\u0437 \u043C\u043E\u0435\u0439 \u043C\u0443\u0437\u044B\u043A\u0438"),
+            h(MusicDownloads, { track: t, userId: userId }));
+    }
     const rows = (items) => h("ol", { class: "tracks music-tracks" }, items.map((t, i) => h("li", { key: t.id },
         h("button", { class: playing?.id === t.id ? "track-btn on" : "track-btn", "aria-label": `${playing?.id === t.id && !paused ? "Пауза" : "Слушать"}: ${t.artist} — ${t.title}`, onClick: () => toggleTrack(items, i) },
             t.cover_url && h("img", { class: "music-track-cover", src: t.cover_thumb_url || t.cover_url, alt: "", loading: "lazy" }),
@@ -365,20 +584,9 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                 h(Icon, { name: "music" })),
             h("details", { class: "track-menu" },
                 h("summary", { "aria-label": `Действия: ${t.title}`, title: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0442\u0440\u0435\u043A\u043E\u043C" }, "\u2022\u2022\u2022"),
-                h("div", { class: "track-menu-panel" },
-                    h("button", { disabled: busy, onClick: (e) => { e.currentTarget.closest('details')?.removeAttribute('open'); void mixFromTrack(t); } }, "\u041C\u0438\u043A\u0441 \u043F\u043E \u0442\u0440\u0435\u043A\u0443"),
-                    h("button", { onClick: () => { if (!playing)
-                            play([t]);
-                        else {
-                            setShuffle(false);
-                            setQueue(q => [...q.slice(0, position + 1), t, ...q.slice(position + 1)]);
-                        } } }, "\u0412\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0441\u0442\u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0439"),
-                    h("button", { onClick: () => { setAddTrack(t); setDialogError(null); addDialog.current?.showModal(); } }, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442"),
-                    h("button", { onClick: () => { setDialogError(null); createDialog.current?.showModal(); } }, "\u041D\u043E\u0432\u044B\u0439 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442"),
-                    tracks.some(x => x.id === t.id) && h("button", { class: "danger", onClick: () => act(async () => { await del(`/tracks/${t.id}/my-music`); await load(); results.reload(); }) }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0438\u0437 \u043C\u043E\u0435\u0439 \u043C\u0443\u0437\u044B\u043A\u0438"),
-                    h(MusicDownloads, { track: t, userId: userId })))))));
+                h("div", { class: "track-menu-panel" }, trackCommands(t)))))));
     const cards = h("div", { class: "music-playlists" }, playlists.data?.items.map((pl, i) => h("button", { key: pl.id, class: `playlist-card tone-${i % 4}`, onClick: () => openPlaylist(pl.id) },
-        h("span", { class: "playlist-art" }, "\u266B"),
+        h(PlaylistArt, { user: userId, list: pl.id, cover: pl.cover_url }),
         h("strong", null, pl.title),
         h("small", null,
             "\u0422\u0440\u0435\u043A\u043E\u0432: ",
@@ -396,32 +604,86 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             catch {
                 setError(new Error("Не удалось обновить ссылку на трек."));
             } } }),
+        h(ListenControls, { key: userId, owner: userId, openFromMenu: artistPage ? undefined : openListening, autoAllowed: !sharedTrackId && !userStarted.current, promote: id => {
+                setQueue(q => {
+                    const index = q.findIndex((t, i) => i > position && t.id === id);
+                    if (index <= position + 1)
+                        return q;
+                    const next = q.slice();
+                    next.splice(position + 1, 0, ...next.splice(index, 1));
+                    return next;
+                });
+            }, active: active, queue: queue, position: position, audio: audio, restore: v => {
+                selectionVersion.current++;
+                userStarted.current = true;
+                setRestored(true);
+                setSharedLinkError("");
+                setRestoreNotice("");
+                setFragment(null);
+                setWave(null);
+                const at = v.position_ms / 1000, el = audio.current;
+                if (el && playing?.id === v.tracks[v.index].id) {
+                    el.currentTime = at;
+                    if (v.playing)
+                        void el.play().catch(() => setRestoreNotice("Нажмите воспроизведение, чтобы продолжить."));
+                    else
+                        el.pause();
+                }
+                else
+                    el?.pause();
+                setRepeat("off");
+                setShuffle(false);
+                setAutoplay(v.playing);
+                setResumeAt(at);
+                setElapsed(at);
+                setQueue(v.tracks);
+                setPosition(v.index);
+            } }),
         artistPage ? h(Fragment, null,
             h(ErrorLine, { error: error ?? playlists.error }),
             h(MusicArtist, { key: artistName, name: artistName, play: play, rows: rows })) : h(Fragment, null,
+            active && tab === "home" && h(MusicYearBanner, { userId: userId, open: () => changeTab("year") }),
             h("div", { class: "music-panel music-top" },
                 h("div", { class: "music-navigation" },
-                    h("nav", { "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043C\u0443\u0437\u044B\u043A\u0438" }, [["offline", "\u041e\u0444\u043b\u0430\u0439\u043d"], ["radio", "Радио"], ["overview", "Обзор"], ["updates", "Обновления"], ["home", "Главная"], ["mine", "Моя музыка"], ["playlists", "Плейлисты"]].map(([id, name]) => h("button", { class: tab === id ? "music-tab active" : "music-tab", "aria-pressed": tab === id, onClick: () => { if (id === "offline")
-                            audio.current?.pause(); setTab(id); setSelected(null); setQuery(""); } }, name))),
+                    h(MusicTabs, { tab: tab, select: changeTab, listen: () => openListening.current?.() }),
                     h("div", { class: "music-tools" },
-                        !playing && h("button", { type: "button", class: "icon-btn", title: "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432", "aria-label": "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432", "aria-haspopup": "dialog", "aria-controls": "music-transfer-dialog", onClick: openTransfer },
-                            h(Icon, { name: "download" })),
                         h("button", { class: "icon-btn", title: "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u043E\u0437\u0430\u043F\u0438\u0441\u044C", "aria-label": "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0430\u0443\u0434\u0438\u043E\u0437\u0430\u043F\u0438\u0441\u044C", onClick: () => uploadDialog.current?.showModal() },
                             h(Icon, { name: "upload" })),
                         h("button", { class: "icon-btn", title: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442", "aria-label": "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442", onClick: () => { setDialogError(null); createDialog.current?.showModal(); } },
-                            h(Icon, { name: "plus" })))),
-                h("label", { class: "music-search" },
-                    h(Icon, { name: "search" }),
-                    h("input", { type: "search", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043C\u0443\u0437\u044B\u043A\u0438", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043C\u0443\u0437\u044B\u043A\u0438", value: query, onInput: (e) => setQuery(e.currentTarget.value) })),
+                            h("svg", { class: "nav-icon", "aria-hidden": "true", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round" },
+                                h("path", { d: "M3 5h16M3 11h10M3 17h7m7-6v10m-5-5h10" }))),
+                        !playing && h("button", { type: "button", class: "icon-btn", title: "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432", "aria-label": "\u041F\u0435\u0440\u0435\u043D\u043E\u0441 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0441\u0435\u0440\u0432\u0438\u0441\u043E\u0432", "aria-haspopup": "dialog", "aria-controls": "music-transfer-dialog", onClick: openTransfer },
+                            h(Icon, { name: "download" }))),
+                    h("div", { class: "music-search" },
+                        h(Icon, { name: "search" }),
+                        h("input", { type: "search", placeholder: "\u041F\u043E\u0438\u0441\u043A \u043C\u0443\u0437\u044B\u043A\u0438", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043C\u0443\u0437\u044B\u043A\u0438", value: query, onInput: e => setQuery(e.currentTarget.value) }))),
                 tab === "home" && !query && h("div", { class: "music-mix" },
-                    h("button", { class: "mix-play", "aria-label": "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u043C\u043E\u0439 \u043C\u0438\u043A\u0441", disabled: busy, onClick: mix }, "\u25B6"),
-                    h("h2", null, "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u043C\u043E\u0439 \u043C\u0438\u043A\u0441"),
-                    h("p", null, "\u0412\u0430\u0448\u0430 \u043C\u0443\u0437\u044B\u043A\u0430 \u0432 \u043B\u044E\u0431\u0438\u043C\u043E\u043C \u043F\u043E\u0440\u044F\u0434\u043A\u0435"),
-                    h("button", { class: "mix-settings", onClick: () => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); } }, "\u2637 \u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C"))),
-            tab !== "offline" && h(ErrorLine, { error: error ?? results.error ?? playlists.error }),
-            sharedLinkError && h("p", { class: "error", role: "alert" }, sharedLinkError),
-            active && !query && ["home", "radio", "overview", "updates"].includes(tab) && h(MusicDiscovery, { key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
-            (tab === "home" || tab === "mine") && !query && h(MusicFriends, { userId: userId, rows: rows }),
+                    h("button", { type: "button", class: "mix-play", "aria-label": "\u0421\u043B\u0443\u0448\u0430\u0442\u044C \u043C\u043E\u0439 \u043C\u0438\u043A\u0441", disabled: busy, onClick: mix },
+                        h(PlayMark, null)),
+                    h("h2", null, "\u0421\u043B\u0443\u0448\u0430\u0442\u044C SocialNet \u041C\u0438\u043A\u0441"),
+                    h("p", null,
+                        source === "mine" ? "Моя музыка" : playlists.data?.items.find(p => String(p.id) === source)?.title || "Плейлист",
+                        " \u00B7 ",
+                        order === "shuffle" ? "вперемешку" : "по порядку"),
+                    h("button", { class: "mix-settings", onClick: () => { setDraftSource(source); setDraftOrder(order); mixDialog.current?.showModal(); } },
+                        h("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" },
+                            h("path", { d: "M2 6h4m6 0h10M2 18h10m6 0h4" }),
+                            h("circle", { cx: "9", cy: "6", r: "3" }),
+                            h("circle", { cx: "15", cy: "18", r: "3" })),
+                        "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C"))),
+            tab !== "offline" && (error ? h(ErrorLine, { error: error }) : h(ErrorLine, { page: "music", retry: () => { results.reload(); playlists.reload(); }, error: results.error ?? playlists.error })),
+            sharedLinkError && h(MangoStatus, { kind: "music", detail: sharedLinkError }),
+            active && !query && tab === "year" && h(Fragment, null,
+                h("section", { class: "music-panel" },
+                    h("h2", null, "\u041C\u0443\u0437\u044B\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u0440\u043E\u0444\u0438\u043B\u044C"),
+                    h("p", null, "\u041B\u044E\u0431\u0438\u043C\u044B\u0435 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u0438 \u043F\u043E \u0447\u0438\u0441\u043B\u0443 \u0442\u0440\u0435\u043A\u043E\u0432 \u0432 \u0432\u0430\u0448\u0435\u0439 \u043C\u0443\u0437\u044B\u043A\u0435"),
+                    h("ol", null, Array.from(tracks.reduce((artists, t) => artists.set(t.artist, (artists.get(t.artist) || 0) + 1), new Map())).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, n]) => h("li", { key: name },
+                        name,
+                        " \u00B7 ",
+                        n)))),
+                h(MusicFriends, { mine: tracks, userId: userId, rows: rows }),
+                h(YearInMusic, null)),
+            active && !query && tab === "home" && h(HomeTracks, { tracks: tracks, current: playing?.id, paused: paused, busy: busy, showAll: () => changeTab("mine"), toggle: toggleTrack, actions: trackCommands }),
             tab === "mine" && !query && recent.length > 0 && h("div", { class: "music-panel music-history" },
                 h("div", { class: "music-section-head" },
                     h("h2", null, "\u041D\u0435\u0434\u0430\u0432\u043D\u043E \u043F\u0440\u043E\u0441\u043B\u0443\u0448\u0430\u043D\u043D\u044B\u0435"),
@@ -433,17 +695,20 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             tab === "offline" ? h(OfflineMusic, { userId: userId }) : search.length >= 2 ? h("div", { class: "music-panel" },
                 h("h2", null, "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u044B \u043F\u043E\u0438\u0441\u043A\u0430"),
                 !results.data ? h(Loading, null) : visible.length ? rows(visible) : h(Empty, null, "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E.")) : h(Fragment, null,
-                (tab === "home" || tab === "mine") && h("div", { class: "music-panel" },
+                tab === "mine" && !query && h("div", { class: "music-panel" },
                     h("div", { class: "music-section-head" },
-                        h("h2", null, "\u041C\u043E\u044F \u043C\u0443\u0437\u044B\u043A\u0430"),
-                        tab === "home" && h("button", { class: "link", onClick: () => setTab("mine") }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0432\u0441\u0435")),
-                    busy && !tracks.length ? h(Loading, null) : tracks.length ? rows(tab === "home" ? tracks.slice(0, 6) : tracks) : h(Empty, null, "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043F\u0435\u0440\u0432\u044B\u0435 \u0442\u0440\u0435\u043A\u0438 \u0447\u0435\u0440\u0435\u0437 \u043A\u043D\u043E\u043F\u043A\u0443 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u0438\u043B\u0438 \u043F\u043E\u0438\u0441\u043A."),
-                    tab === "mine" && cursor !== null && h("button", { class: "ghost", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")),
-                (tab === "home" || tab === "playlists") && h("div", { class: "music-panel" },
+                        h("h2", null, "\u041C\u043E\u044F \u043C\u0443\u0437\u044B\u043A\u0430")),
+                    busy && !tracks.length ? h(Loading, null) : tracks.length ? rows(tracks) : h(Empty, null, "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043F\u0435\u0440\u0432\u044B\u0435 \u0442\u0440\u0435\u043A\u0438 \u0447\u0435\u0440\u0435\u0437 \u043A\u043D\u043E\u043F\u043A\u0443 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u0438\u043B\u0438 \u043F\u043E\u0438\u0441\u043A."),
+                    cursor !== null && h("button", { class: "ghost", disabled: busy, onClick: () => load(cursor) }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0435\u0449\u0451")),
+                !query && (tab === "home" || tab === "playlists") && h("div", { class: "music-panel" },
                     h("div", { class: "music-section-head" },
                         h("h2", null, selected && tab === "playlists" ? selected.title : "Мои плейлисты"),
                         selected && h("button", { class: "link", onClick: () => setSelected(null) }, "\u0412\u0441\u0435 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442\u044B")),
-                    selected && tab === "playlists" ? (available.length ? rows(available) : h(Empty, null, "\u041F\u043B\u0435\u0439\u043B\u0438\u0441\u0442 \u043F\u0443\u0441\u0442. \u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u00AB+\u00BB \u0440\u044F\u0434\u043E\u043C \u0441 \u0442\u0440\u0435\u043A\u043E\u043C, \u0447\u0442\u043E\u0431\u044B \u0434\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0435\u0433\u043E.")) : playlists.data?.items.length ? cards : h(Empty, null, "\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u00AB+\u00BB \u0432\u0432\u0435\u0440\u0445\u0443 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B.")))),
+                    selected && tab === "playlists" && h(CoverPrompt, { key: userId + "-" + selected.id, list: selected.id, user: userId }),
+                    selected && tab === "playlists" ? (available.length ? rows(available) : h(Empty, null, "\u041F\u043B\u0435\u0439\u043B\u0438\u0441\u0442 \u043F\u0443\u0441\u0442. \u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u00AB+\u00BB \u0440\u044F\u0434\u043E\u043C \u0441 \u0442\u0440\u0435\u043A\u043E\u043C, \u0447\u0442\u043E\u0431\u044B \u0434\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0435\u0433\u043E.")) : playlists.data?.items.length ? cards : h(Empty, null, "\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u043B\u0435\u0439\u043B\u0438\u0441\u0442 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u00AB+\u00BB \u0432\u0432\u0435\u0440\u0445\u0443 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B."))),
+            active && !query && ["home", "browse", "radio", "updates"].includes(tab) && h(MusicDiscovery, { current: playing, onHidden: updateHidden, startWave: startWave, waving: !!wave, key: userId, userId: userId, mine: tracks, recent: recent, tab: tab, play: play, rows: rows }),
+            active && (tab === "home" || tab === "mine") && !query && h(MusicFriends, { mine: tracks, userId: userId, rows: rows }),
+            tab !== "offline" && query && search.length < 2 && h("p", { class: "muted" }, "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u0434\u0432\u0430 \u0441\u0438\u043C\u0432\u043E\u043B\u0430 \u0434\u043B\u044F \u043F\u043E\u0438\u0441\u043A\u0430 \u043C\u0443\u0437\u044B\u043A\u0438.")),
         h("dialog", { id: "music-transfer-dialog", ref: transferDialog, class: "music-dialog music-transfer-dialog", "aria-labelledby": "music-transfer-title", "aria-describedby": "music-transfer-description" },
             dialogClose(transferDialog),
             h("header", { class: "music-transfer-heading" },

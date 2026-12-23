@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const fixture=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const out=process.env.CONFERENCE_ARTIFACTS||path.resolve(__dirname,'../../artifacts/conference');fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+ const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
  const problems=[],pages=[];
  const until=async(fn,message,timeout=90000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,300))}throw new Error(message)};
  async function user(name,width=1280){
@@ -15,11 +15,58 @@ const out=process.env.CONFERENCE_ARTIFACTS||path.resolve(__dirname,'../../artifa
  }
  try{
   const a=await user(fixture.users[0]),b=await user(fixture.users[1]);
+  const lobby=await a.evaluate(async conv=>(await import('/static/app/api.js')).post('/call-rooms',{conversation_id:conv,title:'Планирование',lobby:true}),fixture.conversation);
+  const button=(p,name)=>p.getByRole('button',{name,exact:true});
+  await a.goto(fixture.base+'/calls/room/'+lobby.id);
+  await button(a,'Присоединиться').click();
+  await b.goto(fixture.base+'/calls/room/'+lobby.id);
+  await button(b,'Запросить вход').click();
+  await button(a,'Ожидают · 1').click();
+  assert.equal(await b.evaluate(()=>window.cameraRequests),0);
+  await button(a,'Впустить').click();
+  await button(b,'Присоединиться').click();
+  await button(a,'Доска').click();
+  await a.getByLabel('Тип карточки').selectOption('decision');
+  await a.getByLabel('Текст карточки').fill('Запуск в пятницу');
+  await button(a,'Добавить карточку').click();
+  await button(b,'Доска').click();
+  await b.getByText('Запуск в пятницу',{exact:true}).waitFor();
+  await button(b,'Итоги встречи').click();
+  await b.locator('.meeting-notes').filter({hasText:'Запуск в пятницу'}).waitFor();
+  await button(a,'Настройки звонка').click();a.once('dialog',d=>d.accept());
+  await button(a,'Завершить для всех').click();
+  for(const p of [a,b])await p.getByText('До следующей встречи',{exact:true}).waitFor();
+  console.log('PASS admission before media, shared decision and automatic notes');
   const made=await a.evaluate(async conv=>(await import('/static/app/api.js')).post('/call-rooms',{conversation_id:conv,title:'Командная встреча'}),fixture.conversation);
   for(const p of [a,b]){await p.goto(fixture.base+'/calls/room/'+made.id);await p.getByRole('button',{name:'Присоединиться',exact:true}).waitFor();assert.equal(await p.evaluate(()=>window.cameraRequests),0);await p.getByLabel('Камера при входе',{exact:true}).check();await p.getByLabel('Разрешаю запись общего зала и её сохранение для участников беседы').check();await p.getByLabel('Разрешаю эфир общего зала для участников беседы').check();await p.getByRole('button',{name:'Присоединиться',exact:true}).click();await p.getByRole('button',{name:'Открыть чат',exact:true}).waitFor()}
   await until(async()=>await a.evaluate(()=>window.testPeers.some(p=>p.connectionState==='connected'))&&await b.evaluate(()=>window.testPeers.some(p=>p.connectionState==='connected')),'two-way WebRTC failed');console.log('WebRTC connected');
   await until(()=>a.evaluate(()=>[...document.querySelectorAll('.conf-stage video')].filter(v=>v.videoWidth>0).length===2),'remote video missing');
   await a.screenshot({path:path.join(out,'room-desktop.png')});
+  await a.getByRole('button',{name:'Реакции и поднятая рука'}).click();
+  await a.getByRole('button',{name:'Реакция 🥭'}).click();
+  await b.locator('.conf-floating-reactions').getByText('🥭',{exact:false}).first().waitFor();
+  await a.getByRole('button',{name:'Настройки звонка'}).click();
+  await a.getByRole('button',{name:'Маски и эмодзи',exact:true}).click();
+  await a.getByLabel('Маска · Нимб').click();
+  await a.getByLabel('Положение вручную').check();
+  const halo=()=>b.evaluate(()=>[...document.querySelectorAll('.conf-stage video')].some(v=>{
+   if(!v.videoWidth)return false;
+   const c=document.createElement('canvas');c.width=320;c.height=180;
+   const ctx=c.getContext('2d');ctx.drawImage(v,0,0,320,180);
+   const px=ctx.getImageData(0,0,320,180).data;
+   // Look for both arcs of the golden ellipse on the outgoing stream.
+   let hits=0;
+   for(let i=0;i<80;i++){
+    const t=i*Math.PI/40, x=Math.round(159.5+40.3*Math.cos(t)), y=Math.round(30.3+9*Math.sin(t));
+    const j=(y*320+x)*4;
+    if(px[j]>185&&px[j+1]>156&&px[j+2]<160&&px[j]-px[j+2]>67)hits++;
+   }
+   return hits>50;
+  }));
+  await until(halo,'second participant did not receive the mask');
+  await a.getByLabel('Маска · Без маски').click();
+  await until(async()=>!(await halo()),'remote mask was not removed');
+  console.log('PASS remote mask, removal and mango reaction');
   await a.getByRole('button',{name:'Открыть чат',exact:true}).click();await a.getByLabel('Сообщение в звонке').fill('Тестовое сообщение в комнате');await a.getByRole('button',{name:'Отправить',exact:true}).click();await b.getByRole('button',{name:'Открыть чат',exact:true}).click();await b.getByText('Тестовое сообщение в комнате',{exact:true}).waitFor();
   await a.getByRole('button',{name:'Настройки звонка',exact:true}).click();await a.getByRole('button',{name:'Записать звонок',exact:true}).click();await b.getByText('● Идёт запись',{exact:true}).waitFor();
   const download=a.waitForEvent('download',{timeout:90000});await b.getByRole('button',{name:'Настройки звонка',exact:true}).click();await b.getByLabel('Разрешить запись',{exact:true}).uncheck();await a.getByText('● Идёт запись',{exact:true}).waitFor({state:'hidden'});const record=await download;await record.saveAs(path.join(out,'test-call.webm'));assert(fs.statSync(path.join(out,'test-call.webm')).size>1000);

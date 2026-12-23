@@ -12,7 +12,7 @@ const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/^\/static\//,'/'));if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
  try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}
 });
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});try{
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'}),args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});try{
  const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}/`);
  await page.evaluate(async()=>{const {h,render}=await import('/vendor/preact/index.js');const {setMe}=await import('/app/session.js');setMe({id:1,first_name:'Mango',last_name:''});const {ConferencePage}=await import('/app/conference.js');render(h(ConferencePage,{id:'qa'}),document.getElementById('mount'));});
  const join=page.getByRole('button',{name:'Присоединиться',exact:true});await join.waitFor();await page.waitForFunction(()=>!document.querySelector('.conf-primary').disabled);

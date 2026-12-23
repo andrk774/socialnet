@@ -2,12 +2,27 @@ package com.socialnet.mobile
 
 import kotlin.math.*
 
+internal val playerStyleNames = linkedMapOf(
+    "line" to "Обычная линия", "wave" to "Синусоидальная волна",
+    "spectrum" to "Звуковой спектр", "glow" to "Светящийся ползунок",
+    "gradient" to "Градиентная полоса", "pulse" to "Импульсная волна"
+)
+internal val playerStyles = playerStyleNames.keys
+internal fun waveMarkerVisible(style:String, enabled:Boolean) =
+    enabled && (style=="wave" || style=="pulse" || style=="spectrum")
+internal fun playerStyle(stored:String?) = stored?.takeIf { it in playerStyles } ?: "wave"
+
+// A missing capture session is distinct from actual silence on a playing track.
+internal fun playbackSignal(enabled:Boolean,frame:MusicSpectrum):MusicSpectrum? =
+    frame.takeIf { enabled && it.measured }
+
 data class MusicSpectrum(
     val bands: List<Float> = List(24) { 0f },
     val bass: Float = 0f,
     val level: Float = 0f,
     val beat: Float = 0f,
     val bpm: Int? = null,
+    val measured: Boolean = false,
 )
 
 /** Processes Android Visualizer's signed complex FFT. Values are relative, not calibrated dB SPL. */
@@ -76,6 +91,6 @@ class MusicSpectrumAnalyzer {
             val target=display(peaks[i].toDouble());val tau=if(target>smoothed[i]) 45.0 else 180.0
             smoothed[i]+(target-smoothed[i])*(1-exp(-dt/tau)).toFloat()
         }
-        return MusicSpectrum(smoothed.toList(),display(energy),display(sqrt(total/(fft.size/2-1))),pulse,bpm)
+        return MusicSpectrum(smoothed.toList(),display(energy),display(sqrt(total/(fft.size/2-1))),pulse,bpm,measured=true)
     }
 }

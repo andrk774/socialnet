@@ -1,7 +1,7 @@
 {
-  "name": "socialnet — походы по Южному Уралу",
+  "name": "SocialNet",
   "short_name": "socialnet",
-  "description": "Походы, маршруты GPX, попутчики и сообщения",
+  "description": "Общение, музыка, видео и сообщества",
   "lang": "ru",
   "start_url": "/",
   "scope": "/",
@@ -9,6 +9,30 @@
   "background_color": "#edeef0",
   "theme_color": "#2875cf",
   "icons": [
-    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "Сообщения",
+      "url": "/im"
+    },
+    {
+      "name": "Музыка",
+      "url": "/music"
+    },
+    {
+      "name": "Уведомления",
+      "url": "/notifications"
+    },
+    {
+      "name": "Сообщества",
+      "url": "/communities"
+    }
   ]
 }

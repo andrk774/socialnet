@@ -19,7 +19,7 @@ import (
 
 // Revision — общая редакция комплекта. Пользователь, принявший меньшую,
 // должен принять документы заново.
-const Revision = 2
+const Revision = 3
 
 type Doc struct {
 	Key     string // terms | privacy | consent
@@ -29,11 +29,11 @@ type Doc struct {
 }
 
 var Docs = []Doc{
-	{Key: "terms", Title: "Пользовательское соглашение", Version: "2026-11-27", file: "docs/terms.md"},
-	{Key: "privacy", Title: "Политика обработки персональных данных", Version: "2026-11-27", file: "docs/privacy.md"},
-	{Key: "consent", Title: "Согласие на обработку персональных данных", Version: "2026-10-26", file: "docs/consent.md"},
-	{Key: "community", Title: "Правила сообщества", Version: "2026-11-27", file: "docs/community.md"},
-	{Key: "moderation", Title: "Модерация и обжалование", Version: "2026-11-27", file: "docs/moderation.md"},
+	{Key: "terms", Title: "Пользовательское соглашение", Version: "2026-12-15", file: "docs/terms.md"},
+	{Key: "privacy", Title: "Политика обработки персональных данных", Version: "2026-12-15", file: "docs/privacy.md"},
+	{Key: "consent", Title: "Согласие на обработку персональных данных", Version: "2026-12-15", file: "docs/consent.md"},
+	{Key: "community", Title: "Правила сообщества", Version: "2026-12-15", file: "docs/community.md"},
+	{Key: "moderation", Title: "Модерация и обжалование", Version: "2026-12-15", file: "docs/moderation.md"},
 }
 
 //go:embed docs/*.md
@@ -65,11 +65,11 @@ func (o Operator) replacer() *strings.Replacer {
 		return v
 	}
 	return strings.NewReplacer(
-		"{{operator}}", or(o.Name, "[оператор: LEGAL_OPERATOR]"),
-		"{{inn}}", or(o.INN, "[ИНН: LEGAL_INN]"),
-		"{{address}}", or(o.Address, "[адрес: LEGAL_ADDRESS]"),
-		"{{email}}", or(o.Email, "[почта: LEGAL_EMAIL]"),
-		"{{site}}", or(o.SiteURL, "[адрес сайта: APP_URL]"),
+		"{{operator}}", or(o.Name, "[данные оператора пока не указаны]"),
+		"{{inn}}", or(o.INN, "[не указан]"),
+		"{{address}}", or(o.Address, "[не указан]"),
+		"{{email}}", or(o.Email, "[не указана]"),
+		"{{site}}", or(o.SiteURL, "[адрес сайта не указан]"),
 	)
 }
 
@@ -136,14 +136,28 @@ var Page = template.Must(template.New("legal").Funcs(template.FuncMap{"inlineLin
 <title>{{.Doc.Title}} — socialnet</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/styles.css">
-</head><body class="legal-page"><main class="legal">
-<p><a href="/">← socialnet</a></p>
+</head><body class="legal-page" id="top">
+<nav class="reader-nav" aria-label="Навигация">
+<a class="reader-brand" href="/">SocialNet</a><a href="/legal-info">Все документы</a><a href="/coins">Монеты</a>
+</nav>
+{{define "contents"}}{{range $i, $block := .Blocks}}{{if eq .Kind "h2"}}<a href="#section-{{$i}}">{{.Text}}</a>{{end}}{{end}}{{end}}
+<div class="reader-layout">
+<nav class="reader-index" aria-label="Разделы документа"><strong>Содержание</strong>{{template "contents" .}}</nav>
+<main class="legal">
 <h1>{{.Doc.Title}}</h1>
 <p class="muted">Редакция от {{.Doc.Version}}</p>
-{{range .Blocks}}{{if eq .Kind "h2"}}<h2>{{.Text}}</h2>
+{{if .Demo}}<aside class="demo-operator"><strong>Тестовые реквизиты</strong><br>Название оператора, ИНН и адрес приведены для примера. Они не подтверждают личность оператора.</aside>{{end}}
+<div class="reader-options">
+<details class="reader-compact"><summary>Содержание</summary><nav aria-label="Разделы документа">{{template "contents" .}}</nav></details>
+<label><input type="checkbox" id="large-text"> Крупный текст</label>
+</div>
+<article class="reader-copy">
+{{range $i, $block := .Blocks}}{{if eq .Kind "h2"}}<h2 id="section-{{$i}}">{{.Text}}</h2>
 {{else if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{inlineLinks .}}</li>{{end}}</ul>
 {{else}}<p>{{inlineLinks .Text}}</p>
 {{end}}{{end}}
-<nav class="legal-nav">{{range .All}}<a href="/legal/{{.Key}}">{{.Title}}</a> {{end}}</nav>
-</main></body></html>
+</article>
+<a class="reader-top" href="#top">↑ К началу документа</a>
+<nav class="legal-nav" aria-label="Документы">{{range .All}}<a href="/legal/{{.Key}}">{{.Title}}</a> {{end}}</nav>
+</main></div></body></html>
 `))

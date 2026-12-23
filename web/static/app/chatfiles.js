@@ -1,6 +1,7 @@
+import { isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
-import { ApiError, upload } from "./api.js";
+import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import { ApiError } from "./api.js";
 import { Icon } from "./shellparts.js";
 export const MAX_CHAT_FILES = 20;
 /** Uploads remain a draft until Send. A failed item can be retried or removed. */
@@ -10,7 +11,9 @@ export function useChatFiles(conversation) {
     function update(next) { current.current = next; setItems(next); }
     function clear() { generation.current++; current.current.forEach(x => { if (x.preview)
         URL.revokeObjectURL(x.preview); }); update([]); }
-    useEffect(() => { clear(); return () => { generation.current++; current.current.forEach(x => { if (x.preview)
+    // Reset before the new conversation can receive input; a deferred mount effect
+    // could otherwise discard files selected immediately after opening the chat.
+    useLayoutEffect(() => { clear(); return () => { generation.current++; current.current.forEach(x => { if (x.preview)
         URL.revokeObjectURL(x.preview); }); current.current = []; }; }, [conversation]);
     async function transfer(item, epoch) {
         if (epoch !== generation.current || !current.current.some(x => x.key === item.key))
@@ -19,7 +22,7 @@ export function useChatFiles(conversation) {
             update(current.current.map(x => x.key === item.key ? { ...x, ...values } : x)); };
         patch({ uploading: true, error: undefined });
         try {
-            const result = await upload(item.kind === "photo" ? "/media" : "/documents", item.file, item.kind === "photo" ? { purpose: "message" } : {});
+            const result = await uploadAttachment(item.kind, item.file, { message: true });
             patch({ id: result.id, uploading: false });
         }
         catch (e) {
@@ -31,7 +34,10 @@ export function useChatFiles(conversation) {
             return;
         if (current.current.length + files.length + otherCount > MAX_CHAT_FILES)
             throw new ApiError(400, "attachment_limit", `Можно прикрепить до ${MAX_CHAT_FILES} вложений. Выберите меньше файлов.`);
-        const added = files.map(file => ({ key: crypto.randomUUID(), file, kind, uploading: true, preview: kind === "photo" ? URL.createObjectURL(file) : undefined }));
+        const added = files.map((file) => {
+            const type = kind === "photo" || isPhotoFile(file) ? "photo" : "document";
+            return { key: crypto.randomUUID(), file, kind: type, uploading: true, preview: type === "photo" ? URL.createObjectURL(file) : undefined };
+        });
         const epoch = generation.current;
         update([...current.current, ...added]);
         for (const item of added)

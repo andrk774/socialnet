@@ -1,0 +1,317 @@
+/* One set of surfaces for native pickers and SocialNet's action menus. */
+:root {
+  --menu-edge: color-mix(in srgb, var(--line) 82%, var(--ink-2));
+  --menu-shadow: 0 14px 38px -10px #081d4138, 0 3px 10px -3px #061c391a;
+  --menu-hover: color-mix(in srgb, var(--malachite) 9%, var(--surface));
+  --menu-active: color-mix(in srgb, var(--malachite) 15%, var(--surface));
+  --menu-ring: color-mix(in srgb, var(--malachite) 18%, transparent);
+  --menu-target: 40px;
+}
+@media (pointer:coarse) {
+  :root { --menu-target: 44px }
+}
+
+/* Keep native list boxes, multi-selects and the page's individual width constraints. */
+:root body select:not([multiple]):not([size]:not([size="1"])) {
+  --field-edge: var(--menu-edge);
+  --field-arrow: var(--ink-2);
+  --field-fill: color-mix(in srgb, var(--surface) 80%, var(--paper));
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: var(--menu-target);
+  padding: 8px 13px;
+  border: 1px solid var(--field-edge);
+  border-radius: 12px;
+  background-color: var(--field-fill);
+  color: var(--ink);
+  line-height: 1.35;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 2px #061c3906;
+  vertical-align: middle;
+}
+body .conference select {
+  --surface: #1c212b;
+  --paper: #181c23;
+  --ink: #f6f9ff;
+  --ink-2: #bac9dd;
+  --menu-edge: #495466;
+  --malachite: #80b6f3;
+  --malachite-2: #aad0ff;
+  --menu-hover: #29384a;
+  --menu-active: #324969;
+}
+.sn-entry .sn-entry-bar .settings-row select:not([multiple]) { --field-fill:#24478e; --field-arrow: #fff; --field-edge: #ffffff50; color:white; background-color:var(--field-fill) }
+:root body select.chip-select:not([multiple]):not([size]) {
+  font-weight: 550;
+  color: var(--malachite-2);
+  border-radius: 999px;
+  --field-fill: var(--tint);
+  --field-arrow: currentColor;
+  --field-edge: transparent;
+}
+
+.composer-select:focus-within { outline: 2px solid var(--malachite); outline-offset: 2px }
+:root body select:not([multiple]):not([size]:not([size="1"])):disabled {
+  opacity: .62;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+@media (hover:hover) {
+  :root body select:not([multiple]):not([size]:not([size="1"])):enabled:hover {
+    --field-edge: color-mix(in srgb, var(--malachite) 58%, var(--line));
+    --field-arrow: var(--malachite-2);
+  }
+}
+:root body select:not([multiple]):not([size]:not([size="1"])):focus-visible {
+  --field-edge: var(--malachite);
+  --field-arrow: var(--malachite-2);
+  outline: 2px solid var(--malachite);
+  outline-offset: 2px;
+}
+body select:not([multiple]):user-invalid { --field-edge: var(--garnet) }
+
+/* Legacy engines and platform sheets retain the OS picker and its keyboard controls. */
+@supports not (appearance: base-select) {
+  @media (forced-colors:none) {
+    :root body select:not([multiple]):not([size]:not([size="1"])) {
+      appearance: none;
+      padding-inline-end: 36px;
+      background-image:
+        linear-gradient(45deg,transparent 43%,var(--field-arrow) 44% 65%,transparent 66%),
+        linear-gradient(-45deg,transparent 43%,var(--field-arrow) 44% 65%,transparent 66%);
+      background-repeat: no-repeat;
+      background-size: 6px 7px;
+      background-position: right 19px center,right 14px center;
+    }
+    body select:not([multiple]):dir(rtl) { background-position: left 14px center,left 19px center }
+  }
+}
+
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  :root body select:not([multiple]):not([size]:not([size="1"])),
+  body select:not([multiple]):not([size]:not([size="1"]))::picker(select) {
+    appearance: base-select;
+  }
+  :root body select:not([multiple]):not([size]:not([size="1"])) {
+    display: inline-block;
+    position: relative;
+    overflow: hidden;
+    padding-inline-end: 34px;
+  }
+  select::picker-icon {
+    content: "";
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block: 0;
+    inline-size: 34px;
+    pointer-events: none;
+    /* Clip long native labels behind an opaque chevron without replacing the select. */
+    background:
+      linear-gradient(45deg,transparent 42%,var(--field-arrow) 43% 64%,transparent 65%) center left 11px / 6px 7px no-repeat,
+      linear-gradient(-45deg,transparent 42%,var(--field-arrow) 43% 64%,transparent 65%) center left 16px / 6px 7px no-repeat,
+      linear-gradient(to right,transparent,var(--field-fill) 8px);
+  }
+  :root body select:not([multiple]):not([size]:not([size="1"])):open {
+    --field-arrow: var(--malachite-2);
+    --field-edge: var(--malachite);
+    box-shadow: 0 0 0 3px var(--menu-ring);
+    outline: none;
+  }
+  body select:open::picker-icon { scale: 1 -1 }
+  select::picker(select) {
+    box-sizing: border-box;
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid var(--menu-edge);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: clamp(14px,1em,17px);
+    line-height: 1.35;
+    inline-size: max-content;
+    min-inline-size: min(max(12.5rem,anchor-size(width)),calc(100dvw - 16px));
+    max-inline-size: min(26rem,calc(100dvw - 16px));
+    position-try-fallbacks: flip-block,flip-inline,flip-block flip-inline,--menu-below,--menu-above;
+    max-block-size: min(22rem,46dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--menu-edge) transparent;
+    box-shadow: var(--menu-shadow);
+  }
+  select:not([multiple]):not([size]:not([size="1"])) option {
+    min-height: var(--menu-target);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 11px;
+    color: var(--ink);
+    background: transparent;
+    border-radius: 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+    font-size: inherit;
+    font-weight: 450;
+    cursor: pointer;
+  }
+  select:not([multiple]):not([size]:not([size="1"])) option[hidden] { display: none }
+  select:not([multiple]):not([size]:not([size="1"])) option:checked {
+    color: var(--malachite-2);
+    background: var(--menu-active);
+    font-weight: 650;
+  }
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--malachite-2);
+    font: bold 17px/1 system-ui,sans-serif;
+  }
+  select:not([multiple]):not([size]:not([size="1"])) option:not(:disabled):not(:checked):is(:hover,:focus-visible) {
+    background: var(--menu-hover);
+  }
+  select:not([multiple]) option:focus-visible { outline: 2px solid var(--malachite); outline-offset: -2px }
+  select:not([multiple]):not([size]:not([size="1"])) option:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
+  select optgroup { padding: 4px; font-size: .93em; color: var(--ink-2) }
+  select optgroup + optgroup { border-top: 1px solid var(--line) }
+}
+
+:root body .composer-select select:not([multiple]):not([size]) {
+  position: absolute;
+  min-block-size: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+/* Anchors near the centre of a narrow viewport may need both sides of the screen. */
+@position-try --menu-below { position-area: block-end span-all; justify-self: center }
+@position-try --menu-above { position-area: block-start span-all; justify-self: center }
+
+/* Existing popups keep their own anchor, stacking, placement and scrolling rules. */
+.shell :is(.account-panel,.qs-panel,.notification-popover,.quick-chat-popup,.notification-action-list,
+    .feed-options-panel,.sidebar-footer-menu,.friend-menu>div,.file-menu>div,.photo-menu-items,
+    .profile-more>nav,.profile-avatar-options,.cover-menu>div,.message-menu,.track-menu-panel,
+    .cm-popover>div,.comment-reaction-menu>div,.video-watch-popover,.react-picker) {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--menu-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--menu-edge) transparent;
+}
+.shell :is(.file-menu>div,.track-menu-panel,.friend-menu>div,.cm-popover>div,.photo-menu-items,
+    .profile-avatar-options,.cover-menu>div,.video-watch-popover,.message-menu,.notification-action-list) {
+  padding: 6px;
+}
+.shell :is(.photo-view-menu>div,.clip-menu-panel,.video-settings-popover) {
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  box-shadow: var(--menu-shadow);
+}
+.shell :is(.file-menu>div,.track-menu-panel,.friend-menu>div,.profile-more>nav,.cm-popover>div,
+    .photo-menu-items,.profile-avatar-options,.cover-menu>div,.video-watch-popover,.message-menu,
+    .notification-action-list,.account-panel nav,.sidebar-footer-menu) > :is(a,button) {
+  min-height: var(--menu-target);
+  border-radius: 10px;
+  line-height: 1.35;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.shell :is(.file-menu>div,.track-menu-panel,.friend-menu>div,.profile-more>nav,.cm-popover>div,
+    .photo-menu-items,.profile-avatar-options,.cover-menu>div,.video-watch-popover,.message-menu,
+    .notification-action-list,.account-panel nav,.sidebar-footer-menu) > :is(a,button):not(:disabled):is(:hover,:focus-visible) {
+  background-color: var(--menu-hover);
+  color: var(--malachite-2);
+}
+.shell :is(.file-menu,.track-menu,.friend-menu,.message-menu,.photo-menu-items,.profile-avatar-options,.cover-menu)
+    :is(.danger,.avatar-delete):enabled:is(:hover,:focus-visible) {
+  background-color: color-mix(in srgb,var(--garnet) 10%,var(--surface));
+  color: var(--garnet);
+}
+.shell :is(.friend-menu,.account-menu,.photo-menu,.file-menu,.track-menu,.profile-more,.cm-popover,.feed-options)[open]>summary {
+  background-color: var(--tint);
+  color: var(--malachite-2);
+}
+.shell .qs-row { border-radius: 10px }
+.shell .qs-row:is(:hover,:focus-within) { background: var(--menu-hover) }
+
+@media (prefers-reduced-motion:no-preference) {
+  .shell:not([data-motion=off]) select:not([multiple]) {
+    transition: border-color .15s ease,box-shadow .15s ease;
+  }
+  .shell:not([data-motion=off]) select::picker-icon { transition: scale .16s ease }
+  .shell:not([data-motion=off]) select:open::picker(select) { animation: sn-picker-in .14s ease-out }
+  .shell:not([data-motion=off]) :is(.call-results,.account-panel,.qs-panel,.notification-popover,.quick-chat-popup,
+      .feed-options-panel,.sidebar-footer-menu,.friend-menu>div,.file-menu>div,.photo-menu-items,
+      .profile-more>nav,.profile-avatar-options,.cover-menu>div,.message-menu,.track-menu-panel,
+      .cm-popover>div,.comment-reaction-menu>div,.video-watch-popover,.clip-menu-panel) {
+    animation: sn-menu-in .14s ease-out;
+  }
+}
+@keyframes sn-picker-in { from { opacity:0; scale:.985 } }
+@keyframes sn-menu-in { from { opacity:0 } }
+@media (forced-colors:active) {
+  select::picker-icon { content:"⌄"; color: ButtonText; background:Canvas; text-align:center }
+  select::picker(select) { border: 1px solid CanvasText }
+  select:not([multiple]) option:checked { outline: 1px solid Highlight; outline-offset: -2px }
+}
+
+/* The calls picker has independent audio and video actions in each row. */
+.call-picker { position:relative; color:var(--ink); min-width:0 }
+.call-picker label { display:block; color:var(--ink-2); font-size:14px; margin:0 0 7px }
+.call-query {
+  display:flex; align-items:center; border:1px solid var(--menu-edge);
+  background:var(--surface); border-radius:13px; padding-inline-start:13px;
+}
+.call-query:focus-within,.call-query[data-open=true] {
+  border-color:var(--malachite);
+  box-shadow:0 0 0 3px var(--menu-ring);
+}
+.call-query>.nav-icon { color:var(--ink-2); flex:none; width:20px }
+.calls-page .call-query input[type=search] {
+  margin:0; min-width:0; flex:1; padding:12px 9px; background:transparent;
+  outline:0; border:0; border-radius:0; box-shadow:none; color:var(--ink); font-size:16px;
+}
+.calls-page .call-picker button { background:transparent; border:0; color:inherit; padding:0 }
+.call-picker button:focus-visible { outline:2px solid var(--malachite); outline-offset:-2px }
+.calls-page .call-picker :is(.call-query button,.call-quick) {
+  display:grid; width:44px; height:44px; flex:none; place-items:center;
+  border-radius:12px; color:var(--malachite-2);
+}
+.call-query[data-open=true] button svg { transform:rotate(180deg) }
+.call-results {
+  margin-top:7px; padding:6px; max-height:min(365px,47dvh); overflow:auto;
+  border-radius:16px; background:var(--surface); border:1px solid var(--line);
+  box-shadow:var(--menu-shadow); overscroll-behavior:contain; scrollbar-width:thin;
+}
+.call-caption { padding:8px 10px 5px; color:var(--ink-2); font-weight:650; font-size:13px }
+.call-hint { padding:13px 10px; color:var(--ink-2); font-size:14px }
+.call-picker .call-hint .link { color:var(--malachite-2) }
+.call-picker .call-candidate { gap:2px; padding:4px; flex-wrap:nowrap; border:0; border-radius:12px }
+.call-picker>.call-candidate { margin-top:10px; background:var(--menu-hover) }
+.call-picker .call-candidate .call-person {
+  display:flex; align-items:center; justify-content:flex-start; gap:10px; flex:1; min-width:0;
+  padding:5px; text-align:start; line-height:1.35;
+}
+.call-person .avatar { flex:none; margin:0; padding:0 }
+.call-person span:last-child { min-width:0 }
+.call-person :is(strong,small) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.call-person strong { font-weight:600; font-size:15px }
+.call-person small { color:var(--ink-2); font-size:13px; margin-top:1px }
+.call-results .call-candidate:is(:hover,:focus-within) { background:var(--menu-hover) }
+.call-picker :is(.call-quick,.call-query button):is(:hover,:focus-visible) { background:var(--menu-active) }
+@media(max-width:480px) {
+  .calls-page header.library-panel { padding:14px }
+  .call-picker .call-candidate .call-person { gap:7px; padding-inline:2px }
+  .call-picker .call-candidate { padding-inline:0 }
+}

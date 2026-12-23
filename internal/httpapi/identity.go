@@ -119,7 +119,11 @@ func (s *Server) handleOIDC(w http.ResponseWriter, r *http.Request) {
 		}
 		// #nosec G124 -- Secure follows validated TLS deployment configuration; HTTP is supported only for explicit local development.
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: browser, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: 300})
-		http.Redirect(w, r, oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+		options := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+		if mobile.Challenge == "" && r.URL.Query().Get("switch") == "1" {
+			options = append(options, oauth2.SetAuthURLParam("prompt", "select_account"))
+		}
+		http.Redirect(w, r, oauth.AuthCodeURL(state, options...), http.StatusFound)
 		return
 	}
 	if chi.URLParam(r, "action") != "callback" {

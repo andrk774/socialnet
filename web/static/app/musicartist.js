@@ -1,3 +1,4 @@
+import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, put, del, withSessionDeadline } from "./api.js";
@@ -23,6 +24,7 @@ function ArtistPicker() {
 export function MusicArtist(props) { return props.name.trim() ? h(ArtistDetails, { key: props.name, ...props }) : h(ArtistPicker, null); }
 function artistLoadError(e) { return e instanceof Error && e.name === "AbortError" ? new ApiError(408, "artist_timeout", "Загрузка заняла слишком много времени. Повторите попытку.") : e; }
 function ArtistDetails({ name, play, rows }) {
+    const [stats, setStats] = useState(null);
     const [tracks, setTracks] = useState([]);
     const [subscribed, setSubscribed] = useState(null), [subscribing, setSubscribing] = useState(false);
     const [next, setNext] = useState(null);
@@ -54,6 +56,8 @@ function ArtistDetails({ name, play, rows }) {
             const page = await withSessionDeadline(signal => get(`/music/artist?name=${encodeURIComponent(name)}&offset=${offset}`, signal));
             if (!alive.current)
                 return;
+            if (!offset)
+                setStats(page.stats ?? null);
             setTracks(old => offset ? [...new Map([...old, ...page.items].map(t => [t.id, t])).values()] : page.items);
             setNext(page.next_offset);
         }
@@ -103,8 +107,10 @@ function ArtistDetails({ name, play, rows }) {
                             const path = `/music/artist/subscription?name=${encodeURIComponent(name)}`;
                             if (subscribed)
                                 await del(path);
-                            else
+                            else {
                                 await put(path, {});
+                                celebrate("subscriptions");
+                            }
                             setSubscribed(!subscribed);
                         }
                         catch (e) {
@@ -118,6 +124,21 @@ function ArtistDetails({ name, play, rows }) {
                 h("path", { d: "M9 17V5l11-2v12M9 8l11-2" }),
                 h("ellipse", { cx: "6", cy: "18", rx: "3", ry: "2" }),
                 h("ellipse", { cx: "17", cy: "16", rx: "3", ry: "2" })))),
+        stats && h("section", { class: "music-panel" },
+            h("h2", null, "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C \u0432 SocialNet"),
+            h("p", null,
+                "\u0412 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0435 \u00B7 ",
+                stats.tracks,
+                " \u0442\u0440\u0435\u043A\u043E\u0432 \u00B7 ",
+                stats.minutes,
+                " \u043C\u0438\u043D"),
+            h("p", null,
+                "\u0414\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \u0437\u0430 30 \u0434\u043D\u0435\u0439 \u00B7 ",
+                stats.added_month,
+                stats.listeners_month && h("span", null,
+                    " \u00B7 \u0421\u043B\u0443\u0448\u0430\u0442\u0435\u043B\u0435\u0439 \u0437\u0430 30 \u0434\u043D\u0435\u0439 \u00B7 ",
+                    stats.listeners_month,
+                    "+"))),
         h("section", { class: "music-panel artist-tracks", "aria-labelledby": "artist-tracks-title", "aria-busy": loading },
             h("div", { class: "music-section-head" },
                 h("h2", { id: "artist-tracks-title" }, "\u0422\u0440\u0435\u043A\u0438"),

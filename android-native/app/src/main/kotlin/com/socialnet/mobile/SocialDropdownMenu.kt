@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
     val width=(LocalConfiguration.current.screenWidthDp-32).coerceIn(128,312).dp
     DropdownMenu(expanded=expanded,onDismissRequest=onDismissRequest,
         modifier=Modifier.width(width),shape=RoundedCornerShape(24.dp),
-        containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.96f),
         tonalElevation=0.dp,shadowElevation=8.dp,
         border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.5f)),
         content=content)

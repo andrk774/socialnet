@@ -4,6 +4,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -29,14 +30,16 @@ import (
 )
 
 type Server struct {
-	ragIndex rag.Index
-	links    *linksafety.Checker
-	cfg      config.Config
-	store    *store.Store
-	tokens   *auth.TokenIssuer
-	lyrics   *lyrics.Client
-	hub      *realtime.Hub
-	log      *slog.Logger
+	translationDir string
+	photoHashes    photoHashCache
+	ragIndex       rag.Index
+	links          *linksafety.Checker
+	cfg            config.Config
+	store          *store.Store
+	tokens         *auth.TokenIssuer
+	lyrics         *lyrics.Client
+	hub            *realtime.Hub
+	log            *slog.Logger
 
 	msgLimiter    limiter // лимит сообщений на пользователя (антиспам)
 	uploadLimiter limiter
@@ -206,6 +209,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) (*Server, error) 
 	}
 	srv.initMetrics()
 	srv.static = loadStatic()
+	srv.translationDir = verifiedTranslationDir(os.Getenv("SOCIAL_TRANSLATION_DIR"))
 	srv.sw = buildServiceWorker(srv.static)
 	return srv, nil
 }
@@ -245,6 +249,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/trails", s.handleTrails)
 	r.Get("/trails/{id}", s.handleTrail)
 	r.Get("/qr/e/{id}", s.handleQRScan)
+	r.Get("/tv", func(w http.ResponseWriter, r *http.Request) { s.serveStatic(w, r, "/static/tv.html") })
 	r.Get("/robots.txt", s.handleRobots)
 	r.Get("/sitemap.xml", s.handleSitemap)
 	r.Get("/api/v1/openapi.json", s.handleOpenAPI)
@@ -272,10 +277,15 @@ func (s *Server) Router() http.Handler {
 		r.Use(limitJSONBody)
 
 		r.Route("/api/v1", func(r chi.Router) {
+			r.With(limitMiddleware(newIPRateLimiter(0.15, 8))).Post("/tv/open", s.tvOpen)
+			r.With(limitMiddleware(s.limiter("tv-pulse", 12, 35))).Post("/tv/pulse", s.tvPulse)
+			r.With(limitMiddleware(s.limiter("tv-lyrics", 1, 10))).Post("/tv/lyrics", s.tvLyrics)
 			r.With(limitMiddleware(s.limiter("workflow-hooks", .5, 10))).Post("/workflow-hooks/{id}", s.workflowHook)
 			r.With(limitMiddleware(s.limiter("error-ingest", 2, 30))).Post("/error-ingest", s.errorCollect)
 			r.With(limitMiddleware(s.limiter("linkcheck", 0.5, 10))).Post("/links/check", s.handleLinkCheck)
 			r.Get("/app-directory/hosting-limits", s.handleHostingLimits)
+			r.With(limitMiddleware(s.publicLimiter)).Get("/mail/unsubscribe/{key}", s.handleDigestUnsubscribe)
+			r.With(limitMiddleware(s.publicLimiter)).Post("/mail/unsubscribe/{key}", s.handleDigestUnsubscribe)
 			r.With(limitMiddleware(s.publicLimiter)).Get("/localization/{locale}", s.localization(false))
 			r.Route("/auth", func(r chi.Router) {
 				r.Use(authLimiter)
@@ -308,15 +318,23 @@ func (s *Server) Router() http.Handler {
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireAuth)
 				r.Use(s.communityAudit)
+				r.Use(s.moduleEnabled)
+				r.With(limitMiddleware(newIPRateLimiter(0.1, 6))).Post("/tv/link", s.tvLink)
+				r.With(limitMiddleware(s.limiter("tv-control", 12, 35))).Post("/tv/control", s.tvControl)
 				s.discoveryRoutes(r)
 				s.formRoutes(r)
 				s.bookingRoutes(r)
 				s.workflowRoutes(r)
 				s.errorTrackerRoutes(r)
 				s.arcadeRoutes(r)
+				s.chatWorkspaceRoutes(r)
 
 				// профиль и приватность
 				r.Get("/users/me", s.handleMe)
+				r.Get("/users/me/learn", s.handleLearn)
+				r.Put("/users/me/learn", s.handleLearn)
+				r.Get("/users/me/animations", s.handleActionAnimations)
+				r.Patch("/users/me/animations", s.handleActionAnimations)
 				r.Put("/communities/{id}/appearance", s.handleCommunityAppearance)
 				r.Get("/music/preferences", s.handleMusicPreferences)
 				r.Put("/music/preferences/{id}", s.handleMusicPreference)
@@ -331,6 +349,14 @@ func (s *Server) Router() http.Handler {
 				r.Put("/users/me/profile-sections/{section}", s.handleProfileSections)
 				r.Get("/users/{id}/profile-sections", s.handleProfileSections)
 				r.Post("/product-events", s.handleProductEvent)
+				r.Post("/users/me/screen-minute", s.screenMinute)
+				r.Get("/users/me/audience-consent", s.audienceChoice)
+				r.Put("/users/me/audience-consent", s.audienceChoice)
+				r.Get("/users/{id}/showcase", s.handleProfileShowcase)
+				r.Put("/users/me/showcase", s.handleSaveShowcase)
+				r.Get("/users/me/profile-qr.svg", s.handleProfileQR)
+				r.Get("/users/me/memories", s.handleMemories)
+				r.Get("/users/me/login-history", s.handleLoginHistory)
 				// вход по QR-коду на другом устройстве (только из сеанса, не токеном приложения)
 				r.Get("/qr-login/{id}", s.handleQRLoginInfo)
 				r.Post("/qr-login/{id}/approve", s.handleQRLoginDecide(true))
@@ -340,6 +366,9 @@ func (s *Server) Router() http.Handler {
 				r.Get("/users/me/consents", s.handleConsents)
 				r.Post("/users/me/consents", s.handleAcceptConsents)
 				r.Patch("/users/me/privacy", s.handleUpdatePrivacy)
+				r.Get("/users/me/family", s.handleFamily)
+				r.Post("/users/me/family", s.handleFamily)
+				r.Post("/users/me/android-health", s.handleAndroidHealth)
 				r.Get("/users/by-username/{username}", s.handleGetUserByUsername)
 				r.Get("/users/{id}", s.handleGetUser)
 
@@ -381,6 +410,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/feed/news/preferences", s.handleNewsPreferences)
 				r.Put("/feed/news/preferences", s.handleNewsPreferences)
 				r.Get("/clips", s.handleClips)
+				r.Get("/feed/discover", s.handleFeedDiscovery)
 				r.Get("/feed/preferences", s.handleFeedPreferences)
 				r.Put("/feed/preferences", s.handleFeedPreferences)
 				r.Get("/post-drafts/{scope}", s.handlePostDraft)
@@ -426,6 +456,10 @@ func (s *Server) Router() http.Handler {
 				r.Get("/conversations/{id}/scheduled-messages", s.handleScheduledMessages)
 				r.Post("/conversations/{id}/scheduled-messages", s.handleScheduledMessages)
 				r.Delete("/conversations/{id}/scheduled-messages/{scheduled}", s.handleScheduledMessages)
+				r.Get("/communities/{cid}/channels", s.handleCommunityTopics)
+				r.Post("/communities/{cid}/channels", s.handleCommunityTopics)
+				r.Put("/communities/{cid}/channels/{channel}", s.handleCommunityTopics)
+				r.Delete("/communities/{cid}/channels/{channel}", s.handleCommunityTopics)
 				r.Get("/communities/{cid}/topics", s.handleCommunityTopics)
 				r.Post("/communities/{cid}/topics", s.handleCommunityTopics)
 				r.Put("/communities/{cid}/topics/{tid}", s.handleCommunityTopics)
@@ -437,6 +471,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/communities/{id}/posts/pin", s.handleWallPin(true))
 				r.Get("/shared-albums", s.sharedAlbums)
 				r.Get("/shared-albums/{aid}", s.sharedAlbum)
+				r.Post("/shared-albums/{aid}/plans", s.sharedAlbum)
 				r.Put("/shared-albums/{aid}/members/{uid}", s.sharedAlbum)
 				r.Put("/shared-albums/{aid}/photos/{photo}", s.sharedAlbum)
 				r.Delete("/shared-albums/{aid}/members/{uid}", s.sharedAlbum)
@@ -510,6 +545,8 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/conversations/{id}/messages/{mid}/important", s.handleSetMessageStar)
 				r.Get("/conversations/{id}/trash", s.handleMessageTrash)
 				r.Post("/conversations/{id}/messages/{mid}/restore", s.handleEditMessage)
+				r.Get("/conversations/{id}/translation", s.handleChatTranslationSettings)
+				r.Put("/conversations/{id}/translation", s.handleChatTranslationSettings)
 				r.Put("/conversations/{id}/messages/{mid}", s.handleEditMessage)
 				r.Delete("/conversations/{id}/messages/{mid}", s.handleEditMessage)
 				r.Post("/conversations/{id}/read", s.handleMarkRead)
@@ -546,6 +583,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/studio", s.handleStudio)
 				r.With(limitMiddleware(s.limiter("creator-studio", 3, 25))).Post("/studio", s.handleStudioAction)
 				r.Get("/users/me/statistics", s.handlePersonalStats)
+				r.Get("/users/me/statistics/audience", s.creatorAudience)
 				r.Get("/call-rooms", s.handleCallRooms)
 				r.Post("/call-rooms", s.handleCallRooms)
 				r.Get("/call-rooms/{rid}", s.handleCallRooms)
@@ -599,6 +637,11 @@ func (s *Server) Router() http.Handler {
 				r.Post("/wallet/transfer", s.handleTransfer)
 				r.Post("/wallet/daily-bonus", s.handleDailyBonus)
 				r.Get("/wallet/packages", s.handleCoinPackages)
+				r.Get("/creator-products", s.handleCreatorProducts)
+				r.Post("/creator-products", s.handlePublishCreatorProduct)
+				r.Post("/creator-products/{id}/buy", s.handleBuyCreatorProduct)
+				r.Post("/creator-products/{id}/notes", s.handleAppendCreatorProduct)
+				r.Delete("/creator-products/{id}", s.handleArchiveCreatorProduct)
 				r.Get("/wallet/purchases", s.handleMyPurchases)
 				r.Post("/wallet/purchases", s.handleCreatePurchase)
 				r.Get("/wallet/purchases/{pid}", s.handleGetPurchase)
@@ -613,6 +656,11 @@ func (s *Server) Router() http.Handler {
 				r.Get("/artist/me", s.handleArtistCabinet)
 				r.Put("/artist/me", s.handleArtistCabinet)
 				r.Get("/tracks/{tid}", s.handleGetTrack)
+				r.Get("/tracks/{tid}/release", s.handleTrackRelease)
+				r.Put("/tracks/{tid}/release", s.handleTrackRelease)
+				r.Get("/tracks/{tid}/concert", s.handleTrackConcert)
+				r.Put("/tracks/{tid}/concert", s.handleTrackConcert)
+				r.Delete("/tracks/{tid}/concert", s.handleTrackConcert)
 				r.Get("/tracks/{tid}/lyrics", s.handleTrackLyrics)
 				r.Put("/tracks/{tid}/lyrics", s.handleTrackLyrics)
 				r.Post("/tracks/{tid}/listen", s.handleTrackListen)
@@ -620,6 +668,16 @@ func (s *Server) Router() http.Handler {
 				r.Post("/tracks/{tid}/my-music", s.handleAddMyMusic)
 				r.Delete("/tracks/{tid}/my-music", s.handleRemoveMyMusic)
 				r.Get("/users/{id}/music", s.handleUserMusic)
+				r.Get("/music/year", s.musicYear)
+				r.Post("/music/recognize", s.handleMusicRecognition)
+				r.Get("/music/stats", s.musicStats)
+				r.Get("/music/listen", s.handleListen)
+				r.Put("/music/listen", s.handleSaveListen)
+				r.Delete("/music/listen", s.handleClearListen)
+				r.Get("/music/listen/{id}", s.handleFriendListen)
+				r.Get("/music/listen/{id}/votes", s.handleListenVotes)
+				r.Put("/music/listen/{id}/votes", s.handleListenVotes)
+				r.Get("/music/concerts", s.handleMusicConcerts)
 				r.Get("/music/catalog", s.handleMusicCatalog)
 				r.Get("/music/artist", s.handleMusicArtist)
 				r.With(limitMiddleware(s.limiter("music-list-preview", 1, 10))).Post("/music/imports/preview", s.handlePreviewList)
@@ -695,6 +753,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/stories/feed", s.handleStoriesFeed)
 				r.Get("/users/{id}/stories", s.handleUserStories)
 				r.Post("/stories/{id}/view", s.handleViewStory)
+				r.Put("/stories/{id}/vote", s.handleStoryVote)
 				r.Get("/stories/{id}/viewers", s.handleStoryViewers)
 				r.Delete("/stories/{id}", s.handleDeleteStory)
 
@@ -804,7 +863,10 @@ func (s *Server) Router() http.Handler {
 
 				// поиск и жалобы
 				r.Get("/search", s.handleSearch)
+				r.Get("/users/me/support-sharing", s.handleActivitySharing)
+				r.Put("/users/me/support-sharing", s.handleActivitySharing)
 				r.Get("/search/history", s.handleSearchHistory)
+				r.Delete("/search/history", s.handleSearchHistory)
 				r.Put("/search/history", s.handleSearchHistory)
 				r.Post("/search/history", s.handleSearchHistory)
 				r.Get("/search/geo", s.handleGeoSearch)
@@ -822,7 +884,13 @@ func (s *Server) Router() http.Handler {
 				r.Route("/staff", func(r chi.Router) {
 					r.Use(s.audit)
 					r.Post("/private/reviews", s.handleCreateStaffReview)
+					r.Post("/activity/resolve", s.resolveStaffLink)
 					r.Get("/private/reviews/{review}/search", s.handleStaffSearchHistory)
+					r.Get("/private/reviews/{review}/access/{scope}", s.handleActivityStatus)
+					r.Get("/private/reviews/{review}/logins", s.staffActivity("logins"))
+					r.Get("/private/reviews/{review}/videos", s.staffActivity("videos"))
+					r.Get("/private/reviews/{review}/music", s.staffActivity("music"))
+					r.Get("/search/statistics", s.handleSearchStatistics)
 					r.Delete("/private/reviews/{review}", s.handleCloseStaffReview)
 					r.Get("/private/reviews/{review}/conversations", s.handleStaffConversations)
 					r.Get("/private/reviews/{review}/conversations/{conversation}", s.handleStaffMessages)
@@ -869,21 +937,37 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("system.manage")).Get("/view-counts/{kind}/{target}", s.handleViewAdjustment)
 					r.With(requirePermission("system.manage")).Put("/view-counts/{kind}/{target}", s.handleViewAdjustment)
 					r.With(requirePermission("analytics.read")).Get("/stats", s.handleAdminStats)
+					r.With(requirePermission("analytics.read")).Get("/audience", s.audience)
+					r.With(requirePermission("system.read")).Get("/recommendations", s.handleRecommendationPolicy)
+					r.With(requirePermission("system.manage")).Put("/recommendations", s.handleRecommendationPolicy)
+					r.With(requirePermission("users.read"), requirePermission("analytics.read")).Get("/users/{id}/audience", s.audienceCard)
 					r.With(requirePermission("analytics.read")).Get("/media-analytics", s.handleMediaAnalytics)
 					r.With(requirePermission("system.read")).Get("/live/health", s.handleLiveHealth)
 					r.With(requirePermission("releases.manage")).Get("/android-releases/{channel}", s.androidStatus)
 					r.With(requirePermission("releases.manage")).Post("/android-releases/{channel}/publish", s.androidCommit)
+					r.With(requirePermission("releases.manage")).Put("/android-releases/{channel}/rollout", s.handleAndroidRollout)
 					r.With(requirePermission("system.read")).Get("/communication-limits", s.handleCommunicationLimits)
 					r.With(requirePermission("system.manage")).Put("/communication-limits", s.handleCommunicationLimits)
 					r.With(requirePermission("system.read")).Get("/maps", s.handleMapSettings)
 					r.With(requirePermission("system.manage")).Put("/maps", s.handleMapSettings)
 					r.With(requirePermission("system.manage")).Post("/maps/check", s.handleMapSettings)
 					r.With(requirePermission("finance.manage")).Get("/monetization", s.handleMonetization)
+					checkout := r.With(requirePermission("finance.manage"), requirePermission("system.manage"))
+					r.With(requirePermission("finance.manage")).Get("/finance", s.handleFinance)
+					r.With(requirePermission("finance.manage")).Post("/finance/compare", s.handleComparePending)
+					checkout.Post("/finance/{pid}/refund", s.handleFinanceRefund)
+					r.With(requirePermission("finance.manage")).Post("/finance/{pid}/sync", s.handleFinanceSync)
+					checkout.Get("/yookassa", s.handleCheckoutSettings)
+					checkout.Put("/yookassa", s.handleSaveCheckout)
+					checkout.Post("/yookassa/pause", s.handlePauseCheckout)
+					checkout.Put("/yookassa/operator", s.handlePublishOperator)
 					r.With(requirePermission("finance.manage")).Put("/monetization/plan", s.handleMonetizationPlan)
 					r.With(requirePermission("system.read")).Get("/system", s.handleSystem)
 					r.With(requirePermission("system.manage")).Get("/antivirus", s.antivirusSettings)
 					r.With(requirePermission("system.manage")).Put("/antivirus", s.antivirusSettings)
 					r.With(requirePermission("system.manage")).Post("/antivirus/test", s.antivirusSettings)
+					r.With(requirePermission("system.read")).Get("/network-design", s.handleDesign)
+					r.With(requirePermission("system.manage")).Put("/network-design", s.handleDesign)
 					r.With(requirePermission("system.read")).Get("/site", s.handleGetSite)
 					r.With(requirePermission("system.manage")).Put("/site", s.handlePutSite)
 					r.With(requirePermission("system.read")).Get("/android-runtime", s.handleGetAndroidSettings)
@@ -899,6 +983,7 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("system.manage")).Put("/turn", s.handlePutTURN)
 					r.With(requirePermission("system.read")).Get("/kubernetes", s.handleKubernetes)
 					r.With(requirePermission("users.read")).Get("/users", s.handleAdminUsers)
+					r.With(requirePermission("users.read")).Get("/user-cities", s.handleAdminCities)
 					r.With(requirePermission("users.read")).Get("/notification-recipients", s.handleAdminNotificationCount)
 					r.With(requirePermission("users.manage")).Post("/notifications", s.handleAdminNotificationBatch)
 					r.With(requirePermission("users.read")).Get("/notifications/{request}", s.handleAdminNotificationBatchStatus)
@@ -943,7 +1028,8 @@ func (s *Server) Router() http.Handler {
 
 	// Загрузка фото: свой лимит тела (10 MiB) и таймаут подлиннее.
 	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth).Post("/api/v1/ai/generate", s.handleGenerateAI)
-	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth).Post("/api/v1/videos/{vid}/summary", s.handleVideoSummary)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(150*time.Second), s.requireAuth, limitMiddleware(s.limiter("assistant-file", .1, 5))).Post("/api/v1/ai/extract", s.handleAssistantExtract)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(170*time.Second), s.requireAuth, limitBody(1024), limitMiddleware(s.limiter("video-summary", .2, 8))).Post("/api/v1/videos/{vid}/summary", s.handleVideoSummary)
 	r.With(deadlines(90*time.Second), middleware.Timeout(60*time.Second), s.requireAuth).
 		Post("/api/v1/media", s.handleUpload)
 	// Загрузка музыки: до 50 МБ, перекодирование до нескольких минут.
@@ -956,6 +1042,9 @@ func (s *Server) Router() http.Handler {
 	r.With(deadlines(60*time.Minute)).Get("/static/downloads/android/{file}", s.androidDownload)
 	r.With(deadlines(60*time.Minute)).Head("/static/downloads/android/{file}", s.androidDownload)
 	r.With(deadlines(60*time.Minute), s.requireAuth).Post("/api/v1/videos", s.handleUploadVideo)
+	r.With(deadlines(5*time.Minute), s.requireAuth).Post("/api/v1/stories/video", func(w http.ResponseWriter, r *http.Request) {
+		s.receiveVideo(w, r, true)
+	})
 	// HLS: плейлисты, сегменты, превью.
 	r.With(deadlines(10*time.Minute), s.videoMediaAuth).Get("/video/{vid}/{file}", s.handleServeVideo)
 	r.With(deadlines(10*time.Minute), s.requireAuth).Post("/api/v1/resumable-videos/{upload}/complete", s.handleResumable)
@@ -977,6 +1066,8 @@ func (s *Server) Router() http.Handler {
 	// Голосовые сообщения: до 5 МБ.
 	r.With(deadlines(5*time.Minute), middleware.Timeout(4*time.Minute), s.requireAuth).
 		Post("/api/v1/voice", s.handleUploadVoice)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(2*time.Minute), s.requireAuth).Post("/api/v1/conversations/{id}/messages/{mid}/transcribe", s.handleVoiceTranscript)
+	r.With(deadlines(3*time.Minute), middleware.Timeout(2*time.Minute), s.requireAuth).Post("/api/v1/conversations/{id}/messages/{mid}/translate", s.handleChatTranslation)
 	r.With(deadlines(5*time.Minute), middleware.Timeout(4*time.Minute), s.requireAuth).Post("/api/v1/video-messages", s.handleUploadVideoMessage)
 
 	// Отдача аудио — публичная, для <audio>, с перемоткой (Range).
@@ -987,6 +1078,7 @@ func (s *Server) Router() http.Handler {
 	r.With(deadlines(30*time.Minute), s.mediaAuth).Get("/video/live/{lid}/recording", s.handleLiveRecording)
 
 	// Фронтенд: файлы и все «страничные» адреса.
+	r.With(deadlines(5*time.Minute)).Get("/static/language/*", s.handleTranslationAsset)
 	r.With(deadlines(60*time.Second)).Get("/static/*", s.handleStatic)
 	r.Get("/sw.js", s.handleServiceWorker)
 	r.Get("/manifest.webmanifest", s.handleManifest)

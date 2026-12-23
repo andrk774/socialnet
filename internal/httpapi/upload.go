@@ -19,6 +19,7 @@ type uploaded struct {
 	Filename string
 }
 
+// #nosec G703 -- Path is assigned only from os.CreateTemp.Name; Filename holds untrusted input.
 func (u *uploaded) cleanup() { _ = os.Remove(u.Path) }
 
 // receiveUpload принимает multipart-форму потоком прямо на диск, считая SHA-256.

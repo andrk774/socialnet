@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/sha256"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -53,16 +54,60 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action string  `json:"action"`
-		Start  float64 `json:"start"`
-		End    float64 `json:"end"`
+		Action       string  `json:"action"`
+		AutoCaptions bool    `json:"auto_captions"`
+		Start        float64 `json:"start"`
+		End          float64 `json:"end"`
+		Layout       string  `json:"layout"`
+		Second       string  `json:"second_video"`
+		Track        string  `json:"track"`
+		MusicStart   float64 `json:"music_start"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if (req.Action != "trim" && req.Action != "cover") || math.IsNaN(req.Start) || math.IsNaN(req.End) || req.Start < 0 || req.Start >= float64(*v.DurationSec) || (req.Action == "trim" && (req.End <= req.Start || req.End > float64(*v.DurationSec))) {
+	compose := req.Action == "compose"
+	if (!compose && req.Action != "trim" && req.Action != "cover") || math.IsNaN(req.Start) || math.IsNaN(req.End) || req.Start < 0 || req.Start >= float64(*v.DurationSec) || ((compose || req.Action == "trim") && (req.End <= req.Start || req.End > float64(*v.DurationSec))) {
 		writeError(w, 422, "invalid_range", "invalid media edit")
 		return
+	}
+	mix := av.ClipMix{Layout: req.Layout, Second: req.Second, Music: req.Track, Start: req.Start, End: req.End, MusicStart: req.MusicStart}
+	var second *store.Video
+	if compose {
+		if !mix.Valid() || (req.Second != "" && (!validUUID(req.Second) || req.Second == v.ID)) || (req.Track != "" && !validUUID(req.Track)) {
+			writeError(w, 422, "invalid_mix", "Проверьте настройки клипа")
+			return
+		}
+		if req.Second != "" {
+			item, err := s.store.Video(r.Context(), req.Second)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				s.internalError(w, r, err)
+				return
+			}
+			if item == nil || item.OwnerID != userIDFrom(r.Context()) || item.Status != "ready" || item.MP4URL == "" || item.DurationSec == nil || float64(*item.DurationSec) < req.End-req.Start {
+				writeError(w, 422, "invalid_video", "Выберите свой готовый второй ролик нужной длины")
+				return
+			}
+			second = item
+		}
+		if req.Track != "" {
+			item, err := s.store.Track(r.Context(), userIDFrom(r.Context()), req.Track)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				s.internalError(w, r, err)
+				return
+			}
+			if item == nil || item.Removed || float64(item.DurationSec) < req.MusicStart+(req.End-req.Start) {
+				writeError(w, 422, "invalid_music", "Доступной длительности трека недостаточно")
+				return
+			}
+		}
+	}
+	if req.AutoCaptions {
+		settings, err := s.loadAI(r.Context())
+		if err != nil || !captionProviderReady(settings) || (!settings.AllowUsers && !viewerFrom(r.Context()).Can("system.manage")) {
+			writeError(w, 409, "captions_unavailable", "Распознавание речи недоступно. Снимите отметку или повторите позже.")
+			return
+		}
 	}
 	release, ok := s.acquireAV(w)
 	if !ok {
@@ -98,8 +143,29 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	output := filepath.Join(tmp, "clip.mp4")
-	if err = av.TrimVideo(r.Context(), input, output, req.Start, req.End); err != nil {
-		writeError(w, 422, "edit_failed", "could not trim video")
+	title, audience := cleanText(v.Title+" (фрагмент)", 200), v.Audience
+	if compose {
+		title, audience = cleanText(v.Title+" (клип)", 200), "only_me"
+		if second != nil {
+			mix.Second = filepath.Join(tmp, "second.mp4")
+			if err = s.avStore.Fetch(r.Context(), "videos", second.ID, filepath.Base(second.MP4URL), mix.Second); err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+		}
+		if req.Track != "" {
+			mix.Music = filepath.Join(tmp, "music.mp3")
+			if err = s.avStore.Fetch(r.Context(), "tracks", req.Track, "audio.mp3", mix.Music); err != nil {
+				s.internalError(w, r, err)
+				return
+			}
+		}
+		err = av.ComposeClip(r.Context(), input, output, mix)
+	} else {
+		err = av.TrimVideo(r.Context(), input, output, req.Start, req.End)
+	}
+	if err != nil {
+		writeError(w, 422, "edit_failed", "Не удалось создать фрагмент")
 		return
 	}
 	f, err := os.Open(output) // #nosec G304 -- output is a fixed filename inside the server-created temporary transcoding directory.
@@ -123,7 +189,7 @@ func (s *Server) handleEditVideoMedia(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	err = s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, OwnerID: userIDFrom(r.Context()), Title: v.Title + " (фрагмент)", Description: v.Description, SourceSHA: hash.Sum(nil), Format: "mov", Audience: v.Audience})
+	err = s.store.CreateVideo(r.Context(), store.NewVideo{ID: id, OwnerID: userIDFrom(r.Context()), Title: title, Description: v.Description, SourceSHA: hash.Sum(nil), Format: "mov", Audience: audience, AutoCaptions: req.AutoCaptions})
 	if err != nil {
 		_ = os.Remove(dst)
 		s.internalError(w, r, err)
