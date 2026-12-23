@@ -192,7 +192,8 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
   requireActive()
   fun load():JSONObject = if(body==null&&allowOffline)readScreen(path){raw(path)} else raw(path,body)
   fun fetch():JSONObject{if(token.isEmpty())refresh();return try{load()}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();load()}}
-  if(body==null&&allowOffline)JSONObject(String(cachedRead("api:$path"){fetch().toString().toByteArray()},Charsets.UTF_8)) else fetch()
+  if(body==null&&allowOffline)JSONObject(String(cachedRead("api:$path"){fetch().toString().toByteArray()},Charsets.UTF_8))
+  else if(body==null)offlineRead.refresh(::fetch) else fetch()
  }}
  internal suspend fun updateLyrics(path: String, text: String): JSONObject {
   val reply = update(path, JSONObject().put("text", text))

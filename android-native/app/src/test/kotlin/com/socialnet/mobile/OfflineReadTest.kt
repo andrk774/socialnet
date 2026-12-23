@@ -5,6 +5,16 @@ import org.junit.Test
 import java.io.IOException
 
 class OfflineReadTest {
+ @Test fun explicitRetryReleasesOtherScreensOnlyAfterNetworkRecovers(){
+  val disk=mutableMapOf("first" to "saved lyrics".toByteArray())
+  val reader=OfflineRead({disk[it]},{key,bytes->disk[key]=bytes},{disk.remove(it);Unit},{10000L})
+  assertEquals("saved lyrics",String(reader.get("first"){throw ApiFailure(503,"Unavailable")}))
+  try{reader.refresh{throw IOException("Still offline")};fail()}catch(_:IOException){}
+  assertEquals("saved lyrics",String(reader.get("first"){error("Failed retry must keep the cooldown")}))
+  assertEquals("fresh lyrics",reader.refresh{"fresh lyrics"})
+  // No clock advance: another track must load immediately after a successful retry.
+  assertEquals("second track",String(reader.get("second"){"second track".toByteArray()}))
+ }
  @Test fun loadsSavedScreenAfterNetworkLossAndRefreshesAfterRecovery(){
   val disk=mutableMapOf<String,ByteArray>();var clock=10000L
   fun reader()=OfflineRead({disk[it]},{key,bytes->disk[key]=bytes},{disk.remove(it);Unit},{clock})

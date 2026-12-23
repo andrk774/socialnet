@@ -8,6 +8,7 @@ internal class OfflineRead(
 ) {
  private var retryAt=0L
  fun reset(){retryAt=0}
+ fun <T> refresh(fetch:()->T):T=fetch().also{reset()}
  fun get(key:String,fetch:()->ByteArray):ByteArray {
   val saved=read(key)
   if(now()<retryAt)return saved?:throw java.io.IOException("Пока нет сохранённых данных")

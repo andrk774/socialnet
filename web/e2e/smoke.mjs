@@ -232,7 +232,8 @@ const anna = await newUser("anna");
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "mobile horizontal overflow");
   await p.locator('.tabbar').getByRole("button", { name: "Ещё", exact: true }).click();
   await p.getByRole("dialog", { name: "Все разделы" }).waitFor();
-  await p.locator('.tabbar').getByRole("button", { name: "Ещё", exact: true }).click();
+  await p.getByRole("dialog", { name: "Все разделы" }).getByRole("button", { name: "Закрыть меню", exact: true }).click();
+  await p.getByRole("dialog", { name: "Все разделы" }).waitFor({state:"hidden"});
   await p.screenshot({ path: `${shots}/01d-mobile-feed.png` });
   await p.setViewportSize({ width: 1280, height: 860 });
 }

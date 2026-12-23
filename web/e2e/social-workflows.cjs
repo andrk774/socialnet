@@ -158,7 +158,7 @@ const [url, cid, eid, rid, photo, chat, bid] = process.argv.slice(2);
     );
     console.log("PASS shared album with image bytes");
     await mount(b, "calendar", "Calendar", { community: +cid });
-    await b.getByText(/Team reunion/).waitFor();
+    await b.getByRole("link", {name: /· Team reunion$/}).waitFor();
     await mount(b, "calendar", "Reminder", { id: +eid });
     await Promise.all([
       b.waitForResponse(
@@ -167,7 +167,7 @@ const [url, cid, eid, rid, photo, chat, bid] = process.argv.slice(2);
       b.locator("select").selectOption("60"),
     ]);
     await mount(b, "calendar", "Calendar", { due: true });
-    await b.getByText(/Team reunion/).waitFor();
+    await b.getByRole("link", {name: /· Team reunion$/}).waitFor();
     console.log("PASS calendar reminder");
     await mount(a, "route-team", "RouteTeam", { id: rid });
     await a.getByPlaceholder("ID участника").fill(bid);
