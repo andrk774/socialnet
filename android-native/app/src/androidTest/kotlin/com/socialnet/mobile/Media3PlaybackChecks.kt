@@ -42,7 +42,11 @@ internal fun verifyMedia3Playback(i: Instrumentation, phase: String): String {
     }
     fun await(label: String, condition: () -> Boolean) {
         repeat(150) { if (main(condition)) return; Thread.sleep(100) }
-        error(label)
+        error(label + main {
+            val state=MusicSession.get(context)
+            "; playing=${state.playing}, loading=${state.loading}, requested=${state.playRequested}, " +
+                "error=${state.error}, failure=${state.playbackFailure?.stackTraceToString()}"
+        })
     }
     fun shell(command: String) { i.uiAutomation.executeShellCommand(command).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() } }
     val activity = i.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

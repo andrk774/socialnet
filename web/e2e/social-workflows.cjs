@@ -171,7 +171,9 @@ const [url, cid, eid, rid, photo, chat, bid] = process.argv.slice(2);
     console.log("PASS calendar reminder");
     await mount(a, "route-team", "RouteTeam", { id: rid });
     await a.getByPlaceholder("ID участника").fill(bid);
-    await a.locator("select").first().selectOption("editor");
+    await a.locator("form").filter({
+      has: a.getByRole("button", {name: "Назначить роль", exact: true}),
+    }).locator("select").selectOption("editor");
     await click(a, "Назначить роль");
     await a.getByText("Отозвать доступ").waitFor();
     await mount(b, "route-team", "RouteTeam", { id: rid });
