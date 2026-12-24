@@ -12,6 +12,7 @@ func TestLiveBrowser(t *testing.T) {
 	if os.Getenv("LIVE_BROWSER_TEST") != "1" {
 		t.Skip("set LIVE_BROWSER_TEST=1 for camera/browser acceptance")
 	}
+	localCallRelay(t)
 	ts, _, _ := setupFull(t, 1000)
 	register(t, ts, "alice")
 	register(t, ts, "bob")

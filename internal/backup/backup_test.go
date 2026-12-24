@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,14 +71,26 @@ func TestBackupWithRestoreCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx)
-	const name = "socialnet_backup_test"
-	admin.Exec(ctx, `DROP DATABASE IF EXISTS `+name+` WITH (FORCE)`) //nolint:errcheck
-	if _, err := admin.Exec(ctx, `CREATE DATABASE `+name); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	createTempDB := func(prefix string) string {
+		t.Helper()
+		name := fmt.Sprintf("%s_%d", prefix, time.Now().UnixNano())
+		dest, err := replaceDB(url, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := pgx.Identifier{name}.Sanitize()
+		if _, err := admin.Exec(ctx, "CREATE DATABASE "+id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := admin.Exec(context.Background(), "DROP DATABASE "+id+" WITH (FORCE)"); err != nil {
+				t.Error(err)
+			}
+		})
+		return dest
 	}
-	defer admin.Exec(context.Background(), `DROP DATABASE IF EXISTS `+name+` WITH (FORCE)`) //nolint:errcheck
-	srcURL := replaceDB(url, "socialnet_test", name)
+	srcURL := createTempDB("socialnet_backup_test")
 	pool, err := pgxpool.New(ctx, srcURL)
 	if err != nil {
 		t.Fatal(err)
@@ -127,16 +141,11 @@ func TestBackupWithRestoreCheck(t *testing.T) {
 	}
 
 	// восстановление в новую базу
-	const target = "socialnet_restore_target"
-	admin.Exec(ctx, `DROP DATABASE IF EXISTS `+target+` WITH (FORCE)`) //nolint:errcheck
-	if _, err := admin.Exec(ctx, `CREATE DATABASE `+target); err != nil {
+	targetURL := createTempDB("socialnet_restore_target")
+	if err := Restore(ctx, filepath.Join(dir, names[2]), targetURL, key); err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Exec(context.Background(), `DROP DATABASE IF EXISTS `+target+` WITH (FORCE)`) //nolint:errcheck
-	if err := Restore(ctx, filepath.Join(dir, names[2]), replaceDB(url, "socialnet_test", target), key); err != nil {
-		t.Fatal(err)
-	}
-	conn, err := pgx.Connect(ctx, replaceDB(url, "socialnet_test", target))
+	conn, err := pgx.Connect(ctx, targetURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +166,16 @@ func TestBackupWithRestoreCheck(t *testing.T) {
 }
 
 func TestReplaceDB(t *testing.T) {
-	if got := replaceDB("postgres://u:p@h:5432/socialnet?sslmode=disable", "socialnet", "x"); got != "postgres://u:p@h:5432/x?sslmode=disable" {
-		t.Fatal(got)
+	for _, raw := range []string{"postgres://u:p@localhost:5432/socialnet?sslmode=disable", "postgresql://localhost/arbitrary_test", "postgres://localhost/with%20space"} {
+		got, err := replaceDB(raw, "scratch")
+		if err != nil || !strings.Contains(got, "/scratch") || strings.Contains(raw, "sslmode") && got != "postgres://u:p@localhost:5432/scratch?sslmode=disable" {
+			t.Fatal("expected isolated restore URL", err)
+		}
+	}
+	for _, raw := range []string{"postgres://localhost/scratch", "postgres://localhost/source?dbname=source", "host=localhost dbname=source", ""} {
+		if got, err := replaceDB(raw, "scratch"); err == nil || got != "" {
+			t.Fatal("expected a distinct database or an error")
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,7 +194,11 @@ func restoreCheck(ctx context.Context, o Options, data []byte, before map[string
 		return err
 	}
 
-	scratch := "socialnet_restore_check_" + time.Now().UTC().Format("20060102150405")
+	scratch := "socialnet_restore_check_" + fmt.Sprint(time.Now().UnixNano())
+	scratchURL, err := replaceDB(o.DatabaseURL, scratch)
+	if err != nil {
+		return err
+	}
 	admin, err := connect(ctx, o.DatabaseURL)
 	if err != nil {
 		return err
@@ -205,11 +210,6 @@ func restoreCheck(ctx context.Context, o Options, data []byte, before map[string
 	defer func() {
 		_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+pgx.Identifier{scratch}.Sanitize()+" WITH (FORCE)")
 	}()
-	cfg, err := pgx.ParseConfig(o.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	scratchURL := replaceDB(o.DatabaseURL, cfg.Database, scratch)
 	if err := run(ctx, "pg_restore", "--no-owner", "--no-privileges", "--exit-on-error", "--dbname="+scratchURL, file); err != nil {
 		return err
 	}
@@ -233,16 +233,30 @@ func restoreCheck(ctx context.Context, o Options, data []byte, before map[string
 	return conn.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'`).Scan(&res.Tables)
 }
 
-// replaceDB меняет имя базы в URL postgres://…/<db>?… .
-func replaceDB(url, from, to string) string {
-	base, query, _ := strings.Cut(url, "?")
-	if i := strings.LastIndex(base, "/"+from); i >= 0 && i+len(from)+1 == len(base) {
-		base = base[:i] + "/" + to
+// replaceDB constructs a separate connection URL for a temporary restore.
+// A malformed or ambiguous location must never fall back to the source.
+func replaceDB(raw, target string) (string, error) {
+	invalid := errors.New("cannot select a separate PostgreSQL database for restore")
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Opaque != "" || u.Fragment != "" || target == "" {
+		return "", invalid
 	}
-	if query != "" {
-		return base + "?" + query
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil || query.Has("dbname") || query.Has("database") {
+		return "", invalid
 	}
-	return base
+	source, err := pgx.ParseConfig(raw)
+	if err != nil || source.Database == target {
+		return "", invalid
+	}
+	u.Path = "/" + target
+	u.RawPath = ""
+	dest := u.String()
+	cfg, err := pgx.ParseConfig(dest)
+	if err != nil || cfg.Database != target {
+		return "", invalid
+	}
+	return dest, nil
 }
 
 func isBackup(name string) bool {

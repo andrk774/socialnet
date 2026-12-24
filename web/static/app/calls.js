@@ -205,7 +205,15 @@ export function CallManager() {
             await gather(rtc);
             if (gen !== generation.current)
                 return;
-            await post(`/calls/${c.id}/action`, { action: "answer", answer: rtc.localDescription.sdp });
+            // This signaling protocol exchanges complete descriptions without trickle ICE.
+            // With no candidates on either side, there is no route to try.
+            const answer = rtc.localDescription.sdp;
+            if (!/^a=candidate:/m.test(detail.offer) && !/^a=candidate:/m.test(answer)) {
+                setError(new CallError("Не удалось установить связь. Проверьте сеть или настройку TURN. Микрофон и камера выключены."));
+                await end("decline", true);
+                return;
+            }
+            await post(`/calls/${c.id}/action`, { action: "answer", answer });
             if (gen !== generation.current)
                 return;
             update({ ...c, status: "active" });

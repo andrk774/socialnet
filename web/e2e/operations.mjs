@@ -2,7 +2,7 @@ import {mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
-const [base,cid]=process.argv.slice(2), browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined}), errors=[];
+const [base,cid]=process.argv.slice(2), browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||process.env.CHROME_PATH||undefined}), errors=[];
 await mkdir('.qa/operations',{recursive:true});
 try {
  const a=await browser.newPage(),b=await browser.newPage();

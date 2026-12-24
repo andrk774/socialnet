@@ -99,7 +99,27 @@ export function CallManager(){
  }
  async function accept(){
   const c=current.current;if(!c||working.current)return;working.current=true;setBusy(true);setError(null);const gen=generation.current;
-  try{const detail=await get<Call>(`/calls/${c.id}`);if(gen!==generation.current)return;if(!detail.offer)throw new CallError("Вызов уже завершён.");const rtc=await prepare(c.video);await rtc.setRemoteDescription({type:"offer",sdp:detail.offer});await rtc.setLocalDescription(await rtc.createAnswer());await gather(rtc);if(gen!==generation.current)return;await post(`/calls/${c.id}/action`,{action:"answer",answer:rtc.localDescription!.sdp});if(gen!==generation.current)return;update({...c,status:"active"});connectionDeadline();}
+  try{
+   const detail=await get<Call>(`/calls/${c.id}`);
+   if(gen!==generation.current)return;
+   if(!detail.offer)throw new CallError("Вызов уже завершён.");
+   const rtc=await prepare(c.video);
+   await rtc.setRemoteDescription({type:"offer",sdp:detail.offer});
+   await rtc.setLocalDescription(await rtc.createAnswer());
+   await gather(rtc);
+   if(gen!==generation.current)return;
+   // This signaling protocol exchanges complete descriptions without trickle ICE.
+   // With no candidates on either side, there is no route to try.
+   const answer=rtc.localDescription!.sdp;
+   if(!/^a=candidate:/m.test(detail.offer)&&!/^a=candidate:/m.test(answer)){
+    setError(new CallError("Не удалось установить связь. Проверьте сеть или настройку TURN. Микрофон и камера выключены."));
+    await end("decline",true);
+    return;
+   }
+   await post(`/calls/${c.id}/action`,{action:"answer",answer});
+   if(gen!==generation.current)return;
+   update({...c,status:"active"});connectionDeadline();
+  }
   catch(e){if(gen===generation.current){setError(e);cleanup();}}finally{if(gen===generation.current){working.current=false;setBusy(false);}}
  }
  useEffect(()=>{

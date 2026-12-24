@@ -18,16 +18,20 @@ const server=http.createServer((req,res)=>{
  try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}
 });
 (async()=>{
- await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'})});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{channel:'chrome'})});
  try{
  const page=await browser.newPage({viewport:{width:1200,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${server.address().port}/`);
  await page.evaluate(async()=>{
   const audio=new AudioContext(),destination=audio.createMediaStreamDestination();window.testStream=destination.stream;
-  navigator.mediaDevices.getUserMedia=async()=>destination.stream;
+  navigator.mediaDevices.getUserMedia=async()=>{
+    const stream=destination.stream.clone();
+    window.testStream=stream;
+    return stream;
+  };
   window.RTCPeerConnection=class {
    iceGatheringState='complete';connectionState='new';localDescription=null;
-   addTrack(){}async createAnswer(){return {type:'answer',sdp:'v=0\r\na=candidate:1 1 udp 1 127.0.0.1 4242 typ host\r\n'};}async setRemoteDescription(d){this.remoteDescription=d;}
+   addTrack(){}async createAnswer(){return {type:'answer',sdp:window.testRoute?'v=0\r\na=candidate:1 1 UDP 100 192.0.2.5 9000 typ host\r\n':'v=0'};}async setRemoteDescription(d){this.remoteDescription=d;}
    async setLocalDescription(d){this.localDescription=d;setTimeout(()=>{this.connectionState='connected';this.onconnectionstatechange?.();this.ontrack?.({streams:[destination.stream]});},20);}
    close(){this.connectionState='closed';}
   };
@@ -36,6 +40,16 @@ const server=http.createServer((req,res)=>{
  });
  const dialog=page.getByRole('dialog',{name:'Звонок',exact:true});await dialog.getByText('Входящий аудиозвонок').waitFor();
  assert.equal(await dialog.locator('video').count(),0);assert.equal(await dialog.locator('audio').count(),0);
+ const declined=page.waitForResponse(r=>r.url().endsWith('/calls/42/action')&&r.request().postDataJSON()?.action==='decline');
+ await dialog.getByRole('button',{name:'Принять',exact:true}).click();
+ await dialog.getByText(/Не удалось установить связь/).waitFor({timeout:5000});
+ await declined;
+ assert.equal(status,'ended');
+ assert(await page.evaluate(()=>testStream.getTracks().every(t=>t.readyState==='ended')));
+ await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+ await page.evaluate(()=>{window.testRoute=true;});
+ status='ringing';
+ await dialog.getByText('Входящий аудиозвонок').waitFor({timeout:7000});
  await dialog.getByRole('button',{name:'Принять',exact:true}).click();await dialog.getByText('Соединение установлено',{exact:true}).waitFor();
  await page.waitForFunction(()=>document.querySelector('.call-window audio')?.srcObject?.getAudioTracks().length===1);
  assert.equal(await dialog.locator('video').count(),0);assert.equal(await dialog.locator('audio[controls]').count(),0);

@@ -2,7 +2,8 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
 const base=process.argv[2];
-const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+const executablePath=process.env.PLAYWRIGHT_EXECUTABLE_PATH||process.env.CHROME_PATH||undefined;
+const browser=await chromium.launch({headless:true,executablePath,channel:executablePath?undefined:process.env.PLAYWRIGHT_CHANNEL||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--autoplay-policy=no-user-gesture-required']});
 const errors=[];
 try {
  async function user(name){const c=await browser.newContext({permissions:['camera','microphone']});const p=await c.newPage();p.on('pageerror',e=>errors.push(String(e)));await p.goto(base);await p.evaluate(async name=>{const api=await import('/static/app/api.js');await api.login(`${name}@example.com`,`password-${name}`)},name);return p}

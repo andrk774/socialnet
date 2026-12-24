@@ -2,7 +2,7 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const base=process.argv[2];
-const browser=await chromium.launch({headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
+const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||process.env.CHROME_PATH||undefined,headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
 const errors=[];
 try{
  async function user(name){const context=await browser.newContext({permissions:['camera','microphone']});const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));await page.goto(base);await page.evaluate(async name=>{const api=await import('/static/app/api.js');await api.login(`${name}@example.com`,`password-${name}`)},name);await page.goto(base+'/collections');return page}
