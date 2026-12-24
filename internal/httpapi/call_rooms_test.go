@@ -30,6 +30,7 @@ func TestConferenceDatabaseAndBrowser(t *testing.T) {
 	if e != nil || u.Hostname() != "127.0.0.1" || !strings.HasSuffix(u.Path, "_socialnet_test") {
 		t.Fatal("requires loopback disposable *_socialnet_test database")
 	}
+	localCallRelay(t)
 	ts, srv := setupConferenceTest(t)
 	a, b, c := register(t, ts, "roomalice"), register(t, ts, "roombob"), register(t, ts, "roomoutsider")
 	conv, err := srv.store.CreateGroup(context.Background(), a.ID, "Test room", []int64{b.ID})

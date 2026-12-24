@@ -13,7 +13,9 @@ const base=process.argv[2];
    // Set the browser preference before the first app render. The previous
    // page's delayed locale effect can otherwise overwrite the next language.
    await page.addInitScript(lang=>localStorage.setItem("sn-locale",lang),locale);
-   await page.goto(base);
+   // Log in on a same-origin static document. Starting the app first loads
+   // a second API instance whose account-change listener redirects to /.
+   await page.goto(base+"/static/app/api.js");
    await page.evaluate(async ()=>{
     const api=await import("/static/app/api.js");
     await api.login("templatetest@example.com","password-templatetest");

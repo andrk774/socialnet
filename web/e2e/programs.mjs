@@ -1,6 +1,6 @@
 import {mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';import assert from 'node:assert/strict';
-const {chromium}=createRequire(import.meta.url)('playwright');const base=process.argv[2];const browser=await chromium.launch();const errors=[];
+const {chromium}=createRequire(import.meta.url)('playwright');const base=process.argv[2];const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||process.env.CHROME_PATH||undefined});const errors=[];
 try{
  await mkdir('.qa/program-design',{recursive:true});
  const a=await browser.newPage(),b=await browser.newPage();for(const [p,user] of [[a,'alice'],[b,'bob']]){p.on('pageerror',e=>errors.push(String(e)));await p.goto(base);await p.evaluate(async user=>{const api=await import('/static/app/api.js');await api.login(user+'@example.com','password-'+user)},user)}

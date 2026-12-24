@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
     onSearch: () -> Unit,
     onNotifications: () -> Unit,
     onCreateChat: () -> Unit,
+    onCreatePost: () -> Unit,
     onNewAssistantDialog: () -> Unit = {},
     assistantCanStartNewDialog: Boolean = false,
 ) {
@@ -79,6 +81,9 @@ import androidx.compose.ui.unit.dp
                 Text("Новый диалог", style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
             if (home) {
+                IconButton(onClick = onCreatePost) {
+                    Icon(Icons.Outlined.Add, "Создать пост", tint = MaterialTheme.colorScheme.primary)
+                }
                 IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Поиск") }
                 IconButton(onClick = onNotifications) { Icon(Icons.Outlined.NotificationsNone, "Уведомления") }
             }

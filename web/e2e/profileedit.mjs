@@ -1,5 +1,5 @@
 import {createRequire} from 'node:module';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';
-const {chromium}=createRequire(import.meta.url)('playwright');const base=process.argv[2];const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});const errors=[];
+const {chromium}=createRequire(import.meta.url)('playwright');const base=process.argv[2];const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});const errors=[];
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>errors.push(String(e)));await page.goto(base);await page.evaluate(async()=>{const api=await import('/static/app/api.js');await api.login('alice@example.com','password-alice')});await page.goto(base+'/edit');
  const nav=page.getByRole('navigation',{name:'Редактирование профиля'});

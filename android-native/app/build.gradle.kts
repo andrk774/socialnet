@@ -34,9 +34,17 @@ android {
  defaultConfig { manifestPlaceholders["musicLinkHost"] = URI(serverUrl ?: "https://social.mangoecosystem.ru/").host }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  buildTypes {
-  debug { buildConfigField("String","SERVER_URL","\"${serverUrl ?: "http://127.0.0.1:8080/"}\"") }
+  debug {
+   buildConfigField("String","SERVER_URL","\"${serverUrl ?: "http://127.0.0.1:8080/"}\"")
+   if (providers.gradleProperty("socialnetPostsPreview").orNull == "true") {
+    applicationIdSuffix = ".postpreview"
+    versionNameSuffix = "-posts"
+    manifestPlaceholders["appLabel"] = "SocialNet Посты"
+   }
+  }
   release { buildConfigField("String","SERVER_URL","\"${serverUrl.orEmpty()}\"") }
  }
+ defaultConfig { manifestPlaceholders["appLabel"] = "socialnet" }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {

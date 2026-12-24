@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -24,13 +25,22 @@ import org.json.JSONObject
 
 private fun JSONObject.rows(key:String)=objectItems(key)
 fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm",java.util.Locale.forLanguageTag("ru")))}.getOrDefault(value)
-@Composable fun NativeFeed(api:SocialnetApi,clips:Boolean=false,authorId:Long?=null,header:(@Composable ()->Unit)?=null){
+@Composable fun NativeFeed(api:SocialnetApi,clips:Boolean=false,authorId:Long?=null,
+ ownWall:Boolean=false,postRequested:Boolean=false,onPostRequestHandled:()->Unit={},
+ header:(@Composable ()->Unit)?=null){
     if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.FEED)
  val context=LocalContext.current
  fun open(path:String){openSection(context,path)}
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var mode by remember{mutableStateOf("subscriptions")};var revision by remember{mutableIntStateOf(0)}
- var dialog by remember{mutableStateOf("")};var comments by remember{mutableStateOf<JSONObject?>(null)}
+ val home=!clips&&authorId==null
+ val canPost=canCreatePersonalPost(clips,authorId,ownWall)
+ var dialog by rememberSaveable(clips,authorId){mutableStateOf("")}
+ var published by remember(clips,authorId){mutableStateOf<JSONObject?>(null)}
+ LaunchedEffect(postRequested){
+  if(postRequested){if(home)dialog="post";onPostRequestHandled()}
+ }
+ var comments by remember{mutableStateOf<JSONObject?>(null)}
  var likesPost by remember{mutableStateOf<JSONObject?>(null)}
  val scope=rememberCoroutineScope()
  fun recordShare(postId:Long) {
@@ -69,10 +79,17 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
   busy=true;refreshing=reset;lastLoadWasReset=reset;error=""
   val source="$clips:$authorId:$mode"
   if(reset&&source!=loadedSource){posts=emptyList();cursor=null;loadedSource=source}
+  // A late or cached first page must not displace the post just accepted by the server.
+  val accepted=published.takeIf{reset&&mode=="subscriptions"}
+  if(accepted!=null)posts=prependPublished(accepted,posts){it.optLong("id")}
   try{
-   val page=api.request((if(authorId!=null)"/users/$authorId/posts?limit=20"else if(clips)"/clips?limit=10"else "/feed?mode=$mode&limit=20")+if(!reset&&cursor!=null)"&before=$cursor"else "",allowOffline=!forceOnline)
-   if(generation==loadGeneration){posts=((if(reset)emptyList()else posts)+page.rows("items")).distinctBy{it.optLong("id")};cursor=page.pageCursor()}
-  }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==loadGeneration)error=mobileOperationError(e)}finally{if(generation==loadGeneration){busy=false;refreshing=false}}
+   val page=api.request((if(authorId!=null)"/users/$authorId/posts?limit=20"else if(clips)"/clips?limit=10"else "/feed?mode=$mode&limit=20")+if(!reset&&cursor!=null)"&before=$cursor"else "",allowOffline=!forceOnline&&accepted==null)
+   if(generation==loadGeneration){
+    val rows=((if(reset)emptyList()else posts)+page.rows("items")).distinctBy{it.optLong("id")}
+    posts=if(accepted!=null)prependPublished(accepted,rows){it.optLong("id")} else rows
+    cursor=page.pageCursor()
+   }
+  }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==loadGeneration)error=mobileOperationError(e)}finally{if(generation==loadGeneration){busy=false;refreshing=false;if(reset)published=null}}
  }
  LaunchedEffect(clips,authorId,mode,revision){load(true)}
  SocialRefreshBox(refreshing=refreshing,onRefresh={if(!busy)scope.launch{load(true,true)}},modifier=Modifier.fillMaxSize()){
@@ -87,12 +104,15 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
    Text("Для вас · по интересам и реакциям",Modifier.padding(horizontal=16.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   }
   item{FeedStories(api,revision){revision++}}
-  item{
-   Row(Modifier.fillMaxWidth().padding(start=16.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically){
-    TextButton(onClick={dialog="post"},modifier=Modifier.weight(1f),contentPadding=PaddingValues(vertical=10.dp)){
-     Icon(Icons.Outlined.Edit,null,Modifier.size(20.dp));Spacer(Modifier.width(10.dp));Text("Что у вас нового?",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
+ }
+ if(canPost)item(key="create-personal-post"){
+   Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+    FilledTonalButton(onClick={dialog="post"},modifier=Modifier.weight(1f).heightIn(min=48.dp)){
+     Icon(Icons.Outlined.Edit,null,Modifier.size(20.dp))
+     Spacer(Modifier.width(8.dp))
+     Text("Создать пост")
     }
-    Box{
+    if(home)Box{
      IconButton(onClick={feedMenu=true}){Icon(Icons.Outlined.Tune,"Настройки ленты")}
      SocialDropdownMenu(feedMenu,{feedMenu=false}){
       SocialDropdownMenuItem(text={Text("Лента и интересы")},leadingIcon={Icon(Icons.Outlined.Tune,null)},onClick={feedMenu=false;dialog="interests"})
@@ -100,9 +120,7 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
      }
     }
    }
-   HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
   }
- }
  if(mode=="recommendations"&&hiddenRecommendation!=null)item(key="recommendation-feedback"){
   Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){
    Text("Запись скрыта из рекомендаций",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
@@ -169,7 +187,18 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(cursor!=null&&!busy&&error.isBlank())item{TextButton(onClick={scope.launch{load(false)}}){Text("Показать ещё")}}
  }
  }
- if(dialog.isNotBlank())FeedEditor(api,dialog,onClose={dialog=""},onSaved={dialog="";revision++})
+ if(dialog=="interests")FeedPreferencesEditor(api,onClose={dialog=""},onSaved={dialog="";revision++})
+ if(canPost&&dialog=="post")PostComposer(api,onClose={dialog=""}){post->
+  // Invalidate older in-flight requests, including pagination from a different tab.
+  loadGeneration++
+  dialog=""
+  published=post
+  mode="subscriptions"
+  hiddenRecommendation=null
+  revision++
+  scope.launch{listState.scrollToItem(0)}
+  android.widget.Toast.makeText(context,"Пост опубликован",android.widget.Toast.LENGTH_SHORT).show()
+ }
  comments?.let{FeedComments(api,it,onClose={comments=null},onAdded={revision++})}
  likesPost?.let{PostLikesSheet(api,it,onClose={likesPost=null},onChanged={updated->posts=posts.map{p->if(p.optLong("id")==updated.optLong("id"))updated.put("shares_count",p.optInt("shares_count")) else p}})}
 }

@@ -2,12 +2,52 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/pion/logging"
+	"github.com/pion/turn/v5"
 )
+
+// The test TURN service only accepts local TCP connections and relays to
+// loopback peers. A plain URL exercises automatic TCP fallback in the API.
+func localCallRelay(t *testing.T) {
+	t.Helper()
+	if os.Getenv("CALLS_TURN_URL") != "" || os.Getenv("CALLS_TURN_SECRET") != "" {
+		return
+	}
+	const host = "127.0.0.1"
+	ip := net.ParseIP(host)
+	listener, err := net.Listen("tcp4", host+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := rand.Text()
+	logger := logging.NewDefaultLeveledLoggerForScope("test", logging.LogLevelDisabled, io.Discard)
+	srv, err := turn.NewServer(turn.ServerConfig{
+		Realm:       "mango.test",
+		AuthHandler: turn.LongTermTURNRESTAuthHandler(secret, logger),
+		ListenerConfigs: []turn.ListenerConfig{{
+			Listener:              listener,
+			PermissionHandler:     func(_ net.Addr, peer net.IP) bool { return peer.Equal(ip) },
+			RelayAddressGenerator: &turn.RelayAddressGeneratorStatic{RelayAddress: ip, Address: host},
+		}},
+	})
+	if err != nil {
+		listener.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+	t.Setenv("CALLS_STUN_URL", "")
+	t.Setenv("CALLS_TURN_URL", "turn:"+listener.Addr().String())
+	t.Setenv("CALLS_TURN_SECRET", secret)
+}
 
 func TestCallsBrowser(t *testing.T) {
 	if testing.Short() {
@@ -20,6 +60,7 @@ func TestCallsBrowser(t *testing.T) {
 	if exec.Command(node, "-e", "require('playwright')").Run() != nil {
 		t.Skip("playwright unavailable")
 	}
+	localCallRelay(t)
 	ts := setup(t, 1000)
 	_, file, _, _ := runtime.Caller(0)
 	shots := os.Getenv("E2E_SCREENSHOTS")
