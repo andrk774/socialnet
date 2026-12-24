@@ -29,7 +29,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  var edit by remember{mutableStateOf(false)}
  var imageEdit by remember{mutableStateOf("")};var story by remember{mutableStateOf(false)}
 
- if(story)FeedEditor(api,"story",onClose={story=false},onSaved={story=false})
+ if(story)StoryComposer(api,onClose={story=false},onSaved={story=false})
  var user by remember(username){mutableStateOf<JSONObject?>(null)};var cover by remember(username){mutableStateOf("")}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var revision by remember{mutableIntStateOf(0)};var tab by androidx.compose.runtime.saveable.rememberSaveable(username){mutableStateOf("Записи")};var details by remember{mutableStateOf(false)};var full by remember{mutableStateOf(false)}
  if(imageEdit.isNotBlank())ProfileImageEditor(api,imageEdit,onClose={imageEdit=""},onSaved={imageEdit="";revision++})
@@ -81,7 +81,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
   if(u.profileText("city").isNotBlank())Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.LocationOn,null);Column{Text("Город",style=MaterialTheme.typography.labelSmall);Text(u.profileText("city"),style=MaterialTheme.typography.bodyLarge)}}}
   Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("О себе",style=MaterialTheme.typography.labelLarge);Text(u.profileText("about").ifBlank{"Пока не заполнено"},style=MaterialTheme.typography.bodyMedium)}
  }},confirmButton={TextButton(onClick={details=false}){Text("Готово")}})
- if(tab=="Записи"){key(id){NativeFeed(api,authorId=id,header=header)}}else if(tab=="Фото"&&status=="self"){key(id){ProfilePhotoCollection(api,header)}}else{key(id,tab){ProfileCollection(api,id,when(tab){"Музыка"->1;"Друзья"->2;else->3},header,music)}}
+ if(tab=="Записи"){key(id){NativeFeed(api,authorId=id,ownWall=status=="self",header=header)}}else if(tab=="Фото"&&status=="self"){key(id){ProfilePhotoCollection(api,header)}}else{key(id,tab){ProfileCollection(api,id,when(tab){"Музыка"->1;"Друзья"->2;else->3},header,music)}}
  }else if(!busy&&error.isBlank())Text("Профиль недоступен",Modifier.padding(16.dp))
  }}
 }
