@@ -116,6 +116,15 @@ func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var allowed bool
+	if err := s.store.Pool().QueryRow(r.Context(), "SELECT hub_dm_allowed($1::bigint,$2::bigint)", me, target.ID).Scan(&allowed); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if !allowed {
+		writeError(w, http.StatusForbidden, "request_required", "Сначала отправьте запрос через «Серверы → Запросы»")
+		return
+	}
 	convID, err := s.store.Conversation(r.Context(), me, target.ID)
 	if err != nil {
 		s.internalError(w, r, err)

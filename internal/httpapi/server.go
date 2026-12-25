@@ -330,6 +330,7 @@ func (s *Server) Router() http.Handler {
 				s.chatWorkspaceRoutes(r)
 
 				// профиль и приватность
+				r.Post("/spaces", s.handleSpaces)
 				r.Get("/users/me", s.handleMe)
 				r.Get("/users/me/learn", s.handleLearn)
 				r.Put("/users/me/learn", s.handleLearn)

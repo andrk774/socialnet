@@ -146,6 +146,20 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
 
 interface Community { avatar_url?:string;cover_url?:string;id: number; slug: string; name: string; description: string; members_count: number; my_role: string; visibility: "open" | "closed" }
 
+import { me as spaceUser } from "./session.js";
+async function communityRooms(community: number) {
+    const uid = spaceUser()?.id;
+    const path = "/static/spaces.js";
+    try {
+        const { openSpaces } = await import(path);
+        if (uid && spaceUser()?.id === uid)
+            await openSpaces({ name: "SocialNet", css: "/static/spaces.css", community, valid: () => spaceUser()?.id === uid,
+                request: (body: unknown) => post("/spaces", body), ice: () => get("/calls/config") });
+    }
+    catch {
+        alert("Обновите страницу, чтобы открыть каналы.");
+    }
+}
 export function CommunityPage({ slug }: { slug: string }) {
   const me = useMe();
   const c = useLoad(() => get<Community>(`/communities/by-slug/${encodeURIComponent(slug)}`), [slug]);
@@ -178,6 +192,7 @@ export function CommunityPage({ slug }: { slug: string }) {
         {canPost && <a class="ghost-link" href={`/scheduled?community=${com.id}`}>Отложенные записи сообщества</a>}
         {msg && <p class="note">{msg}</p>}
         <ErrorLine error={error} />
+        {com.my_role && <button class="bot-launch" type="button" onClick={()=>communityRooms(com.id)}>Каналы и голосовые комнаты</button>}
         {["admin", "owner"].includes(com.my_role) && <EmojiManager communityId={com.id} />}
       </header>
       <nav class="community-jump-links" aria-label="Содержимое сообщества"><a href="#community-posts" data-external>Публикации</a><a href="#community-materials" data-external>Материалы</a><a href="#community-apps" data-external>Приложения</a></nav>

@@ -375,6 +375,10 @@ r("POST", A + "/users/{id}/calls", "messages", "Start a personal call", obj(vide
 r("POST", A + "/calls/{id}/action", "messages", "Answer, decline, end or heartbeat a call", obj(action=str_,**{"answer?":str_}),code=204)
 r("DELETE", A + "/calls/history", "messages", "Clear own completed call history",code=204)
 message_attachments = {**arr(obj(kind=enum("photo", "track", "voice", "document", "video"), id=uuid)), "maxItems": 20}
+
+space_command = {"type":"object","required":["op"],"properties":{"op":{"type":"string","enum":"home community create join leave state role assign kick mute unban interests channel archive rotate rules feed send solution pin hide vote connect pulse signal disconnect approval request answer".split()},"sid":int_,"ch":int_,"text":str_,"nonce":uuid},"additionalProperties":True}
+r("POST", A + "/spaces", "messages", "Закрытые серверы, каналы, голосовые комнаты и запросы на переписку", space_command, {"type":"object","additionalProperties":True})
+
 r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1},"forward_message_id?":{"type":"integer","minimum":1,"description":"ID доступного исходного сообщения. Передаётся без текста, вложений, шифротекста и reply_to_id."}}), S("Message"), 201)
 r("GET", A + "/conversations", "messages", "Диалоги", resp=lst(S("Conversation")))
 r("GET", A+"/conversations/{id}/trash","messages","Корзина автора за 30 дней",resp=obj(items=arr(obj(id=int_,body=str_,encrypted=bool_,files=int_,expires_at=dt)),more=bool_),parameters=[{"name":key,"in":"query","schema":int_} for key in ("before","limit")])

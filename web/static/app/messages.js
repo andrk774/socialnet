@@ -67,6 +67,19 @@ function MessageField({ value, onInput }) {
         } });
 }
 const folders = [["", "Все"], ["personal", "Личные"], ["work", "Работа"], ["groups", "Группы"], ["channels", "Каналы"], ["drafts", "Черновики"]];
+async function openCommunitySpaces() {
+    const uid = me()?.id;
+    const path = "/static/spaces.js";
+    try {
+        const { openSpaces } = await import(path);
+        if (uid && me()?.id === uid)
+            await openSpaces({ name: "SocialNet", css: "/static/spaces.css", valid: () => me()?.id === uid,
+                request: (body) => post("/spaces", body), ice: () => get("/calls/config") });
+    }
+    catch {
+        alert("Серверы временно недоступны. Обновите страницу.");
+    }
+}
 export function ConversationsPage() {
     useChatDesign();
     const [folder, changeFolder] = useState(sectionState.folder);
@@ -77,6 +90,7 @@ export function ConversationsPage() {
             h(ImportantMessages, null),
             h("a", { class: "chip", href: "/collections" }, "\u0418\u0437\u0431\u0440\u0430\u043D\u043D\u044B\u0435 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B\u044B"),
             h(BusinessPanel, null)),
+        h("button", { type: "button", class: "bot-launch", onClick: openCommunitySpaces }, "\u0421\u0435\u0440\u0432\u0435\u0440\u044B \u0438 \u0437\u0430\u043F\u0440\u043E\u0441\u044B"),
         h(AIChatEntry, null),
         h("button", { type: "button", class: "bot-launch", onClick: () => openBotPanel() }, "\u2726 \u0427\u0430\u0442\u044B \u0441 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A\u0430\u043C\u0438 Mango"),
         h("div", { role: "group", "aria-label": "\u041F\u0430\u043F\u043A\u0438 \u0447\u0430\u0442\u043E\u0432", class: "chat-folders" }, folders.map(([value, name]) => h("button", { type: "button", key: value, "aria-pressed": folder === value, onClick: () => setFolder(value) }, name))),

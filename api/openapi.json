@@ -50073,6 +50073,107 @@
     }
    }
   },
+  "/api/v1/spaces": {
+   "post": {
+    "tags": [
+     "messages"
+    ],
+    "summary": "Закрытые серверы, каналы, голосовые комнаты и запросы на переписку",
+    "operationId": "post_api_v1_spaces",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "op"
+        ],
+        "properties": {
+         "op": {
+          "type": "string",
+          "enum": [
+           "home",
+           "community",
+           "create",
+           "join",
+           "leave",
+           "state",
+           "role",
+           "assign",
+           "kick",
+           "mute",
+           "unban",
+           "interests",
+           "channel",
+           "archive",
+           "rotate",
+           "rules",
+           "feed",
+           "send",
+           "solution",
+           "pin",
+           "hide",
+           "vote",
+           "connect",
+           "pulse",
+           "signal",
+           "disconnect",
+           "approval",
+           "request",
+           "answer"
+          ]
+         },
+         "sid": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "ch": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "text": {
+          "type": "string"
+         },
+         "nonce": {
+          "type": "string",
+          "format": "uuid"
+         }
+        },
+        "additionalProperties": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Успешно",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Ошибка",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "x-api-token": {
+     "allowed": false
+    },
+    "description": "Scoped API-токены приложений и ботов не допускаются; нужен пользовательский сеанс с правами этой операции."
+   }
+  },
   "/api/v1/spoken": {
    "get": {
     "tags": [

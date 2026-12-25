@@ -158,6 +158,20 @@ export function NotificationsPage({ onRead }) {
             h(NotificationActions, { id: n.id, onChanged: () => { list.reload(); onRead(); } }),
             !n.read && h("span", { class: "notifications-unread-dot", "aria-label": tr("Новое уведомление") }))))))));
 }
+import { me as spaceUser } from "./session.js";
+async function communityRooms(community) {
+    const uid = spaceUser()?.id;
+    const path = "/static/spaces.js";
+    try {
+        const { openSpaces } = await import(path);
+        if (uid && spaceUser()?.id === uid)
+            await openSpaces({ name: "SocialNet", css: "/static/spaces.css", community, valid: () => spaceUser()?.id === uid,
+                request: (body) => post("/spaces", body), ice: () => get("/calls/config") });
+    }
+    catch {
+        alert("Обновите страницу, чтобы открыть каналы.");
+    }
+}
 export function CommunityPage({ slug }) {
     const me = useMe();
     const c = useLoad(() => get(`/communities/by-slug/${encodeURIComponent(slug)}`), [slug]);
@@ -204,6 +218,7 @@ export function CommunityPage({ slug }) {
             canPost && h("a", { class: "ghost-link", href: `/scheduled?community=${com.id}` }, "\u041E\u0442\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"),
             msg && h("p", { class: "note" }, msg),
             h(ErrorLine, { error: error }),
+            com.my_role && h("button", { class: "bot-launch", type: "button", onClick: () => communityRooms(com.id) }, "\u041A\u0430\u043D\u0430\u043B\u044B \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u044B\u0435 \u043A\u043E\u043C\u043D\u0430\u0442\u044B"),
             ["admin", "owner"].includes(com.my_role) && h(EmojiManager, { communityId: com.id })),
         h("nav", { class: "community-jump-links", "aria-label": "\u0421\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430" },
             h("a", { href: "#community-posts", "data-external": true }, "\u041F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438"),

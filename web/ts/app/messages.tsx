@@ -68,6 +68,19 @@ function MessageField({ value, onInput }: { value: string; onInput: (e: Event) =
 type ChatRow=Conversation&{work?:boolean;channel?:boolean;has_draft?:boolean};
 const folders=[["","Все"],["personal","Личные"],["work","Работа"],["groups","Группы"],["channels","Каналы"],["drafts","Черновики"]];
 
+async function openCommunitySpaces() {
+    const uid = me()?.id;
+    const path = "/static/spaces.js";
+    try {
+        const { openSpaces } = await import(path);
+        if (uid && me()?.id === uid)
+            await openSpaces({ name: "SocialNet", css: "/static/spaces.css", valid: () => me()?.id === uid,
+                request: (body:unknown) => post("/spaces", body), ice: () => get("/calls/config") });
+    }
+    catch {
+        alert("Серверы временно недоступны. Обновите страницу.");
+    }
+}
 export function ConversationsPage() {
   useChatDesign();
   const [folder,changeFolder]=useState(sectionState.folder);
@@ -79,6 +92,7 @@ export function ConversationsPage() {
       <a class="chip" href="/collections">Избранные материалы</a>
       <BusinessPanel/>
     </div>
+    <button type="button" class="bot-launch" onClick={openCommunitySpaces}>Серверы и запросы</button>
     <AIChatEntry/>
     <button type="button" class="bot-launch" onClick={()=>openBotPanel()}>✦ Чаты с помощниками Mango</button>
     <div role="group" aria-label="Папки чатов" class="chat-folders">
