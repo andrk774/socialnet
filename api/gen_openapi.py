@@ -376,8 +376,45 @@ r("POST", A + "/calls/{id}/action", "messages", "Answer, decline, end or heartbe
 r("DELETE", A + "/calls/history", "messages", "Clear own completed call history",code=204)
 message_attachments = {**arr(obj(kind=enum("photo", "track", "voice", "document", "video"), id=uuid)), "maxItems": 20}
 
-space_command = {"type":"object","required":["op"],"properties":{"op":{"type":"string","enum":"home community create join leave state role assign kick mute unban interests channel archive rotate rules feed send solution pin hide vote connect pulse signal disconnect approval request answer".split()},"sid":int_,"ch":int_,"text":str_,"nonce":uuid},"additionalProperties":True}
-r("POST", A + "/spaces", "messages", "Закрытые серверы, каналы, голосовые комнаты и запросы на переписку", space_command, {"type":"object","additionalProperties":True})
+# Session-only room operations. REST clients never supply the acting user's id.
+def room_object(**fields):
+    return {"type": "object", "properties": fields}
+
+space_candidate = room_object(candidate=str_, sdpMid=str_, sdpMLineIndex=int_, usernameFragment=str_)
+space_packet = room_object(type={"type": "string", "enum": ["offer", "answer", "ice"]}, sdp=str_, candidate=space_candidate)
+space_role = room_object(title=str_, post=bool_, speak=bool_, share=bool_, moderate=bool_)
+space_command = room_object(
+    op={"type": "string", "enum": (
+        "home community create join leave state role assign kick mute unban interests channel archive rotate rules "
+        "feed send solution pin hide vote connect pulse signal disconnect approval request answer"
+    ).split()},
+    sid=int_, community=int_, ch=int_, mid=int_, name=str_, code=uuid, category=str_,
+    kind={"type": "string", "enum": ["chat", "voice", "forum"]}, topics=arr(str_),
+    badge=str_, enabled=bool_, post=bool_, speak=bool_, share=bool_, moderate=bool_,
+    keywords=str_, links=bool_, bot=str_, intro=str_, command=str_, reply=str_, text=str_, yes=bool_,
+    tag=str_, nonce=uuid, q=str_, thread=int_, before={**int_, "nullable": True},
+    peer=uuid, to=uuid, packet=space_packet, ack=int_, mic=bool_, screen=bool_,
+)
+space_command["required"] = ["op"]
+space_message = room_object(
+    id=int_, name={**str_, "nullable": True}, title=str_, body=str_, created=dt, tag=str_, mine=bool_,
+    parent={**int_, "nullable": True}, bot={**str_, "nullable": True}, pinned=bool_,
+    solved={**int_, "nullable": True}, replies=int_, agree=int_, disagree=int_, vote={**bool_, "nullable": True},
+)
+space_result = room_object(
+    sid=int_, ch=int_, id=int_, me=str_, approval=bool_, title=str_, owner=bool_, canPost=bool_,
+    speak=bool_, share=bool_, moderate=bool_, muted=bool_, ready=bool_, topics=arr(str_), badge=str_,
+    invite={**uuid, "nullable": True}, expires=dt, bot=str_, intro=str_, command=str_, reply=str_,
+    keywords=str_, links=bool_, banned=arr(str_), roles=arr(space_role),
+    inbox=arr(room_object(name=str_, note=str_, created=dt)), outbox=arr(room_object(name=str_, status=str_)),
+    spaces=arr(room_object(id=int_, title=str_, owner=bool_)),
+    channels=arr(room_object(id=int_, group=str_, name=str_, kind=str_, live=arr(str_))),
+    members=arr(room_object(name=str_, badge=str_, owner=bool_, muted=bool_)),
+    posts=arr(space_message), root={**space_message, "nullable": True},
+    peer=uuid, peers=arr(room_object(peer=uuid, name=str_, mic=bool_, screen=bool_, share=bool_)),
+    packets=arr(room_object(id=int_, src=uuid, packet=space_packet)),
+)
+r("POST", A + "/spaces", "messages", "Закрытые серверы, каналы, голосовые комнаты и запросы на переписку", space_command, space_result)
 
 r("POST", A + "/users/{id}/messages", "messages", "Отправить сообщение", obj(**{"client_id?": uuid, "body?": str_, "ciphertext?": b64, "nonce?": b64, "attachments?": message_attachments,"reply_to_id?":{"type":"integer","minimum":1},"forward_message_id?":{"type":"integer","minimum":1,"description":"ID доступного исходного сообщения. Передаётся без текста, вложений, шифротекста и reply_to_id."}}), S("Message"), 201)
 r("GET", A + "/conversations", "messages", "Диалоги", resp=lst(S("Conversation")))

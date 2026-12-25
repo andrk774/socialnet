@@ -50086,9 +50086,6 @@
       "application/json": {
        "schema": {
         "type": "object",
-        "required": [
-         "op"
-        ],
         "properties": {
          "op": {
           "type": "string",
@@ -50128,19 +50125,159 @@
           "type": "integer",
           "format": "int64"
          },
+         "community": {
+          "type": "integer",
+          "format": "int64"
+         },
          "ch": {
           "type": "integer",
           "format": "int64"
          },
+         "mid": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "name": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "category": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "chat",
+           "voice",
+           "forum"
+          ]
+         },
+         "topics": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "badge": {
+          "type": "string"
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "post": {
+          "type": "boolean"
+         },
+         "speak": {
+          "type": "boolean"
+         },
+         "share": {
+          "type": "boolean"
+         },
+         "moderate": {
+          "type": "boolean"
+         },
+         "keywords": {
+          "type": "string"
+         },
+         "links": {
+          "type": "boolean"
+         },
+         "bot": {
+          "type": "string"
+         },
+         "intro": {
+          "type": "string"
+         },
+         "command": {
+          "type": "string"
+         },
+         "reply": {
+          "type": "string"
+         },
          "text": {
+          "type": "string"
+         },
+         "yes": {
+          "type": "boolean"
+         },
+         "tag": {
           "type": "string"
          },
          "nonce": {
           "type": "string",
           "format": "uuid"
+         },
+         "q": {
+          "type": "string"
+         },
+         "thread": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "before": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true
+         },
+         "peer": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "to": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "packet": {
+          "type": "object",
+          "properties": {
+           "type": {
+            "type": "string",
+            "enum": [
+             "offer",
+             "answer",
+             "ice"
+            ]
+           },
+           "sdp": {
+            "type": "string"
+           },
+           "candidate": {
+            "type": "object",
+            "properties": {
+             "candidate": {
+              "type": "string"
+             },
+             "sdpMid": {
+              "type": "string"
+             },
+             "sdpMLineIndex": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "usernameFragment": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         },
+         "ack": {
+          "type": "integer",
+          "format": "int64"
+         },
+         "mic": {
+          "type": "boolean"
+         },
+         "screen": {
+          "type": "boolean"
          }
         },
-        "additionalProperties": true
+        "required": [
+         "op"
+        ]
        }
       }
      }
@@ -50152,7 +50289,418 @@
        "application/json": {
         "schema": {
          "type": "object",
-         "additionalProperties": true
+         "properties": {
+          "sid": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "ch": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "id": {
+           "type": "integer",
+           "format": "int64"
+          },
+          "me": {
+           "type": "string"
+          },
+          "approval": {
+           "type": "boolean"
+          },
+          "title": {
+           "type": "string"
+          },
+          "owner": {
+           "type": "boolean"
+          },
+          "canPost": {
+           "type": "boolean"
+          },
+          "speak": {
+           "type": "boolean"
+          },
+          "share": {
+           "type": "boolean"
+          },
+          "moderate": {
+           "type": "boolean"
+          },
+          "muted": {
+           "type": "boolean"
+          },
+          "ready": {
+           "type": "boolean"
+          },
+          "topics": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "badge": {
+           "type": "string"
+          },
+          "invite": {
+           "type": "string",
+           "format": "uuid",
+           "nullable": true
+          },
+          "expires": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "bot": {
+           "type": "string"
+          },
+          "intro": {
+           "type": "string"
+          },
+          "command": {
+           "type": "string"
+          },
+          "reply": {
+           "type": "string"
+          },
+          "keywords": {
+           "type": "string"
+          },
+          "links": {
+           "type": "boolean"
+          },
+          "banned": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "roles": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "title": {
+              "type": "string"
+             },
+             "post": {
+              "type": "boolean"
+             },
+             "speak": {
+              "type": "boolean"
+             },
+             "share": {
+              "type": "boolean"
+             },
+             "moderate": {
+              "type": "boolean"
+             }
+            }
+           }
+          },
+          "inbox": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "note": {
+              "type": "string"
+             },
+             "created": {
+              "type": "string",
+              "format": "date-time"
+             }
+            }
+           }
+          },
+          "outbox": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string"
+             }
+            }
+           }
+          },
+          "spaces": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "title": {
+              "type": "string"
+             },
+             "owner": {
+              "type": "boolean"
+             }
+            }
+           }
+          },
+          "channels": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "group": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "live": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          },
+          "members": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "badge": {
+              "type": "string"
+             },
+             "owner": {
+              "type": "boolean"
+             },
+             "muted": {
+              "type": "boolean"
+             }
+            }
+           }
+          },
+          "posts": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "name": {
+              "type": "string",
+              "nullable": true
+             },
+             "title": {
+              "type": "string"
+             },
+             "body": {
+              "type": "string"
+             },
+             "created": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "tag": {
+              "type": "string"
+             },
+             "mine": {
+              "type": "boolean"
+             },
+             "parent": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+             },
+             "bot": {
+              "type": "string",
+              "nullable": true
+             },
+             "pinned": {
+              "type": "boolean"
+             },
+             "solved": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+             },
+             "replies": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "agree": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "disagree": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "vote": {
+              "type": "boolean",
+              "nullable": true
+             }
+            }
+           }
+          },
+          "root": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "name": {
+             "type": "string",
+             "nullable": true
+            },
+            "title": {
+             "type": "string"
+            },
+            "body": {
+             "type": "string"
+            },
+            "created": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "tag": {
+             "type": "string"
+            },
+            "mine": {
+             "type": "boolean"
+            },
+            "parent": {
+             "type": "integer",
+             "format": "int64",
+             "nullable": true
+            },
+            "bot": {
+             "type": "string",
+             "nullable": true
+            },
+            "pinned": {
+             "type": "boolean"
+            },
+            "solved": {
+             "type": "integer",
+             "format": "int64",
+             "nullable": true
+            },
+            "replies": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "agree": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "disagree": {
+             "type": "integer",
+             "format": "int64"
+            },
+            "vote": {
+             "type": "boolean",
+             "nullable": true
+            }
+           },
+           "nullable": true
+          },
+          "peer": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "peers": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "peer": {
+              "type": "string",
+              "format": "uuid"
+             },
+             "name": {
+              "type": "string"
+             },
+             "mic": {
+              "type": "boolean"
+             },
+             "screen": {
+              "type": "boolean"
+             },
+             "share": {
+              "type": "boolean"
+             }
+            }
+           }
+          },
+          "packets": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer",
+              "format": "int64"
+             },
+             "src": {
+              "type": "string",
+              "format": "uuid"
+             },
+             "packet": {
+              "type": "object",
+              "properties": {
+               "type": {
+                "type": "string",
+                "enum": [
+                 "offer",
+                 "answer",
+                 "ice"
+                ]
+               },
+               "sdp": {
+                "type": "string"
+               },
+               "candidate": {
+                "type": "object",
+                "properties": {
+                 "candidate": {
+                  "type": "string"
+                 },
+                 "sdpMid": {
+                  "type": "string"
+                 },
+                 "sdpMLineIndex": {
+                  "type": "integer",
+                  "format": "int64"
+                 },
+                 "usernameFragment": {
+                  "type": "string"
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
         }
        }
       }
