@@ -5,6 +5,9 @@ function walk(dir,prefix=''){for(const f of readdirSync(dir,{withFileTypes:true}
 copyFileSync('node_modules/@vkontakte/vkui/LICENSE','dist/UI-LICENSE.txt');
 copyFileSync('node_modules/react/LICENSE','dist/REACT-LICENSE.txt');
 copyFileSync('node_modules/react-dom/LICENSE','dist/REACT-DOM-LICENSE.txt');
+for(const dep of ['icons','vkjs','vkui-floating-ui','icons-sprite']){
+  copyFileSync('node_modules/@vkontakte/'+dep+'/LICENSE','dist/'+dep+'-LICENSE.txt');
+}
 walk('dist');const result=JSON.stringify({html:'',css:'',js:'',entry:'index.html',files});
 if(Buffer.byteLength(result)>20*1024*1024)throw Error('Package exceeds hosting limit');
 mkdirSync('artifacts',{recursive:true});writeFileSync('artifacts/ui-pilot.json',result);
