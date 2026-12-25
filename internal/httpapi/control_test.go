@@ -37,6 +37,29 @@ func contactMail(m *mailer.Memory) int {
 	return n
 }
 
+// The in-memory SMTP transport receives the message before MailSent commits.
+// Check the durable receipts as well, while the test database is still open.
+func waitForControlReceipts(t *testing.T, srv *Server, want int) {
+	t.Helper()
+	var total, sent, failed int
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := srv.store.Pool().QueryRow(t.Context(),
+			`SELECT count(*),count(sent_at),count(failed_at) FROM mail_outbox WHERE notice_user_id IS NULL`,
+		).Scan(&total, &sent, &failed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total == want && sent == want && failed == 0 {
+			return
+		}
+		if total > want || failed != 0 || time.Now().After(deadline) {
+			t.Fatalf("control outbox: rows=%d, sent=%d, failed=%d, want %d sent", total, sent, failed, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestHikeControlDeadline(t *testing.T) {
 	ts, srv, mail := setupFull(t, 1000)
 	org, bob, eve := register(t, ts, "org"), register(t, ts, "bob"), register(t, ts, "eve")
@@ -109,7 +132,7 @@ func TestHikeControlDeadline(t *testing.T) {
 		}
 	}
 	msgs := mailsTo(t, mail, "mama@example.com", 1)
-	time.Sleep(100 * time.Millisecond)
+	waitForControlReceipts(t, srv, 4)
 	if len(mailsTo(t, mail, "mama@example.com", 1)) != 1 {
 		t.Fatal("alert sent twice")
 	}
@@ -132,6 +155,7 @@ func TestHikeControlDeadline(t *testing.T) {
 	eve.req("POST", p("/events/%d/returned", hid), nil, 403)
 	bob.req("POST", p("/events/%d/returned", hid), nil, 204)
 	bob.req("POST", p("/events/%d/returned", hid), nil, 409)
+	waitForControlReceipts(t, srv, 8)
 	if all := mailsTo(t, mail, "mama@example.com", 2); !strings.Contains(all[1].Subject, "Отбой") {
 		t.Fatalf("all-clear: %v", all[1])
 	}
