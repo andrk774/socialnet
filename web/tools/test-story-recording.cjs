@@ -77,17 +77,21 @@ async function test(browser,webm){
   assert.equal(await page.getByLabel("Подпись",{exact:true}).inputValue(),"");
   assert.equal(uploads,0);
   await button("Камера и маски").click();
-  await page.getByLabel("Маска камеры").selectOption("😇");
-  // Find the yellow outline drawn by the real local model. The source is unmodified.
+  // Use the same gold range as in the decoded frames. Vector gradients
+  // have no constant RGB value. Check the bare fixture before enabling the mask.
   const halo=right=>{
    const el=document.querySelector("canvas"),ctx=el.getContext('2d');
    if(el.width!==640)return false;
-   const pixels=ctx.getImageData(right?320:0,0,320,300).data;
+   const pixels=ctx.getImageData(right?320:0,0,320,100).data;
    let hit=0;
-   for(let i=0;i<pixels.length;i+=4)if(pixels[i]===255&&pixels[i+1]===222&&pixels[i+2]===84)hit++;
-   return hit>18;
+   for(let i=0;i<pixels.length;i+=4)if(pixels[i]>215&&pixels[i+1]>183&&pixels[i+2]<138&&pixels[i+1]-pixels[i+2]>75)hit++;
+   return hit>60;
   };
+  await page.waitForFunction(()=>document.querySelector("canvas")?.width===640);
+  assert.equal(await page.evaluate(halo,false),false);
+  await page.getByLabel("Маска камеры").selectOption("😇");
   await page.waitForFunction(halo,false);
+  assert.equal(await page.evaluate(halo,true),false);
   await button("Записать видео").click();
   await button("Отменить запись").click();
   await button("Записать видео").click();

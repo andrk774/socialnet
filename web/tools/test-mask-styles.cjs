@@ -27,12 +27,13 @@ const root=path.resolve(__dirname,'../static');
      c.clearRect(0,0,240,240);c.save();c.translate(120,145);c.scale(100,100);drawAtEyes(c,id);c.restore();
      const pixels=c.getImageData(0,0,240,240).data;
      if(!pixels.some((v,i)=>i%4===3&&v))throw Error('empty '+id+'/'+style);
-     // Even-odd cutouts must leave both pupils visible at the nominal eye positions.
-     if(['panda','raccoon','owl','hero','carnival'].includes(id)){
-      for(const x of [99,141]){
-       const centre=c.getImageData(x-3,143,6,4).data;
-       if(centre.some((v,i)=>i%4===3&&v>8))throw Error('covered pupil '+id+'/'+style+' at '+x);
-      }
+     // Ignore only the pirate's eye patch. Lenses may tint, but not hide, a pupil.
+     const tinted=['glasses','neon','round','reef','heartlens','aviator','pixel','starframes','robot','pilot','vr','laser'];
+     for(const x of [99,141]){
+      if(id==='pirate'&&x===141)continue;
+      const limit=tinted.includes(id)||(id==='radar'&&x===141)?190:8;
+      const centre=c.getImageData(x-3,143,6,4).data;
+      if(centre.some((v,i)=>i%4===3&&v>limit))throw Error('covered pupil '+id+'/'+style+' at '+x);
      }
      const data=canvas.toDataURL();if(all.has(data))throw Error('duplicate '+id+'/'+style);all.add(data);
      c.clearRect(0,0,240,240);const overlay=new FaceOverlay('',s=>{throw Error(s)});

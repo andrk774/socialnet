@@ -1,0 +1,37 @@
+{
+  "Hunter": {
+    "shade": "#1e242d",
+    "enamel": "#296b89",
+    "rim": "#5889a5",
+    "metal": 26,
+    "rough": 140
+  },
+  "Titan": {
+    "shade": "#030c18",
+    "enamel": "#d8a460",
+    "rim": "#d8a461",
+    "metal": 102,
+    "rough": 152
+  },
+  "Robot": {
+    "shade": "#000312",
+    "enamel": "#0f829a",
+    "rim": "#d0d1d2",
+    "metal": 1,
+    "rough": 99
+  },
+  "Palace": {
+    "shade": "#5f5351",
+    "enamel": "#199b7e",
+    "rim": "#cab374",
+    "metal": 5,
+    "rough": 188
+  },
+  "Crane": {
+    "shade": "#152633",
+    "enamel": "#d8a43d",
+    "rim": "#d9a749",
+    "metal": 4,
+    "rough": 98
+  }
+}
