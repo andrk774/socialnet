@@ -1,7 +1,13 @@
 import {createRequire} from 'node:module';import {mkdir} from 'node:fs/promises';import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');const base=process.argv[2];const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});const errors=[];
 try{
- const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>errors.push(String(e)));await page.goto(base);await page.evaluate(async()=>{const api=await import('/static/app/api.js');await api.login('alice@example.com','password-alice')});await page.goto(base+'/edit');
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',e=>errors.push(String(e)));await page.goto(base);
+ await page.locator('input[name="identifier"]').fill('alice@example.com');
+ await page.locator('input[name="password"]').fill('password-alice');
+ await page.getByRole('button',{name:'Войти',exact:true}).click();
+ await page.locator('.shell').first().waitFor();
+ await page.goto(base+'/edit');
+ assert.equal(new URL(page.url()).pathname, '/edit');
  const nav=page.getByRole('navigation',{name:'Редактирование профиля'});
  await page.getByLabel('Владение языками',{exact:true}).fill('Русский, English');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.getByRole('status').filter({hasText:'Изменения сохранены'}).waitFor();
  await nav.getByRole('button',{name:'Контакты',exact:true}).click();await page.getByLabel('Город',{exact:true}).fill('Тестовый город');await page.getByLabel('Мобильный телефон',{exact:true}).fill('+7 000 000 00 00');await page.getByRole('button',{name:'Сохранить',exact:true}).click();await page.getByRole('status').filter({hasText:'Изменения сохранены'}).waitFor();

@@ -4,7 +4,9 @@ const fixture=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const out=process.env.CONFERENCE_ARTIFACTS||path.resolve(__dirname,'../../artifacts/conference');fs.mkdirSync(out,{recursive:true});
 (async()=>{
  const executablePath=process.env.PLAYWRIGHT_EXECUTABLE_PATH||process.env.CHROME_PATH||undefined;
-const browser=await chromium.launch({executablePath,channel:executablePath?undefined:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+ // A local test instance may only have a loopback interface for WebRTC.
+ const rtcArgs=new URL(fixture.base).hostname==='127.0.0.1'?['--allow-loopback-in-peer-connection']:[];
+ const browser=await chromium.launch({executablePath,channel:executablePath?undefined:'chrome',args:[...rtcArgs,'--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
  const problems=[],pages=[];
  const until=async(fn,message,timeout=90000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,300))}throw new Error(message)};
  async function user(name,width=1280){
@@ -48,21 +50,31 @@ const browser=await chromium.launch({executablePath,channel:executablePath?undef
   await b.locator('.conf-floating-reactions').getByText('🥭',{exact:false}).first().waitFor();
   await a.getByRole('button',{name:'Настройки звонка'}).click();
   await a.getByRole('button',{name:'Маски и эмодзи',exact:true}).click();
-  await a.getByLabel('Маска · Нимб').click();
+  const mask=a.getByLabel('Маска · Нимб',{exact:true});
+  await mask.scrollIntoViewIfNeeded();
+  assert(await mask.evaluate(el=>el.clientHeight>=el.querySelector('img').offsetHeight),'Mask thumbnail must fit inside its button');
+  await mask.click();
+  await a.locator('.story-mask-options button[aria-label="Маска · Нимб"][aria-pressed="true"]').waitFor();
   await a.getByLabel('Положение вручную').check();
   const halo=()=>b.evaluate(()=>[...document.querySelectorAll('.conf-stage video')].some(v=>{
    if(!v.videoWidth)return false;
    const c=document.createElement('canvas');c.width=320;c.height=180;
    const ctx=c.getContext('2d');ctx.drawImage(v,0,0,320,180);
    const px=ctx.getImageData(0,0,320,180).data;
-   // Look for both arcs of the golden ellipse on the outgoing stream.
-   let hits=0;
+   // The vector halo has an outer stroke at y=-0.8 of the configured face width.
+   // Check both arcs on the remote video and tolerate chroma loss in the codec.
+   const w=320*.28, cy=180*.46-w*.8;
+   let upper=0,lower=0;
    for(let i=0;i<80;i++){
-    const t=i*Math.PI/40, x=Math.round(159.5+40.3*Math.cos(t)), y=Math.round(30.3+9*Math.sin(t));
-    const j=(y*320+x)*4;
-    if(px[j]>185&&px[j+1]>156&&px[j+2]<160&&px[j]-px[j+2]>67)hits++;
+    const t=i*Math.PI/40, x=Math.round(159.5+w*.45*Math.cos(t)), y=Math.round(cy+w*.10*Math.sin(t));
+    let gold=false;
+    for(let dy=-2;dy<=2;dy++){
+     const j=((y+dy)*320+x)*4;
+     if(px[j]>150&&px[j+1]>110&&px[j+2]<165&&px[j]-px[j+2]>55&&px[j]>px[j+1])gold=true;
+    }
+    if(gold){if(i<40)lower++;else upper++;}
    }
-   return hits>50;
+   return upper>23&&lower>23;
   }));
   await until(halo,'second participant did not receive the mask');
   await a.getByLabel('Маска · Без маски').click();

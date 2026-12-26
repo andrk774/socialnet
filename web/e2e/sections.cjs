@@ -7,6 +7,7 @@ try{
 const page=await browser.newPage({locale:'ru-RU',serviceWorkers:'block'});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 page.setDefaultTimeout(6000);
+await page.addInitScript(() => performance.setResourceTimingBufferSize(1500));
 const login=await page.request.post(origin+'/api/v1/auth/login',{data:{email:'alice@example.com',password:'password-alice'}});
 assert.equal(login.status(),200);
 await page.route('**/api/v1/friends/suggestions',route=>route.fulfill({json:{items:[
@@ -121,7 +122,7 @@ for(const width of [1280,920,760,600,425,390,320]){
  await page.locator('.music-top').click({position:{x:5,y:6}});
  await list.waitFor({state:'hidden'});
  if(![1280,390,320].includes(width))continue;
- for(const [label,heading] of [['Моя музыка','Моя музыка'],['Плейлисты','Мои плейлисты'],['Обзор','Моя волна'],['Радио','Радио по вашей музыке'],['Обновления','Новые записи подписок'],['Мой год в музыке','Мой год в музыке'],['Офлайн','Музыка офлайн']]){
+ for(const [label,heading] of [['Моя музыка','Моя музыка'],['Плейлисты','Мои плейлисты'],['Обзор','Моя волна'],['Радио','Радио по вашей музыке'],['Обновления','Новые записи подписок'],['Музыкальный профиль','Мой год в музыке'],['Офлайн','Музыка офлайн']]){
    await goTab(label);
    await page.getByRole('heading',{name:heading,exact:label!=='Офлайн'}).first().waitFor();
    if(label==='Обновления')await page.getByRole('heading',{name:'Моя афиша'}).waitFor();
