@@ -1,6 +1,8 @@
 package com.socialnet.mobile
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -9,47 +11,85 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.socialnet.mobile.theme.ThemeChoice
 import com.socialnet.mobile.theme.appearance
 import com.socialnet.mobile.theme.appearancePreference
 
 @Composable private fun tabs() = parseTabs(appearancePreference("tabs", ""))
 
-@Composable private fun TabIcon(label: String, active: Boolean, unread: Int) {
-    val icon = when (label) {
-        "Главная" -> SocialNavigationIcons.get("Home", active)
-        "Поиск" -> SocialNavigationIcons.get("Search", active)
-        "Чаты" -> SocialNavigationIcons.get("Chats", active)
-        "Клипы" -> SocialNavigationIcons.get("Clips", active)
-        "Друзья" -> Icons.Outlined.People
-        "Уведомления" -> Icons.Outlined.Notifications
-        "Музыка" -> Icons.Outlined.MusicNote
-        else -> SocialNavigationIcons.get("Menu", active)
-    }
-    val size by androidx.compose.animation.core.animateDpAsState(if (active) 26.dp else 24.dp, label = "Раздел")
-    BadgedBox(badge = {
-        if (label == "Чаты" && unread > 0) Badge(containerColor = Color(0xFFFF3347), contentColor = Color.White) {
-            Text(if (unread > 99) "99+" else unread.toString())
+private const val BAR_STYLE = "bottom_bar"
+private const val FLOATING = "floating"
+private const val CLASSIC = "classic"
+
+@Composable private fun useFloatingBar() = appearancePreference(BAR_STYLE, FLOATING) != CLASSIC
+
+internal fun destinationIcon(label: String, active: Boolean) = when (label) {
+    "Главная" -> SocialNavigationIcons.get("Home", active)
+    "Поиск" -> SocialNavigationIcons.get("Search", active)
+    "Чаты" -> SocialNavigationIcons.get("Chats", active)
+    "Клипы" -> SocialNavigationIcons.get("Clips", active)
+    "Друзья" -> Icons.Outlined.People
+    "Уведомления" -> Icons.Outlined.Notifications
+    "Музыка" -> Icons.Outlined.MusicNote
+    else -> SocialNavigationIcons.get("Menu", active)
+}
+
+internal fun destinationCaption(label: String) = if (label == "Уведомления") "Новые" else label
+
+@Composable internal fun ChatBadge(label: String, unread: Int, modifier: Modifier = Modifier) {
+    if (label == "Чаты" && unread > 0) {
+        Badge(modifier = modifier, containerColor = Color(0xFFCC1846), contentColor = Color.White) {
+            // Keep the compact counter inside its tab even at 200% font scaling.
+            val density = LocalDensity.current
+            Text(
+                if (unread > 99) "99+" else unread.toString(),
+                style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                fontSize = with(density) { minOf(11.sp.toDp(), 14.dp).toSp() },
+                lineHeight = with(density) { minOf(16.sp.toDp(), 18.dp).toSp() },
+                maxLines = 1,
+            )
         }
-    }) { Icon(icon, null, Modifier.size(size)) }
+    }
+}
+
+@Composable private fun TabIcon(label: String, active: Boolean, unread: Int) {
+    val size by androidx.compose.animation.core.animateDpAsState(if (active) 26.dp else 24.dp, label = "Раздел")
+    BadgedBox(badge = { ChatBadge(label, unread) }) {
+        Icon(destinationIcon(label, active), null, Modifier.size(size))
+    }
 }
 
 @Composable
 private fun DestinationLabel(label: String, active: Boolean) {
-    val caption = if (label == "Уведомления") "Новые" else label
-    Text(caption, maxLines = 1, softWrap = false,
+    Text(destinationCaption(label), maxLines = 1, softWrap = false,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null)
 }
 
 @Composable internal fun SocialBottomBar(selected: String, unread: Int, onSelect: (String) -> Unit) {
+    val items = tabs()
+    // A deep link may open a directory that isn't pinned to the bar.
+    val current = if (selected in items) selected else "Меню"
+    AnimatedContent(useFloatingBar(), label = "Вид нижней панели") { floating ->
+        if (floating) FloatingBottomBar(items, current, unread, onSelect)
+        else ClassicBottomBar(items, current, unread, onSelect)
+    }
+}
+
+@Composable private fun ClassicBottomBar(
+    items: List<String>, selected: String, unread: Int, onSelect: (String) -> Unit,
+) {
     Column {
         HorizontalDivider(thickness = .5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
         NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-            tabs().forEach { label ->
+            items.forEach { label ->
                 NavigationBarItem(
                     selected = selected == label, onClick = { onSelect(label) },
                     modifier = Modifier.semantics { contentDescription = label },
@@ -88,6 +128,12 @@ private fun DestinationLabel(label: String, active: Boolean) {
         if (to in items.indices) save(items.toMutableList().apply { this[from] = items[to]; this[to] = items[from] })
     }
     Text("Панель навигации", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+    val floating = useFloatingBar()
+    Column(Modifier.selectableGroup()) {
+        ThemeChoice(BAR_STYLE, FLOATING, "Плавающая", floating)
+        ThemeChoice(BAR_STYLE, CLASSIC, "Классическая", !floating)
+    }
+    Text("Кнопки панели", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
     Text("Измените порядок разделов или замените две кнопки. На большом экране панель появится слева.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     items.forEachIndexed { index, label ->

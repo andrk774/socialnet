@@ -55,7 +55,7 @@ internal fun accentColors(key: String, dark: Boolean): ColorScheme {
     )
 }
 
-@Composable private fun ThemeChoice(key: String, value: String, label: String, selected: Boolean, color: Color? = null) {
+@Composable internal fun ThemeChoice(key: String, value: String, label: String, selected: Boolean, color: Color? = null) {
     val prefs = LocalContext.current.appearance()
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(selected, role = Role.RadioButton) {
         prefs.edit().putString(key, value).apply()
