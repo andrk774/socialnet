@@ -46,6 +46,23 @@ func TestDiscoveryMarket(t *testing.T) {
 	buyer.req("PUT", p("/market/products/%d", id), product, 404)
 	seller.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 1}, 409)
 	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 2}, 204)
+	// Только явный ноль удаляет строку. Ошибка формата не должна менять корзину.
+	for _, quantity := range []any{nil, -1, 100, 99999} {
+		buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": quantity}, 422)
+	}
+	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id}, 422)
+	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 1.5}, 400)
+	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 1, "price": 100}, 400)
+	cart := items(buyer.req("GET", p("/market/cart"), nil, 200))
+	if len(cart) != 1 || cart[0].(map[string]any)["quantity"] != float64(2) {
+		t.Fatal("invalid quantity changed cart")
+	}
+	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 0}, 204)
+	if len(items(buyer.req("GET", p("/market/cart"), nil, 200))) != 0 {
+		t.Fatal("explicit removal failed")
+	}
+	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 2}, 204)
+	buyer.req("POST", p("/market/orders"), map[string]any{"request_key": "checkout-0001", "expected_total": 900}, 409)
 	checkout := map[string]any{"request_key": "checkout-0001", "expected_total": 1000}
 	buyer.req("POST", p("/market/orders"), checkout, 402)
 	if len(items(buyer.req("GET", p("/market/cart"), nil, 200))) != 1 {
@@ -54,6 +71,7 @@ func TestDiscoveryMarket(t *testing.T) {
 	mint(t, admin, buyer.ID, 3000, "seed-coins")
 	buyer.req("POST", p("/market/orders"), checkout, 201)
 	buyer.req("POST", p("/market/orders"), checkout, 200)
+	buyer.req("POST", p("/market/orders"), map[string]any{"request_key": "checkout-0001", "expected_total": 900}, 409)
 	if balance(t, buyer) != 2000 || balance(t, seller) != 0 {
 		t.Fatal("reservation failed")
 	}

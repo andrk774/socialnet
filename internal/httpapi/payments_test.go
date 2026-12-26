@@ -128,7 +128,7 @@ func TestBuyCoinsYooKassa(t *testing.T) {
 	}
 	req := fake.requests[0]
 	it := req.Receipt.Items[0]
-	if fake.keys[0] != pid || req.Amount.Value != "99.00" || !req.Capture || req.Metadata["payment_id"] != pid ||
+	if fake.keys[0] != pid || req.Amount.Value != "99.00" || it.Amount != req.Amount || it.Quantity != "1.00" || !req.Capture || req.Metadata["payment_id"] != pid ||
 		req.Receipt.Customer.Email != "anna@example.com" || it.VATCode != 11 || it.PaymentSubject != "service" ||
 		it.PaymentMode != "full_payment" || req.Confirmation.ReturnURL != "https://app.test/wallet?payment="+pid {
 		t.Fatalf("create request: key=%s %+v", fake.keys[0], req)
@@ -154,7 +154,7 @@ func TestBuyCoinsYooKassa(t *testing.T) {
 	if b := balance(anna); b != 100 {
 		t.Fatalf("balance after purchase: %v", b)
 	}
-	if got := anna.req("GET", p("/wallet/purchases/%s", pid), nil, 200); got["status"] != "succeeded" {
+	if got := anna.req("GET", p("/wallet/purchases/%s", pid), nil, 200); got["status"] != "succeeded" || got["confirmation_url"] != nil {
 		t.Fatalf("purchase status: %v", got)
 	}
 	bob.req("GET", p("/wallet/purchases/%s", pid), nil, 404)
@@ -191,7 +191,7 @@ func TestBuyCoinsYooKassa(t *testing.T) {
 	// отмена
 	pay4 := bob.req("POST", p("/wallet/purchases"), map[string]any{"package_id": "coins_100"}, 201)
 	fake.set(fake.byKey[pay4["id"].(string)], "canceled")
-	if got := bob.req("GET", p("/wallet/purchases/%s", pay4["id"]), nil, 200); got["status"] != "canceled" || balance(bob) != 0 {
+	if got := bob.req("GET", p("/wallet/purchases/%s", pay4["id"]), nil, 200); got["status"] != "canceled" || got["confirmation_url"] != nil || balance(bob) != 0 {
 		t.Fatalf("canceled: %v", got)
 	}
 
@@ -415,5 +415,85 @@ func TestPurchaseRetries(t *testing.T) {
 	defer fake.mu.Unlock()
 	if len(fake.requests) != 6 || fake.n != 6 {
 		t.Fatalf("provider: got %d calls, want 6", len(fake.requests))
+	}
+}
+
+func TestPurchaseOrderBinding(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	anna := register(t, ts, "anna")
+	verifyEmail(t, srv, anna)
+	fake := &fakeYooKassa{payments: map[string]*yookassa.Payment{}, byKey: map[string]string{}}
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			fake.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		fake.ServeHTTP(rec, r)
+		var response yookassa.Payment
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Error(err)
+			return
+		}
+		switch response.Amount.Value {
+		case "99.00":
+			response.Amount.Value = "110.00"
+		case "499.00":
+			response.Metadata["user_id"] = "0"
+		}
+		_ = json.NewEncoder(w).Encode(response)
+	}))
+	defer mock.Close()
+	srv.yookassa = yookassa.New(mock.URL, "shop", "secret")
+	srv.cfg.YooKassaCheckIP = false
+	srv.walletLimiter = newIPRateLimiter(100, 100)
+	srv.log = slog.New(slog.DiscardHandler)
+
+	url := p("/wallet/purchases")
+	for _, field := range []string{"quantity", "price", "amount_kopecks", "coins"} {
+		anna.req("POST", url, map[string]any{"package_id": "coins_100", field: 2}, 400)
+	}
+	if len(items(anna.req("GET", url, nil, 200))) != 0 {
+		t.Fatal("unexpected order")
+	}
+	for _, pkg := range []string{"coins_100", "coins_550"} {
+		anna.req("POST", url, map[string]string{"package_id": pkg}, 502)
+	}
+	for _, row := range items(anna.req("GET", url, nil, 200)) {
+		order := row.(map[string]any)
+		if order["status"] != "error" || order["confirmation_url"] != nil {
+			t.Fatal("inconsistent provider response produced a payment link")
+		}
+	}
+	order := anna.req("POST", url, map[string]string{"package_id": "coins_1200"}, 201)
+	remoteID := fake.byKey[order["id"].(string)]
+	fake.set(remoteID, "succeeded", func(payment *yookassa.Payment) { payment.Metadata["user_id"] = "0" })
+	if webhook(t, ts, "payment.succeeded", remoteID) != 502 || balance(t, anna) != 0 {
+		t.Fatal("owner mismatch did not block credit")
+	}
+	fake.set(remoteID, "succeeded", func(payment *yookassa.Payment) { payment.Metadata["user_id"] = fmt.Sprint(anna.ID) })
+	if webhook(t, ts, "payment.succeeded", remoteID) != 200 || balance(t, anna) != 1200 {
+		t.Fatal("matching order was not credited")
+	}
+}
+
+func TestPurchaseRedirect(t *testing.T) {
+	ok := yookassa.Confirmation{Type: "redirect", ConfirmationURL: "https://checkout.example.test/order"}
+	payment := yookassa.Payment{Status: "pending", Confirmation: &ok}
+	if !validPaymentRedirect(&payment) {
+		t.Fatal("valid pending checkout was refused")
+	}
+	for _, endpoint := range []string{"", "http://checkout.example.test/order", "https:///order", "https://user@checkout.example.test/order"} {
+		confirmation := ok
+		confirmation.ConfirmationURL = endpoint
+		payment.Confirmation = &confirmation
+		if validPaymentRedirect(&payment) {
+			t.Fatal("invalid checkout redirect")
+		}
+	}
+	payment.Confirmation = &ok
+	payment.Status = "canceled"
+	if validPaymentRedirect(&payment) {
+		t.Fatal("completed payment cannot be reopened")
 	}
 }

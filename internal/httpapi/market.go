@@ -65,16 +65,16 @@ func (s *Server) marketCart(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "PUT" {
 		var v struct {
 			Product  int64 `json:"product_id"`
-			Quantity int   `json:"quantity"`
+			Quantity *int  `json:"quantity"`
 		}
 		if !decodeJSON(w, r, &v) {
 			return
 		}
-		if v.Product <= 0 || v.Quantity < 0 || v.Quantity > 99 {
+		if v.Product <= 0 || v.Quantity == nil || *v.Quantity < 0 || *v.Quantity > 99 {
 			writeError(w, 422, "quantity", "Количество: от 0 до 99")
 			return
 		}
-		if v.Quantity == 0 {
+		if *v.Quantity == 0 {
 			_, err := s.store.Pool().Exec(ctx, `DELETE FROM market_cart WHERE user_id=$1 AND product_id=$2`, uid, v.Product)
 			if err != nil {
 				s.internalError(w, r, err)
@@ -86,7 +86,7 @@ func (s *Server) marketCart(w http.ResponseWriter, r *http.Request) {
 		tag, err := s.store.Pool().Exec(ctx, `INSERT INTO market_cart(user_id,product_id,quantity) SELECT $1,p.id,$3 FROM market_products p JOIN users u ON u.id=p.seller_id
   WHERE p.id=$2 AND p.seller_id<>$1 AND p.active AND p.stock>=$3 AND u.deleted_at IS NULL AND u.banned_at IS NULL
   AND NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=$1 AND blocked_id=p.seller_id) OR (blocked_id=$1 AND blocker_id=p.seller_id))
-  ON CONFLICT(user_id,product_id) DO UPDATE SET quantity=EXCLUDED.quantity`, uid, v.Product, v.Quantity)
+  ON CONFLICT(user_id,product_id) DO UPDATE SET quantity=EXCLUDED.quantity`, uid, v.Product, *v.Quantity)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -132,13 +132,18 @@ func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	var previous int
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM market_orders WHERE buyer_id=$1 AND request_key=$2`, uid, v.Key).Scan(&previous)
+	var previousTotal *int64
+	err = tx.QueryRow(ctx, `SELECT sum(unit_price * quantity)::bigint FROM market_orders
+		WHERE buyer_id=$1 AND request_key=$2`, uid, v.Key).Scan(&previousTotal)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if previous > 0 {
+	if previousTotal != nil {
+		if *previousTotal != v.Total {
+			writeError(w, 409, "idempotency_reuse", "Этот ключ уже использован для заказа с другой суммой.")
+			return
+		}
 		writeJSON(w, 200, map[string]any{"replayed": true})
 		return
 	}

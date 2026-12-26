@@ -46,7 +46,7 @@ type User struct {
 	FirstName       string
 	LastName        string
 	CreatedAt       time.Time
-	PasswordHash    string
+	PasswordHash    string `json:"-"`
 	StatusText      string
 	City            string
 	About           string
@@ -61,9 +61,9 @@ type User struct {
 	MessagePrivacy    string
 	Searchable        bool
 
-	TOTPSecretEnc []byte
+	TOTPSecretEnc []byte `json:"-"`
 	TOTPEnabledAt *time.Time
-	TOTPLastStep  int64
+	TOTPLastStep  int64 `json:"-"`
 
 	LastSeenAt       *time.Time
 	OnlineVisibility string

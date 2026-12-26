@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +52,28 @@ func (s *Server) handleCoinPackages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": coinPackages, "enabled": c.Enabled})
+}
+
+// Use the order reserved in the database at all three stages: before
+// displaying the checkout link, during settlement and in finance reports.
+func matchesOrder(p *store.Payment, payment *yookassa.Payment, live bool) bool {
+	if payment == nil || payment.ID == "" || (live && payment.Test) ||
+		(p.ProviderPaymentID != nil && *p.ProviderPaymentID != payment.ID) ||
+		p.Currency != "RUB" || payment.Amount.Currency != p.Currency ||
+		payment.Metadata["payment_id"] != p.ID ||
+		payment.Metadata["user_id"] != strconv.FormatInt(p.UserID, 10) {
+		return false
+	}
+	amount, err := yookassa.ParseKopecks(payment.Amount.Value)
+	return err == nil && amount > 0 && amount == p.AmountKopecks
+}
+
+func validPaymentRedirect(payment *yookassa.Payment) bool {
+	if payment == nil || payment.Status != "pending" || payment.Paid || payment.Confirmation == nil || payment.Confirmation.Type != "redirect" {
+		return false
+	}
+	u, err := url.Parse(payment.Confirmation.ConfirmationURL)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
 }
 
 func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
@@ -117,9 +140,6 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 		if pay.Status == "created" {
 			status = http.StatusAccepted
 		}
-		if pay.Status != "pending" {
-			pay.ConfirmationURL = nil
-		}
 		writeJSON(w, status, pay)
 		return
 	}
@@ -138,7 +158,7 @@ func (s *Server) handleCreatePurchase(w http.ResponseWriter, r *http.Request) {
 		Metadata:     map[string]string{"payment_id": pay.ID, "user_id": strconv.FormatInt(me, 10)},
 		Receipt:      receipt,
 	}, pay.ID) // наш id — ключ идемпотентности: повтор запроса не создаст второй платёж
-	if err == nil && (m.managed && remote.Test || remote.ID == "" || remote.Confirmation == nil || !strings.HasPrefix(remote.Confirmation.ConfirmationURL, "https://")) {
+	if err == nil && (!matchesOrder(pay, remote, m.managed) || !validPaymentRedirect(remote)) {
 		err = errors.New("invalid payment response or mode")
 	}
 	if err != nil {
@@ -179,21 +199,19 @@ func (s *Server) syncPayment(ctx context.Context, m merchant, p *store.Payment, 
 		s.financeEvent(ctx, p.ID, "payment", "unavailable")
 		return err
 	}
-	kop, err := yookassa.ParseKopecks(remote.Amount.Value)
-	if m.managed && remote.Test {
-		return errors.New("test payment refused for live shop")
-	}
-	if err != nil || remote.ID != *p.ProviderPaymentID || kop != p.AmountKopecks ||
-		remote.Amount.Currency != p.Currency || remote.Metadata["payment_id"] != p.ID {
+	if !matchesOrder(p, remote, m.managed) {
 		s.financeEvent(ctx, p.ID, "payment", "mismatch")
-		s.log.Error("yookassa payment mismatch", "payment", p.ID, "remote", remote.ID, "amount", remote.Amount.Value)
+		if remote != nil && m.managed && remote.Test {
+			return errors.New("test payment refused for live shop")
+		}
+		s.log.Error("yookassa payment mismatch", "payment", p.ID)
 		return errors.New("payment data mismatch")
 	}
 	if event == "manual" && p.Status != "pending" && (remote.Status != "succeeded" || !remote.Paid) {
 		return errors.New("provider did not confirm paid order")
 	}
-	if remote.Status == "succeeded" && !remote.Paid {
-		return errors.New("succeeded but not paid")
+	if (remote.Status == "succeeded" && !remote.Paid) || (remote.Status == "canceled" && remote.Paid) {
+		return errors.New("inconsistent payment status")
 	}
 	s.financeEvent(ctx, p.ID, "receipt", remote.ReceiptRegistration)
 	if m.managed {

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"socialnet/internal/yookassa"
+	"socialnet/internal/store"
 )
 
 // Compare an explicit, bounded selection without settling payments or initiating refunds.
@@ -46,10 +46,10 @@ func (s *Server) handleComparePending(w http.ResponseWriter, r *http.Request) {
 			counts["unknown"]++
 			continue
 		}
-		var order, remoteID, currency string
-		var amount int64
-		err := s.store.Pool().QueryRow(ctx, `SELECT id::text,provider_payment_id,currency,amount_kopecks
-            FROM payments WHERE id=$1 AND provider_payment_id IS NOT NULL AND status='pending'`, id).Scan(&order, &remoteID, &currency, &amount)
+		var order store.Payment
+		err := s.store.Pool().QueryRow(ctx, `SELECT id::text,provider_payment_id,currency,amount_kopecks,user_id
+            FROM payments WHERE id=$1 AND provider_payment_id IS NOT NULL AND status='pending'`, id).
+			Scan(&order.ID, &order.ProviderPaymentID, &order.Currency, &order.AmountKopecks, &order.UserID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				counts["changed"]++
@@ -58,15 +58,13 @@ func (s *Server) handleComparePending(w http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		}
-		remote, err := m.client.GetPayment(ctx, remoteID)
+		remote, err := m.client.GetPayment(ctx, *order.ProviderPaymentID)
 		if err != nil {
 			counts["unknown"]++
 			continue
 		}
-		value, err := yookassa.ParseKopecks(remote.Amount.Value)
 		switch {
-		case err != nil || remote.ID != remoteID || amount != value || remote.Amount.Currency != currency ||
-			remote.Metadata["payment_id"] != order || m.managed && remote.Test:
+		case !matchesOrder(&order, remote, m.managed):
 			counts["mismatch"]++
 		case remote.Status == "succeeded" && remote.Paid:
 			counts["paid"]++

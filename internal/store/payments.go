@@ -32,6 +32,11 @@ func scanPayment(row pgx.Row) (*Payment, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	// A completed or canceled order must not offer checkout again, including
+	// when loaded from history or returned after an idempotent retry.
+	if p.Status != "pending" {
+		p.ConfirmationURL = nil
+	}
 	return p, err
 }
 

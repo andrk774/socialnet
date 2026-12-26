@@ -37,6 +37,12 @@ func TestComparePendingNoSettlement(t *testing.T) {
 	f.mu.Unlock()
 	check("paid")
 	f.mu.Lock()
+	owner := payment.Metadata["user_id"]
+	payment.Metadata["user_id"] = "0"
+	f.mu.Unlock()
+	check("mismatch")
+	f.mu.Lock()
+	payment.Metadata["user_id"] = owner
 	payment.Amount.Value = "0.01"
 	f.mu.Unlock()
 	check("mismatch")
