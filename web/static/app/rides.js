@@ -1,7 +1,7 @@
 // Подвоз к началу маршрута: водитель предлагает места, попутчики просятся.
 // Оплату приложение не принимает — о бензине договариваются в сообщениях.
 import { Fragment, h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { del, get, post } from "./api.js";
 import { useMe } from "./session.js";
 import { Avatar, Empty, ErrorLine, Loading, UserLink, useLoad } from "./ui.js";
@@ -15,6 +15,13 @@ function RideCard({ ride, onChange }) {
     const reqs = useLoad(() => (mine ? get(`/rides/${ride.id}/requests`) : Promise.resolve({ items: [] })), [ride.id, mine, ride.taken, ride.pending]);
     const run = (fn) => { setError(null); fn().then(onChange, setError); };
     const free = ride.seats - ride.taken;
+    // Notification links can arrive before the asynchronous list exists.
+    useEffect(() => {
+        const target = "ride-" + ride.id;
+        if (location.pathname === "/rides" && location.hash === "#" + target) {
+            document.getElementById(target)?.scrollIntoView({ block: "center", behavior: "instant" });
+        }
+    }, [ride.id]);
     return (h("li", { class: "ride", id: `ride-${ride.id}` },
         h("div", { class: "ad-head" },
             h(Avatar, { user: ride.driver, size: 36 }),

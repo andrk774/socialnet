@@ -87,12 +87,15 @@ document.addEventListener("click", (e) => {
     // Let the browser move focus/scroll to same-page anchors (including the skip link).
     if (a.hash && a.pathname === location.pathname && a.search === location.search)
         return;
+    // The public trail catalog and its detail pages are rendered by Go.
+    if (a.pathname === "/trails" || a.pathname.startsWith("/trails/"))
+        return;
     // Authentication redirects and file responses must reach the server.
     const serverPaths = ["/api/", "/legal/", "/media/", "/audio/", "/video/", "/static/", "/.well-known/"];
     if (serverPaths.some((prefix) => a.pathname.startsWith(prefix)) || a.pathname === "/away" || location.pathname === "/away")
         return;
     e.preventDefault();
-    navigate(a.pathname + a.search);
+    navigate(a.pathname + a.search + a.hash);
 });
 // match("/u/:name", "/u/anna") → { name: "anna" }
 export function match(pattern, path) {
