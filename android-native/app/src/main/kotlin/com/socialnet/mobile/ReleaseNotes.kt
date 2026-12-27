@@ -17,6 +17,7 @@ internal fun showReleaseNotes(installed: Long, updated: Long, previous: Int, cur
 @Composable internal fun ReleaseNotes() {
     Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Что нового в ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge)
+        Text("В «Клипах» дважды коснитесь видео, чтобы поставить лайк. Открывайте комментарии и сохраняйте ролики прямо из ленты.")
         Text("Теперь по умолчанию включена плавающая панель. Вернуть классическую можно в «Настройки → Приложение → Панель навигации».")
         Text("Для входа подойдут почта или имя пользователя. При регистрации видно, если имя или почта уже заняты.")
         Text("Смахните заголовок плеера вниз, чтобы свернуть его. Смахните вверх по кнопке очереди или текста, чтобы открыть её.")

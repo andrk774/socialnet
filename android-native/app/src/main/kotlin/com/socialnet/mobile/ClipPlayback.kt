@@ -8,8 +8,11 @@ import android.content.Context
 import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +49,8 @@ private class ClipVideoView(context: Context) : VideoView(context) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, active: Boolean, muted: Boolean, onMute: () -> Unit) {
+internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, active: Boolean, muted: Boolean,
+                          suspended: Boolean, onViewed: (String) -> Unit, onDoubleTap: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val url = video.optString("mp4_url").takeUnless { it.isBlank() || it == "null" }
         ?: video.optString("hls_url").takeUnless { it.isBlank() || it == "null" }.orEmpty()
@@ -64,9 +68,9 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     var retry by remember(url) { mutableIntStateOf(0) }
     var scrubbing by remember(url) { mutableStateOf(false) }
     var target by remember(url) { mutableFloatStateOf(0f) }
-    var foreground by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-    val shouldPlay = active && foreground && !paused
-    val playNow by rememberUpdatedState(shouldPlay)
+    var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    val shouldPlay = active && foreground && !paused && !suspended
+    val likeNow by rememberUpdatedState(onDoubleTap)
     val mutedNow by rememberUpdatedState(muted)
 
     LaunchedEffect(url, active, retry) {
@@ -81,10 +85,19 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     LaunchedEffect(active) { if (!active) { player?.pause(); playing = false; paused = false } }
     LaunchedEffect(shouldPlay, ready) {
         if (!shouldPlay) playing = false
-        if (ready) { if (shouldPlay) player?.start() else player?.pause() }
+        if (ready) {
+            if (shouldPlay) {
+                player?.let { MusicSession.get(it.context).pause(); it.start() }
+            } else player?.pause()
+        }
     }
     LaunchedEffect(muted, ready) { media?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) }
     val videoId = video.optString("id")
+    val rendered = shouldPlay && ready && firstFrame && playing && !buffering && !scrubbing
+    LaunchedEffect(videoId, rendered) {
+        // Server counts the video view separately from studio retention metrics.
+        if (rendered) onViewed(videoId)
+    }
     val captions = rememberVideoCaptions(api, videoId, active && foreground)
     val coverage = remember(postId, videoId) { ClipCoverage() }
     var milestone by remember(postId, videoId) { mutableIntStateOf(0) }
@@ -114,16 +127,20 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     }
     DisposableEffect(owner, url) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { foreground = false; player?.pause(); playing = false }
-            if (event == Lifecycle.Event.ON_START) foreground = true
+            if (event == Lifecycle.Event.ON_PAUSE) { foreground = false; player?.pause(); playing = false }
+            if (event == Lifecycle.Event.ON_RESUME) foreground = true
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); player?.stopPlayback() }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black).clickable(
-        enabled = ready && active, interactionSource = remember { MutableInteractionSource() }, indication = null,
-        onClickLabel = if (paused) "Воспроизвести клип" else "Пауза клипа",
-    ) { paused = !paused }, contentAlignment = Alignment.Center) {
+    val gestures = if (active && ready && !suspended) Modifier
+        .semantics {
+            onClick(label = if (paused) "Воспроизвести клип" else "Пауза клипа") { paused = !paused; true }
+        }
+        .pointerInput(url) {
+            detectTapGestures(onTap = { paused = !paused }, onDoubleTap = { likeNow() })
+        } else Modifier
+    Box(Modifier.fillMaxSize().background(Color.Black).then(gestures), contentAlignment = Alignment.Center) {
         if (active && headers != null && error.isBlank()) key(url, retry) {
             AndroidView(factory = { context ->
                 val view = ClipVideoView(context).also { view ->
@@ -134,7 +151,6 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                         mp.setVolume(if (mutedNow) 0f else 1f, if (mutedNow) 0f else 1f)
                         duration = view.duration.coerceAtLeast(0); ready = true
                         if (position > 0) view.seekTo(position)
-                        if (playNow) { MusicSession.get(context).pause(); view.start() }
                     }
                     view.setOnInfoListener { _, what, _ ->
                         if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { firstFrame = true; buffering = false }
@@ -167,9 +183,9 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         }
         if (active && ready && captions.cues.isNotEmpty()) {
             CaptionOverlay(captions, position, Modifier.align(Alignment.BottomCenter)
-                .padding(start = 14.dp, end = 68.dp, bottom = 170.dp))
+                .padding(start = 14.dp, end = 68.dp, bottom = 212.dp))
             IconButton(onClick = { captions.toggle(!captions.enabled) }, modifier = Modifier.align(Alignment.TopEnd)
-                .padding(top = 72.dp, end = 120.dp).background(Color.Black.copy(alpha = .3f), CircleShape)) {
+                .padding(top = 66.dp, end = 138.dp).background(Color.Black.copy(alpha = .3f), CircleShape)) {
                 Icon(if (captions.enabled) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
                     if (captions.enabled) "Скрыть субтитры" else "Показать субтитры", tint = Color.White)
             }
@@ -178,31 +194,27 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
             val targetMedia = remember(url, video) {
                 tvMedia(BuildConfig.SERVER_URL, url, video.optString("title"))?.takeUnless { it.music }
             }
-            TvButton(targetMedia, Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 66.dp)
+            TvButton(targetMedia, Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 84.dp)
                 .background(Color.Black.copy(alpha = .3f), CircleShape),
                 position = { tvStart(position.toLong(), duration.toLong()) },
                 pause = { paused = true; player?.pause() },
                 resume = { ms -> coverage.interrupt(); player?.seekTo(ms); paused = false })
         }
-        if (active) IconButton(onClick = onMute, modifier = Modifier.align(Alignment.TopEnd)
-            .padding(top = 72.dp, end = 12.dp).background(Color.Black.copy(alpha = .3f), CircleShape)) {
-            Icon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                if (muted) "Включить звук клипа" else "Выключить звук клипа", tint = Color.White, modifier = Modifier.size(22.dp))
-        }
         if (active && ready && duration > 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .4f))))
-            .padding(horizontal = 12.dp, vertical = 2.dp)) {
+            .padding(horizontal = 6.dp)) {
             if (scrubbing || paused) Text(playerTime(if (scrubbing) target.toInt() else position) + " / " + playerTime(duration),
                 Modifier.align(Alignment.End).background(Color.Black.copy(alpha = .4f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
                 color = Color.White, style = MaterialTheme.typography.labelSmall)
             Slider(value = (if (scrubbing) target else position.toFloat()).coerceIn(0f, duration.toFloat()),
                 onValueChange = { target = it; scrubbing = true },
                 onValueChangeFinished = { coverage.interrupt(); player?.seekTo(target.toInt()); position = target.toInt(); scrubbing = false },
-                valueRange = 0f..duration.toFloat(), modifier = Modifier.fillMaxWidth().height(28.dp),
-                thumb = { Box(Modifier.size(if (scrubbing) 10.dp else 6.dp).background(Color.White, CircleShape)) },
+                valueRange = 0f..duration.toFloat(), modifier = Modifier.fillMaxWidth().height(32.dp)
+                    .semantics { contentDescription = "Позиция в клипе" },
+                thumb = { Box(Modifier.size(if (scrubbing) 16.dp else 10.dp).background(ClipAccent, CircleShape)) },
                 track = { state ->
-                    Box(Modifier.fillMaxWidth().height(if (scrubbing) 4.dp else 2.dp).background(Color.White.copy(alpha = .3f), CircleShape)) {
-                        Box(Modifier.fillMaxWidth((state.value / duration).coerceIn(0f, 1f)).fillMaxHeight().background(Color.White, CircleShape))
+                    Box(Modifier.fillMaxWidth().height(if (scrubbing) 5.dp else 3.dp).background(Color.White.copy(alpha = .3f), CircleShape)) {
+                        Box(Modifier.fillMaxWidth((state.value / duration).coerceIn(0f, 1f)).fillMaxHeight().background(ClipAccent, CircleShape))
                     }
                 })
         }

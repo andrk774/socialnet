@@ -44,13 +44,13 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${server.address().port}`;
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});
 const errors=[];
 try{
  let context=await browser.newContext({viewport:{width:390,height:844}});
  let page=await context.newPage();page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  await page.goto(base+'/clips');
- await page.getByLabel('Почта',{exact:true}).fill('test@example.com');
+ await page.getByLabel('Почта или логин',{exact:true}).fill('test@example.com');
  await page.getByLabel('Пароль',{exact:true}).fill('test-password');
  await page.getByRole('button',{name:'Войти',exact:true}).click();
  await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
@@ -99,11 +99,11 @@ try{
  assert.equal(await page.locator('video').nth(1).evaluate(v=>v.muted),false);
  await page.screenshot({path:'.qa/clips-mobile.png'});
  // A temporary server failure is not a logout; explicit retry restores access.
- refreshStatus=503;await page.reload();await page.getByRole('heading',{name:'Не удалось восстановить соединение'}).waitFor();
+ refreshStatus=503;await page.reload();await page.getByRole('heading',{name:'Сервис временно недоступен'}).waitFor();
  assert.equal(await page.getByLabel('Пароль',{exact:true}).count(),0);
- refreshStatus=200;await page.getByRole('button',{name:'Повторить подключение'}).click();await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
+ refreshStatus=200;await page.getByRole('button',{name:'Повторить', exact:true}).click();await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
  // Failed profile loading must not leave a permanent spinner.
- meStatus=503;await page.reload();await page.getByRole('heading',{name:'Не удалось восстановить соединение'}).waitFor();
+ meStatus=503;await page.reload();await page.getByRole('heading',{name:'Сервис временно недоступен'}).waitFor();
  meStatus=200;await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
  // Simultaneous tabs serialize cookie rotation.
  maxInFlight=0;const second=await context.newPage();
@@ -115,7 +115,7 @@ try{
  await page.evaluate(async()=>{const api=await import('/static/app/api.js');const pending=api.refresh();await api.logout().catch(()=>{});await pending;if(api.signedIn())throw new Error('logout race')});
  await page.reload();await page.getByRole('button',{name:'Войти',exact:true}).waitFor();
  logoutStatus=200;
- await page.getByLabel('Почта',{exact:true}).fill('test@example.com');await page.getByLabel('Пароль',{exact:true}).fill('test-password');await page.getByRole('button',{name:'Войти',exact:true}).click();await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
+ await page.getByLabel('Почта или логин',{exact:true}).fill('test@example.com');await page.getByLabel('Пароль',{exact:true}).fill('test-password');await page.getByRole('button',{name:'Войти',exact:true}).click();await page.getByRole('heading',{name:'Клипы',exact:true}).waitFor();
  // Explicit logout and invalid session must return to authentication.
  await page.evaluate(async()=>{const api=await import('/static/app/api.js');await api.logout()});
  await page.reload();await page.getByRole('button',{name:'Войти',exact:true}).waitFor();

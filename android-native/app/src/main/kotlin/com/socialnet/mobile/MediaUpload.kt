@@ -67,6 +67,6 @@ import org.json.JSONArray
  if(!video)onDone()else{phase="Обработка";repeat(8){if(uploaded!!.optString("status")=="processing"){delay(1500);refreshVideo()}}}
  }catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{cached?.delete();busy=false}}}){Text("Загрузить")}
  else if(clip&&uploaded!!.optString("status")=="ready"&&uploaded!!.optInt("duration_sec") in 1..180)TextButton(enabled=!busy,onClick={scope.launch{busy=true;error="";try{api.request("/posts",JSONObject().put("text",title).put("audience","everyone").put("video_ids",JSONArray().put(uploaded!!.getString("id"))).apply { if(trial) put("trial",true) });onDone()}catch(e:CancellationException){throw e}catch(e:Exception){error=failure(e)}finally{busy=false}}}){Text(if(trial) "Начать пробный показ" else "Опубликовать для всех")}
- else TextButton(enabled=!busy,onClick=onDone){Text("Готово")}
- },dismissButton={TextButton(enabled=!busy,onClick={if(uploaded!=null)onDone()else onClose()}){Text("Закрыть")}})
+ else TextButton(enabled=!busy,onClick=if(clip)onClose else onDone){Text("Готово")}
+ },dismissButton={TextButton(enabled=!busy,onClick={if(uploaded!=null&&!clip)onDone()else onClose()}){Text("Закрыть")}})
 }
