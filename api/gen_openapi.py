@@ -259,6 +259,13 @@ r("GET", A + "/users/me/animations", "users", "Анимации интерфей
 r("PATCH", A + "/users/me/animations", "users", "Изменить анимации интерфейса и индикаторы загрузки",
   {**obj(**{field+"?": value for field,value in animation_fields.items()}), "minProperties": 1, "additionalProperties": False}, S("ActionAnimations"))
 r("GET", A + "/users/me", "users", "Свой профиль", resp=S("Self"))
+preview_card = obj(id=int_, kind=str_, text=str_)
+before_param = {"name":"before","in":"query","required":False,"schema":int_}
+r("GET", A + "/users/me/preview", "users", "Свой профиль и коллекции от лица выбранной аудитории",
+  resp=obj(profile=S("Profile"), searchable=bool_, collections=arr(obj(id=int_, owner_id=int_, title=str_, visibility=str_)), posts=arr(preview_card),
+           **{"items?": arr(preview_card), "before?": int_}),
+  parameters=[{"name":"as","in":"query","required":True,"schema":enum("guest","subscriber","friend")},
+              {"name":"collection","in":"query","required":False,"schema":int_}, before_param])
 r("PATCH", A + "/users/me", "users", "Изменить профиль", obj(**{"first_name?": str_, "last_name?": str_, "status_text?": str_, "city?": str_, "about?": str_}), S("Self"))
 # Insert next to /users/me/privacy
 family_link = obj(id=int_, username=str_, role=enum("owner","guardian"), active=bool_, mode=enum("friends","private"))
@@ -294,7 +301,10 @@ r("GET", A + "/blocks", "friends", "Чёрный список", resp=lst(S("User
 # --- посты ---
 audience = enum("everyone", "friends", "only_me", "list")
 new_poll = obj(question=str_, options=arr(str_), **{"multiple?": bool_, "anonymous?": bool_, "closes_at?": dt})
-post_body = obj(**{"text?": str_, "photo_ids?": arr(uuid), "track_ids?": arr(uuid), "video_ids?": arr(uuid),
+promo = obj(demo=bool_, version=str_, starts_at=dt, ends_at=dt, restriction=str_, **{"amount?": int_})
+r("GET", A + "/coin-promotion", "wallet", "Персональные условия демонстрационной акции", resp=promo)
+r("POST", A + "/coin-promotion/preview", "wallet", "Сверить условия без начислений или списаний", obj(version=str_), promo)
+post_body = obj(**{"studio_video_guard?":bool_,"text?": str_, "photo_ids?": arr(uuid), "track_ids?": arr(uuid), "video_ids?": arr(uuid),
                    "document_ids?": arr(uuid), "route_ids?": arr(uuid), "community_id?": int_, "audience?": audience, "audience_ids?": arr(int_),
                    "trial?":bool_, "poll?": new_poll, "publish_at?": dt, "location?": nullable(S("ContentLocation"))})
 scheduled = obj(id=int_, author_id=int_, **{"community_id?": int_, "post_id?": int_, "error?": str_}, publish_at=dt,
@@ -465,8 +475,14 @@ r("GET", A + "/communities/popular", "communities", "Public communities ranked b
 r("GET", "/media/{id}/{size}", "media", "Файл фото: size = full | thumb", auth=False, resp="binary")
 # --- безопасность / модерация ---
 r("POST", A + "/reports", "moderation", "Жалоба с добровольным фрагментом для зашифрованного сообщения", obj(target_type=enum("message","post", "comment", "user", "community", "track", "video", "document", "route", "companion", "route_point", "article", "review"), **{"target_id?": int_, "target_uuid?": uuid,"share_excerpt?":bool_,"submitted_excerpt?":{"type":"string","maxLength":4000}}, reason=str_), obj(id=int_, status=str_), 201)
+receipt = obj(id=int_,target_type=str_,status=str_,created_at=dt,reason=str_,explanation=str_,appeal=str_,appeal_state=str_,appeal_reply=str_)
+receipt_page = obj(items=arr(receipt), **{"before?": int_})
+r("GET", A + "/reports/mine", "moderation", "Мои жалобы и ответы", resp=receipt_page, parameters=[before_param])
+r("GET", A + "/mod/appeals", "moderation", "Обжалования для независимой проверки", resp=receipt_page, parameters=[before_param])
+r("POST", A + "/reports/{id}/appeal", "moderation", "Обжаловать решение по своей жалобе", obj(text=str_), code=204)
+r("POST", A + "/mod/reports/{id}/review-appeal", "moderation", "Рассмотреть обжалование", obj(action=enum("upheld","reopened"),reply=str_),code=204)
 r("GET", A + "/mod/reports", "moderation", "Очередь жалоб (модератор)", resp=lst(S("Report")))
-r("POST", A + "/mod/reports/{id}/resolve", "moderation", "Решение по жалобе", obj(action=enum("dismiss", "hide", "ban"), **{"note?": str_}), code=204)
+r("POST", A + "/mod/reports/{id}/resolve", "moderation", "Решение по жалобе", obj(action=enum("dismiss", "hide", "ban"), **{"note?": str_, "explanation?":str_}), code=204)
 r("POST", A + "/mod/users/{id}/ban", "moderation", "Забанить", obj(**{"reason?": str_}), code=204)
 r("POST", A + "/mod/users/{id}/unban", "moderation", "Разбанить", code=204)
 r("POST", A + "/mod/{type}/{id}/hide", "moderation", "Скрыть: posts|comments|communities|tracks|videos|documents|routes", code=204)
@@ -956,7 +972,7 @@ r("DELETE",chat+"/scheduled-messages/{scheduled}","messages","Отменить �
 r("GET",A+"/videos/{vid}/experience","video","Позиция, субтитры и доступ к редактору",resp="json")
 r("PUT",A+"/videos/{vid}/progress","video","Сохранить позицию",obj(position=num,watched=num),"json")
 r("POST",A+"/videos/{vid}/captions/retry","video","Повтор автоматического распознавания: только владелец, до трёх попыток, общий бюджет ИИ; 409 если недоступно",obj(),obj(state=enum("queued")),202)
-r("PUT",A+"/videos/{vid}/captions","video","Субтитры WebVTT владельца",obj(content=str_),"json")
+r("PUT",A+"/videos/{vid}/captions","video","Субтитры WebVTT владельца",obj(content=str_,**{"revision?":int_}),obj(ok=bool_,revision=int_))
 r("PUT",A+"/videos/{vid}/audience","video","Аудитория видео",obj(audience=enum("everyone","friends","only_me")),"json")
 r("POST",A+"/videos/{vid}/edit-media","video","Выбор обложки или обрезка в новый ролик",obj(action=enum("cover","trim"),start=num,**{"end?":num}),"json")
 r("POST",A+"/videos/{vid}/retry","video","Повтор обработки сохранённого исходника",resp="json",code=202)
@@ -1055,6 +1071,8 @@ def build(routes_file=None):
         else:
             ok = {"description": "Успешно", "content": {"application/json": {"schema": resp}}}
         op["responses"] = {str(d["code"]): ok, "default": {"description": "Ошибка", "content": {"application/json": {"schema": S("Error")}}}}
+        if method=="POST" and path in (A+"/tickets", A+"/forms/submissions"):
+            op["responses"]["200"] = {**ok, "description":"Повтор принятого обращения с тем же ключом"}
         if path == A+"/music/imports/restore":
             op["description"] = "Full user session and current consents required. Scoped API tokens are denied. Only a unique, non-removed track uploaded by the caller with the exact source SHA-256 can be bound. No music file is uploaded. Existing conflicting or removed receipts return 409; foreign matches return missing."
             op["requestBody"]["content"]["application/json"]["example"] = {"key":"vk:12_34","source_sha256":"a"*64,"title":"Song","artist":"Artist"}
@@ -1275,9 +1293,14 @@ r("DELETE", A+"/conversations/{id}/messages/{mid}/important", "messages", "Уб�
 r("GET", A+"/messages/important","messages","Личные отметки по всем доступным беседам, от новых к старым",resp=lst({"allOf":[S("Message"),obj(conversation_title=str_)]}),parameters=[{"in":"query","name":k,"schema":v} for k,v in [("q",{"type":"string","maxLength":200}),("conversation_id",int_),("limit",int_),("before",int_)]])
 r("GET", A+"/messages/search", "messages", "Поиск по доступной переписке: q (2–200 символов), conversation_id, limit, before", resp="json")
 r("GET", A+"/forms", "discovery", "Свои заявки, их состояние и доступность приёма", resp="json")
+vk_lead = obj(lead_id=int_,form_id=int_, **{"group_id?":int_, "answers?":arr(obj(**{"key?":str_,"question?":str_,"answer?":str_}))})
+r("POST", A+"/integrations/vk/callback","discovery","Подтверждение сервера и приём заявок разрешённых форм VK",
+  body=obj(type=enum("confirmation","lead_forms_new"), group_id=int_, secret=str_, **{"event_id?":str_, "object?":vk_lead}),resp="text",auth=False)
 r("POST", A+"/forms/submissions", "discovery", "Отправить заявку; повтор с тем же id возвращает 200",
-  body=obj(id=uuid, title=str_, text=str_, consent=bool_, **{"files?": arr(obj(name=str_, data={"type":"string", "format":"byte"}))}),
+  body=obj(id=uuid, title=str_, text=str_, consent=bool_, **{"context?":obj(build=str_, **{"article?":str_,"link?":str_}),"files?": arr(obj(name=str_, data={"type":"string", "format":"byte"}))}),
   resp=obj(id=uuid), code=202)
+r("GET", A+"/forms/submissions/{id}", "discovery", "Прочитать заявку и ответ")
+r("PUT", A+"/forms/submissions/{id}/answer", "discovery", "Ответить на полученную заявку", body={"type":"object","required":["answer"],"properties":{"answer":{"type":"string","minLength":1,"maxLength":4000}}})
 r("POST", A+"/forms/submissions/{id}/retry", "discovery", "Повторить свою незавершённую заявку", code=204)
 arcade_data = obj(v=int_, stats={"type":"object"}, settings={"type":"object"})
 r("GET", A+"/arcade/saves/{game}", "discovery", "Сохранение игры; до первого сохранения data=null и revision=0", resp="json")
@@ -1350,7 +1373,7 @@ for prefix,staff in [("/tickets",False),("/admin/tickets",True)]:
     r("PATCH",A+path,"service","Изменить обращение",body=obj(**{"status?":ticket_status,"priority?":ticket_priority,"assignee_id?":int_,"revision?":int_}),code=204)
     contract("PATCH",path,access+("Для статуса нужно support.reply; для приоритета и назначения — support.assign. Ответственный должен иметь support.read и support.reply; assignee_id=0 снимает назначение. " if staff else "Автор может только закрыть (closed) или открыть (open) своё обращение. ")+"Нужно хотя бы одно изменение. Передавайте revision из GET для защиты от перезаписи; без неё сохраняется совместимость со старыми клиентами.",request={"status":"closed","revision":3})
     R[("PATCH",A+path)]["errors"][409]="version_conflict: обновите карточку и повторите изменение"
-r("POST",A+"/tickets","service","Создать обращение или сообщение об ошибке",body=obj(subject=short_text,message=long_text,**{"kind?":ticket_kind}),resp=obj(id=int_),code=201)
+r("POST",A+"/tickets","service","Создать обращение или сообщение об ошибке",body=obj(subject=short_text,message=long_text,**{"kind?":ticket_kind,"request_id?":uuid,"context?":obj(build=str_,**{"article?":str_,"link?":str_})}),resp=obj(id=int_),code=201)
 contract("POST","/tickets","Только пользовательский сеанс. kind по умолчанию support; bug включает обращение в Bug Tracker. Пробельные тема/сообщение запрещены.",request={"kind":"bug","subject":"Не открывается фото","message":"Открываю профиль и нажимаю на фотографию. Ожидаю просмотрщик, вижу ошибку."},response={"id":42})
 r("GET",A+"/admin/tickets/assignees","service","Сотрудники, которым можно назначить обращение",resp=obj(items=arr(obj(id=int_,username=str_,first_name=str_,last_name=str_)),more=bool_))
 contract("GET","/admin/tickets/assignees","Только сеанс с support.assign. До 200 неблокированных несистемных аккаунтов с support.read и support.reply; more=true означает, что список усечён.")

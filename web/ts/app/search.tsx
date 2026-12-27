@@ -4,7 +4,7 @@ import {tr,translate,useLocale} from "./i18n.js";
 // сообщества, музыка. «Всё» — по несколько из каждого раздела.
 import { SearchLens } from "./searchlens.js";
 import { h, Fragment, ComponentChildren } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useEffect, useState } from "../vendor/preact/hooks.js";
 import { UserCard, fullName, get } from "./api.js";
 import { query } from "./router.js";
 import { Avatar, Empty, ErrorLine, Loading, useLoad } from "./ui.js";
@@ -33,10 +33,17 @@ function Item({ kind, x }: { kind: Kind; x: Hit }): ComponentChildren {
 
 export function SearchPage() {
   useLocale();
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    const update = () => { if (document.visibilityState === "visible") refresh(n => n + 1); };
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    return () => { window.removeEventListener("focus", update); document.removeEventListener("visibilitychange", update); };
+  }, []);
   const q = query("q") ?? "";
   const [type, setType] = useState<Kind | "all">(()=>tabs.some(([k])=>k===query("type"))?query("type") as Kind:"all");
   const res = useLoad(() => (q.trim().length < 2 ? Promise.resolve(null) :
-    get<Record<string, Hit[]>>(`/search?q=${encodeURIComponent(q)}&type=${type}`)), [q, type]);
+    get<Record<string, Hit[]>>(`/search?q=${encodeURIComponent(q)}&type=${type}`)), [q, type, revision]);
   const data = res.data;
   // Keep the full posts list for older clients. In “All”, show each post only once.
   const clipIds = new Set(data?.clips?.map(x=>x.id));

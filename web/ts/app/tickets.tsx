@@ -1,6 +1,7 @@
+import { SupportContext, contextFor } from "./supportcontext.js";
 import { tr } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useState, useRef } from "../vendor/preact/hooks.js";
 import { get, post, patch } from "./api.js";
 import { query, navigate, usePath } from "./router.js";
 import { ErrorLine, Loading, Time, useLoad } from "./ui.js";
@@ -18,15 +19,21 @@ export function TicketsPage({staff=false}:{staff?:boolean}) {
  const base=staff?"/admin/tickets":"/tickets", page=staff?"/admin?tab=tickets":"/support";
  const path=usePath(), selected=Number(query("ticket"))||null;
  const [status,setStatus]=useState(""),[kind,setKind]=useState(""),[priority,setPriority]=useState(""),[assignee,setAssignee]=useState(""),[before,setBefore]=useState(0);
- const [subject,setSubject]=useState(""),[message,setMessage]=useState(""),[newKind,setNewKind]=useState("support"),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
+ const article=query("article")||"";
+ const requestID=useRef("");
+ const [subject,setSubject]=useState(!staff&&/^SN-[0-9]{3}$/.test(article)?"Вопрос по статье "+article:""),[message,setMessage]=useState(""),[newKind,setNewKind]=useState("support"),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
  const [searchText,setSearchText]=useState(""),[search,setSearch]=useState("");
  const list=useLoad(()=>get<{items:Ticket[];next_cursor:number}>(`${base}?status=${status}&kind=${kind}&priority=${priority}&before=${before}&q=${encodeURIComponent(search)}${assignee!==""?`&assignee_id=${encodeURIComponent(assignee)}`:""}`),[base,status,kind,priority,assignee,before,search]);
  useEffect(()=>{if(!selected)list.reload();},[path]);
  function open(id:number){navigate(`${page}${staff?"&":"?"}ticket=${id}`);}
- async function create(e:Event){e.preventDefault();if(busy)return;setBusy(true);setError(null);try{const t=await post<{id:number}>(base,{subject,message,kind:newKind});setSubject("");setMessage("");open(t.id);}catch(e){setError(e);}finally{setBusy(false);}}
+ async function create(e:Event){e.preventDefault();if(busy)return;setBusy(true);setError(null);try{
+   const ctx=contextFor(e.currentTarget as HTMLFormElement);
+   if([message.trim(),ctx.build,ctx.article?"Статья "+ctx.article:"",ctx.link].filter(Boolean).join("\n").length+1>5000)throw new Error("Сократите сообщение вместе со сведениями до 5000 символов.");
+   if(!requestID.current)requestID.current=crypto.randomUUID();
+   const t=await post<{id:number}>(base,{subject,message,kind:newKind,request_id:requestID.current,context:ctx});requestID.current="";setSubject("");setMessage("");open(t.id);}catch(e){setError(e);}finally{setBusy(false);}}
  if(selected!==null)return <TicketThread key={`${base}:${selected}`} staff={staff} base={base} id={selected} back={()=>navigate(page)}/>;
  return <section class="library-panel support-page"><h1>{staff?"Поддержка и Bug Tracker":"Поддержка"}</h1><p class="muted">Вопросы, ошибки и ответы команды. Новые ответы появятся в уведомлениях.</p>
- {!staff&&<form onSubmit={create}><label>Тип обращения<select value={newKind} onChange={e=>setNewKind(e.currentTarget.value)}><Options values={kinds}/></select></label><label>{tr("Тема")}<input required maxLength={200} value={subject} onInput={e=>setSubject(e.currentTarget.value)}/></label><label>{newKind==="bug"?"Что произошло и как повторить ошибку":"Сообщение"}<textarea required maxLength={5000} placeholder={newKind==="bug"?"Шаги, ожидаемый результат и фактический результат":"Опишите свой вопрос"} value={message} onInput={e=>setMessage(e.currentTarget.value)}/></label><button class="primary" disabled={busy||!subject.trim()||!message.trim()}>Отправить обращение</button></form>}
+ {!staff&&<form onSubmit={create}><label>Тип обращения<select value={newKind} onChange={e=>setNewKind(e.currentTarget.value)}><Options values={kinds}/></select></label><label>{tr("Тема")}<input required maxLength={200} value={subject} onInput={e=>setSubject(e.currentTarget.value)}/></label><label>{newKind==="bug"?"Что произошло и как повторить ошибку":"Сообщение"}<textarea required maxLength={5000} placeholder={newKind==="bug"?"Шаги, ожидаемый результат и фактический результат":"Опишите свой вопрос"} value={message} onInput={e=>setMessage(e.currentTarget.value)}/></label><SupportContext article={article}/><button class="primary" disabled={busy||!subject.trim()||!message.trim()}>Отправить обращение</button></form>}
  <form class="support-search" onSubmit={e=>{e.preventDefault();setSearch(searchText.trim());setBefore(0);}}><label>{tr("Поиск обращений")}<input type="search" maxLength={200} placeholder="Номер, тема или текст сообщения" value={searchText} onInput={e=>setSearchText(e.currentTarget.value)}/></label><div class="row"><button class="primary">Найти</button>{(searchText||search)&&<button type="button" class="ghost" onClick={()=>{setSearchText("");setSearch("");setBefore(0);}}>Сбросить поиск</button>}</div></form>
  <div class="support-filters"><label>{tr("Статус")}<select value={status} onChange={e=>{setStatus(e.currentTarget.value);setBefore(0);}}><option value="">Все статусы</option><Options values={statuses}/></select></label><label>Тип<select value={kind} onChange={e=>{setKind(e.currentTarget.value);setBefore(0);}}><option value="">Все типы</option><Options values={kinds}/></select></label>
  {staff&&<><label>{tr("Приоритет")}<select value={priority} onChange={e=>{setPriority(e.currentTarget.value);setBefore(0);}}><option value="">Все приоритеты</option><Options values={priorities}/></select></label><label>Ответственный, ID<input type="number" min="0" placeholder="Все · 0 — не назначен" value={assignee} onInput={e=>{setAssignee(e.currentTarget.value);setBefore(0);}}/></label></>}

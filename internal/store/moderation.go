@@ -261,11 +261,12 @@ const reportTargetSQL = `
 	LIMIT 1`
 
 // CloseReports закрывает все открытые жалобы на объект одним решением.
-func (s *Store) CloseReports(ctx context.Context, typ string, target int64, targetUUID *string, moderator int64, status string) error {
+func (s *Store) CloseReports(ctx context.Context, typ string, target int64, targetUUID *string, moderator int64, status string, receiptID int64, explanation, general string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE reports SET status = $4, handled_by = $3, handled_at = now()
+		UPDATE reports SET status = $4, handled_by = $3, handled_at = now(),
+         decision_text=CASE WHEN id=$6 AND $7::text<>'' THEN $7 ELSE $8 END
 		WHERE target_type = $1 AND target_id = $2 AND target_uuid IS NOT DISTINCT FROM $5::uuid
-		  AND status = 'open'`, typ, target, moderator, status, targetUUID)
+		  AND status = 'open'`, typ, target, moderator, status, targetUUID, receiptID, explanation, general)
 	return err
 }
 

@@ -2954,3 +2954,26 @@ body.legal-page {background:var(--paper);color:var(--ink);font-family:system-ui,
 .mask-picker.mask-camera .story-mask-options{grid-auto-columns:92px;grid-template-columns:none;max-height:none}
 .conf-panel .mask-picker{background:#1b2535;--surface:#1b2535}
 @media(max-width:420px){.mask-picker{padding:9px}.mask-picker .story-mask-options{grid-template-columns:repeat(3,minmax(0,1fr))}.mask-picker.mask-camera .story-mask-options{grid-template-columns:none}.mask-picker .mask-looks button{font-size:10px}}
+
+/* Author studio and non-financial preview. */
+.author-studio,.author-studio .composer,.studio-media,.studio-preview,.studio-result{min-width:0;overflow-wrap:anywhere}
+.author-studio .row,.studio-media .row,.studio-result .row,.author-studio .composer-bar,.author-studio .composer-tools{flex-wrap:wrap}
+.author-studio .composer-bar,.author-studio .composer-tools{gap:8px}
+.author-studio .composer-attachment{width:auto;display:inline-flex;align-items:center;gap:4px}
+.author-studio .composer-select{max-width:100%}
+.author-studio td:first-child{min-width:150px}
+.author-studio th{white-space:nowrap;padding-inline:10px}
+.studio-result,.studio-preview{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}
+.studio-result dl{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))}
+.studio-result dl>div{padding:10px;border-radius:10px;background:var(--paper)}
+.studio-result dt,.promo-terms small{font-size:13px;color:var(--ink-2)}
+.studio-result dd{margin:3px 0;font-size:20px;font-weight:600}
+.studio-copy{white-space:pre-wrap}
+.studio-preview>img{max-width:100%;max-height:150px;border-radius:10px}
+.studio-media{display:grid;gap:12px;margin:10px 0;grid-template-columns:minmax(0,1fr)}
+.studio-media label{display:grid;gap:6px;min-width:0}
+.studio-media video{display:block;width:100%;max-height:42vh;background:#14171e;border-radius:12px}
+.studio-media input,.studio-media select,.composer .studio-media textarea,.studio-media textarea{width:100%;max-width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:10px}
+.studio-media details[open]>*+*{margin-top:10px}
+.studio-preview summary,.studio-result summary{cursor:pointer;font-weight:600;color:var(--accent,#2772c8)}
+.promo-terms{overflow-wrap:anywhere;margin:16px 0;padding:14px;background:var(--paper);border-radius:12px}

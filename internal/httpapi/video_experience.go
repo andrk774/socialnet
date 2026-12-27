@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"math"
 	"net/http"
 	"socialnet/internal/store"
@@ -129,7 +130,10 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "invalid_audience", "invalid audience")
 			return
 		}
-		_, err = pool.Exec(ctx, `UPDATE videos SET audience=$2 WHERE id=$1`, id, req.Audience)
+		_, err = pool.Exec(ctx, `WITH changed AS (
+            UPDATE videos SET audience=$2 WHERE id=$1 AND owner_id=$3 RETURNING id
+        ) UPDATE post_videos pv SET studio_guard=false FROM posts p, changed v
+          WHERE pv.post_id=p.id AND pv.video_id=v.id AND pv.studio_guard AND p.deleted_at IS NOT NULL`, id, req.Audience, me)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -140,7 +144,9 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		var position float64
 		var captions string
-		err = pool.QueryRow(ctx, `SELECT COALESCE((SELECT position_sec FROM video_progress WHERE user_id=$1 AND video_id=$2),0),COALESCE((SELECT content FROM video_captions WHERE video_id=$2),'')`, me, id).Scan(&position, &captions)
+		var revision int64
+		err = pool.QueryRow(ctx, `SELECT COALESCE((SELECT position_sec FROM video_progress WHERE user_id=$1 AND video_id=$2),0),COALESCE((SELECT content FROM video_captions WHERE video_id=$2),''),
+            COALESCE((SELECT (EXTRACT(epoch FROM updated_at)*1000000)::bigint FROM video_captions WHERE video_id=$2),0)`, me, id).Scan(&position, &captions, &revision)
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -156,7 +162,7 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, e)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"position": position, "captions": captions, "caption_status": captionState, "caption_retry": retry && v.OwnerID == me, "publication": publication, "video": v, "can_edit": v.OwnerID == me})
+		writeJSON(w, 200, map[string]any{"position": position, "captions": captions, "captions_revision": revision, "caption_status": captionState, "caption_retry": retry && v.OwnerID == me, "publication": publication, "video": v, "can_edit": v.OwnerID == me})
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "/captions") {
@@ -165,7 +171,8 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req struct {
-			Content string `json:"content"`
+			Content  string `json:"content"`
+			Revision *int64 `json:"revision"`
 		}
 		if !decodeJSON(w, r, &req) {
 			return
@@ -184,11 +191,26 @@ func (s *Server) handleVideoExperience(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, e)
 			return
 		}
-		if _, e = tx.Exec(ctx, `INSERT INTO video_captions(video_id,content) VALUES($1,$2) ON CONFLICT(video_id) DO UPDATE SET content=$2,source='author',updated_at=now()`, id, req.Content); e != nil {
-			s.internalError(w, r, e)
+		// With a revision, concurrent edits from other tabs cannot replace a newer track.
+		var revision int64
+		err = tx.QueryRow(ctx, `INSERT INTO video_captions(video_id,content)
+            SELECT $1::uuid, $2::text WHERE $3::bigint IS NULL OR $3=0
+              OR EXISTS (SELECT 1 FROM video_captions WHERE video_id=$1)
+            ON CONFLICT(video_id) DO UPDATE SET content=$2,source='author',
+              updated_at=GREATEST(clock_timestamp(),video_captions.updated_at+interval '1 microsecond')
+            WHERE $3::bigint IS NULL OR (EXTRACT(epoch FROM video_captions.updated_at)*1000000)::bigint=$3
+            RETURNING (EXTRACT(epoch FROM updated_at)*1000000)::bigint`, id, req.Content, req.Revision).Scan(&revision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusConflict, "captions_changed", "Субтитры уже изменены. Обновите редактор перед сохранением.")
 			return
 		}
-		err = tx.Commit(ctx)
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err == nil {
+			writeJSON(w, 200, map[string]any{"ok": true, "revision": revision})
+			return
+		}
 	} else {
 		var req struct {
 			Position float64 `json:"position"`

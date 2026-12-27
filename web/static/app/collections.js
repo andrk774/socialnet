@@ -1,5 +1,5 @@
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useState, useEffect } from "../vendor/preact/hooks.js";
 import { get, post, patch, del } from "./api.js";
 import { useMe } from "./session.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
@@ -25,10 +25,28 @@ export function CollectionsPage({ id }) {
     finally {
         setBusy(false);
     } }
-    const c = detail.data?.collection;
+    useEffect(() => {
+        if (!id)
+            return;
+        const recheck = () => {
+            if (document.visibilityState === "visible") {
+                detail.set(null);
+                detail.reload();
+            }
+        };
+        window.addEventListener("focus", recheck);
+        document.addEventListener("visibilitychange", recheck);
+        return () => {
+            window.removeEventListener("focus", recheck);
+            document.removeEventListener("visibilitychange", recheck);
+        };
+    }, [id]);
+    const c = detail.error ? undefined : detail.data?.collection;
     const owner = c?.owner_id === me?.id;
-    return h("section", null,
+    return h("section", { style: { overflowWrap: "anywhere", minWidth: 0 } },
         h("h1", null, c?.title ?? "Коллекции"),
+        !id && h("p", null,
+            h("a", { href: "/profile-preview" }, "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0432\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0439")),
         h(ErrorLine, { error: error ?? mine.error ?? detail.error }),
         !id && h("form", { class: "stack", onSubmit: e => { e.preventDefault(); void act(async () => { await post("/collections", { title, visibility }); setTitle(""); }); } },
             h("label", null,

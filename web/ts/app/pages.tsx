@@ -318,6 +318,7 @@ export function WalletPage() {
   return (
     <section class="wallet-page">
       <h1>Кошелёк</h1>
+      <a href="/loyalty?tab=promo">Акции и монеты · демо без начислений</a>
       <div class="wallet-overview">
         <span>Доступно</span>
         {w.data && <p class="balance"><strong>{coins(w.data.balance)}</strong></p>}

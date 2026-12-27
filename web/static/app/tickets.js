@@ -1,6 +1,7 @@
+import { SupportContext, contextFor } from "./supportcontext.js";
 import { tr } from "./i18n.js";
 import { h, Fragment } from "../vendor/preact/index.js";
-import { useEffect, useState } from "../vendor/preact/hooks.js";
+import { useEffect, useState, useRef } from "../vendor/preact/hooks.js";
 import { get, post, patch } from "./api.js";
 import { query, navigate, usePath } from "./router.js";
 import { ErrorLine, Loading, Time, useLoad } from "./ui.js";
@@ -12,25 +13,39 @@ export function TicketsPage({ staff = false }) {
     const base = staff ? "/admin/tickets" : "/tickets", page = staff ? "/admin?tab=tickets" : "/support";
     const path = usePath(), selected = Number(query("ticket")) || null;
     const [status, setStatus] = useState(""), [kind, setKind] = useState(""), [priority, setPriority] = useState(""), [assignee, setAssignee] = useState(""), [before, setBefore] = useState(0);
-    const [subject, setSubject] = useState(""), [message, setMessage] = useState(""), [newKind, setNewKind] = useState("support"), [busy, setBusy] = useState(false), [error, setError] = useState(null);
+    const article = query("article") || "";
+    const requestID = useRef("");
+    const [subject, setSubject] = useState(!staff && /^SN-[0-9]{3}$/.test(article) ? "Вопрос по статье " + article : ""), [message, setMessage] = useState(""), [newKind, setNewKind] = useState("support"), [busy, setBusy] = useState(false), [error, setError] = useState(null);
     const [searchText, setSearchText] = useState(""), [search, setSearch] = useState("");
     const list = useLoad(() => get(`${base}?status=${status}&kind=${kind}&priority=${priority}&before=${before}&q=${encodeURIComponent(search)}${assignee !== "" ? `&assignee_id=${encodeURIComponent(assignee)}` : ""}`), [base, status, kind, priority, assignee, before, search]);
     useEffect(() => { if (!selected)
         list.reload(); }, [path]);
     function open(id) { navigate(`${page}${staff ? "&" : "?"}ticket=${id}`); }
-    async function create(e) { e.preventDefault(); if (busy)
-        return; setBusy(true); setError(null); try {
-        const t = await post(base, { subject, message, kind: newKind });
-        setSubject("");
-        setMessage("");
-        open(t.id);
+    async function create(e) {
+        e.preventDefault();
+        if (busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const ctx = contextFor(e.currentTarget);
+            if ([message.trim(), ctx.build, ctx.article ? "Статья " + ctx.article : "", ctx.link].filter(Boolean).join("\n").length + 1 > 5000)
+                throw new Error("Сократите сообщение вместе со сведениями до 5000 символов.");
+            if (!requestID.current)
+                requestID.current = crypto.randomUUID();
+            const t = await post(base, { subject, message, kind: newKind, request_id: requestID.current, context: ctx });
+            requestID.current = "";
+            setSubject("");
+            setMessage("");
+            open(t.id);
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
     }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        setBusy(false);
-    } }
     if (selected !== null)
         return h(TicketThread, { key: `${base}:${selected}`, staff: staff, base: base, id: selected, back: () => navigate(page) });
     return h("section", { class: "library-panel support-page" },
@@ -47,6 +62,7 @@ export function TicketsPage({ staff = false }) {
             h("label", null,
                 newKind === "bug" ? "Что произошло и как повторить ошибку" : "Сообщение",
                 h("textarea", { required: true, maxLength: 5000, placeholder: newKind === "bug" ? "Шаги, ожидаемый результат и фактический результат" : "Опишите свой вопрос", value: message, onInput: e => setMessage(e.currentTarget.value) })),
+            h(SupportContext, { article: article }),
             h("button", { class: "primary", disabled: busy || !subject.trim() || !message.trim() }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043E\u0431\u0440\u0430\u0449\u0435\u043D\u0438\u0435")),
         h("form", { class: "support-search", onSubmit: e => { e.preventDefault(); setSearch(searchText.trim()); setBefore(0); } },
             h("label", null,

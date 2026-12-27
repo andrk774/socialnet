@@ -1,5 +1,5 @@
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useState,useEffect } from "../vendor/preact/hooks.js";
 import { get, post, patch, del, Post } from "./api.js";
 import { useMe } from "./session.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
@@ -13,8 +13,20 @@ export function CollectionsPage({id}:{id?:number}) {
  const [title,setTitle]=useState("");const [visibility,setVisibility]=useState("private");
  const [kind,setKind]=useState("post");const [target,setTarget]=useState("");const [error,setError]=useState<unknown>(null);const [busy,setBusy]=useState(false);
  async function act(fn:()=>Promise<unknown>){setBusy(true);setError(null);try{await fn();mine.reload();detail.reload();}catch(e){setError(e)}finally{setBusy(false)}}
- const c=detail.data?.collection;const owner=c?.owner_id===me?.id;
- return <section><h1>{c?.title??"Коллекции"}</h1><ErrorLine error={error??mine.error??detail.error}/>
+ useEffect(()=>{
+   if(!id)return;
+   const recheck=()=>{
+     if(document.visibilityState==="visible"){detail.set(null);detail.reload();}
+   };
+   window.addEventListener("focus",recheck);
+   document.addEventListener("visibilitychange",recheck);
+   return ()=>{
+     window.removeEventListener("focus",recheck);
+     document.removeEventListener("visibilitychange",recheck);
+   };
+ },[id]);
+ const c=detail.error?undefined:detail.data?.collection;const owner=c?.owner_id===me?.id;
+ return <section style={{overflowWrap:"anywhere",minWidth:0}}><h1>{c?.title??"Коллекции"}</h1>{!id&&<p><a href="/profile-preview">Проверить видимость коллекций</a></p>}<ErrorLine error={error??mine.error??detail.error}/>
  {!id&&<form class="stack" onSubmit={e=>{e.preventDefault();void act(async()=>{await post("/collections",{title,visibility});setTitle("")})}}>
  <label>Название<input required maxLength={100} value={title} onInput={e=>setTitle(e.currentTarget.value)}/></label>
  <label>Доступ<select value={visibility} onChange={e=>setVisibility(e.currentTarget.value)}><option value="private">Только я</option><option value="public">По ссылке для пользователей сайта</option></select></label><button disabled={busy}>Создать коллекцию</button></form>}

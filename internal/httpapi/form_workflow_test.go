@@ -22,6 +22,7 @@ import (
 func TestFormWorkflowOutageReplayAndPrivacy(t *testing.T) {
 	requireFormsTestDB(t)
 	s, owner, user, stranger, _ := setupWallet(t)
+	t.Setenv("SOCIAL_FORMS_SOCIALNET_URL", "https://social.example")
 	var cloudCalls, taskCalls atomic.Int32
 	realCloud := os.Getenv("WORKFLOW_REAL_CLOUD")
 	realMessenger := os.Getenv("WORKFLOW_REAL_MESSENGER")
@@ -66,6 +67,10 @@ func TestFormWorkflowOutageReplayAndPrivacy(t *testing.T) {
 			w.WriteHeader(503)
 			return
 		}
+		var task map[string]string
+		if json.NewDecoder(r.Body).Decode(&task) != nil || !strings.Contains(task["description"], "https://social.example/forms?submission="+task["submissionId"]) || !strings.Contains(task["description"], "https://social.example/help?article=SN-101") || !strings.Contains(task["description"], "https://example.org/demo") || !strings.Contains(task["description"], "SocialNet Web test") {
+			t.Error("question link missing")
+		}
 		writeJSON(w, 201, map[string]string{"taskId": "22222222-2222-4222-8222-222222222222"})
 	}))
 	defer messenger.Close()
@@ -85,7 +90,7 @@ func TestFormWorkflowOutageReplayAndPrivacy(t *testing.T) {
 	}
 	t.Setenv("SOCIAL_FORMS_CLOUDBOX_KEY", cloudKey)
 	t.Setenv("SOCIAL_FORMS_MESSENGER_KEY", messengerKey)
-	input := workflowInput{ID: "a88be7a6-53b6-4f43-a663-fbaf34b7f4dd", Title: "Workflow acceptance", Text: "Prepare launch materials", Consent: true, Files: []workflowFile{{Name: "brief.txt", Data: []byte("Mango workflow fixture\n")}}}
+	input := workflowInput{Context: &formContext{Article: "SN-101", Build: "SocialNet Web test", Link: "https://example.org/demo"}, ID: "a88be7a6-53b6-4f43-a663-fbaf34b7f4dd", Title: "Workflow acceptance", Text: "Prepare launch materials", Consent: true, Files: []workflowFile{{Name: "brief.txt", Data: []byte("Mango workflow fixture\n")}}}
 	if id := os.Getenv("WORKFLOW_SUBMISSION_ID"); id != "" {
 		if !formUUID.MatchString(id) {
 			t.Fatal("WORKFLOW_SUBMISSION_ID must be a UUID")
@@ -133,6 +138,17 @@ func TestFormWorkflowOutageReplayAndPrivacy(t *testing.T) {
 	user.req("POST", p("/forms/submissions"), oversized, 422)
 	if list = user.req("GET", p("/forms"), nil, 200); list["items"].([]any)[0].(map[string]any)["result"] != nil {
 		t.Fatal("recipient links leaked to sender")
+	}
+	path := p("/forms/submissions/%s", input.ID)
+	stranger.req("GET", path, nil, 404)
+	answer := map[string]any{"answer": "Готово"}
+	stranger.req("PUT", path+"/answer", answer, 404)
+	user.req("PUT", path+"/answer", answer, 404)
+	owner.req("PUT", path+"/answer", answer, 200)
+	owner.req("PUT", path+"/answer", answer, 200)
+	got := user.req("GET", path, nil, 200)
+	if got["answer"] != "Готово" || got["result"] != nil || got["files"] != nil || got["text"] == "changed" {
+		t.Fatal("unexpected question", got)
 	}
 	var retained int
 	if e := s.store.Pool().QueryRow(t.Context(), `SELECT jsonb_array_length(COALESCE(NULLIF(payload->'files','null'::jsonb),'[]'::jsonb)) FROM form_submissions WHERE id=$1`, input.ID).Scan(&retained); e != nil || retained != 0 {

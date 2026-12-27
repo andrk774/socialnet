@@ -36,6 +36,7 @@ func (s *Server) handlePostView(w http.ResponseWriter, r *http.Request) {
 }
 
 type authorPost struct {
+	VideoIDs  []string  `json:"video_ids"`
 	ID        int64     `json:"id"`
 	Text      string    `json:"text"`
 	CreatedAt time.Time `json:"created_at"`
@@ -78,7 +79,10 @@ func (s *Server) handleAuthorStudio(w http.ResponseWriter, r *http.Request) {
 		community = id
 	}
 	rows, err := pool.Query(ctx, `SELECT p.id,p.text,p.created_at,p.likes_count,p.comments_count,(SELECT count(*) FROM post_views WHERE post_id=p.id),
- (SELECT count(*) FROM bookmarks WHERE kind='post' AND target=p.id::text) FROM posts p WHERE p.deleted_at IS NULL AND
+ (SELECT count(*) FROM bookmarks WHERE kind='post' AND target=p.id::text),
+ ARRAY(SELECT pv.video_id::text FROM post_videos pv JOIN videos v ON v.id=pv.video_id
+       WHERE pv.post_id=p.id AND v.owner_id=$1 AND v.status='ready' ORDER BY pv.position)
+ FROM posts p WHERE p.deleted_at IS NULL AND
  (($2::bigint=0 AND p.author_id=$1 AND p.community_id IS NULL) OR ($2>0 AND p.community_id=$2)) ORDER BY p.id DESC LIMIT 500`, me, community)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -87,7 +91,7 @@ func (s *Server) handleAuthorStudio(w http.ResponseWriter, r *http.Request) {
 	posts := []authorPost{}
 	for rows.Next() {
 		var p authorPost
-		if err = rows.Scan(&p.ID, &p.Text, &p.CreatedAt, &p.Reactions, &p.Comments, &p.Views, &p.Saves); err != nil {
+		if err = rows.Scan(&p.ID, &p.Text, &p.CreatedAt, &p.Reactions, &p.Comments, &p.Views, &p.Saves, &p.VideoIDs); err != nil {
 			break
 		}
 		posts = append(posts, p)

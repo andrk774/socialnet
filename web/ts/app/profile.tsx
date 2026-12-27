@@ -57,7 +57,7 @@ export function ProfilePage({ username }: { username: string }) {
           <h1>{fullName(u)}<AccountBadge id={u.id}/>{u.plus && <span class="plus-badge" title="SocialNet Premium · Подписка «Плюс»">Плюс</span>}</h1>
           <p class="muted">@{u.username}{u.presence?.online ? " · в сети" : ""}</p>
           {u.status_text && <p class="status">{u.status_text}</p>}
-          {u.city && <p class="muted">{u.city}</p>}{view?.music&&<MusicStatus track={view.music}/>}{!u.closed&&<ProfileDetails user={u}/>}
+          {u.city && <p class="muted">{u.city}</p>}{view?.music&&<MusicStatus track={view.music}/>}{!u.closed&&<ProfileDetails user={u}/>}{rel==="self"&&<a href="/profile-preview">Как видят мой профиль</a>}
         </div>
         {rel === "self" && <ProfileActions user={u} reload={prof.reload}/>}
         {rel !== "self" && (

@@ -6,7 +6,7 @@ const reasons = ["Спам или реклама", "Оскорбления ил�
 import { translate as t } from "./i18n.js";
 export function MessageReport({ id, encrypted = false }) {
     const [share, setShare] = useState(false), [excerpt, setExcerpt] = useState("");
-    const [open, setOpen] = useState(false), [reason, setReason] = useState(reasons[0]), [details, setDetails] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [error, setError] = useState(null);
+    const [open, setOpen] = useState(false), [reason, setReason] = useState(reasons[0]), [details, setDetails] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(0), [error, setError] = useState(null);
     const dialog = useRef(null), trigger = useRef(null);
     useEffect(() => { if (!document.getElementById("message-report-styles")) {
         const link = document.createElement("link");
@@ -21,8 +21,8 @@ export function MessageReport({ id, encrypted = false }) {
     async function submit(e) { e.preventDefault(); if (busy || (share && !excerpt.trim()))
         return; const text = reason === "Другое" ? details.trim() : reason + (details.trim() ? ": " + details.trim() : ""); if (!text)
         return; setBusy(true); setError(null); try {
-        await post("/reports", { target_type: "message", target_id: id, reason: text, ...(encrypted && share ? { share_excerpt: true, submitted_excerpt: excerpt.trim() } : {}) });
-        setSent(true);
+        const receipt = await post("/reports", { target_type: "message", target_id: id, reason: text, ...(encrypted && share ? { share_excerpt: true, submitted_excerpt: excerpt.trim() } : {}) });
+        setSent(receipt.id);
         close();
     }
     catch (err) {
@@ -32,13 +32,18 @@ export function MessageReport({ id, encrypted = false }) {
         setBusy(false);
     } }
     return h(Fragment, null,
-        h("button", { ref: trigger, type: "button", class: "message-report-icon", "aria-label": sent ? "Жалоба на сообщение отправлена" : "Пожаловаться на сообщение", title: sent ? "Жалоба отправлена" : "Пожаловаться", disabled: sent, onClick: () => setOpen(true) },
+        h("button", { ref: trigger, type: "button", class: "message-report-icon", "aria-label": sent ? "Жалоба на сообщение отправлена" : "Пожаловаться на сообщение", title: sent ? "Жалоба отправлена" : "Пожаловаться", disabled: !!sent, onClick: () => setOpen(true) },
             h("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false", width: "20", height: "20", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" },
                 h("path", { d: "M8 3h8l5 5v8l-5 5H8l-5-5V8Z" }),
                 sent ? h("path", { d: "m7 12 3 3 7-7" }) : h(Fragment, null,
                     h("path", { d: "M12 7.5v5" }),
                     h("circle", { cx: "12", cy: "16.5", r: "1", fill: "currentColor", stroke: "none" })))),
-        sent && h("span", { class: "sr-only", role: "status" }, "\u0416\u0430\u043B\u043E\u0431\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0430 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0430\u043C."),
+        sent > 0 && h("span", { class: "muted", role: "status" },
+            "\u0416\u0430\u043B\u043E\u0431\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0430 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0430\u043C. ",
+            h("a", { href: "/reports/mine" },
+                "\u2116",
+                sent,
+                " \u00B7 \u0421\u0442\u0430\u0442\u0443\u0441")),
         open && h("dialog", { ref: dialog, class: "message-report-dialog", "aria-label": "\u041F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C\u0441\u044F \u043D\u0430 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", onCancel: e => { e.preventDefault(); close(); }, onClose: () => { setShare(false); setExcerpt(""); setOpen(false); trigger.current?.focus(); }, onClick: e => { if (e.target === dialog.current)
                 close(); } },
             h("form", { onSubmit: submit },

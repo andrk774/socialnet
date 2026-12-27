@@ -1,3 +1,4 @@
+import { AppealQueue } from "./reporthistory.js";
 import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
 import { StaffActivity } from "./staffactivity.js";
@@ -686,6 +687,7 @@ function reportHint(reason) {
     return groups.find(([match]) => match.test(reason))?.[1] ?? "Тема не определена. Проверьте материал вручную.";
 }
 function ReportsTab() {
+    const [answers, setAnswers] = useState({});
     const [urgentOnly, setUrgentOnly] = useState(false);
     const [status, setStatus] = useState("open");
     const list = useLoad(() => get(`/mod/reports?status=${status}&limit=50`), [status]);
@@ -698,10 +700,11 @@ function ReportsTab() {
         const note = action === "dismiss" ? "" : prompt(action === "ban" ? "Причина блокировки" : "Комментарий (необязательно)") ?? null;
         if (note === null || (action === "ban" && !note))
             return;
-        post(`/mod/reports/${r.id}/resolve`, { action, note }).then(list.reload, setError);
+        post(`/mod/reports/${r.id}/resolve`, { action, note, explanation: (answers[r.id] || "").trim() }).then(list.reload, setError);
     };
     const setHidden = (r, hidden) => post(`/mod/${modPath[r.target_type]}/${r.target_uuid ?? r.target_id}/${hidden ? "hide" : "unhide"}`).then(list.reload, setError);
     return (h(Fragment, null,
+        can("reports.resolve") && h(AppealQueue, { reload: list.reload }),
         h("div", { class: "row" },
             h("label", { for: "rep-status" }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C"),
             h("select", { id: "rep-status", value: status, onChange: (e) => setStatus(e.target.value) },
@@ -723,6 +726,10 @@ function ReportsTab() {
         !list.data ? h(Loading, null) : visible.length === 0 ? h(Empty, null, assisted && urgentOnly ? "Приоритетных жалоб на этой странице нет." : "Жалоб нет.") : (h("ul", { class: "plain-list reports" }, visible.map((r) => (h("li", { key: r.id, "data-type": r.target_type },
             h("span", null,
                 h(ReportCard, { r: r }),
+                can("reports.resolve") && r.status === "open" && h("label", null,
+                    "\u041B\u0438\u0447\u043D\u044B\u0439 \u043E\u0442\u0432\u0435\u0442 \u0437\u0430\u044F\u0432\u0438\u0442\u0435\u043B\u044E \u2116",
+                    r.id,
+                    h("textarea", { rows: 2, maxLength: 1000, value: answers[r.id] || "", placeholder: "\u0415\u0441\u043B\u0438 \u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u043F\u0443\u0441\u0442\u044B\u043C, \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u043E\u0435 \u043E\u0431\u044A\u044F\u0441\u043D\u0435\u043D\u0438\u0435", onInput: e => setAnswers({ ...answers, [r.id]: e.currentTarget.value }) })),
                 r.automatic && h("p", null,
                     h("strong", null, "\u0410\u0432\u0442\u043E\u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430"),
                     " \u00B7 \u041C\u0430\u0442\u0435\u0440\u0438\u0430\u043B \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u043C \u0434\u043E \u0440\u0435\u0448\u0435\u043D\u0438\u044F \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442 \u043F\u0435\u0440\u0435\u0434 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435\u043C."),

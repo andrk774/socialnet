@@ -1,3 +1,4 @@
+import { AppealQueue } from "./reporthistory.js";
 import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
 import { StaffActivity } from "./staffactivity.js";
@@ -477,6 +478,7 @@ function reportHint(reason:string):string {
 }
 
 function ReportsTab() {
+  const [answers,setAnswers]=useState<Record<number,string>>({});
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [status, setStatus] = useState("open");
   const list = useLoad(() => get<Page<Report>>(`/mod/reports?status=${status}&limit=50`), [status]);
@@ -488,12 +490,13 @@ function ReportsTab() {
   const resolve = (r: Report, action: "dismiss" | "hide" | "ban") => {
     const note = action === "dismiss" ? "" : prompt(action === "ban" ? "Причина блокировки" : "Комментарий (необязательно)") ?? null;
     if (note === null || (action === "ban" && !note)) return;
-    post(`/mod/reports/${r.id}/resolve`, { action, note }).then(list.reload, setError);
+    post(`/mod/reports/${r.id}/resolve`, { action, note, explanation:(answers[r.id]||"").trim() }).then(list.reload, setError);
   };
   const setHidden = (r: Report, hidden: boolean) =>
     post(`/mod/${modPath[r.target_type]}/${r.target_uuid ?? r.target_id}/${hidden ? "hide" : "unhide"}`).then(list.reload, setError);
   return (
     <Fragment>
+      {can("reports.resolve")&&<AppealQueue reload={list.reload}/>}
       <div class="row">
         <label for="rep-status">Показать</label>
         <select id="rep-status" value={status} onChange={(e) => setStatus((e.target as HTMLSelectElement).value)}>
@@ -512,6 +515,9 @@ function ReportsTab() {
             <li key={r.id} data-type={r.target_type}>
               <span>
                 <ReportCard r={r} />
+                {can("reports.resolve")&&r.status==="open"&&<label>Личный ответ заявителю №{r.id}
+                  <textarea rows={2} maxLength={1000} value={answers[r.id]||""} placeholder="Если оставить пустым, отправится стандартное объяснение" onInput={e=>setAnswers({...answers,[r.id]:e.currentTarget.value})}/>
+                </label>}
                 {r.automatic&&<p><strong>Автопроверка</strong> · Материал остаётся доступным до решения модератора. Проверьте контекст перед действием.</p>}
                 {r.submitted_excerpt&&<div class="card"><strong>{t("report.unverified")}</strong><blockquote class="staff-message-text">{r.submitted_excerpt}</blockquote></div>}
                 «{r.reason}»<br />{r.review ? <p>{r.review.urgent && <strong>В первую очередь · </strong>}{r.review.advice}</p> : <small class="muted">Подсказка по тексту жалобы · {reportHint(r.reason)}</small>}<br /><span class="muted">от {fullName(r.reporter)} · <Time iso={r.created_at} /></span>

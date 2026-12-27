@@ -23,6 +23,8 @@ import { ProfileEditor } from "./profileedit.js";
 import { ClipsPage } from "./clips.js";
 import { CommunityAdmin } from "./communityadmin.js";
 import { productEvent } from "./productevents.js";
+import { ReportHistory } from "./reporthistory.js";
+import { AudiencePreview } from "./audiencepreview.js";
 import { CollectionsPage } from "./collections.js";
 import { LivePage } from "./live.js";
 import { AuthorStudio } from "./authorstudio.js";
@@ -109,13 +111,13 @@ function routes(path, onRead, myId) {
     if (match("/nearby", path))
         return h(NearbyPage, null);
     if (match("/support", path))
-        return h(TicketsPage, null);
+        return h(TicketsPage, { key: path });
     if (match("/admin/users", path))
         return h(UsersPage, null);
     if (match("/services", path))
         return h(ServicesPage, null);
     if (match("/forms", path))
-        return h(FormsPage, { key: myId });
+        return h(FormsPage, { key: myId + ":" + path });
     if (match("/booking", path))
         return h(BookingPage, { key: myId, myId: myId });
     if (match("/workflows", path))
@@ -132,9 +134,13 @@ function routes(path, onRead, myId) {
     if (match("/collections", path))
         return h(CollectionsPage, null);
     if ((p = match("/collections/:id", path)))
-        return h(CollectionsPage, { id: +p.id });
+        return h(CollectionsPage, { key: p.id, id: +p.id });
+    if (match("/profile-preview", path))
+        return h(AudiencePreview, { key: myId });
+    if (match("/reports/mine", path))
+        return h(ReportHistory, { key: myId });
     if (match("/help", path))
-        return h(HelpPage, null);
+        return h(HelpPage, { key: path });
     if (match("/legal-info", path))
         return h(LegalIndex, null);
     for (const kind of ["about", "authors", "business", "safety"])

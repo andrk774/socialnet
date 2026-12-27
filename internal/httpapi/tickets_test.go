@@ -140,3 +140,25 @@ func TestBugTrackerPermissionsAndRevision(t *testing.T) {
 	admin.req("GET", p("/admin/tickets?priority=invalid"), nil, 400)
 	admin.req("GET", p("/admin/tickets?assignee_id=-1"), nil, 400)
 }
+
+func TestSupportTicketContextReplay(t *testing.T) {
+	_, admin, anna, bob, _ := setupWallet(t)
+	ctx := map[string]string{"article": "SN-101", "build": "Web 1", "link": "https://example.org/guide"}
+	req := map[string]any{"subject": "Запрос", "message": "Вопрос", "request_id": "11111111-1111-4111-8111-111111111111", "context": ctx}
+	id := idOf(anna.req("POST", p("/tickets"), req, 201))
+	if idOf(anna.req("POST", p("/tickets"), req, 200)) != id {
+		t.Fatal("duplicate ticket")
+	}
+	thread := items(admin.req("GET", p("/admin/tickets/%d", id), nil, 200))
+	if len(thread) != 1 || thread[0].(map[string]any)["body"] != "Вопрос\n\nWeb 1\nСтатья SN-101\nhttps://example.org/guide" {
+		t.Fatal(thread)
+	}
+	bob.req("GET", p("/tickets/%d", id), nil, 404)
+	if idOf(bob.req("POST", p("/tickets"), req, 201)) == id {
+		t.Fatal("ticket keys must be scoped to owner")
+	}
+	ctx["article"] = "SN-102"
+	anna.req("POST", p("/tickets"), req, 409)
+	ctx["link"] = "https://example.org/?s=2"
+	anna.req("POST", p("/tickets"), req, 422)
+}

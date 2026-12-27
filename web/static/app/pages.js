@@ -373,6 +373,7 @@ export function WalletPage() {
     }
     return (h("section", { class: "wallet-page" },
         h("h1", null, "\u041A\u043E\u0448\u0435\u043B\u0451\u043A"),
+        h("a", { href: "/loyalty?tab=promo" }, "\u0410\u043A\u0446\u0438\u0438 \u0438 \u043C\u043E\u043D\u0435\u0442\u044B \u00B7 \u0434\u0435\u043C\u043E \u0431\u0435\u0437 \u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0439"),
         h("div", { class: "wallet-overview" },
             h("span", null, "\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u043E"),
             w.data && h("p", { class: "balance" },

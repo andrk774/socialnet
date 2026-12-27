@@ -18,20 +18,21 @@ import (
 const maxPhotos = 10
 
 type createPostRequest struct {
-	Trial       bool                   `json:"trial,omitempty"`
-	Location    *store.ContentLocation `json:"location,omitempty"`
-	Text        string                 `json:"text"`
-	PhotoIDs    []string               `json:"photo_ids"`
-	TrackIDs    []string               `json:"track_ids"`
-	VideoIDs    []string               `json:"video_ids"`
-	DocumentIDs []string               `json:"document_ids"`
-	RouteIDs    []string               `json:"route_ids"`
-	CommunityID *int64                 `json:"community_id"`
-	Audience    string                 `json:"audience,omitempty"`     // everyone | friends | only_me | list
-	AudienceIDs []int64                `json:"audience_ids,omitempty"` // для list: друзья, которым виден пост
-	Poll        *store.NewPoll         `json:"poll,omitempty"`
-	RepeatDays  int                    `json:"repeat_days,omitempty"`
-	PublishAt   *time.Time             `json:"publish_at,omitempty"` // отложенная публикация
+	StudioVideoGuard bool                   `json:"studio_video_guard,omitempty"`
+	Trial            bool                   `json:"trial,omitempty"`
+	Location         *store.ContentLocation `json:"location,omitempty"`
+	Text             string                 `json:"text"`
+	PhotoIDs         []string               `json:"photo_ids"`
+	TrackIDs         []string               `json:"track_ids"`
+	VideoIDs         []string               `json:"video_ids"`
+	DocumentIDs      []string               `json:"document_ids"`
+	RouteIDs         []string               `json:"route_ids"`
+	CommunityID      *int64                 `json:"community_id"`
+	Audience         string                 `json:"audience,omitempty"`     // everyone | friends | only_me | list
+	AudienceIDs      []int64                `json:"audience_ids,omitempty"` // для list: друзья, которым виден пост
+	Poll             *store.NewPoll         `json:"poll,omitempty"`
+	RepeatDays       int                    `json:"repeat_days,omitempty"`
+	PublishAt        *time.Time             `json:"publish_at,omitempty"` // отложенная публикация
 }
 
 const (
@@ -177,7 +178,7 @@ func (s *Server) publishPost(ctx context.Context, me int64, req createPostReques
 		AuthorID: me, CommunityID: req.CommunityID, Text: req.Text,
 		MediaIDs: req.PhotoIDs, TrackIDs: req.TrackIDs, VideoIDs: req.VideoIDs, DocumentIDs: req.DocumentIDs,
 		RouteIDs: req.RouteIDs, Hashtags: textparse.Hashtags(req.Text), Audience: req.Audience, AudienceIDs: req.AudienceIDs,
-		Trial: req.Trial, Poll: req.Poll, ScheduledID: scheduledID, Location: req.Location,
+		StudioVideoGuard: req.StudioVideoGuard, Trial: req.Trial, Poll: req.Poll, ScheduledID: scheduledID, Location: req.Location,
 	})
 	if err != nil {
 		return nil, err

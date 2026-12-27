@@ -217,10 +217,16 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action string `json:"action"`
-		Note   string `json:"note"`
+		Action      string `json:"action"`
+		Explanation string `json:"explanation"`
+		Note        string `json:"note"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	req.Explanation = strings.TrimSpace(req.Explanation)
+	if utf8.RuneCountInString(req.Explanation) > 1000 || strings.ContainsRune(req.Explanation, 0) {
+		writeError(w, 422, "invalid_explanation", "invalid private explanation")
 		return
 	}
 	if utf8.RuneCountInString(req.Note) > 1000 {
@@ -299,7 +305,9 @@ func (s *Server) handleResolveReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.store.CloseReports(r.Context(), rep.TargetType, rep.TargetID, rep.TargetUUID, mod.ID, status); err != nil {
+	// A target may have several reporters. A personal explanation goes only to its addressee.
+	general := map[string]string{"dismiss": "После проверки оснований для мер не найдено.", "hide": "По итогам проверки материал скрыт.", "ban": "По итогам проверки доступ автора ограничен."}[req.Action]
+	if err := s.store.CloseReports(r.Context(), rep.TargetType, rep.TargetID, rep.TargetUUID, mod.ID, status, id, req.Explanation, general); err != nil {
 		s.internalError(w, r, err)
 		return
 	}

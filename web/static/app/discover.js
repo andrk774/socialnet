@@ -6,6 +6,8 @@ import { animateCart } from "./gallerymotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post, put } from "./api.js";
+import { CoinPromotion } from "./coinpromotion.js";
+import { usePath } from "./router.js";
 import { useMe } from "./session.js";
 import { ErrorLine, Loading } from "./ui.js";
 const links = [['/dating', 'Знакомства', 'heart'], ['/market', 'Маркет', 'bag'], ['/ads', 'Реклама', 'spark'], ['/spoken', 'Подкасты и книги', 'audio'], ['/games', 'Игры', 'game'], ['/loyalty', 'Бонусы', 'diamond']];
@@ -464,7 +466,17 @@ function GameRanking({ id }) { const me = useMe(), r = useResource(`/games/${id}
             h(Field, { name: "user_id", label: "ID \u0438\u0433\u0440\u043E\u043A\u0430", type: "number" }),
             h(Field, { name: "score", label: "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u044B\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442", type: "number" }),
             h("button", { disabled: r.busy }, "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u0440\u0435\u043A\u043E\u0440\u0434")))); }
-export function LoyaltyPage() { const r = useResource('/loyalty'), key = useRef(crypto.randomUUID()); return h(Frame, { kind: "diamond", title: "\u0411\u043E\u043B\u044C\u0448\u0435 \u043F\u0440\u0438\u044F\u0442\u043D\u044B\u0445 \u043F\u043E\u0432\u043E\u0434\u043E\u0432", lead: "\u0412\u0430\u0448\u0438 \u0431\u043E\u043D\u0443\u0441\u044B, \u043D\u0435\u0431\u043E\u043B\u044C\u0448\u0438\u0435 \u043F\u0440\u0438\u0432\u0438\u043B\u0435\u0433\u0438\u0438 \u0438 \u0438\u0441\u0442\u043E\u0440\u0438\u044F \u043D\u0430\u0433\u0440\u0430\u0434." },
+export function LoyaltyPage() {
+    const path = usePath(), me = useMe();
+    if (new URLSearchParams(path.split("?")[1]).get("tab") === "promo") {
+        return h(Frame, { kind: "diamond", title: "\u0410\u043A\u0446\u0438\u0438 \u0438 \u043C\u043E\u043D\u0435\u0442\u044B", lead: "\u041F\u043E\u0441\u043C\u043E\u0442\u0440\u0438\u0442\u0435, \u043A\u0430\u043A \u0441\u0432\u0435\u0440\u044F\u044E\u0442\u0441\u044F \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u043B\u044C\u043D\u044B\u0435 \u0443\u0441\u043B\u043E\u0432\u0438\u044F." },
+            h(CoinPromotion, { key: me?.id }));
+    }
+    return h(LoyaltyDashboard, null);
+}
+function LoyaltyDashboard() { const r = useResource('/loyalty'), key = useRef(crypto.randomUUID()); return h(Frame, { kind: "diamond", title: "\u0411\u043E\u043B\u044C\u0448\u0435 \u043F\u0440\u0438\u044F\u0442\u043D\u044B\u0445 \u043F\u043E\u0432\u043E\u0434\u043E\u0432", lead: "\u0412\u0430\u0448\u0438 \u0431\u043E\u043D\u0443\u0441\u044B, \u043D\u0435\u0431\u043E\u043B\u044C\u0448\u0438\u0435 \u043F\u0440\u0438\u0432\u0438\u043B\u0435\u0433\u0438\u0438 \u0438 \u0438\u0441\u0442\u043E\u0440\u0438\u044F \u043D\u0430\u0433\u0440\u0430\u0434." },
+    h("p", null,
+        h("a", { href: "/loyalty?tab=promo" }, "\u0410\u043A\u0446\u0438\u0438 \u0438 \u043C\u043E\u043D\u0435\u0442\u044B \u00B7 \u0434\u0435\u043C\u043E \u0431\u0435\u0437 \u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0439")),
     h(ErrorLine, { error: r.error }),
     h(Pending, { data: r.data, error: r.error }),
     h("div", { class: "loyalty-balance" },

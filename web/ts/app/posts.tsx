@@ -6,6 +6,7 @@ import { fileDrop } from "./file-drop.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import {VideoFailure} from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
+import { StudioPreview } from "./studiovideo.js";
 import { usePostDraft } from "./postdraft.js";
 import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { ChatDialog } from "./chatdialog.js";
@@ -79,11 +80,13 @@ interface PollDraft { question: string; options: string[]; multiple: boolean; an
 // localInput: значение для <input type="datetime-local"> в часовом поясе браузера.
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-type ComposerProps = { communityId?: number; onPosted: (p: Post) => void; compact?: boolean };
+type ComposerProps = { studio?: boolean; communityId?: number; onPosted: (p: Post) => void; compact?: boolean };
 export function Composer(props:ComposerProps) {
   return <PostEditor key={`${me()?.id}:${props.communityId??"personal"}`} {...props}/>;
 }
-function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
+function PostEditor({ communityId, onPosted, compact = false, studio = false }: ComposerProps) {
+  const [studioDraft, setStudioDraft] = useState(false);
+  const useStudio = studio || studioDraft;
   const cloudBox=useCloudBox();
   const [showCloudBox,setShowCloudBox]=useState(false);
   const [editorVersion,setEditorVersion]=useState(0);
@@ -126,7 +129,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
   const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
-  const fields={text,photos,docs,videos,routes,poll,audience,picked,when,place,trial,hideEnds};
+  const fields={text,photos,docs,videos,routes,poll,audience,picked,when,place,trial,hideEnds,studio_video_guard:useStudio&&videos.length>0};
   type Draft = typeof fields;
   const encode=(v:Draft)=>v.text||v.photos.length||v.docs.length||v.videos.length||v.routes.length||
     v.poll||v.place||v.when||v.audience!=="everyone"||v.picked.length||v.trial?JSON.stringify(v):"{}";
@@ -135,10 +138,11 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       text:data.text??"", photos:data.photos??[], docs:data.docs??[], videos:data.videos??[], routes:data.routes??[],
       poll:data.poll??null, audience:data.audience??"everyone", picked:data.picked??[], when:data.when??null,
       place:data.place??null, trial:data.trial??false, hideEnds:data.hideEnds??"200",
+      studio_video_guard:data.studio_video_guard===true || (studio&&!!data.videos?.length),
     };
     setText(value.text); setPhotos(value.photos); setDocs(value.docs); setVideos(value.videos); setRoutes(value.routes);
     setPoll(value.poll); setAudience(value.audience); setPicked(value.picked); setWhen(value.when); setPlace(value.place);
-    setTrial(value.trial); setHideEnds(value.hideEnds);
+    setTrial(value.trial); setHideEnds(value.hideEnds); setStudioDraft(value.studio_video_guard);
     if(value.when||value.poll||value.audience!=="everyone")setAdvanced(true);
     return encode(value);
   });
@@ -210,6 +214,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
     setBusy(true); setError(null); setNote("");
     const body: Record<string, unknown> = { text, location:place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
     if(trial&&videos.length===1&&!when&&!communityId&&audience==="everyone")body.trial=true;
+    if(fields.studio_video_guard)body.studio_video_guard=true;
     if (communityId) body.community_id = communityId;
     else { body.audience = audience; if (audience === "list") body.audience_ids = picked; }
     if (poll) body.poll = { ...poll, options: poll.options.filter((o) => o.trim()) };
@@ -219,7 +224,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       if(!await draft.pause())return;
       const r = await post<Post | Scheduled>("/posts", body);
       setEditorVersion(v=>v+1);
-      setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
+      setStudioDraft(false); setPlace(null); setText(""); setPhotos([]); setDocs([]); setVideos([]); setTrial(false); setRoutes([]); setPoll(null); setWhen(null);
       setAudience("everyone"); setPicked([]); setHideEnds("200");
       await draft.clear();
       if(body.repeat_days) setNote("Запланировано 4 публикации. Любую можно изменить или отменить в разделе «Отложенные».");
@@ -326,6 +331,9 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
       </p>}
       {livePicker && <LivePostPicker close={()=>setLivePicker(false)} choose={id=>{setText(value=>`${value.trim()}${value.trim()?"\n":""}${location.origin}/live/${id}`);setLivePicker(false);}}/>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={photos[0]?.url}/>}
+      {useStudio && !empty && <StudioPreview
+        audience={communityId?"По правилам сообщества":audienceLabel[audience]+(audience==="list"?" · "+picked.length:"")}
+        text={text} photos={photos} docs={docs} routes={routes} videos={videos} poll={poll} when={when}/>}
       <div class="row composer-advanced" hidden={!advanced}>
         <button type="button" class="ghost" disabled={busy || uploadingDocs || previews.length > 0 || draft.needsLoad} onClick={draft.save}>Сохранить черновик</button>
         <button type="button" class="ghost" disabled={busy || uploadingDocs || previews.length > 0} onClick={draft.reload}>Загрузить черновик</button>
@@ -346,7 +354,7 @@ function PostEditor({ communityId, onPosted, compact = false }: ComposerProps) {
           <input ref={docFile} type="file" multiple hidden accept={attachmentAccept} onChange={e => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ""; void addFiles(files); }} />
           <input ref={gpxFile} type="file" accept=".gpx,application/gpx+xml" hidden data-kind="gpx" onChange={(e) => addRoute((e.target as HTMLInputElement).files)} />
           <button title="Фото" aria-label="Фото" type="button" class="ghost composer-attachment" onClick={() => file.current?.click()} disabled={busy || photos.length + previews.length >= 10}><Icon name="photo"/>{compact && <span>Фото</span>}</button>
-          {compact && <button type="button" class="ghost composer-attachment" disabled={videos.length>=10} onClick={()=>setVideoPicker(true)}><Icon name="video"/><span>Видео</span></button>}
+          {(compact||useStudio) && <button type="button" class="ghost composer-attachment" disabled={videos.length>=5} onClick={()=>setVideoPicker(true)}><Icon name="video"/><span>Видео</span></button>}
           <button title={wallText("upload.hint")} aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={busy || uploadingDocs || (docs.length >= 10 && photos.length + previews.length >= 10)}><Icon name="file"/>{compact && <span>Файл</span>}</button>
           {compact && <button type="button" class="ghost composer-more" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Ещё <span aria-hidden="true">⌄</span></button>}
           <span class="track-pick composer-advanced" hidden={!advanced}>

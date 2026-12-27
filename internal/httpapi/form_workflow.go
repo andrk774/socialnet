@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"socialnet/internal/antivirus"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"socialnet/internal/antivirus"
 )
 
 var formUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -30,7 +30,31 @@ type workflowFile struct {
 	Name string `json:"name"`
 	Data []byte `json:"data"`
 }
+type formContext struct {
+	Article string `json:"article"`
+	Build   string `json:"build"`
+	Link    string `json:"link"`
+}
+
+var supportArticle = regexp.MustCompile(`^SN-[0-9]{3}$`)
+var webVersion = regexp.MustCompile(`^[A-Za-z0-9 ._-]{1,60}$`)
+
+func (v *formContext) valid() bool {
+	if v == nil {
+		return true
+	}
+	if !webVersion.MatchString(v.Build) || (v.Article != "" && !supportArticle.MatchString(v.Article)) {
+		return false
+	}
+	if v.Link == "" {
+		return true
+	}
+	u, err := url.Parse(v.Link)
+	return len(v.Link) <= 500 && err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(v.Link, "?# \\")
+}
+
 type workflowInput struct {
+	Context *formContext   `json:"context,omitempty"`
 	ID      string         `json:"id"`
 	Title   string         `json:"title"`
 	Text    string         `json:"text"`
@@ -53,6 +77,8 @@ func formConfig() (workflowConfig, bool) {
 }
 func (s *Server) formRoutes(r chi.Router) {
 	r.Get("/forms", s.formList)
+	r.Get("/forms/submissions/{id}", s.formQuestion)
+	r.Put("/forms/submissions/{id}/answer", s.formQuestion)
 	r.Post("/forms/submissions", s.formSubmit)
 	r.Post("/forms/submissions/{id}/retry", s.formRetry)
 }
@@ -60,7 +86,7 @@ func (s *Server) formList(w http.ResponseWriter, r *http.Request) {
 	c, enabled := formConfig()
 	var raw []byte
 	err := s.store.Pool().QueryRow(r.Context(), `SELECT jsonb_build_object('enabled',$2::boolean,'operator',$1=$3,'items',COALESCE(jsonb_agg(x ORDER BY x.created_at DESC),'[]')) FROM
- (SELECT id,title,status,attempts,last_error,created_at,CASE WHEN recipient_id=$1 THEN result ELSE NULL END AS result FROM form_submissions WHERE sender_id=$1 OR recipient_id=$1 ORDER BY created_at DESC LIMIT 100) x`, userIDFrom(r.Context()), enabled, c.Owner).Scan(&raw)
+ (SELECT id,title,status,attempts,last_error,created_at,answered_at,CASE WHEN recipient_id=$1 THEN result ELSE NULL END AS result FROM form_submissions WHERE sender_id=$1 OR recipient_id=$1 ORDER BY created_at DESC LIMIT 100) x`, userIDFrom(r.Context()), enabled, c.Owner).Scan(&raw)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -68,6 +94,58 @@ func (s *Server) formList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, json.RawMessage(raw))
 }
+
+// Only the original participants can see a question. Attachments remain in
+// CloudBox and no file bytes or operator URLs are returned by this endpoint.
+func (s *Server) formQuestion(w http.ResponseWriter, r *http.Request) {
+	uid := userIDFrom(r.Context())
+	id := chi.URLParam(r, "id")
+	db := s.store.Pool()
+	w.Header().Set("Cache-Control", "no-store")
+	if !formUUID.MatchString(id) {
+		writeError(w, 404, "missing", "Заявка не найдена")
+		return
+	}
+	if r.Method == "PUT" {
+		var in struct {
+			Answer string `json:"answer"`
+		}
+		if !decodeJSON(w, r, &in) {
+			return
+		}
+		if !validFormText(in.Answer, 1, 4000) {
+			writeError(w, 422, "answer", "Введите ответ до 4000 символов")
+			return
+		}
+		tag, err := db.Exec(r.Context(), `UPDATE form_submissions SET answer=$3,answered_at=now(),updated_at=now()
+            WHERE id=$1 AND recipient_id=$2 AND (answer IS NULL OR answer=$3) AND NOT EXISTS(SELECT 1 FROM vk_form_leads l WHERE l.submission_id=form_submissions.id)`, id, uid, strings.TrimSpace(in.Answer))
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			writeError(w, 404, "missing", "Заявка недоступна или уже обработана")
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"answered": true})
+		return
+	}
+	var raw []byte
+	err := db.QueryRow(r.Context(), `SELECT jsonb_build_object('id',id,'title',title,'text',payload->>'text','context',payload->'context',
+        'answer',answer,'answered_at',answered_at,'operator',recipient_id=$2,'status',status,'from_vk',EXISTS(SELECT 1 FROM vk_form_leads l WHERE l.submission_id=form_submissions.id),
+        'result',CASE WHEN recipient_id=$2 THEN result END) FROM form_submissions
+        WHERE id=$1 AND $2 IN (sender_id,recipient_id)`, id, uid).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, 404, "missing", "Заявка не найдена")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, json.RawMessage(raw))
+}
+
 func validFormText(v string, min, max int) bool {
 	n := utf8.RuneCountInString(strings.TrimSpace(v))
 	return n >= min && n <= max
@@ -81,7 +159,7 @@ func (s *Server) formSubmit(w http.ResponseWriter, r *http.Request) {
 	var v workflowInput
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 7<<20))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&v) != nil || decoder.Decode(new(any)) != io.EOF || !formUUID.MatchString(v.ID) || !validFormText(v.Title, 1, 160) || !validFormText(v.Text, 1, 4000) || len(utf16.Encode([]rune(v.Title))) > 160 || len(utf16.Encode([]rune(v.Text))) > 4000 || !v.Consent || len(v.Files) > 5 {
+	if decoder.Decode(&v) != nil || decoder.Decode(new(any)) != io.EOF || !v.Context.valid() || !formUUID.MatchString(v.ID) || !validFormText(v.Title, 1, 160) || !validFormText(v.Text, 1, 4000) || len(utf16.Encode([]rune(v.Title))) > 160 || len(utf16.Encode([]rune(v.Text))) > 4000 || !v.Consent || len(v.Files) > 5 {
 		writeError(w, 422, "validation", "Проверьте заголовок, описание и согласие на отправку")
 		return
 	}
@@ -93,10 +171,10 @@ func (s *Server) formSubmit(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "files", "До 5 файлов, суммарно до 4 МиБ, с разными именами")
 			return
 		}
-		names[f.Name] = true
 		if antivirusError(w, antivirus.Scan(r.Context(), bytes.NewReader(f.Data), int64(len(f.Data)))) {
 			return
 		}
+		names[f.Name] = true
 	}
 	raw, _ := json.Marshal(v)
 	hash := sha256.Sum256(raw)
@@ -272,6 +350,23 @@ func deliverForm(ctx context.Context, c workflowConfig, v workflowInput) (map[st
 		ID string `json:"taskId"`
 	}
 	description := strings.TrimSpace(v.Text) + "\n\nФайлы заявки: " + link + "\nSocialNet · заявка " + v.ID
+	if v.Context != nil {
+		description += "\nВерсия приложения · " + v.Context.Build
+		if v.Context.Article != "" {
+			description += "\nСтатья · " + v.Context.Article
+		}
+		if v.Context.Link != "" {
+			description += "\nАдрес от пользователя · " + v.Context.Link
+		}
+	}
+	// Never derive operator links from a request Host header.
+	origin := strings.TrimRight(os.Getenv("SOCIAL_FORMS_SOCIALNET_URL"), "/")
+	if u, e := url.Parse(origin); e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" {
+		description += "\n" + origin + "/forms?submission=" + v.ID
+		if v.Context != nil && v.Context.Article != "" {
+			description += "\n" + origin + "/help?article=" + v.Context.Article
+		}
+	}
 	if e := send(c.Messenger+"/v1/automation/tasks", c.MessengerKey, map[string]string{"submissionId": v.ID, "title": strings.TrimSpace(v.Title), "description": description}, &task); e != nil {
 		return nil, e
 	}

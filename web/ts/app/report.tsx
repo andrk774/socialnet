@@ -16,18 +16,18 @@ export function ReportButton({ target, cls = "link" }: { target: ReportTarget; c
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(reasons[0]);
   const [other, setOther] = useState("");
-  const [sent, setSent] = useState(false);
+  const [sent,setSent]=useState(0);
   const [error, setError] = useState<unknown>(null);
-  if (sent) return <span class="muted" role="status">{tr("Жалоба отправлена модераторам.")}</span>;
+  if (sent) return <span class="muted" role="status">{tr("Жалоба отправлена модераторам.")} <a href="/reports/mine">№{sent} · Статус</a></span>;
   async function submit(e: Event) {
     e.preventDefault();
     setError(null);
     const text = reason === "" ? other.trim() : reason;
     try {
-      await post("/reports", "uuid" in target
+      const receipt=await post<{id:number}>("/reports", "uuid" in target
         ? { target_type: target.type, target_uuid: target.uuid, reason: text }
         : { target_type: target.type, target_id: target.id, reason: text });
-      setSent(true);
+      setSent(receipt.id);
     } catch (err) { setError(err); }
   }
   if (!open) return <button type="button" class={cls} onClick={() => setOpen(true)}>{tr("Пожаловаться")}</button>;

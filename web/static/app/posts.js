@@ -6,6 +6,7 @@ import { fileDrop } from "./file-drop.js";
 import { attachmentAccept, isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { VideoFailure } from "./mango-ui.js";
 import { useLayoutEffect } from "../vendor/preact/hooks.js";
+import { StudioPreview } from "./studiovideo.js";
 import { usePostDraft } from "./postdraft.js";
 import { useCloudBox, CloudBoxPicker } from "./cloudbox.js";
 import { ChatDialog } from "./chatdialog.js";
@@ -76,7 +77,9 @@ const localInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).
 export function Composer(props) {
     return h(PostEditor, { key: `${me()?.id}:${props.communityId ?? "personal"}`, ...props });
 }
-function PostEditor({ communityId, onPosted, compact = false }) {
+function PostEditor({ communityId, onPosted, compact = false, studio = false }) {
+    const [studioDraft, setStudioDraft] = useState(false);
+    const useStudio = studio || studioDraft;
     const cloudBox = useCloudBox();
     const [showCloudBox, setShowCloudBox] = useState(false);
     const [editorVersion, setEditorVersion] = useState(0);
@@ -121,7 +124,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
     const [error, setError] = useState(null);
     const [note, setNote] = useState("");
     const draftPath = `/post-drafts/${communityId ? `community-${communityId}` : "personal"}`;
-    const fields = { text, photos, docs, videos, routes, poll, audience, picked, when, place, trial, hideEnds };
+    const fields = { text, photos, docs, videos, routes, poll, audience, picked, when, place, trial, hideEnds, studio_video_guard: useStudio && videos.length > 0 };
     const encode = (v) => v.text || v.photos.length || v.docs.length || v.videos.length || v.routes.length ||
         v.poll || v.place || v.when || v.audience !== "everyone" || v.picked.length || v.trial ? JSON.stringify(v) : "{}";
     const draft = usePostDraft(draftPath, encode(fields), data => {
@@ -129,6 +132,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             text: data.text ?? "", photos: data.photos ?? [], docs: data.docs ?? [], videos: data.videos ?? [], routes: data.routes ?? [],
             poll: data.poll ?? null, audience: data.audience ?? "everyone", picked: data.picked ?? [], when: data.when ?? null,
             place: data.place ?? null, trial: data.trial ?? false, hideEnds: data.hideEnds ?? "200",
+            studio_video_guard: data.studio_video_guard === true || (studio && !!data.videos?.length),
         };
         setText(value.text);
         setPhotos(value.photos);
@@ -142,6 +146,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
         setPlace(value.place);
         setTrial(value.trial);
         setHideEnds(value.hideEnds);
+        setStudioDraft(value.studio_video_guard);
         if (value.when || value.poll || value.audience !== "everyone")
             setAdvanced(true);
         return encode(value);
@@ -243,6 +248,8 @@ function PostEditor({ communityId, onPosted, compact = false }) {
         const body = { text, location: place, photo_ids: photos.map((x) => x.id), video_ids: videos.map((x) => x.id), document_ids: docs.map((x) => x.id), route_ids: routes.map((x) => x.id) };
         if (trial && videos.length === 1 && !when && !communityId && audience === "everyone")
             body.trial = true;
+        if (fields.studio_video_guard)
+            body.studio_video_guard = true;
         if (communityId)
             body.community_id = communityId;
         else {
@@ -261,6 +268,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                 return;
             const r = await post("/posts", body);
             setEditorVersion(v => v + 1);
+            setStudioDraft(false);
             setPlace(null);
             setText("");
             setPhotos([]);
@@ -374,6 +382,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
             draft.needsLoad && h("button", { type: "button", class: "link", disabled: busy || uploadingDocs || previews.length > 0, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0432\u0435\u0440\u0441\u0438\u044E \u0438\u0437 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430")),
         livePicker && h(LivePostPicker, { close: () => setLivePicker(false), choose: id => { setText(value => `${value.trim()}${value.trim() ? "\n" : ""}${location.origin}/live/${id}`); setLivePicker(false); } }),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: photos[0]?.url }),
+        useStudio && !empty && h(StudioPreview, { audience: communityId ? "По правилам сообщества" : audienceLabel[audience] + (audience === "list" ? " · " + picked.length : ""), text: text, photos: photos, docs: docs, routes: routes, videos: videos, poll: poll, when: when }),
         h("div", { class: "row composer-advanced", hidden: !advanced },
             h("button", { type: "button", class: "ghost", disabled: busy || uploadingDocs || previews.length > 0 || draft.needsLoad, onClick: draft.save }, "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A"),
             h("button", { type: "button", class: "ghost", disabled: busy || uploadingDocs || previews.length > 0, onClick: draft.reload }, "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A")),
@@ -402,7 +411,7 @@ function PostEditor({ communityId, onPosted, compact = false }) {
                 h("button", { title: "\u0424\u043E\u0442\u043E", "aria-label": "\u0424\u043E\u0442\u043E", type: "button", class: "ghost composer-attachment", onClick: () => file.current?.click(), disabled: busy || photos.length + previews.length >= 10 },
                     h(Icon, { name: "photo" }),
                     compact && h("span", null, "\u0424\u043E\u0442\u043E")),
-                compact && h("button", { type: "button", class: "ghost composer-attachment", disabled: videos.length >= 10, onClick: () => setVideoPicker(true) },
+                (compact || useStudio) && h("button", { type: "button", class: "ghost composer-attachment", disabled: videos.length >= 5, onClick: () => setVideoPicker(true) },
                     h(Icon, { name: "video" }),
                     h("span", null, "\u0412\u0438\u0434\u0435\u043E")),
                 h("button", { title: wallText("upload.hint"), "aria-label": "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442", type: "button", class: "ghost composer-attachment", onClick: () => docFile.current?.click(), disabled: busy || uploadingDocs || (docs.length >= 10 && photos.length + previews.length >= 10) },

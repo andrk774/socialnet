@@ -277,6 +277,7 @@ func (s *Server) Router() http.Handler {
 		r.Use(limitJSONBody)
 
 		r.Route("/api/v1", func(r chi.Router) {
+			r.With(limitMiddleware(s.limiter("vk-leads", 4, 30))).Post("/integrations/vk/callback", s.vkCallback)
 			r.With(limitMiddleware(newIPRateLimiter(0.15, 8))).Post("/tv/open", s.tvOpen)
 			r.With(limitMiddleware(s.limiter("tv-pulse", 12, 35))).Post("/tv/pulse", s.tvPulse)
 			r.With(limitMiddleware(s.limiter("tv-lyrics", 1, 10))).Post("/tv/lyrics", s.tvLyrics)
@@ -332,6 +333,7 @@ func (s *Server) Router() http.Handler {
 				// профиль и приватность
 				r.Post("/spaces", s.handleSpaces)
 				r.Get("/users/me", s.handleMe)
+				r.Get("/users/me/preview", s.handleAudiencePreview)
 				r.Get("/users/me/learn", s.handleLearn)
 				r.Put("/users/me/learn", s.handleLearn)
 				r.Get("/users/me/animations", s.handleActionAnimations)
@@ -638,6 +640,8 @@ func (s *Server) Router() http.Handler {
 				r.Post("/wallet/transfer", s.handleTransfer)
 				r.Post("/wallet/daily-bonus", s.handleDailyBonus)
 				r.Get("/wallet/packages", s.handleCoinPackages)
+				r.Get("/coin-promotion", s.handleCoinPromotion)
+				r.Post("/coin-promotion/preview", s.handleCoinPromotion)
 				r.Get("/creator-products", s.handleCreatorProducts)
 				r.Post("/creator-products", s.handlePublishCreatorProduct)
 				r.Post("/creator-products/{id}/buy", s.handleBuyCreatorProduct)
@@ -881,6 +885,8 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/notifications/{id}", s.handleNotificationRemove)
 				r.Post("/notifications/{id}/mute", s.handleNotificationMute)
 				r.Post("/reports", s.handleCreateReport)
+				r.Get("/reports/mine", s.myReports)
+				r.Post("/reports/{id}/appeal", s.submitAppeal)
 
 				r.Route("/staff", func(r chi.Router) {
 					r.Use(s.audit)
@@ -913,6 +919,8 @@ func (s *Server) Router() http.Handler {
 					r.With(requirePermission("ads.read")).Get("/ads/campaigns", s.adList(true))
 					r.With(requirePermission("ads.manage")).Post("/ads/campaigns/{id}/action", s.adAction(true))
 					r.With(requirePermission("reports.read")).Get("/reports", s.handleModReports)
+					r.With(requirePermission("reports.read"), requirePermission("reports.resolve")).Get("/appeals", s.pendingAppeals)
+					r.With(requirePermission("reports.read"), requirePermission("reports.resolve")).Post("/reports/{id}/review-appeal", s.reviewAppeal)
 					r.With(requirePermission("reports.read")).Get("/reports/{id}/conversation", s.handleReportConversation)
 					r.With(requirePermission("reports.resolve")).Post("/reports/{id}/resolve", s.handleResolveReport)
 					r.With(requirePermission("users.ban")).Post("/users/{id}/ban", s.handleBan)

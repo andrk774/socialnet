@@ -10,19 +10,25 @@ export function ReportButton({ target, cls = "link" }) {
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState(reasons[0]);
     const [other, setOther] = useState("");
-    const [sent, setSent] = useState(false);
+    const [sent, setSent] = useState(0);
     const [error, setError] = useState(null);
     if (sent)
-        return h("span", { class: "muted", role: "status" }, tr("Жалоба отправлена модераторам."));
+        return h("span", { class: "muted", role: "status" },
+            tr("Жалоба отправлена модераторам."),
+            " ",
+            h("a", { href: "/reports/mine" },
+                "\u2116",
+                sent,
+                " \u00B7 \u0421\u0442\u0430\u0442\u0443\u0441"));
     async function submit(e) {
         e.preventDefault();
         setError(null);
         const text = reason === "" ? other.trim() : reason;
         try {
-            await post("/reports", "uuid" in target
+            const receipt = await post("/reports", "uuid" in target
                 ? { target_type: target.type, target_uuid: target.uuid, reason: text }
                 : { target_type: target.type, target_id: target.id, reason: text });
-            setSent(true);
+            setSent(receipt.id);
         }
         catch (err) {
             setError(err);

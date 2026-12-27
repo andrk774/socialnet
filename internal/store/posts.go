@@ -260,21 +260,22 @@ func (s *Store) queryPosts(ctx context.Context, sql string, args ...any) ([]Post
 }
 
 type NewPost struct {
-	Trial       bool
-	Location    *ContentLocation
-	AuthorID    int64
-	CommunityID *int64
-	Text        string
-	MediaIDs    []string
-	TrackIDs    []string // любые доступные треки — музыкой делятся
-	VideoIDs    []string // любые готовые видео
-	DocumentIDs []string // только свои документы
-	RouteIDs    []string // только свои маршруты
-	Hashtags    []string
-	Audience    string  // пусто = everyone
-	AudienceIDs []int64 // для audience = list: только друзья автора
-	Poll        *NewPoll
-	ScheduledID *int64 // публикация отложенного поста: отметить его в той же транзакции
+	StudioVideoGuard bool // restrict direct video access to studio audiences
+	Trial            bool
+	Location         *ContentLocation
+	AuthorID         int64
+	CommunityID      *int64
+	Text             string
+	MediaIDs         []string
+	TrackIDs         []string // любые доступные треки — музыкой делятся
+	VideoIDs         []string // любые готовые видео
+	DocumentIDs      []string // только свои документы
+	RouteIDs         []string // только свои маршруты
+	Hashtags         []string
+	Audience         string  // пусто = everyone
+	AudienceIDs      []int64 // для audience = list: только друзья автора
+	Poll             *NewPoll
+	ScheduledID      *int64 // публикация отложенного поста: отметить его в той же транзакции
 }
 
 type NewPoll struct {
@@ -352,10 +353,11 @@ func (s *Store) CreatePost(ctx context.Context, np NewPost) (int64, error) {
 	}
 	if len(np.VideoIDs) > 0 {
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO post_videos (post_id, video_id, position)
-			SELECT $1, v.id, t.ord::smallint
+			INSERT INTO post_videos (post_id, video_id, position, studio_guard)
+			SELECT $1, v.id, t.ord::smallint, $3::boolean
 			FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id, ord)
-			JOIN videos v ON v.id = t.id AND v.status = 'ready'`, id, np.VideoIDs)
+			JOIN videos v ON v.id=t.id AND v.status='ready'
+			WHERE NOT $3 OR (v.owner_id=$4 AND NOT v.story_only)`, id, np.VideoIDs, np.StudioVideoGuard, np.AuthorID)
 		if err != nil {
 			return 0, err
 		}
@@ -749,13 +751,13 @@ func (s *Store) CheckPostAttachments(ctx context.Context, author int64, np NewPo
 	err := s.pool.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM media WHERE id = ANY($2::uuid[]) AND owner_id = $1) = cardinality($2::uuid[])
 		   AND (SELECT count(*) FROM tracks WHERE id = ANY($3::uuid[]) AND removed_at IS NULL) = cardinality($3::uuid[])
-		   AND (SELECT count(*) FROM videos WHERE id = ANY($4::uuid[]) AND status = 'ready') = cardinality($4::uuid[])
+		   AND (SELECT count(*) FROM videos WHERE id = ANY($4::uuid[]) AND status = 'ready' AND (NOT $7::boolean OR (owner_id=$1 AND NOT story_only))) = cardinality($4::uuid[])
 		   AND (SELECT count(*) FROM documents WHERE id = ANY($5::uuid[]) AND owner_id = $1
 		          AND deleted_at IS NULL AND hidden_at IS NULL) = cardinality($5::uuid[])
 		   AND (SELECT count(*) FROM routes WHERE id = ANY($6::uuid[]) AND owner_id = $1
 		          AND deleted_at IS NULL AND hidden_at IS NULL) = cardinality($6::uuid[])`,
 		author, nonNil(np.MediaIDs), nonNil(np.TrackIDs), nonNil(np.VideoIDs), nonNil(np.DocumentIDs),
-		nonNil(np.RouteIDs)).Scan(&ok)
+		nonNil(np.RouteIDs), np.StudioVideoGuard).Scan(&ok)
 	if err != nil {
 		return err
 	}

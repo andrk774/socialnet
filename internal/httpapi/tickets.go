@@ -101,15 +101,31 @@ func (s *Server) tickets(staff bool) http.HandlerFunc {
 		}
 		if raw == "" && r.Method == "POST" {
 			var req struct {
-				Subject string `json:"subject"`
-				Message string `json:"message"`
-				Kind    string `json:"kind"`
+				Subject   string       `json:"subject"`
+				RequestID string       `json:"request_id"`
+				Context   *formContext `json:"context"`
+				Message   string       `json:"message"`
+				Kind      string       `json:"kind"`
 			}
 			if !decodeJSON(w, r, &req) {
 				return
 			}
 			req.Subject = strings.TrimSpace(req.Subject)
 			req.Message = strings.TrimSpace(req.Message)
+			if req.RequestID != "" && !formUUID.MatchString(req.RequestID) || !req.Context.valid() {
+				writeError(w, 422, "validation", "invalid request ID or support context")
+				return
+			}
+			if c := req.Context; c != nil && req.Message != "" {
+				req.Message += "\n\n" + c.Build
+				if c.Article != "" {
+					req.Message += "\nСтатья " + c.Article
+				}
+				if c.Link != "" {
+					req.Message += "\n" + c.Link
+				}
+			}
+
 			if req.Kind == "" {
 				req.Kind = "support"
 			}
@@ -128,7 +144,24 @@ func (s *Server) tickets(staff bool) http.HandlerFunc {
 				return
 			}
 			defer func() { _ = tx.Rollback(ctx) }()
-			err = tx.QueryRow(ctx, `INSERT INTO support_tickets(owner_id,subject,kind) VALUES($1,$2,$3) RETURNING id`, uid, req.Subject, req.Kind).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO support_tickets(owner_id,subject,kind,request_id)
+ VALUES($1,$2,$4,NULLIF($3,'')::uuid) ON CONFLICT(owner_id,request_id) DO NOTHING RETURNING id`, uid, req.Subject, req.RequestID, req.Kind).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				var same bool
+				err = tx.QueryRow(ctx, `SELECT t.id,t.subject=$3 AND r.body=$4 AND t.kind=$5
+             FROM support_tickets t JOIN support_replies r ON r.ticket_id=t.id
+             WHERE t.owner_id=$1 AND t.request_id=$2::uuid ORDER BY r.id LIMIT 1`, uid, req.RequestID, req.Subject, req.Message, req.Kind).Scan(&id, &same)
+				if err != nil {
+					s.internalError(w, r, err)
+					return
+				}
+				if !same {
+					writeError(w, 409, "request_changed", "Обращение уже принято с другим текстом. Проверьте список обращений.")
+					return
+				}
+				writeJSON(w, 200, map[string]any{"id": id})
+				return
+			}
 			if err == nil {
 				_, err = tx.Exec(ctx, `INSERT INTO support_replies(ticket_id,author_id,body) VALUES($1,$2,$3)`, id, uid, req.Message)
 			}
