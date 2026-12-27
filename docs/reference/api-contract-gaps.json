@@ -1336,13 +1336,6 @@
       "api_token_scope": null
     },
     {
-      "operation": "PUT /api/v1/videos/{vid}/captions",
-      "sections": [
-        "responses"
-      ],
-      "api_token_scope": null
-    },
-    {
       "operation": "POST /api/v1/videos/{vid}/captions/retry",
       "sections": [
         "requestBody"

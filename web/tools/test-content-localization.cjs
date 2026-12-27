@@ -18,6 +18,7 @@ render(h(Harness),document.querySelector('#test'));window.ready=true;
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html)}
   if(url.pathname.startsWith('/api/')){
    let data='';req.on('data',c=>data+=c);req.on('end',()=>{requests.push({path:url.pathname,method:req.method,data});res.setHeader('Content-Type','application/json');
+    if(url.pathname==='/api/v1/reports'&&req.method==='POST'){res.statusCode=201;return res.end(JSON.stringify({id:42,status:'open'}));}
     if(url.pathname.includes('/localization/'))return res.end(JSON.stringify({locale:url.pathname.split('/').at(-1),strings:{}}));
     if(url.pathname.includes('/photos/')&&url.pathname.endsWith('/comments'))return res.end(JSON.stringify({items:[{id:1,username:'tester',name:'Автор',text:'Русский текст пользователя',created_at:new Date().toISOString()}],next_cursor:null}));
     if(url.pathname.endsWith('/notifications'))return res.end(JSON.stringify({items:[{id:8,type:'video_ready',body:'Пользовательский текст уведомления',created_at:new Date().toISOString(),read:false}],unread:1}));
@@ -36,7 +37,11 @@ render(h(Harness),document.querySelector('#test'));window.ready=true;
   await page.getByLabel('Photo comment',{exact:true}).waitFor();await page.getByText('Русский текст пользователя',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Report',exact:true}).click();await page.getByRole('option',{name:'Abuse',exact:true}).waitFor({state:'attached'});
   await page.locator('.report-form select').selectOption({label:'Abuse'});await page.getByRole('button',{name:'Send report',exact:true}).click();
-  await page.getByText('Your report has been sent to the moderators.',{exact:true}).waitFor();assert.equal(JSON.parse(requests.find(r=>r.path==='/api/v1/reports').data).reason,'Оскорбления');
+  const receipt=page.locator('[role="status"]').filter({has:page.locator('a[href="/reports/mine"]')});
+  await receipt.waitFor();
+  assert.equal(await receipt.evaluate(el=>el.firstChild.textContent.trim()),'Your report has been sent to the moderators.');
+  assert.match(await receipt.getByRole('link').innerText(),/^№42\b/);
+  assert.equal(JSON.parse(requests.find(r=>r.path==='/api/v1/reports').data).reason,'Оскорбления');
   await page.getByRole('button',{name:'Open notifications',exact:true}).click();await page.getByText('Video processed and published',{exact:true}).waitFor();await page.getByText('Пользовательский текст уведомления',{exact:true}).waitFor();
   await page.locator('summary[aria-label="Notification actions"]').click();await page.getByRole('button',{name:'Mute this notification type',exact:true}).waitFor();
   for(const width of [1280,390]){await page.setViewportSize({width,height:900});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));const box=await page.locator('.notification-action-list').boundingBox();await page.screenshot({path:path.join(artifactDir,'social-localization-'+width+'.png'),fullPage:true});assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=900+1,JSON.stringify({width,box}));}

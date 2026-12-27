@@ -18,6 +18,8 @@ import sys
 import uuid
 
 BASE_HOST = os.environ.get("CHECK_HOST", "localhost")
+HTTP_PORT = int(os.environ.get("CHECK_HTTP_PORT", "80"))
+HTTPS_PORT = int(os.environ.get("CHECK_HTTPS_PORT", "443"))
 COMPOSE = ["docker", "compose", "-f", "docker-compose.yml", "-f", "docker-compose.prod.yml"]
 failed = []
 
@@ -38,8 +40,8 @@ def tls_context():
 
 
 def request(method, path, body=None, headers=None, https=True):
-    conn = (http.client.HTTPSConnection(BASE_HOST, 443, context=CTX, timeout=20) if https
-            else http.client.HTTPConnection(BASE_HOST, 80, timeout=20))
+    conn = (http.client.HTTPSConnection(BASE_HOST, HTTPS_PORT, context=CTX, timeout=20) if https
+            else http.client.HTTPConnection(BASE_HOST, HTTP_PORT, timeout=20))
     h = {"Content-Type": "application/json"} if body is not None else {}
     h.update(headers or {})
     conn.request(method, path, json.dumps(body) if body is not None else None, h)

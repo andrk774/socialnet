@@ -277,7 +277,23 @@ jobs:
           EOF
       - name: Caddyfile корректен
         run: docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=a@example.com -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile
-      - run: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait --wait-timeout 300
+      - name: Проверка сборки с динамическими портами для Caddy
+        run: |
+          # На runner стандартные порты могут занимать другие службы.
+          cat > "$RUNNER_TEMP/caddy-ports.yml" <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - "127.0.0.1::80"
+                - "127.0.0.1::443"
+                - "127.0.0.1::443/udp"
+          YAML
+          compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f "$RUNNER_TEMP/caddy-ports.yml")
+          "${compose[@]}" up -d --build --wait --wait-timeout 300
+          http=$("${compose[@]}" port caddy 80)
+          https=$("${compose[@]}" port caddy 443)
+          echo "CHECK_HTTP_PORT=${http##*:}" >> "$GITHUB_ENV"
+          echo "CHECK_HTTPS_PORT=${https##*:}" >> "$GITHUB_ENV"
       - run: python3 deploy/prod_check.py
       - name: Скрипты деплоя
         run: bash -n deploy/setup-server.sh deploy/update.sh deploy/restore-drill.sh && shellcheck deploy/setup-server.sh deploy/update.sh deploy/restore-drill.sh

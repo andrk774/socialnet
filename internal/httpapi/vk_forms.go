@@ -94,7 +94,7 @@ func (s *Server) vkCallback(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('socialnet-vk:'||$1::bigint::text,0))", v.Group); err != nil {
 		s.internalError(w, r, err)
 		return
