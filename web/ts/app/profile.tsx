@@ -5,7 +5,7 @@ import { ProfileMedia } from "./profilemedia.js";
 import { ProfileDetails, ProfileActions } from "./profiledetails.js";
 import { ProfileCover, ProfileMotion } from "./profilecover.js";
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
+import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { UserCard, api, fullName, get, post } from "./api.js";
 import { ProfileSidebar, ProfileWall } from "./profilecolumns.js";
 import { PostList } from "./posts.js";
@@ -15,6 +15,7 @@ import { ReportButton } from "./report.js";
 import { OrganizerReviews } from "./reviews.js";
 import { AvatarUpload } from "./uploads.js";
 import { startCall } from "./calls.js";
+import { Icon } from "./shellparts.js";
 
 interface Profile extends UserCard {
   closed: boolean; plus?: boolean; status_text?: string; city?: string; about?: string;
@@ -27,6 +28,60 @@ const friendLabel: Record<string, string> = {
 };
 
 export function ProfilePage({ username }: { username: string }) {
+  return <ProfileContent key={username} username={username}/>;
+}
+
+function VisitorActions({ user, changing, friend }: { user: Profile; changing: boolean; friend: () => void }) {
+  const more = useRef<HTMLDetailsElement>(null);
+  const { status, can_write: canWrite } = user.relationship;
+  const isFriend = status === "friends";
+
+  function closeMore() {
+    const menu = more.current;
+    if (!menu?.open) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  }
+
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const menu = more.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) closeMore();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+
+  const call = () => { closeMore(); startCall(user); };
+  return (
+    <div class="profile-actions visitor-profile-actions">
+      {!isFriend && <button class={status === "request_sent" ? "ghost" : "primary"} disabled={changing} onClick={friend}>{friendLabel[status]}</button>}
+      {isFriend && !canWrite && <span class="muted">В друзьях</span>}
+      {canWrite && <button class={isFriend ? "primary" : "ghost"} onClick={() => navigate(`/im/u/${user.id}`)}>Написать</button>}
+      {isFriend && canWrite && <button class="ghost" onClick={call}>Позвонить</button>}
+      <details class="profile-more" ref={more}>
+        <summary>Ещё <Icon name="chevron"/></summary>
+        <div class="profile-action-panel">
+          {!isFriend && canWrite && <button class="ghost" onClick={call}>Позвонить</button>}
+          {isFriend && <button class="ghost danger" disabled={changing} onClick={() => { closeMore(); friend(); }}>{friendLabel.friends}</button>}
+          <ReportButton target={{ type: "user", id: user.id }} cls="ghost" />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function ProfileContent({username}: {username:string}) {
+  const [changing, setChanging] = useState(false);
   const prof = useLoad(() => get<Profile>(`/users/by-username/${encodeURIComponent(username)}`), [username]);
   const showcase = useLoad(async () => {
     const person = prof.data;
@@ -41,12 +96,14 @@ export function ProfilePage({ username }: { username: string }) {
   const rel = u.relationship.status;
 
   async function friend() {
+    if (changing || (rel==="friends"&&!confirm("Удалить этого человека из друзей?"))) return;
+    setChanging(true);
     setError(null);
     try {
       if (rel === "none" || rel === "request_received") {await post(`/users/${u!.id}/friend`);celebrate("friends");}
       else await api("DELETE", `/users/${u!.id}/friend`);
-      prof.reload();
     } catch (e) { setError(e); }
+    finally { prof.reload(); setChanging(false); }
   }
 
   return (
@@ -60,14 +117,7 @@ export function ProfilePage({ username }: { username: string }) {
           {u.city && <p class="muted">{u.city}</p>}{view?.music&&<MusicStatus track={view.music}/>}{!u.closed&&<ProfileDetails user={u}/>}{rel==="self"&&<a href="/profile-preview">Как видят мой профиль</a>}
         </div>
         {rel === "self" && <ProfileActions user={u} reload={prof.reload}/>}
-        {rel !== "self" && (
-          <div class="profile-actions">
-            <button class={rel === "none" || rel === "request_received" ? "primary" : "ghost"} onClick={friend}>{friendLabel[rel]}</button>
-            {u.relationship.can_write && <button class="ghost" onClick={() => navigate(`/im/u/${u.id}`)}>Написать</button>}
-            {u.relationship.can_write && <button class="ghost" onClick={() => startCall(u)}>Позвонить</button>}
-            <ReportButton target={{ type: "user", id: u.id }} cls="ghost" />
-          </div>
-        )}
+        {rel !== "self" && <VisitorActions user={u} changing={changing} friend={friend}/>}
       </header>
       <ErrorLine error={error||showcase.error} />
       {!u.closed && rel!=="self" && <ProfileSupport key={u.id} person={u} self={false} />}

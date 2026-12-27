@@ -39,3 +39,46 @@
 
 .notification-action-list[popover]{position:fixed;inset:auto;margin:0;max-height:calc(100dvh - 16px);overflow-y:auto}
 .notification-action-list :is(a,button){border-radius:8px;font-size:15px!important;gap:12px;transition:background-color .15s ease-out}@media(prefers-reduced-motion:reduce){.notification-action-list :is(a,button){transition:none}}
+
+/* Actions on a visitor's profile. Keep the disclosure and report form within the viewport. */
+.visitor-profile-actions { align-items:center; max-width:100%; }
+.visitor-profile-actions > button,
+.visitor-profile-actions summary { min-height:44px; min-width:0; justify-content:center; }
+.visitor-profile-actions > button { overflow-wrap:anywhere; }
+.visitor-profile-actions .profile-action-panel {
+  position:absolute;
+  top:calc(100% + 6px);
+  right:0;
+  z-index:20;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:8px;
+  width:min(310px,calc(100vw - 60px));
+  max-height:55dvh;
+  overflow:auto;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:var(--radius-m);
+  background:var(--surface);
+  box-shadow:0 8px 28px #152d4921;
+}
+.visitor-profile-actions .profile-action-panel button { min-height:44px; }
+.visitor-profile-actions .report-form { grid-template-columns:minmax(0,1fr); }
+.visitor-profile-actions .report-form :is(select,input) { width:100%; min-width:0; }
+.visitor-profile-actions .report-form button { flex:1 1 auto; }
+@media(max-width:760px) {
+  .visitor-profile-actions { margin-left:0; width:100%; font-size:14px; align-items:stretch; }
+  .visitor-profile-actions > button { flex:1 1 auto; padding:8px; }
+  .visitor-profile-actions > .muted { margin-right:auto; align-self:center; }
+  .visitor-profile-actions summary { height:100%; padding:8px 10px; gap:4px; }
+  /* On an empty profile, leave enough scroll range to move the form above the fixed tab bar. */
+  .visitor-profile-actions .profile-more[open]:has(.report-form)::after {
+    content:"";
+    position:absolute;
+    top:calc(100% + 55dvh + 82px + env(safe-area-inset-bottom));
+    right:0;
+    width:1px;
+    height:1px;
+    pointer-events:none;
+  }
+}

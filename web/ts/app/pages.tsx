@@ -34,7 +34,12 @@ export function FeedPage() {
   const appendPost=useRef<(p:Post)=>void>();
   const [mode, changeMode] = useState(sectionState.feed);
   function setMode(next:string){sectionState.feed=next;changeMode(next);}
-  const [revision, setRevision] = useState(0);
+  const [topicsRevision, setTopicsRevision] = useState(0);
+  const [filtersRevision, setFiltersRevision] = useState(0);
+  const revision = topicsRevision + filtersRevision;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settings = useRef<HTMLDialogElement>(null);
+  const filter = mode === "subscriptions" || mode === "recommendations" ? "Параметры" : feedLabels[mode];
   const [settingsVersion,bumpSettings]=useState(0);
   useEffect(()=>{
     const refresh=()=>bumpSettings(v=>v+1);
@@ -45,17 +50,37 @@ export function FeedPage() {
     <section class="feed-page">
       <div class="feed-top-card">
         <header class="feed-heading"><h1>Лента</h1><nav class="feed-view-tabs" aria-label="Вид ленты">
-          {[["recommendations", "Рекомендации"], ["subscriptions", "Подписки"]].map(([value, label]) =>
+          {[["recommendations", "Для вас"], ["subscriptions", "Подписки"]].map(([value, label]) =>
             <button class={mode === value ? "active" : ""} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}
-        </nav><details class="feed-options"><summary aria-label="Параметры ленты">{feedLabels[mode]} <span aria-hidden="true">⌄</span></summary><div class="feed-options-panel"><p class="muted">{mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"}</p>
-          <label>Источник<select value={mode} onChange={e=>setMode(e.currentTarget.value)}><option value="recommendations">Рекомендации</option><option value="subscriptions">Подписки</option><option value="interests">По интересам</option><option value="friends">Друзья</option><option value="communities">Сообщества</option></select></label>
-          <details class="feed-preferences"><summary>Настроить интересы и скрытые записи</summary><FeedPreferences key={settingsVersion} onSaved={() => setRevision(n => n + 1)} /></details>
-        </div></details></header>
+        </nav>
+          <button class="feed-options" aria-label="Параметры ленты" aria-haspopup="dialog"
+            onClick={() => { setSettingsOpen(true); settings.current?.showModal(); }}>
+            <Icon name="settings" /><span>{filter}</span>
+          </button>
+        </header>
+        <dialog class="feed-options-panel" ref={settings} aria-labelledby="feed-settings-title" onClose={() => setSettingsOpen(false)}>
+          <header>
+            <h2 id="feed-settings-title">Параметры ленты</h2>
+            <button type="button" class="icon-btn" aria-label="Закрыть параметры ленты" onClick={() => settings.current?.close()}>×</button>
+          </header>
+          <label>Источник<select value={mode} onChange={e => setMode(e.currentTarget.value)}>
+            <option value="recommendations">Рекомендации</option><option value="subscriptions">Подписки</option><option value="interests">По интересам</option>
+            <option value="friends">Друзья</option><option value="communities">Сообщества</option>
+          </select></label>
+          <p class="muted">{mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"}</p>
+          {settingsOpen && <>
+            <FeedWelcome empty={false} key={`topics-${settingsVersion}-${filtersRevision}`} onSaved={() => setTopicsRevision(n => n + 1)} />
+            <details class="feed-preferences">
+              <summary>Настроить интересы и скрытые записи</summary>
+              <FeedPreferences key={`filters-${settingsVersion}-${topicsRevision}`} onSaved={() => setFiltersRevision(n => n + 1)} />
+            </details>
+          </>}
+        </dialog>
         <Stories />
       </div>
       <Composer compact onPosted={p=>appendPost.current?.(p)}/>
       <PostList appendRef={appendPost} key={`${mode}:${revision}`} path={`/feed?mode=${mode}`} empty={mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров."}
-        header={(_,isEmpty) => <><FeedWelcome empty={isEmpty} key={settingsVersion} onSaved={()=>{bumpSettings(n=>n+1);setRevision(n=>n+1)}}/><FeedNews /><AdvertisementSlot /></>} />
+        header={(_,isEmpty) => <>{isEmpty && !settingsOpen && <FeedWelcome empty key={settingsVersion} onSaved={() => setTopicsRevision(n => n + 1)} />}<FeedNews /><AdvertisementSlot /></>} />
     </section>
   );
 }

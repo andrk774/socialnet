@@ -32,7 +32,12 @@ export function FeedPage() {
     const appendPost = useRef();
     const [mode, changeMode] = useState(sectionState.feed);
     function setMode(next) { sectionState.feed = next; changeMode(next); }
-    const [revision, setRevision] = useState(0);
+    const [topicsRevision, setTopicsRevision] = useState(0);
+    const [filtersRevision, setFiltersRevision] = useState(0);
+    const revision = topicsRevision + filtersRevision;
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const settings = useRef(null);
+    const filter = mode === "subscriptions" || mode === "recommendations" ? "Параметры" : feedLabels[mode];
     const [settingsVersion, bumpSettings] = useState(0);
     useEffect(() => {
         const refresh = () => bumpSettings(v => v + 1);
@@ -43,29 +48,32 @@ export function FeedPage() {
         h("div", { class: "feed-top-card" },
             h("header", { class: "feed-heading" },
                 h("h1", null, "\u041B\u0435\u043D\u0442\u0430"),
-                h("nav", { class: "feed-view-tabs", "aria-label": "\u0412\u0438\u0434 \u043B\u0435\u043D\u0442\u044B" }, [["recommendations", "Рекомендации"], ["subscriptions", "Подписки"]].map(([value, label]) => h("button", { class: mode === value ? "active" : "", "aria-pressed": mode === value, onClick: () => setMode(value) }, label))),
-                h("details", { class: "feed-options" },
-                    h("summary", { "aria-label": "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B" },
-                        feedLabels[mode],
-                        " ",
-                        h("span", { "aria-hidden": "true" }, "\u2304")),
-                    h("div", { class: "feed-options-panel" },
-                        h("p", { class: "muted" }, mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"),
-                        h("label", null,
-                            "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A",
-                            h("select", { value: mode, onChange: e => setMode(e.currentTarget.value) },
-                                h("option", { value: "recommendations" }, "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
-                                h("option", { value: "subscriptions" }, "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0438"),
-                                h("option", { value: "interests" }, "\u041F\u043E \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0430\u043C"),
-                                h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),
-                                h("option", { value: "communities" }, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"))),
-                        h("details", { class: "feed-preferences" },
-                            h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u0438 \u0441\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
-                            h(FeedPreferences, { key: settingsVersion, onSaved: () => setRevision(n => n + 1) }))))),
+                h("nav", { class: "feed-view-tabs", "aria-label": "\u0412\u0438\u0434 \u043B\u0435\u043D\u0442\u044B" }, [["recommendations", "Для вас"], ["subscriptions", "Подписки"]].map(([value, label]) => h("button", { class: mode === value ? "active" : "", "aria-pressed": mode === value, onClick: () => setMode(value) }, label))),
+                h("button", { class: "feed-options", "aria-label": "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B", "aria-haspopup": "dialog", onClick: () => { setSettingsOpen(true); settings.current?.showModal(); } },
+                    h(Icon, { name: "settings" }),
+                    h("span", null, filter))),
+            h("dialog", { class: "feed-options-panel", ref: settings, "aria-labelledby": "feed-settings-title", onClose: () => setSettingsOpen(false) },
+                h("header", null,
+                    h("h2", { id: "feed-settings-title" }, "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B"),
+                    h("button", { type: "button", class: "icon-btn", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043B\u0435\u043D\u0442\u044B", onClick: () => settings.current?.close() }, "\u00D7")),
+                h("label", null,
+                    "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A",
+                    h("select", { value: mode, onChange: e => setMode(e.currentTarget.value) },
+                        h("option", { value: "recommendations" }, "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
+                        h("option", { value: "subscriptions" }, "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0438"),
+                        h("option", { value: "interests" }, "\u041F\u043E \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u0430\u043C"),
+                        h("option", { value: "friends" }, "\u0414\u0440\u0443\u0437\u044C\u044F"),
+                        h("option", { value: "communities" }, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"))),
+                h("p", { class: "muted" }, mode === "recommendations" ? "Учитываем интересы, реакции и просмотренные записи." : "Сначала новые записи"),
+                settingsOpen && h(Fragment, null,
+                    h(FeedWelcome, { empty: false, key: `topics-${settingsVersion}-${filtersRevision}`, onSaved: () => setTopicsRevision(n => n + 1) }),
+                    h("details", { class: "feed-preferences" },
+                        h("summary", null, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0438\u043D\u0442\u0435\u0440\u0435\u0441\u044B \u0438 \u0441\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u043F\u0438\u0441\u0438"),
+                        h(FeedPreferences, { key: `filters-${settingsVersion}-${topicsRevision}`, onSaved: () => setFiltersRevision(n => n + 1) })))),
             h(Stories, null)),
         h(Composer, { compact: true, onPosted: p => appendPost.current?.(p) }),
         h(PostList, { appendRef: appendPost, key: `${mode}:${revision}`, path: `/feed?mode=${mode}`, empty: mode === "interests" ? "Нет записей по вашим интересам. Добавьте хештеги в настройках ленты." : "В этой ленте пока нет записей с учётом ваших фильтров.", header: (_, isEmpty) => h(Fragment, null,
-                h(FeedWelcome, { empty: isEmpty, key: settingsVersion, onSaved: () => { bumpSettings(n => n + 1); setRevision(n => n + 1); } }),
+                isEmpty && !settingsOpen && h(FeedWelcome, { empty: true, key: settingsVersion, onSaved: () => setTopicsRevision(n => n + 1) }),
                 h(FeedNews, null),
                 h(AdvertisementSlot, null)) })));
 }

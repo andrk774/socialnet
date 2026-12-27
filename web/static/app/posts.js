@@ -300,11 +300,16 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }) 
     const setOpt = (i, v) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
     const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
     const liveId = livePostId(text, location.origin);
-    return (h("form", { ...fileDrop(addFiles, busy || uploadingDocs), class: `composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`, onSubmit: submit },
+    const idle = compact && empty && !advanced && !busy && !uploadingDocs && !previews.length &&
+        !place && !placePicker && !videoPicker && !livePicker && !showCloudBox && !when && !error && !note &&
+        !draft.needsLoad && audience === "everyone";
+    return (h("form", { ...fileDrop(addFiles, busy || uploadingDocs), class: `composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}${idle ? " composer-idle" : ""}`, onSubmit: submit },
         h("div", { class: "composer-input-row" },
             compact && me() && h(Avatar, { user: me(), size: 40 }),
             h("label", { class: "sr-only", for: "composer-text" }, "\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043F\u0438\u0441\u0438"),
-            h("textarea", { id: "composer-text", disabled: busy, placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 })),
+            h("textarea", { id: "composer-text", disabled: busy, placeholder: compact && me()?.first_name ? `Что нового, ${me().first_name}?` : "Что у вас нового?", value: text, maxLength: 10000, onInput: (e) => setText(e.target.value), rows: text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2 }),
+            compact && h("button", { type: "button", class: "composer-more icon-btn", "aria-expanded": advanced, title: advanced ? "Свернуть инструменты" : "Вложения и настройки записи", "aria-label": "\u0415\u0449\u0451 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u044B \u0437\u0430\u043F\u0438\u0441\u0438", onClick: () => setAdvanced(!advanced) },
+                h(Icon, { name: "plus" }))),
         h(AIText, { key: editorVersion, text: text, apply: setText, publication: true, disabled: busy }),
         videos.length > 0 && h("ul", { class: "doc-list" }, videos.map(v => h("li", { key: v.id, class: "doc" },
             h(Icon, { name: "video" }),
@@ -417,9 +422,6 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }) 
                 h("button", { title: wallText("upload.hint"), "aria-label": "\u0414\u043E\u043A\u0443\u043C\u0435\u043D\u0442", type: "button", class: "ghost composer-attachment", onClick: () => docFile.current?.click(), disabled: busy || uploadingDocs || (docs.length >= 10 && photos.length + previews.length >= 10) },
                     h(Icon, { name: "file" }),
                     compact && h("span", null, "\u0424\u0430\u0439\u043B")),
-                compact && h("button", { type: "button", class: "ghost composer-more", "aria-expanded": advanced, onClick: () => setAdvanced(!advanced) },
-                    "\u0415\u0449\u0451 ",
-                    h("span", { "aria-hidden": "true" }, "\u2304")),
                 h("span", { class: "track-pick composer-advanced", hidden: !advanced },
                     h("button", { title: "\u0422\u0440\u0435\u043A GPX", "aria-label": "\u0422\u0440\u0435\u043A GPX", type: "button", class: "ghost", onClick: () => gpxFile.current?.click(), disabled: routes.length >= 3 },
                         h(Icon, { name: "map" })),
@@ -435,8 +437,9 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }) 
                     h(Icon, { name: "poll" })),
                 advanced && h("button", { title: "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", "aria-label": "\u041E\u0442\u043B\u043E\u0436\u0438\u0442\u044C", type: "button", class: "ghost", "aria-pressed": when !== null, onClick: () => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null) },
                     h(Icon, { name: "calendar" })),
-                !communityId && advanced && (h("span", { class: "composer-select", title: audienceLabel[audience] },
+                !communityId && (h("span", { class: "composer-select composer-audience", title: audienceLabel[audience] },
                     h(Icon, { name: "people" }),
+                    compact && h("span", { "aria-hidden": "true" }, audienceLabel[audience]),
                     h("select", { "aria-label": "\u041A\u0442\u043E \u0443\u0432\u0438\u0434\u0438\u0442 \u0437\u0430\u043F\u0438\u0441\u044C", value: audience, onChange: (e) => setAudience(e.target.value) }, Object.keys(audienceLabel).map((a) => h("option", { key: a, value: a }, audienceLabel[a])))))),
             h("button", { type: "submit", class: "primary", disabled: busy || uploadingDocs || previews.length > 0 || empty || (audience === "list" && picked.length === 0 && !communityId) }, busy ? "Публикуем…" : when ? "Запланировать" : "Опубликовать"))));
 }
@@ -616,13 +619,15 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
                     h(Icon, { name: "smile" })),
                 h("button", { class: "icon-btn post-bookmark", "aria-label": wallText(p.bookmarked ? "post.unsave" : "post.save"), "aria-pressed": p.bookmarked, onClick: bookmark },
                     h(ActionMark, { kind: "bookmark", item: p.id, active: !!p.bookmarked })),
-                h("button", { class: "icon-btn", "aria-label": wallText("post.actions"), "aria-expanded": extras, onClick: () => { setPicking(null); setExtras(!extras); } }, "\u2022\u2022\u2022"))),
+                h("button", { class: "icon-btn post-options-toggle", "aria-label": wallText("post.actions"), "aria-expanded": extras, onClick: () => { setPicking(null); setExtras(!extras); } },
+                    h(Icon, { name: "more" })))),
         picking === "head" && h("div", { class: "post-palette" }, picker),
-        extras && h("div", { class: "post-extras" },
+        extras && h("div", { class: "post-extras post-options" },
             profileTools,
             profileTools !== undefined && mine && !p.location && h("button", { type: "button", class: "chip", onClick: () => { setExtras(false); setPlacePicker(true); } }, "\u0423\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0435\u0441\u0442\u043E"),
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": wallText("post.audience"), value: p.audience, onChange: (e) => changeAudience(e.currentTarget.value, e.currentTarget) }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
             mine ? h("button", { class: "chip", onClick: remove }, wallText("post.remove")) : h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
+            h(PostCollection, { p: p }),
             h("span", { class: "muted" },
                 wallText("post.views"),
                 " \u00B7 ",
@@ -642,9 +647,16 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
         p.text && h("p", { class: "post-text" },
             h(RichText, { text: p.text })),
         liveId !== null && h(LivePostCard, { key: liveId, id: liveId, poster: p.photos[0]?.url }),
-        p.photos.length > 0 && (h("div", { class: `post-photos n${Math.min(p.photos.length, 4)}` }, p.photos.map((ph, index) => h("a", { key: ph.id, href: ph.url, "aria-label": `Открыть фотографию ${index + 1}`, onClick: (e) => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
-                return; e.preventDefault(); setPhotoIndex(index); } },
-            h("img", { src: ph.url, alt: "", loading: "lazy", decoding: "async" }))))),
+        p.photos.length > 0 && (h("div", { class: `post-photos n${Math.min(p.photos.length, 5)}` }, p.photos.slice(0, 5).map((ph, index) => (h("a", { key: ph.id, href: ph.url, "aria-haspopup": "dialog", "aria-label": `Открыть фотографию ${index + 1} из ${p.photos.length}`, onClick: (e) => {
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+                    return;
+                e.preventDefault();
+                setPhotoIndex(index);
+            } },
+            h("img", { src: p.photos.length > 1 && ph.thumb_url || ph.url, alt: "", loading: "lazy", decoding: "async" }),
+            index === 4 && p.photos.length > 5 && h("span", { class: "photo-overflow", "aria-hidden": "true" },
+                "+",
+                p.photos.length - 5)))))),
         p.tracks.map((t) => (h("div", { class: "track", key: t.id },
             h("span", null,
                 t.artist,
@@ -672,6 +684,38 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
         h(ErrorLine, { error: error }),
         open && photoIndex === null && h(Comments, { post: p, onCount: (n) => setP(prev => ({ ...prev, comments_count: n })) }),
         photoIndex !== null && h(PhotoViewer, { p: p, initialIndex: photoIndex, close: () => setPhotoIndex(null), react: () => react(p.my_reaction ? null : "like"), bookmark: bookmark, onCount: (n) => setP((current) => ({ ...current, comments_count: n })), error: error })));
+}
+function PostCollection({ p }) {
+    const list = useLoad(() => get("/collections"), []);
+    const [notice, setNotice] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    async function save(id) {
+        if (!id || busy)
+            return;
+        setBusy(true);
+        setError(null);
+        setNotice("");
+        try {
+            await post(`/collections/${id}/items`, { kind: "post", target: String(p.id) });
+            setNotice("Запись в коллекции «" + list.data?.items.find(c => c.id === id)?.title + "».");
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    return h(Fragment, null,
+        list.data?.items.length ? h("select", { disabled: busy, "aria-label": "\u0412 \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u044E", onChange: e => { void save(Number(e.currentTarget.value)); e.currentTarget.value = ""; } },
+            h("option", { value: "" }, "\u0412 \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u044E\u2026"),
+            list.data.items.map(c => h("option", { key: c.id, value: c.id },
+                c.title,
+                " \u00B7 ",
+                c.visibility === "private" ? "личная" : "публичная"))) : h("a", { href: "/collections" }, "\u041C\u043E\u0438 \u043A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u0438"),
+        !!notice && h("p", { role: "status" }, notice),
+        h(ErrorLine, { error: error ?? list.error }));
 }
 export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }) {
     const endpoint = `/${comment ? "comments" : "posts"}/${postId}/reactions`;
@@ -766,6 +810,8 @@ function SharePost({ postId, count, onCount }) {
 function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }) {
     const dialog = useRef(null);
     const [index, setIndex] = useState(initialIndex);
+    const [focusMode, setFocusMode] = useState(false);
+    const swipe = useRef(null);
     const move = (step) => setIndex((i) => (i + step + p.photos.length) % p.photos.length);
     useEffect(() => {
         const el = dialog.current;
@@ -775,9 +821,10 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
         el.showModal();
         return () => { el.close(); document.body.style.overflow = overflow; previous?.focus(); };
     }, []);
-    return h("dialog", { ref: dialog, class: "photo-viewer", "aria-label": "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0439", onCancel: (e) => { e.preventDefault(); close(); }, onClick: (e) => { if (e.target === e.currentTarget)
+    return h("dialog", { ref: dialog, class: focusMode ? "photo-viewer photo-focus" : "photo-viewer", "aria-label": "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0439", onCancel: (e) => { e.preventDefault(); close(); }, onClick: (e) => { if (e.target === e.currentTarget)
             close(); }, onKeyDown: (e) => {
-            if (e.target.closest("input, textarea, select, [contenteditable]"))
+            if (p.photos.length < 2 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+                e.target.closest("input, textarea, select, [contenteditable], .photo-details"))
                 return;
             if (e.key === "ArrowLeft") {
                 e.preventDefault();
@@ -787,19 +834,45 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
                 e.preventDefault();
                 move(1);
             }
+            if (e.key === "Home") {
+                e.preventDefault();
+                setIndex(0);
+            }
+            if (e.key === "End") {
+                e.preventDefault();
+                setIndex(p.photos.length - 1);
+            }
         } },
         h("div", { class: "photo-viewer-layout" },
             h("button", { type: "button", class: "photo-close sn-view-close", "aria-label": "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440", onClick: close, autoFocus: true },
                 h("svg", { width: "22", height: "22", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
                     h("path", { d: "M5 5L19 19M5 19L19 5" }))),
+            h("button", { type: "button", class: "photo-expand", "aria-label": "\u041D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", "aria-pressed": focusMode, title: focusMode ? "Показать описание и комментарии" : "На весь экран", onClick: () => setFocusMode(!focusMode) },
+                h("svg", { viewBox: "0 0 24 24", width: "22", height: "22", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
+                    h("path", { d: focusMode ? "M8 3v5H3m13-5v5h5M8 21v-5H3m13 5v-5h5" : "M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5" }))),
             h("div", { class: "photo-stage" },
-                h("div", { class: "photo-image-wrap" },
-                    h(GalleryImage, { step: move, photos: p.photos, index: index, label: `Фотография ${index + 1} из ${p.photos.length}` }),
+                h("div", { class: "photo-image-wrap", onTouchStart: e => {
+                        const finger = e.touches[0];
+                        swipe.current = e.touches.length === 1 && p.photos.length > 1 &&
+                            e.target === e.currentTarget && (window.visualViewport?.scale ?? 1) <= 1
+                            ? { x: finger.clientX, y: finger.clientY } : null;
+                    }, onTouchCancel: () => { swipe.current = null; }, onTouchEnd: e => {
+                        const start = swipe.current;
+                        swipe.current = null;
+                        if (!start || e.touches.length || !e.changedTouches.length)
+                            return;
+                        const finger = e.changedTouches[0];
+                        const dx = finger.clientX - start.x, dy = finger.clientY - start.y;
+                        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5)
+                            move(dx < 0 ? 1 : -1);
+                    } },
+                    h(GalleryImage, { step: step => { if ((window.visualViewport?.scale ?? 1) <= 1)
+                            move(step); }, photos: p.photos, index: index, label: `Фотография ${index + 1} из ${p.photos.length}` }),
                     p.photos.length > 1 && h(Fragment, null,
                         h("button", { class: "photo-prev", "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", onClick: () => move(-1) }, "\u2039"),
                         h("button", { class: "photo-next", "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u044F", onClick: () => move(1) }, "\u203A"))),
                 h("footer", { class: "photo-toolbar" },
-                    h("span", null,
+                    h("span", { role: "status", "aria-atomic": "true" },
                         index + 1,
                         " / ",
                         p.photos.length),
@@ -1173,6 +1246,8 @@ export function Comments({ post: p, onCount, onReport }) {
     const order = useDiscussionOrder(me()?.id, p.id, !!p.discussion);
     const roots = useLoad(order.load, [p.id]);
     const [replyTo, setReplyTo] = useState(null);
+    const commentInput = useRef(null);
+    const [pendingReview, setPendingReview] = useState(false);
     const [text, setText] = useState("");
     const [draft, setDraft] = useState(emptyDraft);
     const [attaching, setAttaching] = useState(false);
@@ -1220,11 +1295,14 @@ export function Comments({ post: p, onCount, onReport }) {
         setError(null);
         try {
             const created = await post(`/posts/${p.id}/comments`, { text, photo_ids: [...draft.photos, ...(draft.personal ? [draft.personal] : [])].map(x => x.id), track_ids: draft.tracks.map(x => x.id), video_ids: draft.videos.map(x => x.id), document_ids: draft.documents.map(x => x.id), sticker: draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
-            motion.sent(created.id);
             setText("");
             setDraft(emptyDraft());
             const root = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
             setReplyTo(null);
+            setPendingReview(!!created.pending_review);
+            if (created.pending_review)
+                return;
+            motion.sent(created.id);
             onCount(p.comments_count + 1);
             if (root) {
                 const c = roots.data?.items.find((x) => x.id === root);
@@ -1274,6 +1352,7 @@ export function Comments({ post: p, onCount, onReport }) {
         h(Avatar, { user: c.author, size: 28 }),
         h("div", null,
             h(UserLink, { user: c.author }),
+            c.author.id === p.author.id && !p.community && h("span", { class: "comment-author-label" }, "\u0410\u0432\u0442\u043E\u0440"),
             c.reply_to && h("span", { class: "muted" },
                 " \u043E\u0442\u0432\u0435\u0442 ",
                 c.reply_to.first_name),
@@ -1284,7 +1363,10 @@ export function Comments({ post: p, onCount, onReport }) {
             h("div", { class: "comment-meta" },
                 h(Time, { iso: c.created_at }),
                 p.discussion && !c.parent_id && h("button", { class: "link", "aria-pressed": order.pin === c.id, onClick: () => order.toggle(c.id) }, order.pin === c.id ? "Открепить" : "Закрепить у меня"),
-                h("button", { class: "link", onClick: () => { setReplyTo(c); setText(`${c.author.first_name}, `); } }, "\u041E\u0442\u0432\u0435\u0442\u0438\u0442\u044C"),
+                h("button", { class: "link", onClick: () => {
+                        setReplyTo(c);
+                        commentInput.current?.focus();
+                    } }, "\u041E\u0442\u0432\u0435\u0442\u0438\u0442\u044C"),
                 h("button", { class: "link", title: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u043D\u0430 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u044E", onClick: () => navigator.clipboard.writeText(`${location.origin}/p/${p.id}`).catch(setError) }, "\u041F\u043E\u0434\u0435\u043B\u0438\u0442\u044C\u0441\u044F"),
                 h("button", { class: "chip", "aria-label": "\u041D\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", "aria-pressed": !!c.my_reaction, onClick: () => reactComment(c, c.my_reaction || "like") }, c.my_reaction && c.my_reaction !== "like" ? h(ReactionIcon, { r: c.my_reaction, custom: [] }) : h(ActionMark, { kind: "heart", item: c.id, active: c.my_reaction === "like" })),
                 h("details", { class: "comment-reaction-menu" },
@@ -1311,19 +1393,20 @@ export function Comments({ post: p, onCount, onReport }) {
             } } }, "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0435 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0438"),
         h(CommentExtras, { value: draft, onChange: setDraft, disabled: sending || attaching }),
         attaching && h("small", { role: "status" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F\u2026"),
+        pendingReview && h("p", { role: "status" }, "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u043D\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0443."),
         h("form", { class: "comment-form", onSubmit: send, ...fileDrop(attachComment, sending || attaching) },
-            replyTo && h("p", { class: "muted" },
-                "\u041E\u0442\u0432\u0435\u0442 \u0434\u043B\u044F ",
-                replyTo.author.first_name,
+            replyTo && h("p", { class: "muted", role: "status" },
+                "\u0412 \u043E\u0442\u0432\u0435\u0442 \u043D\u0430 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F ",
+                fullName(replyTo.author),
                 " ",
-                h("button", { type: "button", class: "link", onClick: () => setReplyTo(null) }, "\u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
+                h("button", { type: "button", class: "link", onClick: () => setReplyTo(null) }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
             h("label", { class: "sr-only", for: `c-${p.id}` }, "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439"),
-            h("input", { id: `c-${p.id}`, value: text, maxLength: 2000, placeholder: "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", onInput: (e) => setText(e.target.value) }),
+            h("input", { ref: commentInput, id: `c-${p.id}`, value: text, maxLength: 2000, placeholder: "\u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439", onInput: (e) => setText(e.target.value) }),
             h("button", { class: "primary", disabled: sending || attaching || (!text.trim() && !draft.sticker && !draft.personal && !draft.photos.length && !draft.tracks.length && !draft.videos.length && !draft.documents.length) }, sending ? "Отправляем…" : "Отправить")),
         h(ErrorLine, { error: error })));
 }
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header, appendRef, profileWall }) {
+export function PostList({ path, empty, header, appendRef, profileWall, revision = 0 }) {
     useWallLocale();
     const [tuning, setTuning] = useState(null);
     const [pinned, setPinned] = useState(null);
@@ -1331,6 +1414,7 @@ export function PostList({ path, empty, header, appendRef, profileWall }) {
     async function pinPost(id) {
         if (busy)
             return;
+        const scope = generation.current;
         setBusy(true);
         setError(null);
         try {
@@ -1338,29 +1422,37 @@ export function PostList({ path, empty, header, appendRef, profileWall }) {
                 await del(path + "/pin");
             else
                 await put(path + "/pin", { post_id: id });
-            await load();
+            if (scope === generation.current)
+                await load();
         }
         catch (e) {
-            setError(e);
+            if (scope === generation.current)
+                setError(e);
         }
         finally {
-            setBusy(false);
+            if (scope === generation.current && !request.current)
+                setBusy(false);
         }
     }
     const [items, setItems] = useState(null);
     const [cursor, setCursor] = useState(null);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
-    const [key, setKey] = useState(path);
+    const request = useRef(null);
+    const added = useRef([]);
     const [hidden, setHidden] = useState(null);
+    const generation = useRef(0);
     const feedbackBusy = useRef(false);
     const recommendations = path.startsWith("/feed?") && new URLSearchParams(path.split("?")[1]).get("mode") === "recommendations";
     async function hide(p) {
         if (feedbackBusy.current)
             return;
+        const scope = generation.current;
         feedbackBusy.current = true;
         try {
             await put(`/posts/${p.id}/recommendation-hide`);
+            if (scope !== generation.current)
+                return;
             setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
             setHidden(p);
         }
@@ -1371,47 +1463,70 @@ export function PostList({ path, empty, header, appendRef, profileWall }) {
     async function undoHide() {
         if (!hidden || feedbackBusy.current)
             return;
+        const scope = generation.current;
         feedbackBusy.current = true;
         try {
             await del(`/posts/${hidden.id}/recommendation-hide`);
+            if (scope !== generation.current)
+                return;
             setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]);
             setHidden(null);
             setError(null);
         }
         catch (e) {
-            setError(e);
+            if (scope === generation.current)
+                setError(e);
         }
         finally {
             feedbackBusy.current = false;
         }
     }
     async function load(before) {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
         setBusy(true);
+        setError(null);
         try {
             const sep = path.includes("?") ? "&" : "?";
-            const r = await get(path + (before ? `${sep}before=${before}` : ""));
+            const r = await get(path + (before ? `${sep}before=${before}` : ""), controller.signal);
+            if (controller.signal.aborted)
+                return;
             if (!before) {
                 setPinned(r.pinned_post ?? null);
                 setCanPin(!!r.can_pin);
             }
-            setItems((xs) => (before && xs ? [...xs, ...r.items] : r.items));
+            const fresh = added.current;
+            added.current = [];
+            setItems(xs => {
+                const prefix = before && xs ? xs : fresh;
+                const seen = new Set(prefix.map(p => p.id));
+                return [...prefix, ...r.items.filter(p => !seen.has(p.id))];
+            });
             setCursor(r.next_cursor);
         }
         catch (e) {
-            setError(e);
+            if (!controller.signal.aborted)
+                setError(e);
         }
         finally {
-            setBusy(false);
+            if (!controller.signal.aborted) {
+                request.current = null;
+                setBusy(false);
+            }
         }
     }
-    if (key !== path) {
-        setKey(path);
+    useLayoutEffect(() => {
         setItems(null);
+        setCursor(null);
         setPinned(null);
         setCanPin(false);
-    }
-    if (items === null && !busy && !error)
-        load();
+        setHidden(null);
+        setTuning(null);
+        added.current = [];
+        void load();
+        return () => { generation.current++; request.current?.abort(); };
+    }, [path, revision]);
     const ordered = items && pinned ? [pinned, ...items.filter(x => x.id !== pinned.id)] : items;
     const pinControl = (p) => h("button", { disabled: busy, class: profileWall ? "chip" : "link", onClick: () => void pinPost(p.id) }, wallText(pinned?.id === p.id ? "wall.remove" : "wall.pin"));
     const renderPost = (p) => h(PostView, { key: p.id, initial: p, profileTools: profileWall ? (canPin ? pinControl(p) : null) : undefined, onTune: recommendations ? setTuning : undefined, onHide: recommendations ? hide : undefined, onDelete: () => {
@@ -1419,7 +1534,11 @@ export function PostList({ path, empty, header, appendRef, profileWall }) {
                 setPinned(null);
             setItems(xs => xs?.filter(x => x.id !== p.id) ?? []);
         } });
-    const add = (p) => setItems((xs) => [p, ...(xs ?? [])]);
+    const add = (p) => {
+        if (request.current)
+            added.current.unshift(p);
+        setItems(xs => [p, ...(xs ?? []).filter(x => x.id !== p.id)]);
+    };
     useLayoutEffect(() => {
         if (!appendRef)
             return;
@@ -1433,12 +1552,12 @@ export function PostList({ path, empty, header, appendRef, profileWall }) {
                 window.dispatchEvent(new Event("feed-preferences-updated"));
                 void load();
             } }),
-        recommendations && items && key === path && !error && h(TopicMix, { items: items }),
+        recommendations && items && !error && h(TopicMix, { items: items }),
         hidden && h("div", { class: "feed-top-card", role: "status" },
             "\u0417\u0430\u043F\u0438\u0441\u044C \u0441\u043A\u0440\u044B\u0442\u0430 \u0438\u0437 \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0439. ",
             h("button", { class: "link", onClick: undoHide }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C")),
         h(ErrorLine, { error: error }),
-        ordered === null ? h(Loading, null) : ordered.length === 0 ? h(Empty, null, empty) :
+        ordered === null ? (error ? h("button", { class: "ghost", onClick: () => void load() }, "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0443") : h(Loading, null)) : ordered.length === 0 ? h(Empty, null, empty) :
             ordered.map(p => canPin || pinned?.id === p.id ? h("section", { key: p.id },
                 pinned?.id === p.id && h("strong", null,
                     "\uD83D\uDCCC ",

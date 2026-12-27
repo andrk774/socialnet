@@ -236,12 +236,18 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }: 
   const setOpt = (i: number, v: string) => setPoll(poll && { ...poll, options: poll.options.map((o, j) => (j === i ? v : o)) });
   const empty = !text.trim() && photos.length === 0 && docs.length === 0 && videos.length === 0 && routes.length === 0 && !poll;
   const liveId = livePostId(text, location.origin);
+  const idle = compact && empty && !advanced && !busy && !uploadingDocs && !previews.length &&
+    !place && !placePicker && !videoPicker && !livePicker && !showCloudBox && !when && !error && !note &&
+    !draft.needsLoad && audience === "everyone";
   return (
-    <form {...fileDrop(addFiles, busy || uploadingDocs)} class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}`} onSubmit={submit}>
+    <form {...fileDrop(addFiles, busy || uploadingDocs)} class={`composer${compact ? " composer-compact" : ""}${advanced ? " composer-expanded" : ""}${idle ? " composer-idle" : ""}`} onSubmit={submit}>
       <div class="composer-input-row">{compact && me() && <Avatar user={me()!} size={40} />}
       <label class="sr-only" for="composer-text">Текст записи</label>
       <textarea id="composer-text" disabled={busy} placeholder={compact && me()?.first_name ? `Что нового, ${me()!.first_name}?` : "Что у вас нового?"} value={text} maxLength={10000}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} rows={text.split("\n").length > 2 ? 5 : compact && !text ? 1 : 2} />
+      {compact && <button type="button" class="composer-more icon-btn" aria-expanded={advanced}
+        title={advanced ? "Свернуть инструменты" : "Вложения и настройки записи"}
+        aria-label="Ещё инструменты записи" onClick={() => setAdvanced(!advanced)}><Icon name="plus" /></button>}
       </div>
       <AIText key={editorVersion} text={text} apply={setText} publication disabled={busy}/>
       {videos.length > 0 && <ul class="doc-list">{videos.map(v=><li key={v.id} class="doc"><Icon name="video"/><span class="doc-name">{v.title}</span><button type="button" class="icon-btn" aria-label={`Убрать видео ${v.title}`} onClick={()=>setVideos(videos.filter(x=>x.id!==v.id))}>×</button></li>)}</ul>}
@@ -356,7 +362,6 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }: 
           <button title="Фото" aria-label="Фото" type="button" class="ghost composer-attachment" onClick={() => file.current?.click()} disabled={busy || photos.length + previews.length >= 10}><Icon name="photo"/>{compact && <span>Фото</span>}</button>
           {(compact||useStudio) && <button type="button" class="ghost composer-attachment" disabled={videos.length>=5} onClick={()=>setVideoPicker(true)}><Icon name="video"/><span>Видео</span></button>}
           <button title={wallText("upload.hint")} aria-label="Документ" type="button" class="ghost composer-attachment" onClick={() => docFile.current?.click()} disabled={busy || uploadingDocs || (docs.length >= 10 && photos.length + previews.length >= 10)}><Icon name="file"/>{compact && <span>Файл</span>}</button>
-          {compact && <button type="button" class="ghost composer-more" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Ещё <span aria-hidden="true">⌄</span></button>}
           <span class="track-pick composer-advanced" hidden={!advanced}>
             <button title="Трек GPX" aria-label="Трек GPX" type="button" class="ghost" onClick={() => gpxFile.current?.click()} disabled={routes.length >= 3}><Icon name="map"/></button>
             <span class="composer-select" title="Приватность трека"><Icon name="shield"/><select aria-label="Скрыть начало и конец трека" title="Скрыть начало и конец трека, чтобы по нему нельзя было найти ваш дом"
@@ -368,8 +373,8 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }: 
           {advanced&&cloudBox&&<button type="button" class="ghost composer-attachment" style="width:auto" aria-haspopup="dialog" disabled={busy} onClick={()=>setShowCloudBox(true)}>CloudBox</button>}
           {advanced && <button title="Опрос" aria-label="Опрос" type="button" class="ghost" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : { question: "", options: ["", ""], multiple: false, anonymous: false })}><Icon name="poll"/></button>}
           {advanced && <button title="Отложить" aria-label="Отложить" type="button" class="ghost" aria-pressed={when !== null} onClick={() => setWhen(when === null ? localInput(new Date(Date.now() + 3600_000)) : null)}><Icon name="calendar"/></button>}
-          {!communityId && advanced && (
-            <span class="composer-select" title={audienceLabel[audience]}><Icon name={"people"}/><select aria-label="Кто увидит запись" value={audience} onChange={(e) => setAudience((e.target as HTMLSelectElement).value as Audience)}>
+          {!communityId && (
+            <span class="composer-select composer-audience" title={audienceLabel[audience]}><Icon name="people"/>{compact && <span aria-hidden="true">{audienceLabel[audience]}</span>}<select aria-label="Кто увидит запись" value={audience} onChange={(e) => setAudience((e.target as HTMLSelectElement).value as Audience)}>
               {(Object.keys(audienceLabel) as Audience[]).map((a) => <option key={a} value={a}>{audienceLabel[a]}</option>)}
             </select></span>
           )}
@@ -537,11 +542,11 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
         <div class="post-tools">
           <button class="icon-btn" aria-label={wallText("chat.react")} aria-expanded={picking==="head"} onClick={()=>{setExtras(false);setPicking(picking==="head" ? null : "head");}}><Icon name="smile"/></button>
           <button class="icon-btn post-bookmark" aria-label={wallText(p.bookmarked?"post.unsave":"post.save")} aria-pressed={p.bookmarked} onClick={bookmark}><ActionMark kind="bookmark" item={p.id} active={!!p.bookmarked}/></button>
-          <button class="icon-btn" aria-label={wallText("post.actions")} aria-expanded={extras} onClick={()=>{setPicking(null);setExtras(!extras);}}>•••</button>
+          <button class="icon-btn post-options-toggle" aria-label={wallText("post.actions")} aria-expanded={extras} onClick={()=>{setPicking(null);setExtras(!extras);}}><Icon name="more"/></button>
         </div>
       </header>
       {picking==="head" && <div class="post-palette">{picker}</div>}
-      {extras && <div class="post-extras">
+      {extras && <div class="post-extras post-options">
         {profileTools}
         {profileTools!==undefined && mine && !p.location && <button type="button" class="chip" onClick={()=>{setExtras(false);setPlacePicker(true)}}>Указать место</button>}
         {mine && !p.community && (
@@ -550,6 +555,7 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
           </select>
         )}
         {mine ? <button class="chip" onClick={remove}>{wallText("post.remove")}</button> : <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
+        <PostCollection p={p}/>
         <span class="muted">{wallText("post.views")} · {p.views??0}</span>
       </div>}
       {(p.location || (mine && profileTools===undefined)) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
@@ -559,8 +565,18 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
       {p.text && <p class="post-text"><RichText text={p.text} /></p>}
       {liveId!==null && <LivePostCard key={liveId} id={liveId} poster={p.photos[0]?.url}/>}
       {p.photos.length > 0 && (
-        <div class={`post-photos n${Math.min(p.photos.length, 4)}`}>
-          {p.photos.map((ph, index) => <a key={ph.id} href={ph.url} aria-label={`Открыть фотографию ${index + 1}`} onClick={(e) => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); setPhotoIndex(index); }}><img src={ph.url} alt="" loading="lazy" decoding="async" /></a>)}
+        <div class={`post-photos n${Math.min(p.photos.length, 5)}`}>
+          {p.photos.slice(0, 5).map((ph, index) => (
+            <a key={ph.id} href={ph.url} aria-haspopup="dialog" aria-label={`Открыть фотографию ${index + 1} из ${p.photos.length}`}
+              onClick={(e) => {
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                setPhotoIndex(index);
+              }}>
+              <img src={p.photos.length > 1 && ph.thumb_url || ph.url} alt="" loading="lazy" decoding="async" />
+              {index === 4 && p.photos.length > 5 && <span class="photo-overflow" aria-hidden="true">+{p.photos.length - 5}</span>}
+            </a>
+          ))}
         </div>
       )}
       {p.tracks.map((t) => (
@@ -594,6 +610,29 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
       {photoIndex !== null && <PhotoViewer p={p} initialIndex={photoIndex} close={() => setPhotoIndex(null)} react={() => react(p.my_reaction ? null : "like")} bookmark={bookmark} onCount={(n) => setP((current) => ({ ...current, comments_count: n }))} error={error} />}
     </article>
   );
+}
+
+function PostCollection({p}:{p:Post}) {
+  const list=useLoad(()=>get<{items:{id:number;title:string;visibility:string}[]}>("/collections"),[]);
+  const [notice,setNotice]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState<unknown>(null);
+  async function save(id:number) {
+    if (!id || busy) return;
+    setBusy(true); setError(null); setNotice("");
+    try {
+      await post(`/collections/${id}/items`,{kind:"post",target:String(p.id)});
+      setNotice("Запись в коллекции «"+list.data?.items.find(c=>c.id===id)?.title+"».");
+    } catch(e) { setError(e); } finally { setBusy(false); }
+  }
+  return <>
+      {list.data?.items.length ? <select disabled={busy} aria-label="В коллекцию" onChange={e=>{void save(Number(e.currentTarget.value));e.currentTarget.value=""}}>
+        <option value="">В коллекцию…</option>
+        {list.data.items.map(c=><option key={c.id} value={c.id}>{c.title} · {c.visibility==="private"?"личная":"публичная"}</option>)}
+      </select> : <a href="/collections">Мои коллекции</a>}
+    {!!notice && <p role="status">{notice}</p>}
+    <ErrorLine error={error??list.error}/>
+  </>;
 }
 
 export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }: { postId: number; count: number; custom?: Emoji[]; panel?: boolean; comment?: boolean }) {
@@ -675,6 +714,8 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initialIndex);
+  const [focusMode, setFocusMode] = useState(false);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const move = (step: number) => setIndex((i) => (i + step + p.photos.length) % p.photos.length);
   useEffect(() => {
     const el = dialog.current!;
@@ -684,21 +725,45 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
     el.showModal();
     return () => { el.close(); document.body.style.overflow = overflow; previous?.focus(); };
   }, []);
-  return <dialog ref={dialog} class="photo-viewer" aria-label="Просмотр фотографий" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => {
-    if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+  return <dialog ref={dialog} class={focusMode ? "photo-viewer photo-focus" : "photo-viewer"} aria-label="Просмотр фотографий" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => {
+    if (p.photos.length < 2 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+        (e.target as HTMLElement).closest("input, textarea, select, [contenteditable], .photo-details")) return;
     if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
     if (e.key === "ArrowRight") { e.preventDefault(); move(1); }
+    if (e.key === "Home") { e.preventDefault(); setIndex(0); }
+    if (e.key === "End") { e.preventDefault(); setIndex(p.photos.length - 1); }
   }}>
     <div class="photo-viewer-layout">
       <button type="button" class="photo-close sn-view-close" aria-label="Закрыть просмотр" onClick={close} autoFocus>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5L19 19M5 19L19 5"/></svg>
       </button>
+      <button type="button" class="photo-expand" aria-label="На весь экран" aria-pressed={focusMode}
+        title={focusMode ? "Показать описание и комментарии" : "На весь экран"} onClick={() => setFocusMode(!focusMode)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d={focusMode ? "M8 3v5H3m13-5v5h5M8 21v-5H3m13 5v-5h5" : "M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5"} />
+        </svg>
+      </button>
       <div class="photo-stage">
-        <div class="photo-image-wrap">
-          <GalleryImage step={move} photos={p.photos} index={index} label={`Фотография ${index + 1} из ${p.photos.length}`}/>
+        <div class="photo-image-wrap"
+          onTouchStart={e => {
+            const finger = e.touches[0];
+            swipe.current = e.touches.length === 1 && p.photos.length > 1 &&
+              e.target === e.currentTarget && (window.visualViewport?.scale ?? 1) <= 1
+              ? { x: finger.clientX, y: finger.clientY } : null;
+          }}
+          onTouchCancel={() => { swipe.current = null; }}
+          onTouchEnd={e => {
+            const start = swipe.current;
+            swipe.current = null;
+            if (!start || e.touches.length || !e.changedTouches.length) return;
+            const finger = e.changedTouches[0];
+            const dx = finger.clientX - start.x, dy = finger.clientY - start.y;
+            if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
+          }}>
+          <GalleryImage step={step=>{if ((window.visualViewport?.scale ?? 1) <= 1) move(step)}} photos={p.photos} index={index} label={`Фотография ${index + 1} из ${p.photos.length}`}/>
           {p.photos.length > 1 && <><button class="photo-prev" aria-label="Предыдущая фотография" onClick={() => move(-1)}>‹</button><button class="photo-next" aria-label="Следующая фотография" onClick={() => move(1)}>›</button></>}
         </div>
-        <footer class="photo-toolbar"><span>{index + 1} / {p.photos.length}</span><a href={p.photos[index].url} target="_blank" rel="noopener" data-external>Открыть оригинал</a><a href={`/p/${p.id}`}>К публикации</a></footer>
+        <footer class="photo-toolbar"><span role="status" aria-atomic="true">{index + 1} / {p.photos.length}</span><a href={p.photos[index].url} target="_blank" rel="noopener" data-external>Открыть оригинал</a><a href={`/p/${p.id}`}>К публикации</a></footer>
       </div>
       <aside class="photo-details">
         <header class="photo-author"><Avatar user={p.author} /><div>{p.community ? <a href={`/c/${p.community.slug}`}>{p.community.name}</a> : <UserLink user={p.author} />}<div class="muted"><Time iso={p.created_at} /></div></div></header>
@@ -826,6 +891,8 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
   const order=useDiscussionOrder(me()?.id,p.id,!!p.discussion);
   const roots=useLoad(order.load,[p.id]);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const commentInput = useRef<HTMLInputElement>(null);
+  const [pendingReview,setPendingReview]=useState(false);
   const [text, setText] = useState("");
   const [draft,setDraft]=useState(emptyDraft);
   const [attaching,setAttaching]=useState(false);
@@ -862,12 +929,14 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
     setSending(true);
     setError(null);
     try {
-      const created=await post<{id:number}>(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
-      motion.sent(created.id);
+      const created=await post<{id:number;pending_review?:boolean}>(`/posts/${p.id}/comments`, { text, photo_ids:[...draft.photos,...(draft.personal?[draft.personal]:[])].map(x=>x.id),track_ids:draft.tracks.map(x=>x.id),video_ids:draft.videos.map(x=>x.id),document_ids:draft.documents.map(x=>x.id),sticker:draft.sticker, ...(replyTo ? { reply_to_id: replyTo.id } : {}) });
       setText("");
       setDraft(emptyDraft());
       const root = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
       setReplyTo(null);
+      setPendingReview(!!created.pending_review);
+      if (created.pending_review) return;
+      motion.sent(created.id);
       onCount(p.comments_count + 1);
       if (root) { const c = roots.data?.items.find((x) => x.id === root); if (c) await loadReplies(c); }
       roots.reload();
@@ -887,14 +956,18 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
     <li key={c.id} class="comment" ref={el=>motion.row(c.id,el)} id={`comment-${c.id}`}>
       <Avatar user={c.author} size={28} />
       <div>
-        <UserLink user={c.author} />{c.reply_to && <span class="muted"> ответ {c.reply_to.first_name}</span>}
+        <UserLink user={c.author} />{c.author.id === p.author.id && !p.community && <span class="comment-author-label">Автор</span>}
+        {c.reply_to && <span class="muted"> ответ {c.reply_to.first_name}</span>}
         {order.pin===c.id&&<small class="video-pin-note">Закреплено у меня</small>}
         <p><VideoText text={c.text} video={p.discussion}/></p>
         <CommentMedia c={c}/>
         <div class="comment-meta">
           <Time iso={c.created_at} />
           {p.discussion&&!c.parent_id&&<button class="link" aria-pressed={order.pin===c.id} onClick={()=>order.toggle(c.id)}>{order.pin===c.id?"Открепить":"Закрепить у меня"}</button>}
-          <button class="link" onClick={() => { setReplyTo(c); setText(`${c.author.first_name}, `); }}>Ответить</button>
+          <button class="link" onClick={() => {
+            setReplyTo(c);
+            commentInput.current?.focus();
+          }}>Ответить</button>
           <button class="link" title="Скопировать ссылку на публикацию" onClick={()=>navigator.clipboard.writeText(`${location.origin}/p/${p.id}`).catch(setError)}>Поделиться</button>
           <button class="chip" aria-label="Нравится комментарий" aria-pressed={!!c.my_reaction} onClick={()=>reactComment(c,c.my_reaction||"like")}>{c.my_reaction && c.my_reaction!=="like"?<ReactionIcon r={c.my_reaction} custom={[]}/>:<ActionMark kind="heart" item={c.id} active={c.my_reaction==="like"}/>}</button>
           <details class="comment-reaction-menu"><summary aria-label="Выбрать реакцию на комментарий">…</summary><div>{reactions.map(([id,emoji,label])=><button title={label} aria-label={label} onClick={e=>{void reactComment(c,id);e.currentTarget.closest("details")?.removeAttribute("open");}}>{emoji}</button>)}</div></details>
@@ -918,10 +991,11 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
       {roots.data?.next_cursor&&<button class="link" onClick={async()=>{try{const old=roots.data!;const page=await get<Page<Comment>>(`/posts/${p.id}/comments?limit=50&after=${old.next_cursor}`);roots.set({...page,items:[...old.items,...page.items.filter(c=>!old.items.some(x=>x.id===c.id))]});}catch(e){setError(e)}}}>Показать следующие комментарии</button>}
       <CommentExtras value={draft} onChange={setDraft} disabled={sending||attaching}/>
       {attaching&&<small role="status">Загружаем вложения…</small>}
+      {pendingReview && <p role="status">Комментарий отправлен на проверку модератору.</p>}
       <form class="comment-form" onSubmit={send} {...fileDrop(attachComment, sending||attaching)}>
-        {replyTo && <p class="muted">Ответ для {replyTo.author.first_name} <button type="button" class="link" onClick={() => setReplyTo(null)}>отменить</button></p>}
+        {replyTo && <p class="muted" role="status">В ответ на комментарий пользователя {fullName(replyTo.author)} <button type="button" class="link" onClick={() => setReplyTo(null)}>Отменить</button></p>}
         <label class="sr-only" for={`c-${p.id}`}>Комментарий</label>
-        <input id={`c-${p.id}`} value={text} maxLength={2000} placeholder="Написать комментарий" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+        <input ref={commentInput} id={`c-${p.id}`} value={text} maxLength={2000} placeholder="Написать комментарий" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
         <button class="primary" disabled={sending||attaching||(!text.trim()&&!draft.sticker&&!draft.personal&&!draft.photos.length&&!draft.tracks.length&&!draft.videos.length&&!draft.documents.length)}>{sending?"Отправляем…":"Отправить"}</button>
       </form>
       <ErrorLine error={error} />
@@ -930,53 +1004,81 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
 }
 
 // Лента с подгрузкой по курсору.
-export function PostList({ path, empty, header, appendRef, profileWall }: { profileWall?:boolean; appendRef?:{current:((p:Post)=>void)|undefined}; path: string; empty: string; header?: (add: (p: Post) => void, isEmpty:boolean) => h.JSX.Element | null }) {
+export function PostList({ path, empty, header, appendRef, profileWall, revision = 0 }: { revision?: number; profileWall?:boolean; appendRef?:{current:((p:Post)=>void)|undefined}; path: string; empty: string; header?: (add: (p: Post) => void, isEmpty:boolean) => h.JSX.Element | null }) {
   useWallLocale();
   const [tuning,setTuning]=useState<Post|null>(null);
   const [pinned,setPinned]=useState<Post|null>(null);
   const [canPin,setCanPin]=useState(false);
   async function pinPost(id:number) {
     if(busy)return;
+    const scope = generation.current;
     setBusy(true);setError(null);
     try {
       if(pinned?.id===id)await del(path+"/pin");
       else await put(path+"/pin",{post_id:id});
-      await load();
-    }catch(e){setError(e);}finally{setBusy(false);}
+      if (scope === generation.current) await load();
+    } catch(e) {
+      if (scope === generation.current) setError(e);
+    } finally {
+      if (scope === generation.current && !request.current) setBusy(false);
+    }
   }
   const [items, setItems] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [key, setKey] = useState(path);
+  const request = useRef<AbortController | null>(null);
+  const added = useRef<Post[]>([]);
   const [hidden, setHidden] = useState<Post | null>(null);
+  const generation = useRef(0);
   const feedbackBusy = useRef(false);
   const recommendations = path.startsWith("/feed?") && new URLSearchParams(path.split("?")[1]).get("mode") === "recommendations";
   async function hide(p: Post) {
     if (feedbackBusy.current) return;
+    const scope = generation.current;
     feedbackBusy.current = true;
-    try { await put(`/posts/${p.id}/recommendation-hide`); setItems(xs => xs?.filter(x => x.id !== p.id) ?? []); setHidden(p); }
+    try { await put(`/posts/${p.id}/recommendation-hide`); if (scope !== generation.current) return; setItems(xs => xs?.filter(x => x.id !== p.id) ?? []); setHidden(p); }
     finally { feedbackBusy.current = false; }
   }
   async function undoHide() {
     if (!hidden || feedbackBusy.current) return;
+    const scope = generation.current;
     feedbackBusy.current = true;
-    try { await del(`/posts/${hidden.id}/recommendation-hide`); setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]); setHidden(null); setError(null); }
-    catch(e) { setError(e); } finally { feedbackBusy.current = false; }
+    try { await del(`/posts/${hidden.id}/recommendation-hide`); if (scope !== generation.current) return; setItems(xs => [hidden, ...(xs ?? []).filter(x => x.id !== hidden.id)]); setHidden(null); setError(null); }
+    catch(e) { if (scope === generation.current) setError(e); } finally { feedbackBusy.current = false; }
   }
 
   async function load(before?: number | null) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
+    setError(null);
     try {
       const sep = path.includes("?") ? "&" : "?";
-      const r = await get<Page<Post> & {pinned_post?:Post;can_pin?:boolean}>(path + (before ? `${sep}before=${before}` : ""));
-      if(!before){setPinned(r.pinned_post??null);setCanPin(!!r.can_pin);}
-      setItems((xs) => (before && xs ? [...xs, ...r.items] : r.items));
+      const r = await get<Page<Post> & {pinned_post?:Post;can_pin?:boolean}>(path + (before ? `${sep}before=${before}` : ""), controller.signal);
+      if (controller.signal.aborted) return;
+      if (!before) { setPinned(r.pinned_post??null); setCanPin(!!r.can_pin); }
+      const fresh = added.current;
+      added.current = [];
+      setItems(xs => {
+        const prefix = before && xs ? xs : fresh;
+        const seen = new Set(prefix.map(p=>p.id));
+        return [...prefix, ...r.items.filter(p=>!seen.has(p.id))];
+      });
       setCursor(r.next_cursor);
-    } catch (e) { setError(e); } finally { setBusy(false); }
+    } catch (e) { if (!controller.signal.aborted) setError(e); }
+    finally {
+      if (!controller.signal.aborted) { request.current = null; setBusy(false); }
+    }
   }
-  if (key !== path) { setKey(path); setItems(null); setPinned(null); setCanPin(false); }
-  if (items === null && !busy && !error) load();
+
+  useLayoutEffect(() => {
+    setItems(null); setCursor(null); setPinned(null); setCanPin(false);
+    setHidden(null); setTuning(null); added.current = [];
+    void load();
+    return () => { generation.current++; request.current?.abort(); };
+  }, [path, revision]);
 
   const ordered=items&&pinned?[pinned,...items.filter(x=>x.id!==pinned.id)]:items;
   const pinControl=(p:Post)=><button disabled={busy} class={profileWall?"chip":"link"} onClick={()=>void pinPost(p.id)}>{wallText(pinned?.id===p.id?"wall.remove":"wall.pin")}</button>;
@@ -984,7 +1086,10 @@ export function PostList({ path, empty, header, appendRef, profileWall }: { prof
     if(pinned?.id===p.id)setPinned(null);
     setItems(xs=>xs?.filter(x=>x.id!==p.id)??[]);
   }}/>;
-  const add = (p: Post) => setItems((xs) => [p, ...(xs ?? [])]);
+  const add = (p: Post) => {
+    if (request.current) added.current.unshift(p);
+    setItems(xs => [p, ...(xs ?? []).filter(x=>x.id!==p.id)]);
+  };
   useLayoutEffect(()=>{
     if(!appendRef)return;
     appendRef.current=add;
@@ -996,10 +1101,10 @@ export function PostList({ path, empty, header, appendRef, profileWall }: { prof
       {tuning&&<PreferenceDialog source={tuning} close={()=>setTuning(null)} saved={()=>{
         setTuning(null);window.dispatchEvent(new Event("feed-preferences-updated"));void load();
       }}/>}
-      {recommendations&&items&&key===path&&!error&&<TopicMix items={items}/>}
+      {recommendations&&items&&!error&&<TopicMix items={items}/>}
       {hidden && <div class="feed-top-card" role="status">Запись скрыта из рекомендаций. <button class="link" onClick={undoHide}>Отменить</button></div>}
       <ErrorLine error={error} />
-      {ordered===null?<Loading/>:ordered.length===0?<Empty>{empty}</Empty>:
+      {ordered===null?(error?<button class="ghost" onClick={()=>void load()}>Повторить загрузку</button>:<Loading/>):ordered.length===0?<Empty>{empty}</Empty>:
         ordered.map(p=>canPin||pinned?.id===p.id?<section key={p.id}>
           {pinned?.id===p.id&&<strong>📌 {wallText("wall.pinned")}</strong>}
           {canPin&&!profileWall&&pinControl(p)}
