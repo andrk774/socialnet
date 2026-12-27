@@ -32,16 +32,17 @@ export const presets:Record<string,number[]>={
 };
 
 // A local cover never leaves this browser or replaces the uploader's artwork.
-export function MotionCover({user,track,playing,poster,children}:{children:ComponentChildren;user:number;track:string;playing:boolean;poster?:string}){
+export function MotionCover({user,track,playing,poster,children,frame=art=>art}:{children:ComponentChildren;frame?:(art:ComponentChildren)=>ComponentChildren;user:number;track:string;playing:boolean;poster?:string}){
  const key="/offline/motion/"+encodeURIComponent(track),name="sn-motion-"+user;
- const [url,setURL]=useState(""),[message,setMessage]=useState(""),[version,reload]=useState(0);
+ const [clip,setClip]=useState({key,src:""}),[message,setMessage]=useState(""),[version,reload]=useState(0);
+ const url=clip.key===key?clip.src:"";
  const [motion,setMotion]=useState(()=>!matchMedia("(prefers-reduced-motion: reduce)").matches);
  const video=useRef<HTMLVideoElement>(null);
  useEffect(()=>{
   let active=true,src="";
-  setURL("");
+  setClip({key,src:""});setMessage("");
   if(typeof caches!=="undefined")void caches.open(name).then(c=>c.match(key)).then(r=>r?.blob()).then(blob=>{
-   if(blob&&active){src=URL.createObjectURL(blob);setURL(src)}
+   if(blob&&active){src=URL.createObjectURL(blob);setClip({key,src})}
   }).catch(()=>{});
   return()=>{active=false;if(src)URL.revokeObjectURL(src)};
  },[version,key,name]);
@@ -63,9 +64,9 @@ export function MotionCover({user,track,playing,poster,children}:{children:Compo
   }catch{setMessage("Не удалось сохранить обложку в этом браузере.")}
  }
  return <div style="display:contents">
-  {url?<div class="deck-large-cover">
+  {frame(url?<div class="deck-large-cover">
    <video ref={video} src={url} poster={poster} loop muted playsInline aria-label="Видеообложка" style="width:100%;height:100%;object-fit:cover" onError={()=>setMessage("Не удалось воспроизвести видеообложку.")}/>
-  </div>:children}
+  </div>:children)}
   <details>
    <summary>Видеообложка на этом устройстве</summary>
    <label>MP4 или WebM до 15 МБ · только для этого аккаунта в браузере

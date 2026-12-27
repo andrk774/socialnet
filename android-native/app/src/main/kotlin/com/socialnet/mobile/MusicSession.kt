@@ -157,7 +157,17 @@ class MusicSession private constructor(private val context:Context){
  fun changeSpectrumMode(value:Boolean){spectrumMode=value;prefs.edit().putBoolean("spectrum-mode",value).apply()}
  fun changeWaveAmplitude(value:Float){waveAmplitude=if(value.isFinite())value.coerceIn(0f,2f)else 1f;prefs.edit().putFloat("wave-amplitude",waveAmplitude).apply()}
  fun changeBassSensitivity(value:Float){bassSensitivity=if(value.isFinite())value.coerceIn(.5f,3f)else 1f;prefs.edit().putFloat("bass-sensitivity",bassSensitivity).apply()}
- private fun syncAnalysis(){if(analysisEnabled&&analysisVisible&&playing&&!loading)analysis.start(player?.audioSessionId?:0)else analysis.stop(if(analysisEnabled&&!playing)"Анализ приостановлен"else "")}
+ private fun syncAnalysis(){
+  if(analysisEnabled&&analysisVisible&&playing&&!loading){
+   analysis.start(player?.audioSessionId?:0)
+   return
+  }
+  // stop() clears the analyzer. Preserve the displayed frame only for a pause.
+  // Seeking and changing tracks call stop() directly, clearing the old frame first.
+  val frozen=pausedSpectrum(analysisEnabled,playing,spectrum)
+  analysis.stop(if(analysisEnabled&&!playing)"Анализ приостановлен"else "")
+  if(frozen!=null)spectrum=frozen
+ }
  var cacheEnabled by mutableStateOf(prefs.getBoolean("cache-enabled",true));private set
  var cacheLimitMb by mutableStateOf(prefs.getInt("cache-limit",512));private set
  var cacheBytes by mutableStateOf(0L);private set

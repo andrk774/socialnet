@@ -18,13 +18,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun PlayerTimeline(s: MusicSession, waveColor: Color, compact: Boolean = false) {
+internal fun PlayerTimeline(s: MusicSession, waveColor: Color, compact: Boolean = false, styleMenu: Boolean = false) {
     val duration = s.duration.coerceAtLeast(0)
     val canSeek = duration > 0 && !s.loading
     var preview by remember(canSeek, duration) { mutableStateOf<Float?>(null) }
@@ -45,10 +47,34 @@ internal fun PlayerTimeline(s: MusicSession, waveColor: Color, compact: Boolean 
         visualStyle = s.animationStyle, frequencyScale = s.waveFrequency, hapticSeek = s.hapticSeek,
         showMarker = s.showWaveMarker, compact = compact
     )
-    if (!compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    if (!compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
         Text(time(position), color = Color.White, style = MaterialTheme.typography.labelMedium)
+        if (styleMenu) TimelineStyleMenu(s)
         Text("−" + time(duration - position), color = Color.White.copy(alpha = .72f),
             style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable private fun TimelineStyleMenu(s: MusicSession) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true },
+            modifier = Modifier.semantics { contentDescription = "Стиль, " + playerStyleNames.getValue(s.animationStyle) },
+            colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+            Icon(Icons.Default.GraphicEq, null)
+            Text("Стиль", Modifier.padding(start = 6.dp))
+            Icon(Icons.Default.ArrowDropDown, null)
+        }
+        SocialDropdownMenu(expanded, { expanded = false }) {
+            playerStyleNames.forEach { (style, title) ->
+                SocialDropdownMenuItem(
+                    text = { Text(title) },
+                    onClick = { s.changeAnimationStyle(style); expanded = false },
+                    leadingIcon = { RadioButton(selected = style == s.animationStyle, onClick = null) }
+                )
+            }
+        }
     }
 }
 

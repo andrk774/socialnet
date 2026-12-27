@@ -43,19 +43,21 @@ export const presets = {
     "Ровный": [0, 0, 0], "Больше баса": [4, 0, -1], "Вокал": [-2, 3, -1], "Рок": [3, -1, 3], "Лаунж": [2, 0, -2], "Электроника": [4, -1, 3], "Джаз": [2, 1, 2]
 };
 // A local cover never leaves this browser or replaces the uploader's artwork.
-export function MotionCover({ user, track, playing, poster, children }) {
+export function MotionCover({ user, track, playing, poster, children, frame = art => art }) {
     const key = "/offline/motion/" + encodeURIComponent(track), name = "sn-motion-" + user;
-    const [url, setURL] = useState(""), [message, setMessage] = useState(""), [version, reload] = useState(0);
+    const [clip, setClip] = useState({ key, src: "" }), [message, setMessage] = useState(""), [version, reload] = useState(0);
+    const url = clip.key === key ? clip.src : "";
     const [motion, setMotion] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
     const video = useRef(null);
     useEffect(() => {
         let active = true, src = "";
-        setURL("");
+        setClip({ key, src: "" });
+        setMessage("");
         if (typeof caches !== "undefined")
             void caches.open(name).then(c => c.match(key)).then(r => r?.blob()).then(blob => {
                 if (blob && active) {
                     src = URL.createObjectURL(blob);
-                    setURL(src);
+                    setClip({ key, src });
                 }
             }).catch(() => { });
         return () => { active = false; if (src)
@@ -91,8 +93,8 @@ export function MotionCover({ user, track, playing, poster, children }) {
         }
     }
     return h("div", { style: "display:contents" },
-        url ? h("div", { class: "deck-large-cover" },
-            h("video", { ref: video, src: url, poster: poster, loop: true, muted: true, playsInline: true, "aria-label": "\u0412\u0438\u0434\u0435\u043E\u043E\u0431\u043B\u043E\u0436\u043A\u0430", style: "width:100%;height:100%;object-fit:cover", onError: () => setMessage("Не удалось воспроизвести видеообложку.") })) : children,
+        frame(url ? h("div", { class: "deck-large-cover" },
+            h("video", { ref: video, src: url, poster: poster, loop: true, muted: true, playsInline: true, "aria-label": "\u0412\u0438\u0434\u0435\u043E\u043E\u0431\u043B\u043E\u0436\u043A\u0430", style: "width:100%;height:100%;object-fit:cover", onError: () => setMessage("Не удалось воспроизвести видеообложку.") })) : children),
         h("details", null,
             h("summary", null, "\u0412\u0438\u0434\u0435\u043E\u043E\u0431\u043B\u043E\u0436\u043A\u0430 \u043D\u0430 \u044D\u0442\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435"),
             h("label", null,

@@ -51,7 +51,8 @@ import kotlin.math.*
     }
     val fraction=dragging?:progress.coerceIn(0f,1f)
     val measured=spectrum?.let { (it.bass*bassGain*.7f+it.level*.3f+it.beat*.16f).coerceIn(0f,1f) }?:1f
-    val amplitude by animateFloatAsState(if(playing)measured else 0f,tween(if(playing)80 else 400),label="wave amplitude")
+    // Freeze phase on pause. Preserve the measured signal, including silence.
+    val amplitude by animateFloatAsState(measured, tween(80), label="wave amplitude")
     var phase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(moving,visualStyle) {
         if (!moving || visualStyle=="line") return@LaunchedEffect
@@ -88,7 +89,7 @@ import kotlin.math.*
             val minHeight = 2.dp.toPx()
             repeat(count) { i ->
                 val value = spectrum?.bands?.get(i) ?: (.2f + .6f * abs(sin(phase * 2 + i * .7f)))
-                val height = ((if (playing) value * amplitudeScale else 0f).coerceIn(0f, 1f) *
+                val height = ((value * amplitudeScale).coerceIn(0f, 1f) *
                     (size.height - 4.dp.toPx())).coerceAtLeast(minHeight)
                 val start = Offset(i * width + 1.dp.toPx(), (size.height - height) / 2)
                 val bar = Size(barWidth, height)

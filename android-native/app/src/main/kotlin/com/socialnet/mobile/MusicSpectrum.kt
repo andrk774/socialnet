@@ -16,6 +16,9 @@ internal fun playerStyle(stored:String?) = stored?.takeIf { it in playerStyles }
 internal fun playbackSignal(enabled:Boolean,frame:MusicSpectrum):MusicSpectrum? =
     frame.takeIf { enabled && it.measured }
 
+internal fun pausedSpectrum(enabled: Boolean, playing: Boolean, frame: MusicSpectrum): MusicSpectrum? =
+    if (playing) null else playbackSignal(enabled, frame)
+
 data class MusicSpectrum(
     val bands: List<Float> = List(24) { 0f },
     val bass: Float = 0f,

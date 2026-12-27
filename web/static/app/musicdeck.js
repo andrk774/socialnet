@@ -1,3 +1,4 @@
+import { Artwork, CoverCarousel } from "./musiccovers.js";
 import { animateTargets } from "./socialmotion.js";
 import { QueueGrip, animateRemoval, MangoStatus } from "./mango-ui.js";
 import { FragmentLink, MotionCover, presets } from "./musicextras.js";
@@ -17,7 +18,6 @@ import { get } from "./api.js";
 const playerPaths = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", previous: "M6 5v14M19 5L8 12l11 7z", next: "M18 5v14M5 5l11 7-11 7z", shuffle: "M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 3-2 4-4M14 9c1-2 2-3 4-3h3M17 2l4 4-4 4", repeat: "M4 10V8a3 3 0 0 1 3-3h13M16 1l4 4-4 4M20 14v2a3 3 0 0 1-3 3H4M8 15l-4 4 4 4" };
 function PlayerGlyph({ name }) { return h("svg", { class: "deck-glyph deck-glyph-" + name, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" },
     h("path", { d: playerPaths[name] })); }
-function Artwork({ url, title }) { const [failed, setFailed] = useState(false); useEffect(() => setFailed(false), [url]); return url && !failed ? h("img", { key: url, src: url, alt: "Обложка: " + title, onError: () => setFailed(true) }) : h("span", { class: "deck-art-placeholder", "aria-label": "\u041D\u0435\u0442 \u043E\u0431\u043B\u043E\u0436\u043A\u0438" }, "\u266B"); }
 function LiveSpectrum({ engine, paused }) {
     const canvas = useRef(null);
     const [enabled, setEnabled] = useState(false), [unavailable, failed] = useState(false);
@@ -166,7 +166,15 @@ export function MusicDeck(p) {
         h("button", { type: "button", class: "icon-btn deck-repeat", "aria-label": repeatLabel, title: repeatLabel, "aria-pressed": p.repeat !== "off", onClick: () => p.setRepeat(p.repeat === "off" ? "queue" : p.repeat === "queue" ? "track" : "off") },
             h(PlayerGlyph, { name: "repeat" }),
             p.repeat === "track" && h("span", { class: "deck-repeat-one", "aria-hidden": "true" }, "1")));
-    const timeline = h(MusicTimeline, { showStyleControl: false, elapsed: state.elapsed, length: state.length, paused: state.paused || state.status === "loading", seek: t => engine.current?.seek(t) });
+    const [keepLyrics, setKeepLyrics] = useState(false);
+    useEffect(() => {
+        if (panel === "lyrics")
+            setKeepLyrics(true);
+        else if (panel !== "queue")
+            setKeepLyrics(false);
+    }, [panel]);
+    const playback = { elapsed: state.elapsed, length: state.length, paused: state.paused || state.status !== "playing", seek: (t) => engine.current?.seek(t) };
+    const timeline = h(MusicTimeline, { ...playback, showStyleControl: false });
     const cover = h(Artwork, { url: artwork.cover_thumb_url || artwork.cover_url, title: p.track.title });
     return h(Fragment, null,
         h("section", { class: "music-player-dock music-deck", "aria-label": "\u041C\u0443\u0437\u044B\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043B\u0435\u0435\u0440" },
@@ -207,9 +215,39 @@ export function MusicDeck(p) {
                 "\u0422\u0430\u0439\u043C\u0435\u0440 \u0441\u043D\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u00B7 ",
                 sleep,
                 " \u043C\u0438\u043D")),
-        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" ? h(Fragment, null,
+        panel && h(ChatDialog, { title: panel === "queue" ? "Очередь воспроизведения" : panel === "settings" ? "Настройки плеера" : panel === "more" ? "Ещё в плеере" : panel === "animation" ? "Анимация" : panel === "download" ? "Скачать трек" : panel === "lyrics" ? "Текст песни" : panel === "share" ? "Поделиться треком" : "Сейчас играет", close: () => setPanel(null) }, panel === "lyrics" || panel === "queue" ? h("div", { class: "deck-lyrics-panel" },
             transport,
-            h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist })) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h(FragmentLink, { key: p.track.id, track: p.track, elapsed: state.elapsed }) : panel === "more" ? h("div", { class: "deck-more-menu" },
+            h("div", { class: "deck-lyrics-scroll", hidden: panel !== "lyrics" }, (panel === "lyrics" || keepLyrics) && h(MusicLyrics, { elapsed: state.elapsed, seek: t => engine.current?.seek(t), key: p.track.id, id: p.track.id, title: p.track.title, artist: p.track.artist })),
+            h("div", { class: "deck-lyrics-scroll", hidden: panel !== "queue" }, panel === "queue" && h("div", { class: "deck-queue" },
+                h("div", { class: "deck-queue-search" },
+                    h("input", { type: "search", placeholder: "\u0422\u0440\u0435\u043A \u0438\u043B\u0438 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438", value: queueFilter, onInput: e => searchQueue(e.currentTarget.value) }),
+                    h("button", { type: "button", onClick: () => { searchQueue(""); requestAnimationFrame(() => document.querySelector(".deck-queue .current")?.scrollIntoView({ block: "nearest" })); } }, "\u041A \u0442\u0435\u043A\u0443\u0449\u0435\u043C\u0443")),
+                h("output", null,
+                    "\u0412 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u00B7 ",
+                    p.queue.length,
+                    " \u00B7 \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 ",
+                    duration(Math.max(0, remaining - state.elapsed))),
+                h("p", { class: "muted" }, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u043D\u0438\u0436\u0435 \u2014 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0435 \u0443\u0434\u0430\u043B\u044F\u044E\u0442 \u043C\u0443\u0437\u044B\u043A\u0443 \u0438\u0437 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438."),
+                queueFilter.trim() && !matching.length && h("p", { role: "status" }, "\u0412 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439 \u043D\u0435\u0442"),
+                matching.map(({ t, i }) => h("article", { key: i, "data-position": i, class: i === p.position ? "current" : "" },
+                    h(QueueGrip, { index: i, move: p.move }),
+                    h("button", { class: "deck-queue-title", onClick: () => p.choose(i) },
+                        h("small", null,
+                            i + 1,
+                            i === p.position ? " · Сейчас играет" : ""),
+                        h("strong", null, t.title),
+                        h("span", null, t.artist)),
+                    h("div", null,
+                        h("button", { "aria-label": "Поднять трек " + (i + 1), disabled: i === 0, onClick: () => p.move(i, -1) }, "\u2191"),
+                        h("button", { "aria-label": "Опустить трек " + (i + 1), disabled: i === p.queue.length - 1, onClick: () => p.move(i, 1) }, "\u2193"),
+                        h("button", { "aria-label": "Убрать из очереди трек " + (i + 1), onClick: e => animateRemoval(e.currentTarget, () => p.remove(i)) },
+                            h(Icon, { name: "close" }))))))),
+            h(MusicTimeline, { ...playback, showTimes: true }),
+            h("div", { class: "deck-panel-tabs", role: "group", "aria-label": "\u041D\u0438\u0436\u043D\u044F\u044F \u043F\u0430\u043D\u0435\u043B\u044C" },
+                h("button", { type: "button", "aria-pressed": panel === "queue", onClick: () => setPanel("queue") },
+                    "\u041E\u0447\u0435\u0440\u0435\u0434\u044C \u00B7 ",
+                    p.queue.length),
+                h("button", { type: "button", "aria-pressed": panel === "lyrics", onClick: () => setPanel("lyrics") }, "\u0422\u0435\u043A\u0441\u0442"))) : panel === "download" ? h(MusicDownloads, { key: p.track.id, track: p.track, userId: p.userId }) : panel === "share" ? h(FragmentLink, { key: p.track.id, track: p.track, elapsed: state.elapsed }) : panel === "more" ? h("div", { class: "deck-more-menu" },
             h("div", { class: "deck-menu-track" },
                 h("span", { class: "deck-cover" }, cover),
                 h("div", null,
@@ -247,30 +285,7 @@ export function MusicDeck(p) {
             h("button", { type: "button", onClick: () => setPanel("animation") },
                 h(Icon, { name: "music" }),
                 h("span", null, "\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F"),
-                h("span", { "aria-hidden": "true" }, "\u203A"))) : panel === "animation" ? h(MusicAnimationPicker, null) : panel === "queue" ? h("div", { class: "deck-queue" },
-            h("div", { class: "deck-queue-search" },
-                h("input", { type: "search", placeholder: "\u0422\u0440\u0435\u043A \u0438\u043B\u0438 \u0438\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438", value: queueFilter, onInput: e => searchQueue(e.currentTarget.value) }),
-                h("button", { type: "button", onClick: () => { searchQueue(""); requestAnimationFrame(() => document.querySelector(".deck-queue .current")?.scrollIntoView({ block: "nearest" })); } }, "\u041A \u0442\u0435\u043A\u0443\u0449\u0435\u043C\u0443")),
-            h("output", null,
-                "\u0412 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u00B7 ",
-                p.queue.length,
-                " \u00B7 \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 ",
-                duration(Math.max(0, remaining - state.elapsed))),
-            h("p", { class: "muted" }, "\u041F\u043E\u0440\u044F\u0434\u043E\u043A \u043D\u0438\u0436\u0435 \u2014 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043D\u0435 \u0443\u0434\u0430\u043B\u044F\u044E\u0442 \u043C\u0443\u0437\u044B\u043A\u0443 \u0438\u0437 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438."),
-            queueFilter.trim() && !matching.length && h("p", { role: "status" }, "\u0412 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0439 \u043D\u0435\u0442"),
-            matching.map(({ t, i }) => h("article", { key: i, "data-position": i, class: i === p.position ? "current" : "" },
-                h(QueueGrip, { index: i, move: p.move }),
-                h("button", { class: "deck-queue-title", onClick: () => p.choose(i) },
-                    h("small", null,
-                        i + 1,
-                        i === p.position ? " · Сейчас играет" : ""),
-                    h("strong", null, t.title),
-                    h("span", null, t.artist)),
-                h("div", null,
-                    h("button", { "aria-label": "Поднять трек " + (i + 1), disabled: i === 0, onClick: () => p.move(i, -1) }, "\u2191"),
-                    h("button", { "aria-label": "Опустить трек " + (i + 1), disabled: i === p.queue.length - 1, onClick: () => p.move(i, 1) }, "\u2193"),
-                    h("button", { "aria-label": "Убрать из очереди трек " + (i + 1), onClick: e => animateRemoval(e.currentTarget, () => p.remove(i)) },
-                        h(Icon, { name: "close" }))))))
+                h("span", { "aria-hidden": "true" }, "\u203A"))) : panel === "animation" ? h(MusicAnimationPicker, null)
             : panel === "settings" ? h("div", { class: "deck-settings" },
                 h("label", null,
                     "\u0413\u0440\u043E\u043C\u043A\u043E\u0441\u0442\u044C",
@@ -314,21 +329,19 @@ export function MusicDeck(p) {
                         h("input", { type: "range", min: "-12", max: "12", step: "1", value: gains[i], disabled: !eq, "aria-label": name, onInput: e => { const values = gains.map((v, k) => k === i ? +e.currentTarget.value : v); setGains(values); engine.current?.setEQ(eq, values); } }))),
                     h("button", { class: "ghost", onClick: () => { setGains([0, 0, 0]); engine.current?.setEQ(eq, [0, 0, 0]); } }, "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u044D\u043A\u0432\u0430\u043B\u0430\u0439\u0437\u0435\u0440"))) : h("div", { class: "deck-full" },
                 artwork.cover_url && h("img", { key: artwork.cover_url, class: "deck-art-backdrop", src: artwork.cover_url, alt: "", "aria-hidden": "true", onError: e => { e.currentTarget.hidden = true; } }),
-                h(MotionCover, { key: p.track.id, user: p.userId, track: p.track.id, playing: !state.paused, poster: artwork.cover_large_url || artwork.cover_url },
+                h(MotionCover, { frame: art => h(CoverCarousel, { queue: p.queue, position: p.position, choose: p.choose }, art), user: p.userId, track: p.track.id, playing: !state.paused, poster: artwork.cover_large_url || artwork.cover_url },
                     h("div", { class: "deck-large-cover" },
                         h(Artwork, { url: artwork.cover_large_url || artwork.cover_original_url || artwork.cover_url, title: p.track.title }))),
                 h(LiveSpectrum, { key: p.track.id + p.track.url, engine: engine, paused: state.paused }),
                 h("h2", null, p.track.title),
                 h("p", null,
                     h(ArtistLink, { name: p.track.artist, onOpen: () => setPanel(null) })),
-                timeline,
-                h("div", { class: "deck-full-time" },
-                    duration(state.elapsed),
-                    h("span", null, duration(state.length))),
+                h(MusicTimeline, { ...playback, showTimes: true }),
                 transport,
                 h("div", { class: "deck-full-actions" },
-                    h("button", { type: "button", onClick: () => setPanel("more") }, "\u22EF \u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0442\u0440\u0435\u043A\u043E\u043C"),
-                    h("button", { class: "ghost", onClick: () => setPanel("queue") },
-                        "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0447\u0435\u0440\u0435\u0434\u044C \u00B7 ",
-                        p.queue.length)))));
+                    h("button", { type: "button", onClick: () => setPanel("queue"), "aria-label": "Открыть очередь · " + p.queue.length },
+                        "\u041E\u0447\u0435\u0440\u0435\u0434\u044C \u00B7 ",
+                        p.queue.length),
+                    h("button", { type: "button", onClick: () => setPanel("more"), "aria-label": "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0442\u0440\u0435\u043A\u043E\u043C" }, "\u22EF"),
+                    h("button", { type: "button", onClick: () => setPanel("lyrics") }, "\u0422\u0435\u043A\u0441\u0442")))));
 }

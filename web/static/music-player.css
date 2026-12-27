@@ -43,3 +43,39 @@
 .deck-queue-search input{width:0;flex:1;min-width:0;border-radius:14px;padding:10px 12px}
 .deck-queue-search button{font:inherit;font-size:14px;padding:10px;color:var(--malachite);border:0;background:var(--tint);border-radius:14px}
 .deck-queue output{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+
+.deck-full{--deck-inset:clamp(16px,5vw,48px);padding-inline:var(--deck-inset);grid-template-columns:minmax(0,1fr)}
+.deck-full .cover-carousel{width:min(596px,100% + 2 * var(--deck-inset));justify-self:center;min-width:0}
+.cover-carousel{position:relative;aspect-ratio:1000/705;overflow:hidden;overflow:clip;isolation:isolate;touch-action:pan-y pinch-zoom;user-select:none;cursor:grab}
+.cover-carousel .cc-slot{position:absolute;left:14.75%;width:70.5%;height:100%;top:0;overflow:hidden;border-radius:9%;background:#302832;color:white;font-size:clamp(54px,15vw,110px);transform:translateX(calc(var(--offset,0%) + var(--drag,0px))) scale(var(--scale,1));will-change:transform}
+.cover-carousel .cc-prev,.cover-carousel .cc-next{--scale:.86;opacity:.5}
+.cover-carousel .cc-prev{--offset:-101.15%}
+.cover-carousel .cc-next{--offset:101.15%}
+.cover-carousel .cc-current{z-index:1}
+.cover-carousel .cc-slot .deck-large-cover,.cover-carousel .cc-art,.cover-carousel button.cc-play{display:grid;place-items:center;width:100%;height:100%;padding:0;margin:0;border:0;border-radius:inherit;box-shadow:none;overflow:hidden;background:#ffffff10;color:white;font-size:inherit}
+/* The 9% peeking edge is about 15% of the scaled neighbouring cover.
+   Keep button focus and its hit target inside the clipped viewport. */
+.cover-carousel button.cc-play{position:absolute;inset:0 auto 0 0;width:15%;min-width:0;border-radius:0;background:none;cursor:pointer}
+.cover-carousel .cc-prev button.cc-play{left:auto;right:0}
+.cover-carousel img,.cover-carousel video{pointer-events:none;width:100%;height:100%;object-fit:contain;display:block}
+.cover-carousel .deck-art-placeholder{display:grid;place-items:center;height:100%;width:100%;background:linear-gradient(145deg,#645568,#242634)}
+.cover-carousel button.cc-zoom{position:absolute;display:grid;place-items:center;right:3.5%;bottom:3.5%;width:clamp(40px,17%,58px);height:auto;aspect-ratio:1;border:0;border-radius:50%;padding:0;color:#fff;background:#111016a8;cursor:pointer}
+.cover-carousel button.cc-zoom svg{width:50%;height:50%}
+.cover-carousel button:focus-visible{outline:3px solid white;outline-offset:-4px}
+.cover-carousel[data-zoom=true],.cover-carousel[data-single=true]{aspect-ratio:1;cursor:auto}
+.cover-carousel[data-zoom=true] .cc-current,.cover-carousel[data-single=true] .cc-current{width:100%;left:0}
+.deck-full .cover-carousel[data-single=true]:not([data-zoom=true]){width:min(100%,420px)}
+.cover-carousel[data-dragging=true]{cursor:grabbing}
+@media(prefers-reduced-motion:no-preference){
+ .cover-carousel:not([data-dragging=true]) .cc-slot{transition:transform .29s cubic-bezier(.2,.72,.25,1),opacity .26s ease}
+}
+.deck-panel-tabs{display:flex;gap:4px;flex:none;background:var(--paper);padding:3px;border-radius:14px}
+.deck-panel-tabs button{flex:1;border:0;border-radius:11px;min-height:38px;background:transparent;color:var(--ink-2);font-weight:600;cursor:pointer}
+.deck-panel-tabs button[aria-pressed=true]{background:var(--surface);color:var(--malachite);box-shadow:0 1px 4px #0002}
+.deck-lyrics-panel .deck-lyrics-scroll[hidden]{display:none}
+@media(max-width:480px){.deck-full{--deck-inset:18px}}
+@media(max-width:360px){.deck-full .deck-transport{gap:3px}}
+.deck-full .deck-full-actions{display:grid;grid-template-columns:1fr 44px 1fr;gap:6px}
+.deck-full .deck-full-actions button{padding:6px;min-height:42px;font-size:14px;white-space:nowrap}
+.deck-full .deck-full-actions button:nth-child(2){font-size:21px;line-height:1}
+.deck-full .music-animation-choice select{padding:7px 8px;border-radius:12px;font-size:13px;min-height:36px;background:#242633;color:#fff}

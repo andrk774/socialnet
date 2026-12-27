@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
@@ -197,7 +198,12 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  val gap=if(compact) 6.dp else 12.dp
  Column(Modifier.fillMaxSize().playerPullDown(onClose).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.SpaceEvenly){
  BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=gap),contentAlignment=Alignment.Center){
- val side=minOf(maxWidth*.81f,coverHeight,480.dp)
+ val side=minOf(maxWidth*.705f,coverHeight,480.dp)
+ // Limit the viewport with the artwork, so wide screens still show just one neighbour per edge.
+ val pagerWidth=minOf(maxWidth,side/.705f)
+ val inset=(pagerWidth-side)/2
+ // Each 86% neighbour leaves 7% of its width on either side. Keep 9% of the viewport visible.
+ val spacing=(inset-side*.07f-pagerWidth*.09f).coerceAtLeast(0.dp)
  val pager=rememberPagerState(initialPage=s.index.coerceAtLeast(0),pageCount={s.queue.size})
  // Finish syncing external track changes before accepting a user swipe.
  LaunchedEffect(pager,s.index,s.queue){
@@ -207,19 +213,23 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
    if(page!=null && page in s.queue.indices && page!=s.index)s.start(s.queue,page)
   }
  }
- HorizontalPager(state=pager,flingBehavior=PagerDefaults.flingBehavior(state=pager,snapPositionalThreshold=.28f),contentPadding=PaddingValues(horizontal=(maxWidth-side)/2),pageSpacing=16.dp,modifier=Modifier.fillMaxWidth(),key={s.queue[it].optString("id")+it}){page->
+ HorizontalPager(
+     state=pager,flingBehavior=PagerDefaults.flingBehavior(state=pager,snapPositionalThreshold=.28f),
+     contentPadding=PaddingValues(horizontal=inset),pageSpacing=spacing,
+     modifier=Modifier.width(pagerWidth).clipToBounds(),key={s.queue[it].optString("id")+it}
+ ){page->
  val track=s.queue[page]
- Column(Modifier.graphicsLayer {
+ Box(Modifier.graphicsLayer {
      val distance=kotlin.math.abs(pager.currentPage-page+pager.currentPageOffsetFraction).coerceAtMost(1f)
-     scaleX=1f-.04f*distance
-     scaleY=1f-.14f*distance
-     alpha=1f-.55f*distance
- },horizontalAlignment=Alignment.CenterHorizontally){Box{
+     val scale=1f-.14f*distance
+     scaleX=scale
+     scaleY=scale
+     alpha=1f-.5f*distance
+ }){
  Cover(api,track,Modifier.size(side).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel=if(page==s.index)"Увеличить обложку" else "Включить трек"){
      if(page==s.index)sheet="cover" else mixScope.launch{pager.animateScrollToPage(page)}
  },fit=true,animate=s.animationStyle!="line" && s.playing && page==s.index && sheet.isEmpty(),emitColor=page==s.index,onLoaded={preview=it},onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
  if(page==s.index) CoverExpandButton(Modifier.align(Alignment.BottomEnd).padding(8.dp)){sheet="cover"}
- }
  }
  }
  }

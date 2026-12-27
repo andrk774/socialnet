@@ -9,10 +9,10 @@ const server=http.createServer((req,res)=>{
  if(p==='/cover.svg'){res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#d54b25"/><circle cx="300" cy="300" r="200" fill="#f0ad42"/><circle cx="300" cy="300" r="80" fill="#3e1b25"/></svg>');return}
  if(p.startsWith('/api/v1/')){let result={items:[],next_cursor:null};if(p==='/api/v1/users/1/music'||p==='/api/v1/music/catalog')result={items:tracks,next_cursor:null};if(p==='/api/v1/music/preferences')result={hidden:[],subscriptions:[],recent:[],genres:{}};if(p.startsWith('/api/v1/tracks/'))result=tracks.find(t=>p.endsWith('/'+t.id))||{};res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return}
  if(p.startsWith('/tone')){res.setHeader('Content-Type','audio/wav');res.setHeader('Accept-Ranges','bytes');const match=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'');if(match){const start=+match[1],end=match[2]?+match[2]:sound.length-1;res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+sound.length,'Content-Length':end-start+1});res.end(sound.subarray(start,end+1))}else res.end(sound);return}
- if(p==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><style>body{padding:16px}#mount{max-width:960px;margin:auto}</style><div id="mount"></div></html>');return}
+ if(p==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/entry.css"><meta id="music-deck-styles"><meta id="music-animation-styles"><style>body{padding:16px}#mount{max-width:960px;margin:auto}</style><div id="mount"></div></html>');return}
  const file=path.resolve(root,'.'+p.replace(/^\/static/,''));if(!file.startsWith(path.resolve(root)+path.sep)){res.writeHead(403).end();return}try{res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}
 });
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const playerContext=await browser.newContext({viewport:{width:1200,height:950}});const page=await playerContext.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--autoplay-policy=no-user-gesture-required']});const playerContext=await browser.newContext({hasTouch:true,viewport:{width:1200,height:950}});const page=await playerContext.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await page.addInitScript(()=>{
   window.coverTransitions=0;
   const animate=Element.prototype.animate;
@@ -55,6 +55,144 @@ await page.setViewportSize({width:390,height:900});await page.screenshot({animat
 assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
 await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.animation-preview[data-style="wave"] .wave-fill').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
 await page.setViewportSize({width:1200,height:950});await page.keyboard.press('Escape');
+{
+ const openLyrics=async()=>{
+  await page.getByRole('button',{name:'Ещё в плеере',exact:true}).click();
+  await page.getByRole('button',{name:'Текст песни',exact:true}).click();
+ };
+ const dialog=page.getByRole('dialog',{name:'Текст песни'});
+ const bar=dialog.locator('.music-visualizer');
+ const knob=dialog.getByRole('slider',{name:'Позиция воспроизведения'});
+ const style=dialog.getByRole('combobox',{name:'Анимация плеера'});
+ const url='**/api/v1/tracks/track1/lyrics';
+ await page.route(url,r=>r.fulfill({json:{can_edit:true,text:'Строка для проверки\n'.repeat(65)}}));
+ await page.setViewportSize({width:360,height:760});
+ await openLyrics();
+ await dialog.locator('.music-lyrics').waitFor({timeout:4000});
+ assert.equal(await knob.count(),1,'Missing seek bar inside lyrics dialog');
+ assert.equal(await style.inputValue(),'wave');
+ await knob.fill('0');
+ assert.equal(await dialog.locator('.deck-elapsed').textContent(),'0:00');
+ await knob.fill('4.2');
+ await page.waitForFunction(()=>document.querySelector('dialog .deck-elapsed')?.textContent==='0:04');
+ assert.equal(await dialog.locator('.deck-remaining').textContent(),'−0:08');
+ assert.equal(await bar.getAttribute('data-playing'),'false');
+ await dialog.getByRole('button',{name:'Воспроизвести',exact:true}).click();
+ await dialog.locator('.music-visualizer[data-playing=true]').waitFor();
+ for(const key of ['wave','spectrum','pulse','glow','gradient','line','pulse']){
+  await style.selectOption(key);
+  assert.equal(await bar.getAttribute('data-style'),key);
+  assert.equal(await page.locator('.music-deck .music-visualizer').getAttribute('data-style'),key);
+  assert.equal(await bar.evaluate(el=>el.getAnimations({subtree:true}).some(a=>a.playState==='running')),key!=='line');
+ }
+ await dialog.getByRole('button',{name:'Пауза',exact:true}).click();
+ await dialog.locator('.music-visualizer[data-playing=false]').waitFor();
+ assert(await bar.evaluate(el=>el.getAnimations({subtree:true}).every(a=>a.playState==='paused')));
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await bar.evaluate(el=>el.getAnimations({subtree:true}).length),0);
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ for(const width of [320,390,768,1200]){
+  await page.setViewportSize({width,height:720});
+  assert(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  assert(await knob.evaluate(e=>e.getBoundingClientRect().bottom<innerHeight));
+ }
+ await page.setViewportSize({width:390,height:850});
+ const scroll=dialog.locator('.deck-lyrics-scroll:visible');
+ await scroll.evaluate(el=>el.scrollTop=80);
+ await style.selectOption('spectrum');
+ assert.equal(await scroll.evaluate(el=>el.scrollTop),80);
+ await dialog.getByRole('button',{name:'Редактировать текст'}).click();
+ await dialog.locator('textarea').fill('Локальный черновик');
+ await style.selectOption('gradient');
+ const tabs=page.getByRole('group',{name:'Нижняя панель'});
+ const beforeTab=await knob.inputValue();
+ await tabs.getByRole('button',{name:/Очередь/}).click();
+ assert.equal(await page.locator('dialog .deck-queue article').count(),3);
+ assert.equal(await page.locator('dialog .music-visualizer select').inputValue(),'gradient');
+ await tabs.getByRole('button',{name:'Текст',exact:true}).click();
+ assert.equal(await knob.inputValue(),beforeTab);
+ assert.equal(await dialog.locator('textarea').inputValue(),'Локальный черновик');
+ await page.keyboard.press('Escape');
+ await openLyrics();
+ assert.equal(await style.inputValue(),'gradient');
+ await style.selectOption('wave');
+ await page.screenshot({path:out+'/music-lyrics-slider.png'});
+ await page.keyboard.press('Escape');
+ await page.unroute(url);
+ await page.setViewportSize({width:1200,height:950});
+ console.log('PASS: lyrics seek, style, timings, draft, motion, four widths.');
+}
+{
+ const full=page.getByRole('dialog');
+ const rail=full.locator('.cover-carousel');
+ const active=rail.locator('.cc-current');
+ await page.setViewportSize({width:390,height:850});
+ await page.getByRole('button',{name:'Открыть полноэкранный плеер'}).click();
+ await rail.waitFor({state:"visible",timeout:4500});
+ assert.equal(await rail.count(),1,'Full player should render a cover carousel');
+ assert.equal(await rail.locator('.cc-prev').count(),0);
+ await rail.locator('.cc-next button').click();
+ await full.locator('.deck-full>h2').filter({hasText:'Медленный рассвет'}).waitFor({timeout:3500});
+ for(const width of [320,390,1200]){
+  await page.setViewportSize({width,height:850});
+  await rail.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
+  const bounds=await rail.boundingBox(), cover=await active.boundingBox();
+  assert(Math.abs(cover.width/bounds.width-.705)<.012);
+  for(const name of ['cc-prev','cc-next']){
+   const side=await rail.locator('.'+name).boundingBox();
+   const visible=Math.min(bounds.x+bounds.width,side.x+side.width)-Math.max(side.x,bounds.x);
+   assert(Math.abs(visible/bounds.width-.09)<.015,'Incorrect visible fraction on '+name);
+   assert(Math.abs(side.height/cover.height-.86)<.02);
+   const hit=await rail.locator('.'+name+' button').boundingBox();
+   assert(hit.x>=bounds.x-1&&hit.x+hit.width<=bounds.x+bounds.width+1,'Cover button outside viewport');
+  }
+  assert(await full.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ }
+ await page.setViewportSize({width:390,height:850});
+ await page.screenshot({path:out+'/music-neighbours.png'});
+ const next=full.getByRole('button',{name:'Следующий трек',exact:true});
+ const prev=full.getByRole('button',{name:'Предыдущий трек',exact:true});
+ await next.click();
+ await full.locator('.deck-full>h2').filter({hasText:'Вечерний маршрут'}).waitFor({timeout:3500});
+ assert.equal(await rail.locator('.cc-next').count(),0);
+ await prev.click();
+ await full.locator('.deck-full>h2').filter({hasText:'Медленный рассвет'}).waitFor({timeout:3500});
+ assert.match(await page.locator('.deck-track-open').innerText(),/Медленный рассвет/);
+ await rail.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
+ const box=await active.boundingBox(), x=box.x+box.width/2, y=box.y+box.height/2;
+ await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+112,y,{steps:6});await page.mouse.up();
+ await full.locator('.deck-full>h2').filter({hasText:'Свет над городом'}).waitFor({timeout:3500});
+ assert.match(await page.locator('.deck-track-open').innerText(),/Свет над городом/);
+ await rail.getByRole('button',{name:'Увеличить обложку'}).click();
+ await rail.getByRole('button',{name:'Уменьшить обложку'}).click();
+ // Chrome implicitly captures touch on the art before the carousel takes ownership.
+ const cdp=await page.context().newCDPSession(page);
+ const swipe=async direction=>{
+  await rail.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
+  const r=await active.boundingBox();
+  for(let n=0;n<=7;n++){
+   await cdp.send('Input.dispatchTouchEvent',{type:n?'touchMove':'touchStart',
+    touchPoints:[{x:r.x+r.width/2+direction*n*15,y:r.y+r.height/2}]});
+  }
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ };
+ await swipe(-1);
+ await full.locator('.deck-full>h2').filter({hasText:'Медленный рассвет'}).waitFor({timeout:3500});
+ await swipe(1);
+ await full.locator('.deck-full>h2').filter({hasText:'Свет над городом'}).waitFor({timeout:3500});
+ await cdp.detach();
+ await full.getByRole('combobox',{name:'Анимация плеера'}).selectOption('pulse');
+ await full.getByRole('button',{name:'Текст',exact:true}).click();
+ assert.equal(await full.getByRole('combobox').inputValue(),'pulse');
+ await full.getByRole('button',{name:/Очередь ·/}).click();
+ assert.match(await full.locator('.deck-queue .current').innerText(),/Свет над городом/);
+ await full.getByRole('combobox').selectOption('wave');
+ await full.getByRole('button',{name:'Пауза',exact:true}).click();
+ await page.keyboard.press('Escape');
+ await page.setViewportSize({width:1200,height:950});
+ console.log('PASS: cover edges, proportions, neighbour tap, swipe, zoom and queue boundaries.');
+}
+
 await page.getByRole('slider',{name:'Позиция воспроизведения'}).fill('4.2');await page.getByRole('slider',{name:'Позиция воспроизведения'}).dispatchEvent('input');
 await page.getByRole('button',{name:'Повтор выключен'}).click();await page.getByRole('button',{name:'Повтор всей очереди'}).waitFor();
 await page.getByRole('button',{name:'Очередь воспроизведения'}).click();assert.equal(await page.locator('.deck-queue article').count(),3);const filter=page.getByLabel('Поиск в очереди');

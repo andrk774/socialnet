@@ -162,7 +162,10 @@ class PlayerPanelTest {
         ui.runOnIdle { assertEquals(true,lyrics) }
         ui.onNodeWithText("Sample").assertIsDisplayed()
         for((style,name) in playerStyleNames){
-            ui.runOnIdle { session.changeAnimationStyle(style) }
+            ui.onNodeWithText("Стиль").performClick()
+            ui.onNodeWithText(name).performScrollTo().performClick()
+            ui.runOnIdle { assertEquals(style, session.animationStyle) }
+            ui.onNodeWithText("Sample").assertIsDisplayed()
             ui.onNode(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,name)).assertIsDisplayed()
         }
         ui.onNodeWithText("Sample").performTouchInput { swipeRight() }

@@ -139,7 +139,7 @@ private val artistColors = listOf(Color(0xFF476780), Color(0xFF654874), Color(0x
                 }
                 key(track.optString("id")) {
                     Column(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
-                        PlayerTimeline(session, waveColor)
+                        PlayerTimeline(session, waveColor, styleMenu = true)
                     }
                 }
             }
