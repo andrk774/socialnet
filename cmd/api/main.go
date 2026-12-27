@@ -92,6 +92,10 @@ func run(log *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	supportOnly := len(os.Args) == 2 && os.Args[1] == "support-api"
+	if supportOnly && cfg.AutoMigrate {
+		return errors.New("support-api requires DB_AUTO_MIGRATE=false")
+	}
 	migrationCommand := len(os.Args) == 2 && os.Args[1] == "migrate"
 	if cfg.AutoMigrate || migrationCommand {
 		if err := db.Migrate(ctx, pool); err != nil {
@@ -228,6 +232,16 @@ func run(log *slog.Logger) error {
 		}
 		wk.Run(ctx)
 		return nil
+	}
+
+	// A mixed-version installation retains a single instance of each worker.
+	if supportOnly {
+		api, err := httpapi.New(cfg, store.New(pool), log)
+		if err != nil {
+			return err
+		}
+		api.UseSupportMode()
+		return serveSupport(ctx, api.Router())
 	}
 
 	if s3c := httpapi.NewS3(cfg); s3c != nil {

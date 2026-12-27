@@ -29,7 +29,11 @@ import (
 	"socialnet/internal/yookassa"
 )
 
+// UseSupportMode prevents handing restricted videos to an older scheduling worker.
+func (s *Server) UseSupportMode() { s.supportOnly = true }
+
 type Server struct {
+	supportOnly    bool
 	translationDir string
 	photoHashes    photoHashCache
 	ragIndex       rag.Index

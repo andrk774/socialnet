@@ -222,6 +222,10 @@ func (s *Server) handleCreatePost(w http.ResponseWriter, r *http.Request) {
 		at = *req.PublishAt
 	}
 	errs := req.validate(at)
+	if req.StudioVideoGuard && req.PublishAt != nil && s.supportOnly {
+		writeError(w, http.StatusUnprocessableEntity, "studio_schedule_unavailable", "Для видео из студии выберите публикацию сразу")
+		return
+	}
 	if req.PublishAt != nil && (req.PublishAt.Before(now.Add(minScheduleLead)) || req.PublishAt.After(now.Add(maxScheduleLead))) {
 		errs["publish_at"] = "from 30 seconds to 1 year in the future"
 	}
