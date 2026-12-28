@@ -16,6 +16,8 @@ check_phase() {
 }
 check_phase lyrics true 'PASS: separate lyrics API'
 adb shell am force-stop "$pkg"
+check_phase livegif true 'PASS LiveGif: Coil and JNI'
+adb shell am force-stop "$pkg"
 check_phase media3 playback 'PASS Media3 playback:'
 # Keep storage intact to test queue position after process death.
 adb shell am force-stop "$pkg"
