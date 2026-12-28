@@ -20,7 +20,14 @@ import (
 	"unicode/utf8"
 )
 
+// The last active mode is persisted only while paused. It is never read from an admin request.
+type storedAISettings struct {
+	aiSettings
+	PausedKeyMode string `json:"paused_key_mode,omitempty"`
+}
+
 type aiSettings struct {
+	pausedKeyMode   string
 	managed         bool
 	RAGMode         string  `json:"rag_mode"`
 	RAGLimit        int     `json:"rag_limit"`
@@ -55,9 +62,14 @@ func (s *Server) loadAI(ctx context.Context) (aiSettings, error) {
 	if e != nil {
 		return c, e
 	}
-	if e = json.Unmarshal(raw, &c); e != nil {
+	// A saved key must not inherit a default endpoint when its binding is absent.
+	c.BaseURL = ""
+	saved := storedAISettings{aiSettings: c}
+	if e = json.Unmarshal(raw, &saved); e != nil {
 		return c, e
 	}
+	c = saved.aiSettings
+	c.pausedKeyMode = saved.PausedKeyMode
 	if c.Mode == "" {
 		if c.Enabled {
 			c.Mode = "direct"
@@ -159,7 +171,21 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.ClearKey {
 		c.APIKey = ""
-	} else if c.APIKey == "" {
+	} else if !managedGateway && c.APIKey == "" && old.APIKey != "" {
+		// Pausing preserves the original recipient. An older paused configuration
+		// without a recorded mode requires a fresh key before it can be enabled.
+		mode := old.Mode
+		if mode == "off" {
+			mode = old.pausedKeyMode
+		}
+		if old.BaseURL == "" || c.BaseURL != old.BaseURL || c.Provider != old.Provider ||
+			(c.Enabled && c.Mode != mode) {
+			writeError(w, 422, "validation", "Сохранённый ключ привязан к прежнему подключению. Введите ключ для нового адреса, провайдера или режима либо выключите ИИ и отметьте «Удалить ключ».")
+			return
+		}
+		if !c.Enabled {
+			c.pausedKeyMode = mode
+		}
 		c.APIKey = old.APIKey
 	}
 	if managedGateway {
@@ -185,7 +211,7 @@ func (s *Server) handlePutAI(w http.ResponseWriter, r *http.Request) {
 	c.ClearKey = false
 	c.KeySet = false
 	// #nosec G117 -- APIKey was explicitly cleared above; the key is stored separately as authenticated ciphertext.
-	raw, _ := json.Marshal(c)
+	raw, _ := json.Marshal(storedAISettings{aiSettings: c, PausedKeyMode: c.pausedKeyMode})
 	_, e = s.store.Pool().Exec(r.Context(), `INSERT INTO ai_settings VALUES(true,$1,$2) ON CONFLICT(id) DO UPDATE SET settings=EXCLUDED.settings,key_enc=EXCLUDED.key_enc`, raw, enc)
 	if e != nil {
 		s.internalError(w, r, e)
