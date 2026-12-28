@@ -52,9 +52,19 @@ internal fun pendingForChat(state:JSONObject, owner:Long, chat:Long?):List<Pendi
  if(chat==null || owner<=0L || state.optJSONObject("user")?.optLong("id")!=owner)return emptyList()
  return state.objectItems("queue").filter{it.optLong("conversation")==chat}.map { op ->
   Pending(op.getString("id"),op.optString("body").ifBlank{op.optString("name","Вложение")},
-   op.optString("status"),op.optString("error"))
+    op.optString("status"),op.optString("error"), pendingAttachments(op))
  }
 }
+
+internal fun pendingAttachments(op:JSONObject):List<PendingAttachment> =
+ (if(op.has("uploads"))draftUploads(op) else listOf(op)).filter{it.has("name") && (it.has("file_size") || it.has("bytes") || it.has("attachment"))}.map { upload ->
+  val status = when {
+   upload.has("attachment") -> "uploaded"
+   upload.optString("transfer_state") == "failed" -> "failed"
+   else -> "queued" // A previous process cannot still be uploading.
+  }
+  PendingAttachment(upload.getString("id"),upload.optString("name"),status,if(status=="uploaded")100 else 0,upload.optString("transfer_error"),upload.optLong("file_size"))
+ }
 
 internal fun chatPreview(last:JSONObject?):String = when {
  last==null -> ""

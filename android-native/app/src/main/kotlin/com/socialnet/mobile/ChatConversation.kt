@@ -29,6 +29,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
 @OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun ColumnScope.ChatConversation(vm:MobileModel,onAttach:()->Unit){
  val chat=vm.selected?:return;val context=LocalContext.current;val colors=chatColors()
+ val transferStates by vm.attachmentTransfers.collectAsState()
  val scroll=rememberLazyListState();var positioned by remember(chat.id){mutableStateOf(false)}
  var stickers by remember(chat.id){mutableStateOf(false)};var attachments by remember(chat.id){mutableStateOf(false)}
  val selection=vm.selectedIds
@@ -188,22 +189,20 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
     }
     if(vm.viewingHistory)TextButton(onClick={returningToLatest=true;vm.latestMessages()},enabled=!vm.busy && selection.isEmpty(),modifier=Modifier.align(Alignment.CenterHorizontally)){Text(stringResource(R.string.chat_latest))}
     if(selection.isNotEmpty())SelectionFooter(vm,picked) else {
-    if(vm.pending.isNotEmpty())LazyColumn(Modifier.heightIn(max=100.dp).padding(horizontal=12.dp)){items(vm.pending,key={it.id}){op->Row(verticalAlignment=Alignment.CenterVertically){Text(op.text+if(op.error.isNotBlank())" · "+op.error else if(op.status=="failed")" · Ошибка отправки"else " · Ожидает отправки",Modifier.weight(1f),maxLines=2,fontSize=12.sp);if(op.status=="failed")IconButton(onClick={vm.retry(op.id)}){Icon(Icons.Default.Refresh,"Повторить")}}}}
+    if(vm.pending.isNotEmpty())LazyColumn(Modifier.heightIn(max=220.dp).padding(horizontal=12.dp)){items(vm.pending,key={it.id}){op->
+     Column {
+      Row(verticalAlignment=Alignment.CenterVertically){Text(op.text+if(op.error.isNotBlank())" · "+op.error else if(op.status=="failed")" · Ошибка отправки"else " · Ожидает отправки",Modifier.weight(1f),maxLines=2,fontSize=12.sp);if(op.status=="failed")IconButton(onClick={vm.retry(op.id)}){Icon(Icons.Default.Refresh,"Повторить сообщение")}}
+      if(op.attachments.isNotEmpty())LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=6.dp)){
+       items(op.attachments,key={it.id}){file->AttachmentTransferCard(transferStates[file.id]?:file,retry={vm.retryAttachment(op.id,file.id)})}
+      }
+     }
+    }}
     androidx.compose.animation.AnimatedVisibility(vm.attachments.isNotEmpty()){
      Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)){
       Text("Вложения · ${vm.attachments.size} / $MAX_CHAT_ATTACHMENTS",fontSize=12.sp,color=colors.muted)
       LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=6.dp)){
        items(vm.attachments,key={it.id}){file->
-        Surface(color=colors.glass,shape=RoundedCornerShape(16.dp)){
-         Row(Modifier.width(240.dp).padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){
-          Icon(Icons.Default.InsertDriveFile,null,tint=colors.accent,modifier=Modifier.size(24.dp))
-          Column(Modifier.weight(1f).padding(8.dp)){
-           Text(file.name,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,fontSize=13.sp,color=colors.ink)
-           Text(android.text.format.Formatter.formatShortFileSize(LocalContext.current,file.size),fontSize=11.sp,color=colors.muted)
-          }
-          IconButton(onClick={vm.removeAttachment(file.id)},enabled=!vm.busy){Icon(Icons.Default.Close,"Убрать вложение: ${file.name}",tint=colors.muted)}
-         }
-        }
+        AttachmentTransferCard(PendingAttachment(file.id,file.name,"draft",bytes=file.size),remove=if(vm.busy)null else ({vm.removeAttachment(file.id)}))
        }
       }
      }
