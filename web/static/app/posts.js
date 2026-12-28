@@ -811,7 +811,6 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
     const dialog = useRef(null);
     const [index, setIndex] = useState(initialIndex);
     const [focusMode, setFocusMode] = useState(false);
-    const swipe = useRef(null);
     const move = (step) => setIndex((i) => (i + step + p.photos.length) % p.photos.length);
     useEffect(() => {
         const el = dialog.current;
@@ -851,21 +850,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
                 h("svg", { viewBox: "0 0 24 24", width: "22", height: "22", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" },
                     h("path", { d: focusMode ? "M8 3v5H3m13-5v5h5M8 21v-5H3m13 5v-5h5" : "M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5" }))),
             h("div", { class: "photo-stage" },
-                h("div", { class: "photo-image-wrap", onTouchStart: e => {
-                        const finger = e.touches[0];
-                        swipe.current = e.touches.length === 1 && p.photos.length > 1 &&
-                            e.target === e.currentTarget && (window.visualViewport?.scale ?? 1) <= 1
-                            ? { x: finger.clientX, y: finger.clientY } : null;
-                    }, onTouchCancel: () => { swipe.current = null; }, onTouchEnd: e => {
-                        const start = swipe.current;
-                        swipe.current = null;
-                        if (!start || e.touches.length || !e.changedTouches.length)
-                            return;
-                        const finger = e.changedTouches[0];
-                        const dx = finger.clientX - start.x, dy = finger.clientY - start.y;
-                        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5)
-                            move(dx < 0 ? 1 : -1);
-                    } },
+                h("div", { class: "photo-image-wrap" },
                     h(GalleryImage, { step: step => { if ((window.visualViewport?.scale ?? 1) <= 1)
                             move(step); }, photos: p.photos, index: index, label: `Фотография ${index + 1} из ${p.photos.length}` }),
                     p.photos.length > 1 && h(Fragment, null,

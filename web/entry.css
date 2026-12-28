@@ -1,5 +1,6 @@
 /* The order here is the cascade order for the application. */
 @import "./static/styles.css";
+@import "./static/motion-preferences.css";
 @import "./static/trust.css";
 @import "./static/message-reports.css";
 @import "./static/feed-design.css";
@@ -36,3 +37,4 @@
 @import "./static/social-plans.css";
 @import "./static/classic.css";
 @import "./static/learn.css";
+@import "./static/photo-motion.css";

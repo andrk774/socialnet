@@ -1,3 +1,5 @@
+import { dockPosition } from "./photo-motion.js";
+import "./motion-preferences.js";
 import { LearnPage } from "./learn.js";
 import { animateTargets, ActionFlourish, useSectionMotion } from "./socialmotion.js";
 import { activeAnimations } from "./api.js";
@@ -282,6 +284,7 @@ function Shell() {
     const user = useMe();
     useLayoutEffect(() => resetPositions, [user?.id]);
     const motion = activeAnimations(user);
+    useLayoutEffect(() => window.mangoMotion.sync(user?.id, motion.enabled), [user?.id, motion.enabled]);
     useSectionMotion(path, motion.enabled);
     useCursorTrail(motion.cursor_trail, motion.cursor_style);
     useTVLink(user && !user.consent_required ? user.id : undefined);
@@ -403,7 +406,7 @@ function Shell() {
                     h("li", null,
                         h("button", { class: "link", onClick: () => void logout().catch(() => { }) }, tr("Выйти")))),
                 h(SidebarFooter, null)),
-            h("nav", { class: more ? "tabbar open-more" : "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
+            h("nav", { ref: bar => dockPosition(bar), "data-navigation": motion.navigation, class: more ? "tabbar open-more" : "tabbar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u044B" },
                 tabs.filter(([url]) => !blocked(design, url)).map(([href, label, full]) => link(href, label, "tab", full)),
                 h("button", { ref: moreButton, "aria-haspopup": "dialog", class: more ? "tab active" : "tab", "aria-controls": more ? "sn-more" : undefined, "aria-expanded": more, onClick: () => setMore(!more) },
                     h(DockIcon, { href: "more" }),

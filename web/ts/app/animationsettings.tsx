@@ -306,6 +306,7 @@ export function AnimationSettings({user}:{user:Self}) {
       </button>
     </div>
     {values.enabled && <div class="motion-content">
+    {h("mango-motion-options",{key:en?"en":"ru",lang:en?"en":"ru"})}
     <p class="motion-hint">{en?"Choose an effect, then tap its preview to replay.":"Выберите эффект. Чтобы повторить, нажмите на пример."}</p>
     <p class="motion-reduced">{en?"Your device has reduced motion enabled. You can still save effects.":"На устройстве включено уменьшение движения. Эффекты можно выбрать и сохранить."}</p>
     <div class="effect-grid">

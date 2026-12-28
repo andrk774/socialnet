@@ -1,3 +1,4 @@
+import { PhotoRibbon } from "./photo-motion.js";
 import { fileDrop } from "./file-drop.js";
 import { SharedAlbums } from "./shared-albums.js";
 import { h } from "../vendor/preact/index.js";
@@ -186,6 +187,7 @@ export function PhotosPage() {
             album !== null && h("div", { class: "library-toolbar" },
                 h("button", { onClick: () => switchTab("albums") }, "\u2190 \u0410\u043B\u044C\u0431\u043E\u043C\u044B"),
                 h("h2", null, albums.data?.items.find(a => a.id === album)?.title)),
+            tab === "photos" && !selecting && visible.length >= 3 && h(PhotoRibbon, { key: album ?? "home", items: visible, open: setCurrent }),
             tab === "archive" && h("p", { class: "muted" }, "\u0410\u0440\u0445\u0438\u0432 \u0441\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0444\u043E\u0442\u043E \u0442\u043E\u043B\u044C\u043A\u043E \u0438\u0437 \u044D\u0442\u043E\u0439 \u0433\u0430\u043B\u0435\u0440\u0435\u0438. \u0412 \u043E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u043D\u043D\u044B\u0445 \u0437\u0430\u043F\u0438\u0441\u044F\u0445 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u0445 \u043E\u043D\u043E \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F."),
             !photos.data && !photos.error ? h(Loading, null) : tab === "albums" ? h("div", { class: "album-grid" },
                 albums.data?.items.map(a => h("button", { class: "album-tile", onClick: () => { setAlbum(a.id); setTab("photos"); } },

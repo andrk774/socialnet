@@ -309,6 +309,7 @@ export function AnimationSettings({ user }) {
             h("button", { type: "button", role: "switch", "aria-checked": values.enabled, "aria-labelledby": "motion-master-label", "aria-describedby": "motion-master-description", disabled: busy, onClick: () => choose("enabled", !values.enabled) },
                 h("span", { "aria-hidden": "true" }))),
         values.enabled && h("div", { class: "motion-content" },
+            h("mango-motion-options", { key: en ? "en" : "ru", lang: en ? "en" : "ru" }),
             h("p", { class: "motion-hint" }, en ? "Choose an effect, then tap its preview to replay." : "Выберите эффект. Чтобы повторить, нажмите на пример."),
             h("p", { class: "motion-reduced" }, en ? "Your device has reduced motion enabled. You can still save effects." : "На устройстве включено уменьшение движения. Эффекты можно выбрать и сохранить."),
             h("div", { class: "effect-grid" }, kinds.map(kind => h(EffectPicker, { key: kind, kind: kind, value: changes[kind] ?? saved[kind], busy: busy, choose: value => choose(kind, value) }))),

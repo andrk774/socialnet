@@ -1,7 +1,4 @@
-import { activeAnimations } from "./api.js";
-import { h, Fragment } from "../vendor/preact/index.js";
-import { useRef } from "../vendor/preact/hooks.js";
-import { useMe } from "./session.js";
+export { GalleryImage } from "./photo-motion.js";
 export function enterPhoto(element, style, direction) {
     if (!element.animate || style === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches)
         return;
@@ -9,41 +6,6 @@ export function enterPhoto(element, style, direction) {
         ? `perspective(750px) translateX(${direction * 36}%) rotateY(${direction * -49}deg) scale(.77)`
         : style === "slide" ? `translateX(${direction * 23}%)` : "none";
     element.animate([{ transform: from, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: style === "coverflow" ? 440 : 280, easing: "cubic-bezier(.18,.76,.21,1)" });
-}
-export function GalleryImage({ photos, index, label, zoom, failed, step }) {
-    const last = useRef(index);
-    const origin = useRef(null);
-    function begin(e) {
-        const p = e.touches[0];
-        origin.current = !zoom && step && photos.length > 1 && e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null;
-    }
-    function end(e) {
-        const start = origin.current;
-        origin.current = null;
-        if (!start || zoom || e.touches.length || !e.changedTouches.length)
-            return;
-        const dx = e.changedTouches[0].clientX - start.x, dy = e.changedTouches[0].clientY - start.y;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > 1.6 * Math.abs(dy))
-            step?.(dx < 0 ? 1 : -1);
-    }
-    const style = activeAnimations(useMe()).carousel ?? "slide";
-    const count = photos.length;
-    const sides = style === "coverflow" && count >= 3 && !zoom;
-    function show(img) {
-        const before = last.current;
-        last.current = index;
-        if (before === index || zoom)
-            return;
-        const forward = (index - before + count) % count <= count / 2;
-        enterPhoto(img, style, forward ? 1 : -1);
-    }
-    return h(Fragment, null,
-        h("img", { key: photos[index].url, class: sides ? "sn-gallery-center" : "", "data-carousel": style, src: photos[index].url, alt: label, onTouchStart: begin, onTouchEnd: end, onTouchCancel: () => { origin.current = null; }, "data-swipe": !!step && !zoom && count > 1 ? "true" : "false", onError: failed, onLoad: e => show(e.currentTarget) }),
-        sides && [-1, 1].map(step => {
-            const side = photos[(index + step + count) % count];
-            return h("span", { key: step, "aria-hidden": "true", class: `sn-gallery-side ${step < 0 ? "before" : "after"}` },
-                h("img", { src: side.thumb_url || side.url, alt: "", decoding: "async" }));
-        }));
 }
 export function animateCart(source, target, style) {
     if (style === "off" || !source.isConnected || !source.animate || matchMedia("(prefers-reduced-motion: reduce)").matches)

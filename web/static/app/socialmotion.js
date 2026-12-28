@@ -53,8 +53,11 @@ export function useSectionMotion(path, enabled) {
     const section = path.split("?")[0].split("/")[1];
     const last = useRef(section);
     useLayoutEffect(() => {
-        if (section !== last.current)
-            animateTargets("navigation", '.sidenav a[aria-current="page"],.tabbar a[aria-current="page"]');
+        if (section !== last.current) {
+            animateTargets("navigation", '.sidenav a[aria-current="page"]');
+            if (window.mangoMotion?.enabled("nav") !== false)
+                animateTargets("navigation", '.tabbar a[aria-current="page"]');
+        }
         last.current = section;
     }, [section]);
     useLayoutEffect(() => {

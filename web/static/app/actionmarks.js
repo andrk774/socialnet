@@ -1,3 +1,4 @@
+import { LikeBurst } from "./photo-motion.js";
 import { activeAnimations } from "./api.js";
 import { h } from "../vendor/preact/index.js";
 import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -23,6 +24,7 @@ export function MarkIcon({ kind, active, effect, done }) {
         : "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21Z";
     return h("svg", { class: `action-mark ${kind}-icon${active ? " mark-on" : ""}${effect !== "off" ? " mark-enter" : ""}`, width: "22", height: "22", viewBox: "0 0 24 24", "aria-hidden": "true", "data-effect": effect, onAnimationEnd: done && (e => { if (e.target === e.currentTarget)
             done(); }), fill: active ? "currentColor" : "none", stroke: "currentColor", "stroke-width": "2", "stroke-linejoin": "round" },
+        kind === "heart" && active && effect !== "off" && h(LikeBurst, null),
         h("path", { d: path }),
         effect === "spark" && h("g", { class: "mark-sparks", "stroke-width": "1.55", "stroke-linecap": "round" },
             h("path", { d: "M12 0v-3M12 24v3M0 12h-3M24 12h3M3.5 3.5 1 1M20.5 3.5 23 1M3.5 20.5 1 23M20.5 20.5 23 23" })),

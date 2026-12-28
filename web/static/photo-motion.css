@@ -1,0 +1,147 @@
+/* Photo library. Only three or five keyed cards are mounted, even for large albums. */
+.sn-photo-strip {
+  --sn-speed:410ms;
+  position:relative;isolation:isolate;overflow:hidden;margin:0 0 22px;
+  border:1px solid var(--line);border-radius:22px;padding:13px 0 8px;
+  background:linear-gradient(155deg,var(--surface),var(--soft,var(--paper)));color:var(--ink);
+}
+.sn-strip-switch,.sn-strip-controls,.sn-photo-strip button {
+  display:flex;align-items:center;justify-content:center;
+}
+.sn-photo-strip button {
+  color:inherit;cursor:pointer;border:0;background:none;padding:0;box-shadow:none;
+  font:inherit;min-width:0;touch-action:manipulation;
+}
+.sn-photo-strip button:focus-visible {outline:3px solid var(--malachite,#2374ec);outline-offset:2px}
+.sn-strip-switch {
+  position:relative;z-index:1;gap:2px;width:max-content;max-width:96%;margin:auto;
+  background:var(--soft);border:1px solid var(--line);padding:3px;border-radius:30px;
+}
+.photo-library .sn-photo-strip .sn-strip-switch button {font-size:13px;font-weight:600;gap:6px;min-height:36px;padding:0 13px;border-radius:22px}
+.photo-library .sn-photo-strip .sn-strip-switch button[aria-pressed="true"] {background:var(--malachite,#2066cf);box-shadow:0 2px 8px #10285020;color:#fff}
+.sn-strip-stage {
+  position:relative;perspective:950px;transform-style:preserve-3d;
+  height:clamp(218px,39vw,340px);margin:5px 5%;touch-action:pan-y pinch-zoom;
+  user-select:none;-webkit-user-select:none;
+}
+.sn-strip-stage .sn-frame {
+  --x:0%;--z:0px;--angle:0deg;--tilt:0deg;
+  position:absolute;inset:11% 21%;width:58%;height:78%;overflow:hidden;
+  background:var(--surface);border-radius:16px;cursor:grab;touch-action:pan-y pinch-zoom;
+  border:2px solid var(--surface);box-shadow:0 9px 20px -8px #10244362;
+  transform:translate3d(calc(var(--x) + var(--sn-drag,0) * 118%),0,var(--z))
+    rotateY(calc(var(--angle) + var(--sn-drag,0) * 24deg)) rotate(var(--tilt));
+}
+.sn-strip-stage .sn-frame img {display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.sn-strip-stage .sn-front {z-index:3}
+.sn-strip-stage .sn-frame:is([data-offset="-1"],[data-offset="1"]) {z-index:2}
+.sn-strip-stage .sn-frame::after {content:"";position:absolute;inset:0;background:#101936;opacity:.25;pointer-events:none}
+.sn-strip-stage .sn-front::after,.sn-strip-stage .sn-frame:hover::after {opacity:0}
+.sn-strip-stage [data-offset="-1"] {--x:-58%;--z:-135px;--angle:45deg}
+.sn-strip-stage [data-offset="1"] {--x:58%;--z:-135px;--angle:-45deg}
+.sn-strip-stage [data-offset="-2"] {--x:-83%;--z:-260px;--angle:58deg}
+.sn-strip-stage [data-offset="2"] {--x:83%;--z:-260px;--angle:-58deg}
+.sn-photo-strip[data-view="stack"] .sn-frame {inset:11% 17%;width:66%;--angle:0deg}
+.sn-photo-strip[data-view="stack"] [data-offset="-1"] {--x:-13%;--z:-65px;--tilt:-6deg}
+.sn-photo-strip[data-view="stack"] [data-offset="1"] {--x:13%;--z:-65px;--tilt:6deg}
+.sn-photo-strip[data-view="stack"] .sn-frame:not(.sn-front) {--sn-drag:0}
+.sn-photo-strip[data-view="stack"] .sn-front {--tilt:calc(var(--sn-drag,0) * 17deg)}
+.sn-strip-stage[data-dragging] .sn-frame {cursor:grabbing}
+.sn-strip-controls {gap:12px;font-size:13px;font-variant-numeric:tabular-nums;text-align:center}
+.sn-strip-controls b {margin-left:8px;white-space:nowrap}
+.photo-library .sn-photo-strip .sn-strip-controls button {
+  width:40px;height:40px;border-radius:50%;border:1px solid var(--line);
+  background:var(--surface);font:26px/1 system-ui;padding-bottom:4px;flex:none;
+}
+.photo-library .sn-photo-strip .sn-strip-controls button:hover {color:var(--malachite,#2679e4)}
+@media(max-width:480px) {
+  .sn-strip-controls {font-size:12px;gap:6px}
+  .sn-strip-controls b {display:block;margin:2px 0 0}
+  .photo-library .sn-photo-strip .sn-strip-switch button {padding:0 9px;font-size:12px}
+  .sn-strip-stage .sn-frame {border-radius:12px}
+}
+
+/* Keep controls above both planes. Zoomed images retain native panning. */
+:is(.photo-image-wrap,.photo-view-image):has(>img[data-swipe="true"]) {
+  overflow:hidden;touch-action:pan-y pinch-zoom;isolation:isolate;
+}
+:is(.photo-image-wrap,.photo-view-image)>img[data-swipe="true"] {
+  cursor:grab;user-select:none;-webkit-user-select:none;
+  translate:calc(var(--sn-drag,0) * 90%) 0;position:relative;z-index:1;
+}
+.photo-view-image>img[data-swipe="true"] {position:absolute}
+.photo-image-wrap>img.sn-gallery-center {inset:auto}
+:is(.photo-image-wrap,.photo-view-image)[data-dragging]>img {cursor:grabbing}
+:is(.photo-image-wrap,.photo-view-image)>button {z-index:3}
+.sn-gallery-peek,.sn-gallery-side {
+  position:absolute;pointer-events:none;overflow:hidden;
+  translate:calc(var(--sn-drag,0) * 74%) 0;
+}
+.sn-gallery-peek {
+  top:0;width:100%;height:100%;opacity:.78;
+  transform:translateX(calc(var(--sn-drag,0) * 26%));
+}
+.sn-gallery-peek.before {right:100%}
+.sn-gallery-peek.after {left:100%}
+.sn-gallery-peek img {
+  display:block;width:100%;height:100%;object-fit:cover;
+  transform:translateX(calc(var(--sn-drag,0) * -22%)) scale(1.3);
+}
+:is(.photo-image-wrap,.photo-view-image)>.sn-gallery-side {
+  width:26%;height:72%;top:14%;border-radius:14px;opacity:.76;
+}
+.sn-gallery-side.before {left:-6%}
+.sn-gallery-side.after {right:-6%}
+.sn-gallery-side img {transform:translateX(calc(var(--sn-drag,0) * -36%)) scale(1.2)}
+
+/* The dock indicator is independent of the tab hit areas and unread badges. */
+.shell .tabbar[style*="--sn-tab-x"]::before {
+  content:"";position:absolute;pointer-events:none;left:4px;right:4px;top:-1px;height:3px;
+  background:linear-gradient(90deg,transparent,var(--malachite,#2477ff) 20% 80%,transparent)
+    no-repeat calc(var(--sn-tab-x) + (var(--sn-tab-x) - 50%) * .08) 0 / 8% 100%;
+}
+.sn-like-burst {pointer-events:none}
+.sn-like-burst circle {opacity:0}
+@media(prefers-reduced-motion:no-preference) {
+  .sn-photo-strip[data-animate="full"] .sn-strip-stage:not([data-dragging]) .sn-frame {
+    transition:transform var(--sn-speed) cubic-bezier(.19,.79,.26,1);
+  }
+  .sn-photo-strip:not([data-animate="off"]) .sn-frame::after {transition:opacity .19s}
+  .sn-photo-strip[data-animate="soft"] .sn-front {animation:sn-strip-fade .16s ease-out}
+  :root:not([data-motion-off~="nav"]) .shell[data-motion="on"] .tabbar:not([data-navigation="off"])::before {
+    transition:background-position .34s cubic-bezier(.2,.8,.15,1);
+  }
+  :root:not([data-motion-off~="nav"]) .shell[data-motion="on"] .tabbar:not([data-navigation="off"]) :is(.tab.active,.tab[aria-current="page"]) .sn-dock-icon {
+    animation:sn-dock-select .34s ease-out;
+  }
+  :root:not([data-motion-off~="likes"]) .sn-like-burst circle {
+    transform-origin:12px 12px;animation:sn-like-flight .49s cubic-bezier(.12,.52,.32,1);
+  }
+  :root:not([data-motion-off~="likes"]) .sn-like-burst g:nth-child(even) circle {
+    --sn-radius:-23px;animation-delay:40ms;
+  }
+  :root:not([data-motion-off~="grid"]) .shell[data-motion="on"] :is(.photo-grid>.photo-tile,.album-grid>.album-tile,.profile-media-items.photos>article,.post-photos>a) {
+    animation:sn-photo-appear .32s cubic-bezier(.18,.8,.25,1) backwards;
+    animation-delay:var(--sn-delay,0ms);
+  }
+  :is(.photo-grid,.album-grid,.profile-media-items.photos,.post-photos)>:nth-child(6n+2) {--sn-delay:38ms}
+  :is(.photo-grid,.album-grid,.profile-media-items.photos,.post-photos)>:nth-child(6n+3) {--sn-delay:76ms}
+  :is(.photo-grid,.album-grid,.profile-media-items.photos,.post-photos)>:nth-child(6n+4) {--sn-delay:114ms}
+  :is(.photo-grid,.album-grid,.profile-media-items.photos,.post-photos)>:nth-child(6n+5) {--sn-delay:152ms}
+  :is(.photo-grid,.album-grid,.profile-media-items.photos,.post-photos)>:nth-child(6n) {--sn-delay:190ms}
+  :root[data-motion-level="soft"] .shell {--sn-lift:2px;--sn-radius:-17px}
+  :root[data-motion-level="soft"] .shell .tabbar .tab .sn-dock-icon {animation-duration:.18s}
+}
+@keyframes sn-dock-select {
+  0% {scale:.91}
+  58% {translate:0 -2px;scale:1.06}
+  100% {scale:1;translate:0 0}
+}
+@keyframes sn-like-flight {
+  0% {opacity:0;transform:translateY(-6px) scale(.3)}
+  26% {opacity:1}
+  64% {opacity:.9}
+  100% {opacity:0;transform:translateY(var(--sn-radius,-30px)) scale(.45)}
+}
+@keyframes sn-photo-appear {from {opacity:0;translate:0 var(--sn-lift,10px);scale:.98}}
+@keyframes sn-strip-fade {from {opacity:.75}}

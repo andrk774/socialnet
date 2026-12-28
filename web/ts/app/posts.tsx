@@ -715,7 +715,6 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initialIndex);
   const [focusMode, setFocusMode] = useState(false);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
   const move = (step: number) => setIndex((i) => (i + step + p.photos.length) % p.photos.length);
   useEffect(() => {
     const el = dialog.current!;
@@ -744,22 +743,7 @@ function PhotoViewer({ p, initialIndex, close, react, bookmark, onCount, error }
         </svg>
       </button>
       <div class="photo-stage">
-        <div class="photo-image-wrap"
-          onTouchStart={e => {
-            const finger = e.touches[0];
-            swipe.current = e.touches.length === 1 && p.photos.length > 1 &&
-              e.target === e.currentTarget && (window.visualViewport?.scale ?? 1) <= 1
-              ? { x: finger.clientX, y: finger.clientY } : null;
-          }}
-          onTouchCancel={() => { swipe.current = null; }}
-          onTouchEnd={e => {
-            const start = swipe.current;
-            swipe.current = null;
-            if (!start || e.touches.length || !e.changedTouches.length) return;
-            const finger = e.changedTouches[0];
-            const dx = finger.clientX - start.x, dy = finger.clientY - start.y;
-            if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
-          }}>
+        <div class="photo-image-wrap">
           <GalleryImage step={step=>{if ((window.visualViewport?.scale ?? 1) <= 1) move(step)}} photos={p.photos} index={index} label={`Фотография ${index + 1} из ${p.photos.length}`}/>
           {p.photos.length > 1 && <><button class="photo-prev" aria-label="Предыдущая фотография" onClick={() => move(-1)}>‹</button><button class="photo-next" aria-label="Следующая фотография" onClick={() => move(1)}>›</button></>}
         </div>
