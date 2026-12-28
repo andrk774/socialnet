@@ -54,6 +54,23 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  val noteOwner=vm.recordingOwner
  val note=remember(chat.id,noteOwner){ChatNoteRecorder(context,noteScope){uri->vm.sendRecordedNote(noteOwner,chat.id,uri)}}
  val composerLocked=note.active||note.sending||note.retry
+ var cloudBox by remember(noteOwner,chat.id){mutableStateOf(false)}
+ var cloudEnabled by remember(noteOwner){mutableStateOf<Boolean?>(null)}
+ LaunchedEffect(attachments,noteOwner){
+  if(attachments&&noteOwner>0&&cloudEnabled==null){
+   try {
+    cloudEnabled=vm.api.request("/auth/providers").objectItems("services").any {
+     it.optString("id")=="cloudbox" && it.optString("url").trimEnd('/')==CLOUD_BOX_ORIGIN
+    }
+   } catch(e:kotlinx.coroutines.CancellationException){throw e}
+   catch(_:Exception){ /* Recheck when the attachment menu opens again. */ }
+  }
+ }
+ if(cloudBox)CloudBoxDialog(vm.draft,!vm.busy&&!composerLocked&&vm.editing==null,{cloudBox=false}){link->
+  if(vm.recordingOwner==noteOwner&&vm.selected?.id==chat.id&&!vm.busy&&vm.editing==null&&!composerLocked){
+   cloudBoxDraft(vm.draft,link)?.let{vm.draft=it;cloudBox=false}
+  }
+ }
  val recordPermission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()){grants->
   note.notice(if(grants.values.all{it})"Разрешение получено. Удерживайте кнопку для записи."else "Для записи разрешите доступ к микрофону и камере.")
  }
@@ -219,6 +236,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
         IconButton(onClick={attachments=true},enabled=!vm.busy&&vm.editing==null&&!composerLocked){Icon(Icons.Default.AttachFile,"Прикрепить")}
         SocialDropdownMenu(expanded=attachments,onDismissRequest={attachments=false}){
          SocialDropdownMenuItem(text={Text("Фото и файлы")},leadingIcon={Icon(Icons.Default.AttachFile,null)},onClick={attachments=false;onAttach()})
+         if(cloudEnabled==true)SocialDropdownMenuItem(text={Text("CloudBox")},leadingIcon={Icon(Icons.Default.Cloud,null)},onClick={attachments=false;cloudBox=true})
          SocialDropdownMenuItem(text={Text("Видеосообщение")},leadingIcon={Icon(Icons.Default.Videocam,null)},onClick={attachments=false;videoMode=true;note.notice("Удерживайте кнопку камеры для записи видеосообщения.")})
         }
        }
@@ -242,4 +260,28 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  Surface(color=colors.glass,shape=RoundedCornerShape(12.dp),modifier=Modifier.padding(horizontal=12.dp,vertical=3.dp)){
   Row(Modifier.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){Text(text,Modifier.weight(1f),maxLines=2,fontSize=13.sp,color=colors.ink);IconButton(onClick=onRemove){Icon(Icons.Default.Close,stringResource(R.string.chat_remove_draft_item),tint=colors.muted)}}
  }
+}
+
+@Composable private fun CloudBoxDialog(draft:String,enabled:Boolean,close:()->Unit,add:(String)->Unit){
+ val context=LocalContext.current
+ var raw by remember{mutableStateOf("")}
+ val link=cloudBoxLink(raw)
+ val fits=cloudBoxDraft(draft,raw)!=null
+ AlertDialog(
+  onDismissRequest=close,
+  title={Text(stringResource(R.string.chat_cloud_title))},
+  text={
+   Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Text(stringResource(R.string.chat_cloud_hint))
+    OutlinedButton(onClick={openCheckedLink(context,"$CLOUD_BOX_ORIGIN/")}){Text(stringResource(R.string.chat_cloud_open))}
+    OutlinedTextField(value=raw,onValueChange={raw=it},singleLine=true,modifier=Modifier.fillMaxWidth(),
+     label={Text(stringResource(R.string.chat_cloud_label))},placeholder={Text("$CLOUD_BOX_ORIGIN/s/…")},
+     isError=raw.isNotBlank()&&!fits)
+    if(raw.isNotBlank()&&!fits)Text(stringResource(if(link==null)R.string.chat_cloud_invalid else R.string.chat_cloud_long),color=MaterialTheme.colorScheme.error)
+    Text(stringResource(R.string.chat_cloud_privacy),style=MaterialTheme.typography.bodySmall)
+   }
+  },
+  confirmButton={TextButton(enabled=enabled&&fits,onClick={add(raw)}){Text(stringResource(R.string.chat_cloud_add))}},
+  dismissButton={TextButton(onClick=close){Text(stringResource(android.R.string.cancel))}}
+ )
 }

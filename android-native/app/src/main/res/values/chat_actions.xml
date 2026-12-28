@@ -34,4 +34,12 @@
     <string name="chat_editing">Редактирование: %1$s</string>
     <string name="chat_replying">Ответ: %1$s</string>
     <string name="chat_remove_draft_item">Убрать из черновика</string>
+    <string name="chat_cloud_title">Файл или папка из CloudBox</string>
+    <string name="chat_cloud_hint">Выберите или загрузите файл, нажмите «Поделиться» и скопируйте ссылку. В CloudBox можно задать пароль, ограничить срок доступа или отозвать ссылку.</string>
+    <string name="chat_cloud_open">Открыть CloudBox</string>
+    <string name="chat_cloud_label">Ссылка для доступа из CloudBox</string>
+    <string name="chat_cloud_invalid">Вставьте ссылку для доступа с адресом cloud.mangoecosystem.ru/s/…</string>
+    <string name="chat_cloud_long">Сократите черновик, чтобы добавить ссылку.</string>
+    <string name="chat_cloud_privacy">В черновик добавится только ссылка. Пароль передайте отдельно.</string>
+    <string name="chat_cloud_add">Добавить в черновик</string>
 </resources>

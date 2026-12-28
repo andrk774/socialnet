@@ -1,4 +1,23 @@
 // Servers run in the current product session. No access tokens or SDP in browser storage.
+import { cloudBoxLink, cloudBoxURL, startCloudBoxChat } from './app/cloudbox-chat.js';
+import { guardedHref } from './app/link-safety.js';
+
+function postText(value) {
+  const copy = el('p', 'copy');
+  for (const token of (value || '').split(/(\s+)/)) {
+    const url = cloudBoxLink(token);
+    if (!url) copy.append(token);
+    else {
+      const link = el('a', 'link', 'Открыть в CloudBox ↗');
+      link.href = guardedHref(url);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer nofollow ugc';
+      copy.append(link);
+    }
+  }
+  return copy;
+}
+
 const icons = {
   hash: 'M10 3 6 21M18 3l-4 18M4 9h17M3 15h17',
   forum: 'M4 4h16v12H9l-5 4zM8 8h8m-8 4h5',
@@ -114,6 +133,12 @@ export async function openSpaces(opt) {
     disposed = false,
     lastNav = '';
   let drafts = new Map();
+  let cancelCloud;
+  const cloudEnabled = fetch('/api/v1/auth/providers', { credentials: 'omit' })
+    .then((r) => r.ok ? r.json() : null)
+    .then((data) => data?.services?.some((service) =>
+      service.id === 'cloudbox' && new URL(service.url).href === cloudBoxURL))
+    .catch(() => false);
   const valid = () => !disposed && modal.open && opt.valid();
   function notice(text) {
     alerts.textContent = text;
@@ -191,6 +216,7 @@ export async function openSpaces(opt) {
   function cleanup() {
     if (disposed) return;
     stop();
+    cancelCloud?.();
     disposed = true;
     ++rev;
     clearInterval(loop);
@@ -223,6 +249,7 @@ export async function openSpaces(opt) {
     );
   }
   function setPage(next) {
+    cancelCloud?.();
     ++rev;
     frame.classList.remove('open');
     clearTimeout(feedTimer);
@@ -756,7 +783,7 @@ export async function openSpaces(opt) {
               'root',
               label('@' + (data.root.name || 'Автор')),
               el('h3', '', data.root.title),
-              el('p', 'copy', data.root.body),
+              postText(data.root.body),
             ),
           );
         if (older)
@@ -840,7 +867,7 @@ export async function openSpaces(opt) {
           );
           if (forum) item.append(btn(m.title, () => channel(x, m.id), 'posttitle'));
           if (data.root?.solved === m.id) item.append(label('✓ Решение'));
-          item.append(el('p', 'copy', m.body));
+          item.append(postText(m.body));
           if (forum) controls.append(btn('Ответы · ' + m.replies, () => channel(x, m.id), 'link'));
           if (forum && srv.moderate)
             controls.append(btn(m.pinned ? 'Открепить' : 'Закрепить', () => mutate('pin'), 'muted'));
@@ -1007,6 +1034,26 @@ export async function openSpaces(opt) {
           ),
         );
       }
+      cloudEnabled.then((enabled) => {
+        if (!enabled || !valid() || rev !== v) return;
+        f.insertBefore(btn('CloudBox', () => {
+          cancelCloud?.();
+          cancelCloud = startCloudBoxChat((url) => {
+            if (!valid() || rev !== v || !input.isConnected || !srv.canPost || srv.muted) return false;
+            const next = input.value ? input.value + '\n' + url : url;
+            if (next.length > input.maxLength) {
+              notice('Сократите черновик, чтобы добавить ссылку.');
+              return false;
+            }
+            input.value = next;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.focus();
+            return true;
+          }, (reason) => notice(reason === 'blocked'
+            ? 'Разрешите всплывающие окна или вставьте ссылку CloudBox вручную.'
+            : 'Время выбора истекло. Откройте CloudBox ещё раз.'));
+        }, 'soft'), input);
+      });
       editor.append(f);
     }
     const tick = async () => {

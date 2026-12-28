@@ -34,4 +34,12 @@
     <string name="chat_editing">Editing: %1$s</string>
     <string name="chat_replying">Reply: %1$s</string>
     <string name="chat_remove_draft_item">Remove from draft</string>
+    <string name="chat_cloud_title">File or folder from CloudBox</string>
+    <string name="chat_cloud_hint">Select or upload a file, tap Share and copy the link. In CloudBox you can set a password, choose an expiration date or revoke access.</string>
+    <string name="chat_cloud_open">Open CloudBox</string>
+    <string name="chat_cloud_label">CloudBox sharing link</string>
+    <string name="chat_cloud_invalid">Paste a sharing link starting with cloud.mangoecosystem.ru/s/…</string>
+    <string name="chat_cloud_long">Shorten your draft to fit the link.</string>
+    <string name="chat_cloud_privacy">Only a link goes into the draft. Send passwords separately.</string>
+    <string name="chat_cloud_add">Add to draft</string>
 </resources>

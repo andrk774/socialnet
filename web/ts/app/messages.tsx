@@ -552,8 +552,8 @@ export function ChatPage({ id }: { id: number }) {
         {conv?.peer&&<AttachmentOption icon="heart" title="Подарок" description="Для собеседника" action={()=>{setGiftPicker(true);setAttachMenu(false);}}/>}
         <AttachmentOption icon="nearby" title="Геопозиция" description="Добавить точку на карте" action={attachLocation}/>
       </div><p class="chat-picker-hint">Выбранное появится в черновике. Отправьте сообщение, когда будете готовы.</p></ChatDialog>}
-      {showCloudBox&&cloudBox&&!encrypted&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)} back={()=>{setShowCloudBox(false);setAttachMenu(true)}}>
-        <CloudBoxPicker base={cloudBox} draft={text} limit={4000} disabled={submitting} apply={value=>{setText(value);setShowCloudBox(false)}}/>
+      {showCloudBox&&cloudBox&&canCompose&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)} back={()=>{setShowCloudBox(false);setAttachMenu(true)}}>
+        <CloudBoxPicker key={chatKey} chat base={cloudBox} draft={text} limit={4000} disabled={submitting} apply={value=>{setText(value);setShowCloudBox(false)}}/>
       </ChatDialog>}
       {miniApps&&<ChatDialog title="Поделиться мини-приложением" close={()=>setMiniApps(false)} back={()=>{setMiniApps(false);setAttachMenu(true)}}>
         <ChatMiniApps select={value=>{setText(old=>old?old+"\n"+value:value);setMiniApps(false)}}/>

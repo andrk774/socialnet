@@ -1,5 +1,6 @@
 import { h } from "../vendor/preact/index.js";
-import { useState, useEffect, useRef } from "../vendor/preact/hooks.js";
+import { useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact/hooks.js";
+import { cloudBoxLink, cloudBoxURL, startCloudBoxChat } from "./cloudbox-chat.js";
 import { get } from "./api.js";
 import { useLoad } from "./ui.js";
 import { useLocale } from "./i18n.js";
@@ -36,7 +37,29 @@ export function cloudBoxShare(base:URL,value:string){
   }catch{return null}
 }
 
-export function CloudBoxPicker({base,draft,limit,apply,disabled,onPhoto}:{onPhoto?:(image:File)=>boolean;base:URL;draft:string;limit:number;apply:(text:string)=>void;disabled?:boolean}){
+export function CloudBoxPicker({base,draft,limit,apply,disabled,onPhoto,chat}:{chat?:boolean;onPhoto?:(image:File)=>boolean;base:URL;draft:string;limit:number;apply:(text:string)=>void;disabled?:boolean}){
+  const direct = chat && base.href === cloudBoxURL;
+  const cancel = useRef<() => void>();
+  useLayoutEffect(() => () => cancel.current?.(), [base.href, chat]);
+  const latest = useRef({draft, limit, apply, disabled});
+  latest.current = {draft, limit, apply, disabled};
+  function pickShare() {
+    cancel.current?.();
+    setNotice("");
+    cancel.current = startCloudBoxChat(link => {
+      const current = latest.current;
+      if (current.disabled) return false;
+      const text = current.draft ? current.draft + "\n" + link : link;
+      if (text.length > current.limit) {
+        setValue(link);
+        return false;
+      }
+      current.apply(text);
+      return true;
+    }, reason => setNotice(reason === "expired"
+      ? en ? "Selection expired. Open CloudBox again." : "Время выбора истекло. Откройте CloudBox ещё раз."
+      : en ? "Allow pop-ups or paste a sharing link below." : "Разрешите всплывающие окна или вставьте ссылку ниже."));
+  }
   const en=useLocale()==="en";
   const [value,setValue]=useState("");
   const popup=useRef<Window|null>(null);
@@ -64,22 +87,27 @@ export function CloudBoxPicker({base,draft,limit,apply,disabled,onPhoto}:{onPhot
     window.addEventListener("message",receive);
     return ()=>window.removeEventListener("message",receive);
   },[onPhoto,base.origin,disabled,en]);
-  const url=cloudBoxShare(base,value);
+  const url=direct ? cloudBoxLink(value.trim()) : cloudBoxShare(base,value);
   const next=(draft?draft+"\n":"")+(url??"");
   const tooLong=next.length>limit;
   return <section class="cloudbox-picker">
+    {direct&&<div>
+      <button type="button" class="primary" disabled={disabled} onClick={pickShare}>{en?"Choose a file or folder":"Выбрать файл или папку"}</button>
+      <p>{en?"Select or upload a file in CloudBox, then choose Share. Set a password or expiration date before adding the link.":"Выберите или загрузите файл в CloudBox и нажмите «Поделиться». При желании задайте пароль и срок действия ссылки."}</p>
+      <p class="muted">{en?"Manage access, QR codes and downloads in CloudBox. Send passwords separately.":"В CloudBox можно получить QR-код, проверить скачивания и отозвать доступ. Пароль передайте отдельно."}</p>
+    </div>}
     {onPhoto&&<button type="button" disabled={disabled} onClick={pick}>{en?"Select a photo from CloudBox":"Выбрать фото из CloudBox"}</button>}
     {onPhoto&&<small class="muted">{en?"If the windows are isolated, download a JPEG copy and drop it into your post.":"Если браузер разделяет окна, скачайте копию JPEG и перетащите её в запись."}</small>}
     {notice&&<small role="alert">{notice}</small>}
-    <a href={base.href} target="_blank" rel="noopener noreferrer" class="link">{en?"Open CloudBox":"Открыть CloudBox"} ↗</a>
-    <p>{en?"Copy a sharing link for a file or folder. Check access and expiry in CloudBox before sharing. Anyone who sees the link may be able to forward it.":"Скопируйте ссылку для общего доступа к файлу или папке. Проверьте права и срок действия в CloudBox. Читатели смогут переслать ссылку другим."}</p>
+    {(!direct||notice)&&<a href={base.href} target="_blank" rel="noopener noreferrer" class="link">{en?"Open CloudBox":"Открыть CloudBox"} ↗</a>}
+    {!direct&&<p>{en?"Copy a sharing link for a file or folder. Check access and expiry in CloudBox before sharing. Anyone who sees the link may be able to forward it.":"Скопируйте ссылку для общего доступа к файлу или папке. Проверьте права и срок действия в CloudBox. Читатели смогут переслать ссылку другим."}</p>}
     <label>{en?"CloudBox sharing link":"Ссылка для доступа из CloudBox"}
-      <input type="url" value={value} placeholder={base.origin+"/…"} autoComplete="off" spellcheck={false}
+      <input type="url" value={value} placeholder={base.origin+(direct?"/s/…":"/…")} autoComplete="off" spellcheck={false}
         onKeyDown={e=>{if(e.key==="Enter")e.preventDefault()}} onInput={e=>setValue(e.currentTarget.value)}/>
     </label>
-    {value.trim()&&!url&&<small role="alert">{en?"Paste a link from the connected CloudBox service, up to 508 characters.":"Вставьте ссылку из подключённого CloudBox длиной до 508 символов."}</small>}
+    {value.trim()&&!url&&<small role="alert">{direct?(en?"Paste a CloudBox /s/ sharing link.":"Вставьте ссылку для доступа из CloudBox с путём /s/."):en?"Paste a link from the connected CloudBox service, up to 508 characters.":"Вставьте ссылку из подключённого CloudBox длиной до 508 символов."}</small>}
     {url&&tooLong&&<small role="alert">{en?"Shorten your draft to fit the link.":"Сократите черновик, чтобы добавить ссылку."}</small>}
-    <p class="muted">{en?"Only the link will be added to the draft. Access permissions stay unchanged.":"В черновик добавится только ссылка. Права доступа останутся прежними."}</p>
-    <button type="button" class="primary" disabled={!url||tooLong||disabled} onClick={()=>{if(url&&!tooLong&&!disabled)apply(next)}}>{en?"Add link to draft":"Добавить ссылку в черновик"}</button>
+    {direct?<p class="muted">{en?"Only a link goes into your draft. Anyone with the link can forward it.":"В черновик добавится только ссылка. Получатели смогут её переслать."}</p>:<p class="muted">{en?"Only the link will be added to the draft. Access permissions stay unchanged.":"В черновик добавится только ссылка. Права доступа останутся прежними."}</p>}
+    <button type="button" class={direct?"ghost":"primary"} disabled={!url||tooLong||disabled} onClick={()=>{if(url&&!tooLong&&!disabled)apply(next)}}>{en?"Add link to draft":"Добавить ссылку в черновик"}</button>
   </section>;
 }
