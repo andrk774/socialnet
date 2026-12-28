@@ -12,7 +12,7 @@ const studios = {
     jp: { name: ["Studio Ghibli", "Studio Ghibli"], url: "https://www.ghibli.jp/works/", lang: "ja" },
     us: { name: ["Pixar", "Pixar"], url: "https://www.pixar.com/", lang: "en" },
 };
-const films = [
+export const films = [
     {
         country: "ru", page: "khitrovka-znak-chetyryekh/", year: 2023, scene: "lantern",
         title: ["Хитровка. Знак четырёх", "Khitrovka. The Sign of Four"],

@@ -162,6 +162,8 @@ export class MusicEngine {
         audio.preload = "auto";
         audio.src = track.url;
         audio.volume = this.volume * gain;
+        if (typeof window !== "undefined")
+            window.snActivityMusic?.(audio, track.id, track.artist, track.title);
         const c = { track, audio, filters: [], compressor: null, preamp: null, source: null, gain, listened: 0, last: 0, reported: false };
         try {
             this.connectEQ(c);

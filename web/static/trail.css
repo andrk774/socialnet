@@ -1,0 +1,10 @@
+.sn-trail {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sn-trail sn-trail-downloads {display:grid;gap:12px;padding:clamp(12px,3vw,22px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px}
+.sn-trail sn-trail-downloads h2 {font-size:1.12rem;margin:0}
+.sn-trail sn-trail-downloads p {margin:0;line-height:1.5;font-size:.93rem}
+.sn-trail sn-trail-downloads p:empty {display:none}
+.sn-trail sn-trail-downloads div {display:flex;flex-wrap:wrap;gap:8px}
+.sn-trail sn-trail-downloads .sn-trail-save {cursor:pointer;color:inherit;background:var(--surface);border-radius:12px;border:1px solid var(--line);padding:10px 17px;font:inherit;font-weight:600;min-height:44px}
+.sn-trail sn-trail-downloads .sn-trail-save:hover {border-color:currentColor}
+.sn-trail :focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.sn-trail-signal {padding:14px;border-inline-start:4px solid #c98c25;border-radius:8px;color:var(--ink);background:var(--surface);line-height:1.5}

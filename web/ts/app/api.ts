@@ -198,6 +198,11 @@ export function refresh(): Promise<boolean> {
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown, retry = true, signal?: AbortSignal): Promise<T> {
   const accountAtStart=accountVersion;
+  // Only a narrow set of successful mutations can enter the local journal.
+  // Never forward headers, request/response bodies, or search parameters.
+  const done = typeof window !== "undefined" && method !== "GET" &&
+    /^(?:\/posts|\/bookmarks\/post|\/users\/me)(?:\/|$)/.test(path)
+    ? window.snActivityAction?.(method, path.split("?")[0]) : undefined;
   const headers: Record<string, string> = {};
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -224,6 +229,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     if (after) { const seconds = Number(after); const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - Date.now(); if (Number.isFinite(delay)) error.retryAfterMs = Math.max(0, delay); }
     throw error;
   }
+  const created = path === "/posts" ? data as {id?:number; status?:string} | null : null;
+  done?.(created?.status ? undefined : created?.id);
   return data as T;
 }
 

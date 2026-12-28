@@ -17,17 +17,23 @@ import { PlusPage } from "./plus.js";
 import { query } from "./router.js";
 import { hiddenSections, optionalSections } from "./navprefs.js";
 import { Icon, navIcon } from "./shellparts.js";
-const tabs = [["verification", "Верификация"], ["general", "Аккаунт и внешний вид"], ["security", "Безопасность"], ["privacy", "Приватность"], ["notifications", "Уведомления"], ["blocks", "Чёрный список"], ["wallet", "Кошелёк"], ["plus", "Подписка Плюс"]];
-export function SettingsHub() { const tab = query("tab") ?? "general"; return h("div", { class: "settings-hub" },
-    h("div", { class: "settings-body" }, tab === "verification" ? h(VerificationSettings, null) : tab === "security" ? h("div", null,
-        h(AccountCheck, null),
-        h(SecuritySettings, null),
-        h(IdentityLinkSettings, null)) : tab === "privacy" ? h("div", null,
-        h(PrivacySettings, null),
-        h(ActivitySharing, null)) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
-    h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },
-        h("a", { href: "/data_protection?section=privacy" }, "\u0417\u0430\u0449\u0438\u0442\u0430 \u0434\u0430\u043D\u043D\u044B\u0445"),
-        tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, label)))); }
+const tabs = [["verification", "Верификация"], ["general", "Аккаунт и внешний вид"], ["footprint", "Цифровой след"], ["security", "Безопасность"], ["privacy", "Приватность"], ["notifications", "Уведомления"], ["blocks", "Чёрный список"], ["wallet", "Кошелёк"], ["plus", "Подписка Плюс"]];
+export function SettingsHub() {
+    const tab = query("tab") ?? "general";
+    return h("div", { class: "settings-hub" },
+        h("div", { class: "settings-body" }, tab === "footprint" ? h("div", { class: "sn-trail" },
+            h("sn-activity", {}),
+            h("sn-personal", {}),
+            h("sn-trail-downloads", {})) : tab === "verification" ? h(VerificationSettings, null) : tab === "security" ? h("div", null,
+            h(AccountCheck, null),
+            h(SecuritySettings, null),
+            h(IdentityLinkSettings, null)) : tab === "privacy" ? h("div", null,
+            h(PrivacySettings, null),
+            h(ActivitySharing, null)) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
+        h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },
+            h("a", { href: "/data_protection?section=privacy" }, "\u0417\u0430\u0449\u0438\u0442\u0430 \u0434\u0430\u043D\u043D\u044B\u0445"),
+            tabs.map(([id, label]) => h("a", { href: `/settings?tab=${id}`, "aria-current": tab === id ? "page" : undefined }, label))));
+}
 function AppearanceSettings() {
     const me = useMe();
     const menu = useRef(null);

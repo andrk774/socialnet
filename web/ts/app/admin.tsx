@@ -1,3 +1,4 @@
+import { registrationSignal } from "./trail.js";
 import { AppealQueue } from "./reporthistory.js";
 import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
@@ -212,8 +213,10 @@ function UserResults({applied}:{applied:UserFilters}){
     }catch(e){setMoreError(e);}finally{setMoreBusy(false);}
   }
   const all = [...(list.data?.items ?? []), ...extra];
+  const signal = registrationSignal(all);
   return (
     <>
+      {signal && <p class="sn-trail-signal" role="status">{signal}</p>}
       {list.data&&<span class="admin-result-count">Показано: {all.length}{next?"+":""}</span>}
       <ErrorLine error={count.error||moreError}/>
       <div class="admin-bulk-actions" aria-label="Получатели уведомления">

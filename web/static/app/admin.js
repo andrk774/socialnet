@@ -1,3 +1,4 @@
+import { registrationSignal } from "./trail.js";
 import { AppealQueue } from "./reporthistory.js";
 import { StatsTab, RecommendationPanel } from "./admin-workspace.js";
 import { AudiencePanel, UserAudience } from "./audience.js";
@@ -209,7 +210,9 @@ function UserResults({ applied }) {
         }
     }
     const all = [...(list.data?.items ?? []), ...extra];
+    const signal = registrationSignal(all);
     return (h(Fragment, null,
+        signal && h("p", { class: "sn-trail-signal", role: "status" }, signal),
         list.data && h("span", { class: "admin-result-count" },
             "\u041F\u043E\u043A\u0430\u0437\u0430\u043D\u043E: ",
             all.length,

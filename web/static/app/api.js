@@ -161,6 +161,11 @@ export function refresh() {
 }
 export async function api(method, path, body, retry = true, signal) {
     const accountAtStart = accountVersion;
+    // Only a narrow set of successful mutations can enter the local journal.
+    // Never forward headers, request/response bodies, or search parameters.
+    const done = typeof window !== "undefined" && method !== "GET" &&
+        /^(?:\/posts|\/bookmarks\/post|\/users\/me)(?:\/|$)/.test(path)
+        ? window.snActivityAction?.(method, path.split("?")[0]) : undefined;
     const headers = {};
     let payload;
     if (body instanceof FormData)
@@ -201,6 +206,8 @@ export async function api(method, path, body, retry = true, signal) {
         }
         throw error;
     }
+    const created = path === "/posts" ? data : null;
+    done?.(created?.status ? undefined : created?.id);
     return data;
 }
 export const get = (path, signal) => api("GET", path, undefined, true, signal);

@@ -92,6 +92,7 @@ export class MusicEngine {
  setEQ(enabled:boolean,gains:number[]){this.eqEnabled=enabled;this.eq=gains.map(x=>Math.max(-12,Math.min(12,x)));try{for(const c of [this.current,this.incoming])if(c){this.connectEQ(c);this.applyEQ(c)}void this.context?.resume().catch(()=>{})}catch{this.eqEnabled=false;for(const c of [this.current,this.incoming])if(c)this.applyEQ(c);this.emit({message:"Эквалайзер недоступен в этом браузере."})}}
  private create(track:EngineTrack,gain:number,at=0):Channel{
   const audio=new Audio();audio.preload="auto";audio.src=track.url;audio.volume=this.volume*gain;
+  if(typeof window!=="undefined")window.snActivityMusic?.(audio,track.id,track.artist,track.title);
   const c:Channel={track,audio,filters:[],compressor:null,preamp:null,source:null,gain,listened:0,last:0,reported:false};
   try{this.connectEQ(c)}catch{this.eqEnabled=false}
   audio.onloadedmetadata=()=>{if(at>0&&Number.isFinite(audio.duration))audio.currentTime=Math.min(at,Math.max(0,audio.duration-.05));if(this.current===c)this.emit({length:Number.isFinite(audio.duration)?audio.duration:track.duration_sec,status:audio.paused?"paused":"playing"})};

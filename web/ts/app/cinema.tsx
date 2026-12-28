@@ -27,7 +27,7 @@ interface Film {
   scene: keyof typeof scenes;
 }
 
-const films:Film[] = [
+export const films:Film[] = [
   {
     country:"ru", page:"khitrovka-znak-chetyryekh/", year:2023, scene:"lantern",
     title:["Хитровка. Знак четырёх","Khitrovka. The Sign of Four"],
