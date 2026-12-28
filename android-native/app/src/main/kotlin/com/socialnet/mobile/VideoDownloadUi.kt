@@ -27,12 +27,12 @@ internal fun videoJobLabel(job: JSONObject?): String = when(job?.optString("stat
     val queue = remember(store.owner) { VideoDownloadQueue(context.applicationContext, store.owner) }
     val id = video.optString("id")
     val scope = rememberCoroutineScope()
-    var job by remember(id) { mutableStateOf<JSONObject?>(null) }
-    var downloaded by remember(id) { mutableStateOf(saved) }
-    var error by remember(id) { mutableStateOf("") }
-    var confirm by remember { mutableStateOf(false) }
-    var exception by remember { mutableStateOf(false) }
-    LaunchedEffect(id) {
+    var job by remember(store.owner,id) { mutableStateOf<JSONObject?>(null) }
+    var downloaded by remember(store.owner,id) { mutableStateOf(saved) }
+    var error by remember(store.owner,id) { mutableStateOf("") }
+    var confirm by remember(store.owner,id) { mutableStateOf(false) }
+    var exception by remember(store.owner,id) { mutableStateOf(false) }
+    LaunchedEffect(store.owner,id) {
         while (isActive) {
             try {
                 job = withContext(Dispatchers.IO) { queue.read(id) }
