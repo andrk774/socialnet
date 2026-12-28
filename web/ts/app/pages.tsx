@@ -273,6 +273,7 @@ function EmojiManager({ communityId }: { communityId: number }) {
 // ---------- кошелёк ----------
 
 import {productEvent} from "./productevents.js";
+import { WalletGuard, receipt } from "./wallet-guard.js";
 interface Tx { id: number; kind: string; direction: "in" | "out"; amount: number; counterparty: { name: string }; memo: string; created_at: string }
 import { startPurchase, trackPurchase, finishPurchase } from "./purchase-attempt.js";
 import { coins, rubles, Purchase, PurchaseHistory, paymentLabel } from "./coins.js";
@@ -343,6 +344,7 @@ export function WalletPage() {
   return (
     <section class="wallet-page">
       <h1>Кошелёк</h1>
+      <WalletGuard key={owner} owner={owner}>
       <a href="/loyalty?tab=promo">Акции и монеты · демо без начислений</a>
       <div class="wallet-overview">
         <span>Доступно</span>
@@ -387,12 +389,13 @@ export function WalletPage() {
                 <td>{txKind[t.kind] ?? t.kind}{t.memo && <span class="muted"> · {t.memo}</span>}</td>
                 <td>{t.counterparty.name}</td>
                 <td class={t.direction === "in" ? "num in" : "num out"}>{t.direction === "in" ? "+" : "−"}{t.amount}</td>
-                <td><Time iso={t.created_at} /></td>
+                <td><Time iso={t.created_at} /><button class="link sw-receipt" type="button" onClick={()=>receipt(t,txKind[t.kind]??t.kind)}>Квитанция</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      </WalletGuard>
     </section>
   );
 }

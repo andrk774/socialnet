@@ -1,3 +1,4 @@
+import { anonymousDefault } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -77,7 +78,7 @@ export function ChatGifts({recipient, username, close, onSent}: {recipient: numb
   const catalog = useLoad(() => get<{items: Gift[]}>("/gifts/catalog"), []);
   const [gift, setGift] = useState<Gift | null>(null);
   const [text, setText] = useState("");
-  const [anonymous, setAnonymous] = useState(false);
+  const [anonymous, setAnonymous] = useState(() => anonymousDefault());
   const [busy, setBusy] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -111,6 +112,7 @@ export function ChatGifts({recipient, username, close, onSent}: {recipient: numb
       {gift && <div>
         <label>Поздравление<textarea maxLength={200} value={text} disabled={busy || !!payload.current} onInput={e => setText(e.currentTarget.value)}/></label>
         <label class="check"><input type="checkbox" disabled={busy || !!payload.current} checked={anonymous} onChange={e => setAnonymous(e.currentTarget.checked)} /> Скрыть моё имя в профиле и уведомлении</label>
+        {anonymous && <p class="muted">Поздравление останется в профиле. Не подписывайте его, если хотите скрыть имя.</p>}
         <button class="primary" disabled={busy} onClick={send}>{busy ? "Отправка…" : `Подтвердить за ${coins(gift.price)}`}</button>
       </div>}
     </div>}

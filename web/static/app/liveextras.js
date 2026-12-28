@@ -1,8 +1,9 @@
+import { confirmTransfer } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post } from "./api.js";
-import { useMe } from "./session.js";
+import { me as currentUser, useMe } from "./session.js";
 import { ErrorLine } from "./ui.js";
 // Only supported video IDs are embedded; arbitrary external URLs never become frames.
 export function youtubeID(value) {
@@ -92,6 +93,10 @@ export function LiveSupport({ id, owner }) {
         setError(null);
         try {
             const attempt = pending || { key: crypto.randomUUID(), amount: n };
+            if (!await confirmTransfer({ amount: attempt.amount, recipient: `Автор эфира №${id} (ID ${owner})`, kind: "live" }))
+                return;
+            if (!mounted.current || currentUser()?.id !== me?.id)
+                return;
             // Persist before sending; retries after a lost response reuse exactly the same operation.
             sessionStorage.setItem(storageKey, JSON.stringify(attempt));
             setPending(attempt);
@@ -123,7 +128,7 @@ export function LiveSupport({ id, owner }) {
         h("div", null,
             h("span", { class: "live-support-heart", "aria-hidden": "true" }, "\u2661"),
             h("h2", { id: "live-support-title" }, "\u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0430\u0432\u0442\u043E\u0440\u0430"),
-            h("p", null, "\u0420\u0430\u0437\u043E\u0432\u044B\u0439 \u043F\u0435\u0440\u0435\u0432\u043E\u0434 \u043C\u043E\u043D\u0435\u0442 SocialNet \u0430\u0432\u0442\u043E\u0440\u0443 \u044D\u0444\u0438\u0440\u0430. \u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0430 \u043D\u0435 \u043E\u0444\u043E\u0440\u043C\u043B\u044F\u0435\u0442\u0441\u044F.")),
+            h("p", null, "\u0420\u0430\u0437\u043E\u0432\u044B\u0439 \u043F\u0435\u0440\u0435\u0432\u043E\u0434 \u043C\u043E\u043D\u0435\u0442 SocialNet \u0431\u0435\u0437 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438. \u0410\u0432\u0442\u043E\u0440 \u0443\u0432\u0438\u0434\u0438\u0442 \u0432\u0430\u0448\u0435 \u0438\u043C\u044F \u0432 \u043A\u043E\u0448\u0435\u043B\u044C\u043A\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438. \u0412 \u0447\u0430\u0442\u0435 \u044D\u0444\u0438\u0440\u0430 \u043F\u0435\u0440\u0435\u0432\u043E\u0434 \u043D\u0435 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F.")),
         me?.id === owner ? h("a", { class: "live-secondary", href: "/wallet" }, "\u041C\u043E\u0439 \u043A\u043E\u0448\u0435\u043B\u0451\u043A") : !me?.email_verified ? h("p", null,
             "\u0414\u043B\u044F \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u043E\u0432 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u043F\u043E\u0447\u0442\u0443 \u0432 ",
             h("a", { href: "/settings" }, "\u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445"),

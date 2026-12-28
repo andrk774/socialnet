@@ -1,13 +1,14 @@
+import { confirmTransfer } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useState, useRef } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
-import { useMe } from "./session.js";
+import { me as currentUser, useMe } from "./session.js";
 import { ErrorLine, Loading, useLoad } from "./ui.js";
 function useAction(done) {
     const [busy, pending] = useState(false), [error, fail] = useState(null), [note, say] = useState("");
     const lock = useRef(false);
-    async function send(body, success = "Готово", route = "/studio") {
+    async function send(body, success = "Готово", route = "/studio", authorize) {
         if (lock.current)
             return;
         lock.current = true;
@@ -15,6 +16,8 @@ function useAction(done) {
         fail(null);
         say("");
         try {
+            if (route === "/wallet/transfer" && (!authorize || !await authorize()))
+                return;
             await post(route, body);
             if (route === "/wallet/transfer")
                 celebrate("coins");
@@ -286,9 +289,19 @@ export function Credit({ item, compact = false }) {
             s.product.stock ? "монет" : "монет · нет в наличии"),
         !compact && me && me.id !== item.author.id && h("details", null,
             h("summary", null, "\u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0430\u0432\u0442\u043E\u0440\u0430"),
-            h("form", { onSubmit: e => { e.preventDefault(); const amount = Number(new FormData(e.currentTarget).get("sum")); if (confirm("Перевести " + amount + " монет автору @" + item.author.username + "?"))
-                    void send({ to_user_id: item.author.id, amount, memo: "Поддержка автора", idempotency_key: key }, "Перевод выполнен", "/wallet/transfer"); } },
-                h("input", { type: "number", min: "1", max: "1000000", required: true, name: "sum", "aria-label": "\u041C\u043E\u043D\u0435\u0442\u044B", defaultValue: 10 }),
+            h("p", { class: "muted" }, "\u041F\u043E\u0434 \u0437\u0430\u043F\u0438\u0441\u044C\u044E \u043F\u0435\u0440\u0435\u0432\u043E\u0434 \u043D\u0435 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F. \u0410\u0432\u0442\u043E\u0440 \u0443\u0432\u0438\u0434\u0438\u0442 \u0432\u0430\u0448\u0435 \u0438\u043C\u044F \u0432 \u043A\u043E\u0448\u0435\u043B\u044C\u043A\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438."),
+            h("form", { onSubmit: e => {
+                    e.preventDefault();
+                    if (sent || busy)
+                        return;
+                    const form = e.currentTarget, amount = Number(new FormData(form).get("sum"));
+                    void send({ to_user_id: item.author.id, amount, memo: "Поддержка автора", idempotency_key: key }, "Перевод выполнен", "/wallet/transfer", async () => {
+                        if (!await confirmTransfer({ amount, recipient: "@" + item.author.username, kind: "person" }))
+                            return false;
+                        return form.isConnected && currentUser()?.id === me.id;
+                    });
+                } },
+                h("input", { type: "number", min: "1", max: "1000000", required: true, disabled: sent || busy, name: "sum", "aria-label": "\u041C\u043E\u043D\u0435\u0442\u044B", defaultValue: 10 }),
                 h("button", { disabled: sent || busy }, "\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u043C\u043E\u043D\u0435\u0442\u044B")),
             result),
         !compact && me && s?.partners?.includes(me.username) && h("button", { disabled: busy || sent, onClick: () => send({ action: "leave", post_id: item.id }, "Соавторство снято") }, "\u0412\u044B\u0439\u0442\u0438 \u0438\u0437 \u0441\u043E\u0430\u0432\u0442\u043E\u0440\u043E\u0432"));

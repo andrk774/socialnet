@@ -1,3 +1,4 @@
+import { confirmTransfer } from "./wallet-guard.js";
 import { CommunityPayment } from "./communitypayment.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
@@ -5,7 +6,7 @@ import { useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
 import { ChatGifts } from "./chatmedia.js";
 import { coins } from "./coins.js";
-import { useMe } from "./session.js";
+import { me as currentUser, useMe } from "./session.js";
 import { ErrorLine, Loading, Time, UserLink, useLoad } from "./ui.js";
 function Donate({ to, done }) {
     const me = useMe();
@@ -24,12 +25,17 @@ function Donate({ to, done }) {
         return h("p", { class: "note", role: "status" }, sent);
     async function send(form) {
         const amount = Number(new FormData(form).get("amount"));
-        if (pending.current || !confirm(`Перевести ${coins(amount)} получателю «${to.name}»? Это разовая поддержка.`))
+        if (pending.current || sent)
             return;
+        const payer = me?.id;
         pending.current = true;
         setBusy(true);
         setError(null);
         try {
+            if (!await confirmTransfer({ amount, recipient: to.name, kind: to.community ? "community" : "person" }))
+                return;
+            if (!form.isConnected || currentUser()?.id !== payer)
+                return;
             const result = await post(to.community ? `/communities/${to.id}/donate` : "/wallet/transfer", {
                 amount, idempotency_key: key,
                 ...(to.community ? { memo: "Поддержка сообщества" } : { memo: "Поддержка автора", to_user_id: to.id }),
@@ -54,6 +60,9 @@ function Donate({ to, done }) {
             wallet.data && h("a", { href: "/wallet" },
                 "\u0412 \u043A\u043E\u0448\u0435\u043B\u044C\u043A\u0435 \u00B7 ",
                 coins(wallet.data.balance))),
+        h("p", { class: "muted" }, to.community
+            ? "Перевод не публикуется. Владелец и администраторы сообщества увидят ваше имя в кошельке."
+            : "Перевод не публикуется. Автор увидит ваше имя в кошельке и уведомлении."),
         h("form", { onSubmit: e => { e.preventDefault(); void send(e.currentTarget); } },
             h("input", { name: "amount", type: "number", required: true, min: 1, max: 1000000, disabled: busy, "aria-label": "\u0421\u0443\u043C\u043C\u0430 \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u0430 \u0432 \u043C\u043E\u043D\u0435\u0442\u0430\u0445", placeholder: "\u0421\u0443\u043C\u043C\u0430 \u0432 \u043C\u043E\u043D\u0435\u0442\u0430\u0445" }),
             h("button", { class: "primary", disabled: busy }, busy ? "Переводим…" : "Перевести монеты")),
@@ -90,7 +99,7 @@ export function ProfileSupport({ person, self }) {
             h("button", { class: "ghost", "aria-expanded": open, onClick: () => setOpen(!open) }, self ? "Мои подарки" : "Подарки и донаты")),
         open && h("section", null,
             !self && h("div", null,
-                h(Donate, { to: { id: person.id, name: "@" + person.username } }),
+                h(Donate, { key: person.id, to: { id: person.id, name: "@" + person.username } }),
                 showGift ? h(ChatGifts, { recipient: person.id, username: person.username, close: () => setShowGift(false), onSent: () => setRevision(n => n + 1) })
                     : h("button", { class: "ghost", onClick: () => setShowGift(true) }, "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0434\u0430\u0440\u043E\u043A")),
             h("h2", null, "\u041F\u043E\u0434\u0430\u0440\u043A\u0438 \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435"),
@@ -114,5 +123,5 @@ export function CommunitySupport({ id, name, admin, owner = false }) {
         h("button", { class: "ghost", "aria-expanded": open, onClick: () => { setVisited(true); setOpen(!open); } }, admin ? "Кошелёк и донаты сообщества" : "Поддержать сообщество"),
         visited && h("section", { hidden: !open },
             admin && h(CommunityBalance, { revision: revision, id: id, owner: owner }),
-            h(Donate, { to: { id, name, community: true }, done: () => setRevision(n => n + 1) })));
+            h(Donate, { key: id, to: { id, name, community: true }, done: () => setRevision(n => n + 1) })));
 }

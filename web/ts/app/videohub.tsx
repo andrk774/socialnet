@@ -10,10 +10,13 @@ import {FeedPreferences,reasonText} from "./feedprefs.js";
 import {VideoHistory} from "./videohistory.js";
 import {Icon} from "./shellparts.js";
 import {navigate,usePath} from "./router.js";
+import {useLocale} from "./i18n.js";
+import {Cinema} from "./cinema.js";
 
 export function VideoHub({userId}:{userId:number}) {
  const path=usePath(),params=new URLSearchParams(path.split("?")[1]??""),requested=params.get("tab")??"all";
- const tab=["all","recommended","subscriptions","saved","history","mine"].includes(requested)?requested:"all";
+ const english=useLocale()==="en";
+ const tab=params.get("cinema")==="1"?"cinema":["all","recommended","subscriptions","saved","history","mine"].includes(requested)?requested:"all";
  const [q,setQ]=useState(""),[search,setSearch]=useState(""),[topic,setTopic]=useState("");
  const [selected,setSelected]=useState<PostVideo|null>(null),[error,setError]=useState<unknown>(null),[saved,setSaved]=useState<Record<string,boolean>>({}),[saving,setSaving]=useState(false),[revision,setRevision]=useState(0);
  const dialog=useRef<HTMLDialogElement>(null);const direct=params.get("video");
@@ -25,8 +28,8 @@ export function VideoHub({userId}:{userId:number}) {
  useEffect(()=>{if(!selected)return;let alive=true;dialog.current?.showModal();dialog.current?.scrollTo(0,0);void get<{saved:boolean}>(`/videos/${selected.id}/saved`).then(data=>{if(alive)setSaved(old=>({...old,[selected.id]:data.saved}))},e=>{if(alive)setError(e)});return()=>{alive=false}},[selected]);
  async function save(v:PostVideo){if(saving)return;setSaving(true);setError(null);try{const remove=saved[v.id];if(remove===undefined)return;if(remove)await del(`/videos/${v.id}/saved`);else await put(`/videos/${v.id}/saved`,{});setSaved(old=>({...old,[v.id]:!remove}));setRevision(old=>old+1)}catch(e){setError(e)}finally{setSaving(false)}}
  return <section class="video-hub"><header class="hub-heading"><div><span class="eyebrow">СМОТРИТЕ И ОТКРЫВАЙТЕ</span><h1>Видео</h1><p class="muted">Публикации авторов, ваши подписки и любимые видео</p></div><a class="primary" href="/videos?tab=mine"><Icon name="upload"/>Мои видео</a></header>
- <nav class="hub-tabs" aria-label="Разделы видео">{[["all","Главная"],["recommended","Для вас"],["subscriptions","Подписки"],["saved","Смотреть позже"],["history","История"],["mine","Мои видео"]].map(([id,label])=><button class={tab===id?"active":""} aria-pressed={tab===id} onClick={()=>navigate(`/videos?tab=${id}`)}>{label}</button>)}</nav>
- <ErrorLine error={error}/>{tab==="mine"?<><ClipEditor userId={userId}/><VideosPage userId={userId}/></>:tab==="history"?<VideoHistory/>:<>
+ <nav class="hub-tabs" aria-label="Разделы видео">{[["all","Главная"],["recommended","Для вас"],["cinema",english?"Cinema":"Кино"],["subscriptions","Подписки"],["saved","Смотреть позже"],["history","История"],["mine","Мои видео"]].map(([id,label])=><button class={tab===id?"active":""} aria-pressed={tab===id} onClick={()=>navigate(id==="cinema"?"/videos?cinema=1":`/videos?tab=${id}`)}>{label}</button>)}</nav>
+ <ErrorLine error={error}/>{tab==="cinema"?<Cinema country={params.get("country")} english={english}/>:tab==="mine"?<><ClipEditor userId={userId}/><VideosPage userId={userId}/></>:tab==="history"?<VideoHistory/>:<>
  <form class="hub-search" onSubmit={e=>{e.preventDefault();setSearch(q.trim())}}><Icon name="search"/><input aria-label="Поиск видео" maxLength={64} placeholder="Название видео или текст публикации" value={q} onInput={e=>setQ(e.currentTarget.value)}/><button class="ghost">Найти</button></form>
  <nav class="hub-topics" aria-label="Темы видео">{["","музыка","путешествия","технологии","спорт","игры"].map(t=><button aria-pressed={topic===t} onClick={()=>setTopic(t)}>{t||"Все темы"}</button>)}</nav>
  {tab==="recommended"&&<details class="video-recommendation-settings">

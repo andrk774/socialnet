@@ -1,9 +1,10 @@
+import { anonymousDefault, confirmTransfer } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 // Сборы сообществ: цель, срок, прогресс, пожертвования монетами.
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
-import { get, post, UserCard } from "./api.js";
-import { coins } from "./coins.js";
+import { useRef, useState } from "../vendor/preact/hooks.js";
+import { ApiError, get, post, UserCard } from "./api.js";
+import { me as currentUser } from "./session.js";
 import { Empty, ErrorLine, Loading, UserLink, useLoad } from "./ui.js";
 
 interface Fund {
@@ -21,7 +22,9 @@ function FundCard({ f, onChange, showCommunity }: { f: Fund; onChange: () => voi
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [memo, setMemo] = useState("");
-  const [anon, setAnon] = useState(false);
+  const [anon, setAnon] = useState(() => anonymousDefault());
+  const locked = useRef(false);
+  const [retry, setRetry] = useState(false);
   const [key, setKey] = useState(newKey);
   const [error, setError] = useState<unknown>(null);
   const [thanks, setThanks] = useState(false);
@@ -29,10 +32,30 @@ function FundCard({ f, onChange, showCommunity }: { f: Fund; onChange: () => voi
   const pct = Math.min(100, Math.round((f.raised / f.goal) * 100));
   const donate = async (e: Event) => {
     e.preventDefault();
-    if (busy || !confirm(`Перевести ${coins(+amount)} сообществу «${f.community.name}» на сбор «${f.title}»?`)) return;
+    if (locked.current || thanks) return;
+    const form = e.currentTarget as HTMLFormElement;
+    const payer = currentUser()?.id;
+    locked.current = true;
     setBusy(true);
     setError(null);
-    try { await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key }); celebrate("coins"); setKey(newKey()); setThanks(true); onChange(); } catch (err) { setError(err); } finally { setBusy(false); }
+    try {
+      const recipient = f.community.name + " · сбор «" + f.title + "»";
+      if (!await confirmTransfer({ amount: +amount, recipient, kind: "fundraiser" })) return;
+      if (!form.isConnected || currentUser()?.id !== payer) return;
+      // Keep the same key, message and visibility after an ambiguous response.
+      setRetry(true);
+      await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key });
+      celebrate("coins");
+      setKey(newKey());
+      setThanks(true);
+      onChange();
+    } catch (err) {
+      if (err instanceof ApiError && ["insufficient_funds", "wallet_debt", "validation_failed", "email_not_verified"].includes(err.code)) setRetry(false);
+      setError(err);
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
   };
   return (
     <li class="fund">
@@ -50,10 +73,12 @@ function FundCard({ f, onChange, showCommunity }: { f: Fund; onChange: () => voi
       </div>
       {open && f.open && !thanks && (
         <form class="row" onSubmit={donate}>
-          <label>Монет<input type="number" min={1} max={1000000} required disabled={busy} value={amount} onInput={(e) => setAmount((e.target as HTMLInputElement).value)} /></label>
-          <label>Пожелание<input disabled={busy} value={memo} maxLength={200} onInput={(e) => setMemo((e.target as HTMLInputElement).value)} /></label>
-          <label class="check"><input type="checkbox" disabled={busy} checked={anon} onChange={(e) => setAnon((e.target as HTMLInputElement).checked)} /> скрыть имя в списке и уведомлении</label>
-          <button class="primary" disabled={busy}>{busy ? "Переводим…" : "Отправить"}</button>
+          <label>Монет<input type="number" min={1} max={1000000} required disabled={busy || retry} value={amount} onInput={(e) => setAmount((e.target as HTMLInputElement).value)} /></label>
+          <label>Пожелание<input disabled={busy || retry} value={memo} maxLength={200} onInput={(e) => setMemo((e.target as HTMLInputElement).value)} /></label>
+          <label class="check"><input type="checkbox" disabled={busy || retry} checked={anon} onChange={(e) => setAnon((e.target as HTMLInputElement).checked)} /> Скрыть моё имя в списке и уведомлении</label>
+          <p class="muted">Сумма и пожелание видны в списке. Владелец и администраторы сообщества увидят ваше имя в кошельке.</p>
+          {retry && !busy && <p role="status">Проверьте кошелёк. При повторе сохранятся сумма, текст и выбор видимости.</p>}
+          <button class="primary" disabled={busy}>{busy ? "Переводим…" : retry ? "Проверить / повторить" : "Отправить"}</button>
         </form>
       )}
       {open && donations.data && donations.data.donations.length > 0 && (

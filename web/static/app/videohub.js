@@ -10,9 +10,12 @@ import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { VideoHistory } from "./videohistory.js";
 import { Icon } from "./shellparts.js";
 import { navigate, usePath } from "./router.js";
+import { useLocale } from "./i18n.js";
+import { Cinema } from "./cinema.js";
 export function VideoHub({ userId }) {
     const path = usePath(), params = new URLSearchParams(path.split("?")[1] ?? ""), requested = params.get("tab") ?? "all";
-    const tab = ["all", "recommended", "subscriptions", "saved", "history", "mine"].includes(requested) ? requested : "all";
+    const english = useLocale() === "en";
+    const tab = params.get("cinema") === "1" ? "cinema" : ["all", "recommended", "subscriptions", "saved", "history", "mine"].includes(requested) ? requested : "all";
     const [q, setQ] = useState(""), [search, setSearch] = useState(""), [topic, setTopic] = useState("");
     const [selected, setSelected] = useState(null), [error, setError] = useState(null), [saved, setSaved] = useState({}), [saving, setSaving] = useState(false), [revision, setRevision] = useState(0);
     const dialog = useRef(null);
@@ -75,9 +78,9 @@ export function VideoHub({ userId }) {
             h("a", { class: "primary", href: "/videos?tab=mine" },
                 h(Icon, { name: "upload" }),
                 "\u041C\u043E\u0438 \u0432\u0438\u0434\u0435\u043E")),
-        h("nav", { class: "hub-tabs", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0432\u0438\u0434\u0435\u043E" }, [["all", "Главная"], ["recommended", "Для вас"], ["subscriptions", "Подписки"], ["saved", "Смотреть позже"], ["history", "История"], ["mine", "Мои видео"]].map(([id, label]) => h("button", { class: tab === id ? "active" : "", "aria-pressed": tab === id, onClick: () => navigate(`/videos?tab=${id}`) }, label))),
+        h("nav", { class: "hub-tabs", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u0432\u0438\u0434\u0435\u043E" }, [["all", "Главная"], ["recommended", "Для вас"], ["cinema", english ? "Cinema" : "Кино"], ["subscriptions", "Подписки"], ["saved", "Смотреть позже"], ["history", "История"], ["mine", "Мои видео"]].map(([id, label]) => h("button", { class: tab === id ? "active" : "", "aria-pressed": tab === id, onClick: () => navigate(id === "cinema" ? "/videos?cinema=1" : `/videos?tab=${id}`) }, label))),
         h(ErrorLine, { error: error }),
-        tab === "mine" ? h(Fragment, null,
+        tab === "cinema" ? h(Cinema, { country: params.get("country"), english: english }) : tab === "mine" ? h(Fragment, null,
             h(ClipEditor, { userId: userId }),
             h(VideosPage, { userId: userId })) : tab === "history" ? h(VideoHistory, null) : h(Fragment, null,
             h("form", { class: "hub-search", onSubmit: e => { e.preventDefault(); setSearch(q.trim()); } },

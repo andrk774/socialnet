@@ -1,8 +1,9 @@
+import { confirmTransfer } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { ApiError, get, post } from "./api.js";
-import { useMe } from "./session.js";
+import { me as currentUser, useMe } from "./session.js";
 import { ErrorLine } from "./ui.js";
 
 // Only supported video IDs are embedded; arbitrary external URLs never become frames.
@@ -46,6 +47,8 @@ export function LiveSupport({id,owner}:{id:number;owner:number}) {
   lock.current=true;setBusy(true);setError(null);
   try {
    const attempt=pending||{key:crypto.randomUUID(),amount:n};
+   if (!await confirmTransfer({amount:attempt.amount,recipient:`Автор эфира №${id} (ID ${owner})`,kind:"live"})) return;
+   if(!mounted.current || currentUser()?.id!==me?.id) return;
    // Persist before sending; retries after a lost response reuse exactly the same operation.
    sessionStorage.setItem(storageKey,JSON.stringify(attempt));setPending(attempt);
    const r=await post<{transaction_id:number;balance:number}>("/wallet/transfer",{to_user_id:owner,amount:attempt.amount,memo:`Поддержка эфира #${id}`,idempotency_key:attempt.key});
@@ -53,7 +56,7 @@ export function LiveSupport({id,owner}:{id:number;owner:number}) {
   }catch(e){if(mounted.current){setError(e instanceof ApiError&&e.code==="insufficient_funds"?new Error("Недостаточно монет. Пополните кошелёк или уменьшите сумму."):e instanceof ApiError&&e.code==="wallet_debt"?new Error("Переводы недоступны до погашения долга в кошельке."):e);if(e instanceof ApiError&&["insufficient_funds","wallet_debt","email_not_verified","blocked","not_found","validation_failed","rate_limited"].includes(e.code)){sessionStorage.removeItem(storageKey);setPending(null)}}}
   finally{lock.current=false;if(mounted.current)setBusy(false)}
  }
- return <section class="live-support" aria-labelledby="live-support-title"><div><span class="live-support-heart" aria-hidden="true">♡</span><h2 id="live-support-title">Поддержать автора</h2><p>Разовый перевод монет SocialNet автору эфира. Подписка не оформляется.</p></div>
+ return <section class="live-support" aria-labelledby="live-support-title"><div><span class="live-support-heart" aria-hidden="true">♡</span><h2 id="live-support-title">Поддержать автора</h2><p>Разовый перевод монет SocialNet без подписки. Автор увидит ваше имя в кошельке и уведомлении. В чате эфира перевод не появится.</p></div>
   {me?.id===owner?<a class="live-secondary" href="/wallet">Мой кошелёк</a>:!me?.email_verified?<p>Для переводов подтвердите почту в <a href="/settings">настройках</a>.</p>:receipt!==null?<p role="status">Спасибо за поддержку! Перевод №{receipt} сохранён в <a href="/wallet">кошельке</a>.</p>:!open?<button class="live-secondary" onClick={()=>setOpen(true)}>Поддержать монетами</button>:<form onSubmit={e=>{e.preventDefault();void send()}}>
    <p>Получатель: автор этого эфира, ID {owner}. {balance!==null&&`Ваш баланс: ${balance} монет.`}</p>
    <label>Сумма, монет<input type="number" min="1" max="1000000" step="1" required value={amount} disabled={busy||!!pending} onInput={e=>setAmount(e.currentTarget.value)}/></label>

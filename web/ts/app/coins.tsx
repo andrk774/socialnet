@@ -1,3 +1,4 @@
+import { purchaseReceipt } from "./wallet-guard.js";
 import { h } from "../vendor/preact/index.js";
 import { me } from "./session.js";
 import { Time } from "./ui.js";
@@ -28,6 +29,7 @@ export function PurchaseHistory({items,enabled,reload}:{items:Purchase[];enabled
       <strong>{coins(p.coins)} · {rubles(p.amount_kopecks)}</strong>
       <span>{paymentLabel(p)}</span>
       <small><Time iso={p.created_at}/> · Заказ {p.id}</small>
+      <button class="link sw-receipt" type="button" onClick={()=>purchaseReceipt(p.id,p.created_at,rubles(p.amount_kopecks),coins(p.coins),paymentLabel(p))}>Квитанция</button>
       {enabled && p.status==="pending" && <a href={`/wallet?payment=${encodeURIComponent(p.id)}`} onClick={()=>{if(new URLSearchParams(location.search).get("payment")===p.id)reload()}}>Проверить оплату</a>}
     </article>)}
     <button type="button" class="ghost" onClick={reload}>Обновить список</button>

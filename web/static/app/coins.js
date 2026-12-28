@@ -1,3 +1,4 @@
+import { purchaseReceipt } from "./wallet-guard.js";
 import { h } from "../vendor/preact/index.js";
 import { me } from "./session.js";
 import { Time } from "./ui.js";
@@ -30,6 +31,7 @@ export function PurchaseHistory({ items, enabled, reload }) {
                 h(Time, { iso: p.created_at }),
                 " \u00B7 \u0417\u0430\u043A\u0430\u0437 ",
                 p.id),
+            h("button", { class: "link sw-receipt", type: "button", onClick: () => purchaseReceipt(p.id, p.created_at, rubles(p.amount_kopecks), coins(p.coins), paymentLabel(p)) }, "\u041A\u0432\u0438\u0442\u0430\u043D\u0446\u0438\u044F"),
             enabled && p.status === "pending" && h("a", { href: `/wallet?payment=${encodeURIComponent(p.id)}`, onClick: () => { if (new URLSearchParams(location.search).get("payment") === p.id)
                     reload(); } }, "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u043E\u043F\u043B\u0430\u0442\u0443"))),
         h("button", { type: "button", class: "ghost", onClick: reload }, "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0441\u043F\u0438\u0441\u043E\u043A"));

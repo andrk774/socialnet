@@ -1,3 +1,4 @@
+import { anonymousDefault } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -178,7 +179,7 @@ export function ChatGifts({ recipient, username, close, onSent }) {
     const catalog = useLoad(() => get("/gifts/catalog"), []);
     const [gift, setGift] = useState(null);
     const [text, setText] = useState("");
-    const [anonymous, setAnonymous] = useState(false);
+    const [anonymous, setAnonymous] = useState(() => anonymousDefault());
     const [busy, setBusy] = useState(false);
     const [balance, setBalance] = useState(null);
     const [error, setError] = useState(null);
@@ -227,6 +228,7 @@ export function ChatGifts({ recipient, username, close, onSent }) {
                 h("label", { class: "check" },
                     h("input", { type: "checkbox", disabled: busy || !!payload.current, checked: anonymous, onChange: e => setAnonymous(e.currentTarget.checked) }),
                     " \u0421\u043A\u0440\u044B\u0442\u044C \u043C\u043E\u0451 \u0438\u043C\u044F \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438"),
+                anonymous && h("p", { class: "muted" }, "\u041F\u043E\u0437\u0434\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435. \u041D\u0435 \u043F\u043E\u0434\u043F\u0438\u0441\u044B\u0432\u0430\u0439\u0442\u0435 \u0435\u0433\u043E, \u0435\u0441\u043B\u0438 \u0445\u043E\u0442\u0438\u0442\u0435 \u0441\u043A\u0440\u044B\u0442\u044C \u0438\u043C\u044F."),
                 h("button", { class: "primary", disabled: busy, onClick: send }, busy ? "Отправка…" : `Подтвердить за ${coins(gift.price)}`))),
         h("button", { class: "ghost", disabled: busy, onClick: close }, "\u0417\u0430\u043A\u0440\u044B\u0442\u044C"));
 }

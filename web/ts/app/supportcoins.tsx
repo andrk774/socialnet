@@ -1,3 +1,4 @@
+import { confirmTransfer } from "./wallet-guard.js";
 import { CommunityPayment } from "./communitypayment.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
@@ -5,7 +6,7 @@ import { useRef, useState } from "../vendor/preact/hooks.js";
 import { get, Page, post, UserCard } from "./api.js";
 import { ChatGifts } from "./chatmedia.js";
 import { coins } from "./coins.js";
-import { useMe } from "./session.js";
+import { me as currentUser, useMe } from "./session.js";
 import { ErrorLine, Loading, Time, UserLink, useLoad } from "./ui.js";
 
 interface Recipient { id: number; name: string; community?: boolean }
@@ -22,11 +23,14 @@ function Donate({ to, done }: { to: Recipient; done?: () => void }) {
   if (sent) return <p class="note" role="status">{sent}</p>;
   async function send(form: HTMLFormElement) {
     const amount = Number(new FormData(form).get("amount"));
-    if (pending.current || !confirm(`Перевести ${coins(amount)} получателю «${to.name}»? Это разовая поддержка.`)) return;
+    if (pending.current || sent) return;
+    const payer = me?.id;
     pending.current = true;
     setBusy(true);
     setError(null);
     try {
+      if (!await confirmTransfer({amount, recipient: to.name, kind: to.community ? "community" : "person"})) return;
+      if (!form.isConnected || currentUser()?.id !== payer) return;
       const result = await post<{balance: number}>(to.community ? `/communities/${to.id}/donate` : "/wallet/transfer", {
         amount, idempotency_key: key,
         ...(to.community ? {memo: "Поддержка сообщества"} : {memo: "Поддержка автора", to_user_id: to.id}),
@@ -39,6 +43,9 @@ function Donate({ to, done }: { to: Recipient; done?: () => void }) {
   }
   return <div>
     <p>Разовый перевод для «{to.name}». {wallet.data && <a href="/wallet">В кошельке · {coins(wallet.data.balance)}</a>}</p>
+    <p class="muted">{to.community
+      ? "Перевод не публикуется. Владелец и администраторы сообщества увидят ваше имя в кошельке."
+      : "Перевод не публикуется. Автор увидит ваше имя в кошельке и уведомлении."}</p>
     <form onSubmit={e => { e.preventDefault(); void send(e.currentTarget); }}>
       <input name="amount" type="number" required min={1} max={1000000} disabled={busy} aria-label="Сумма перевода в монетах" placeholder="Сумма в монетах" />
       <button class="primary" disabled={busy}>{busy ? "Переводим…" : "Перевести монеты"}</button>
@@ -75,7 +82,7 @@ export function ProfileSupport({ person, self }: { person: UserCard; self: boole
     </div>
     {open && <section>
       {!self && <div>
-        <Donate to={{id: person.id, name: "@" + person.username}} />
+        <Donate key={person.id} to={{id: person.id, name: "@" + person.username}} />
         {showGift ? <ChatGifts recipient={person.id} username={person.username} close={() => setShowGift(false)} onSent={() => setRevision(n => n + 1)} />
           : <button class="ghost" onClick={() => setShowGift(true)}>Отправить подарок</button>}
       </div>}
@@ -103,7 +110,7 @@ export function CommunitySupport({ id, name, admin, owner=false }: { id: number;
     <button class="ghost" aria-expanded={open} onClick={() => {setVisited(true);setOpen(!open)}}>{admin ? "Кошелёк и донаты сообщества" : "Поддержать сообщество"}</button>
     {visited && <section hidden={!open}>
       {admin && <CommunityBalance revision={revision} id={id} owner={owner} />}
-      <Donate to={{id, name, community: true}} done={() => setRevision(n => n + 1)} />
+      <Donate key={id} to={{id, name, community: true}} done={() => setRevision(n => n + 1)} />
     </section>}
   </div>;
 }

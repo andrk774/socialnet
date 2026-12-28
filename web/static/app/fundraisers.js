@@ -1,9 +1,10 @@
+import { anonymousDefault, confirmTransfer } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 // Сборы сообществ: цель, срок, прогресс, пожертвования монетами.
 import { h } from "../vendor/preact/index.js";
-import { useState } from "../vendor/preact/hooks.js";
-import { get, post } from "./api.js";
-import { coins } from "./coins.js";
+import { useRef, useState } from "../vendor/preact/hooks.js";
+import { ApiError, get, post } from "./api.js";
+import { me as currentUser } from "./session.js";
 import { Empty, ErrorLine, Loading, UserLink, useLoad } from "./ui.js";
 const nf = new Intl.NumberFormat("ru");
 const dayFmt = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long" });
@@ -13,7 +14,9 @@ function FundCard({ f, onChange, showCommunity }) {
     const [amount, setAmount] = useState("");
     const [busy, setBusy] = useState(false);
     const [memo, setMemo] = useState("");
-    const [anon, setAnon] = useState(false);
+    const [anon, setAnon] = useState(() => anonymousDefault());
+    const locked = useRef(false);
+    const [retry, setRetry] = useState(false);
     const [key, setKey] = useState(newKey);
     const [error, setError] = useState(null);
     const [thanks, setThanks] = useState(false);
@@ -21,11 +24,21 @@ function FundCard({ f, onChange, showCommunity }) {
     const pct = Math.min(100, Math.round((f.raised / f.goal) * 100));
     const donate = async (e) => {
         e.preventDefault();
-        if (busy || !confirm(`Перевести ${coins(+amount)} сообществу «${f.community.name}» на сбор «${f.title}»?`))
+        if (locked.current || thanks)
             return;
+        const form = e.currentTarget;
+        const payer = currentUser()?.id;
+        locked.current = true;
         setBusy(true);
         setError(null);
         try {
+            const recipient = f.community.name + " · сбор «" + f.title + "»";
+            if (!await confirmTransfer({ amount: +amount, recipient, kind: "fundraiser" }))
+                return;
+            if (!form.isConnected || currentUser()?.id !== payer)
+                return;
+            // Keep the same key, message and visibility after an ambiguous response.
+            setRetry(true);
             await post(`/fundraisers/${f.id}/donate`, { amount: +amount, memo, anonymous: anon, idempotency_key: key });
             celebrate("coins");
             setKey(newKey());
@@ -33,9 +46,12 @@ function FundCard({ f, onChange, showCommunity }) {
             onChange();
         }
         catch (err) {
+            if (err instanceof ApiError && ["insufficient_funds", "wallet_debt", "validation_failed", "email_not_verified"].includes(err.code))
+                setRetry(false);
             setError(err);
         }
         finally {
+            locked.current = false;
             setBusy(false);
         }
     };
@@ -65,14 +81,16 @@ function FundCard({ f, onChange, showCommunity }) {
         open && f.open && !thanks && (h("form", { class: "row", onSubmit: donate },
             h("label", null,
                 "\u041C\u043E\u043D\u0435\u0442",
-                h("input", { type: "number", min: 1, max: 1000000, required: true, disabled: busy, value: amount, onInput: (e) => setAmount(e.target.value) })),
+                h("input", { type: "number", min: 1, max: 1000000, required: true, disabled: busy || retry, value: amount, onInput: (e) => setAmount(e.target.value) })),
             h("label", null,
                 "\u041F\u043E\u0436\u0435\u043B\u0430\u043D\u0438\u0435",
-                h("input", { disabled: busy, value: memo, maxLength: 200, onInput: (e) => setMemo(e.target.value) })),
+                h("input", { disabled: busy || retry, value: memo, maxLength: 200, onInput: (e) => setMemo(e.target.value) })),
             h("label", { class: "check" },
-                h("input", { type: "checkbox", disabled: busy, checked: anon, onChange: (e) => setAnon(e.target.checked) }),
-                " \u0441\u043A\u0440\u044B\u0442\u044C \u0438\u043C\u044F \u0432 \u0441\u043F\u0438\u0441\u043A\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438"),
-            h("button", { class: "primary", disabled: busy }, busy ? "Переводим…" : "Отправить"))),
+                h("input", { type: "checkbox", disabled: busy || retry, checked: anon, onChange: (e) => setAnon(e.target.checked) }),
+                " \u0421\u043A\u0440\u044B\u0442\u044C \u043C\u043E\u0451 \u0438\u043C\u044F \u0432 \u0441\u043F\u0438\u0441\u043A\u0435 \u0438 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0438"),
+            h("p", { class: "muted" }, "\u0421\u0443\u043C\u043C\u0430 \u0438 \u043F\u043E\u0436\u0435\u043B\u0430\u043D\u0438\u0435 \u0432\u0438\u0434\u043D\u044B \u0432 \u0441\u043F\u0438\u0441\u043A\u0435. \u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446 \u0438 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u044B \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430 \u0443\u0432\u0438\u0434\u044F\u0442 \u0432\u0430\u0448\u0435 \u0438\u043C\u044F \u0432 \u043A\u043E\u0448\u0435\u043B\u044C\u043A\u0435."),
+            retry && !busy && h("p", { role: "status" }, "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043E\u0448\u0435\u043B\u0451\u043A. \u041F\u0440\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F \u0441\u0443\u043C\u043C\u0430, \u0442\u0435\u043A\u0441\u0442 \u0438 \u0432\u044B\u0431\u043E\u0440 \u0432\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u0438."),
+            h("button", { class: "primary", disabled: busy }, busy ? "Переводим…" : retry ? "Проверить / повторить" : "Отправить"))),
         open && donations.data && donations.data.donations.length > 0 && (h("ul", { class: "plain-list donations" }, donations.data.donations.map((d, i) => h("li", { key: i },
             d.user ? h(UserLink, { user: d.user }) : h("span", { class: "muted" }, "\u0410\u043D\u043E\u043D\u0438\u043C"),
             " \u2014 ",

@@ -291,6 +291,7 @@ function EmojiManager({ communityId }) {
 }
 // ---------- кошелёк ----------
 import { productEvent } from "./productevents.js";
+import { WalletGuard, receipt } from "./wallet-guard.js";
 import { startPurchase, trackPurchase, finishPurchase } from "./purchase-attempt.js";
 import { coins, rubles, PurchaseHistory, paymentLabel } from "./coins.js";
 const txKind = { subscription: "Подписка", transfer: "Перевод", gift: "Подарок", donation: "Пожертвование", reward: "Бонус", mint: "Начисление", purchase: "Покупка", payout: "Выплата из сообщества", refund: "Возврат платежа", debt: "Погашение долга" };
@@ -381,68 +382,70 @@ export function WalletPage() {
     }
     return (h("section", { class: "wallet-page" },
         h("h1", null, "\u041A\u043E\u0448\u0435\u043B\u0451\u043A"),
-        h("a", { href: "/loyalty?tab=promo" }, "\u0410\u043A\u0446\u0438\u0438 \u0438 \u043C\u043E\u043D\u0435\u0442\u044B \u00B7 \u0434\u0435\u043C\u043E \u0431\u0435\u0437 \u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0439"),
-        h("div", { class: "wallet-overview" },
-            h("span", null, "\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u043E"),
-            w.data && h("p", { class: "balance" },
-                h("strong", null, coins(w.data.balance))),
-            h("a", { href: "/coins" }, "\u041A\u0430\u043A \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u043C\u043E\u043D\u0435\u0442\u044B \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B \u2192")),
-        h("nav", { class: "row", "aria-label": "\u041F\u043E\u043A\u0443\u043F\u043A\u0438 \u0437\u0430 \u043C\u043E\u043D\u0435\u0442\u044B" },
-            h("a", { href: "/plus" }, "SocialNet Premium"),
-            h("a", { href: "/digital?library=1" }, "\u041C\u043E\u0438 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u043D\u0430 \u0430\u0432\u0442\u043E\u0440\u043E\u0432"),
-            h("a", { href: "/fundraisers" }, "\u0421\u0431\u043E\u0440\u044B \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432")),
-        h(ErrorLine, { error: w.error || packs.error }),
-        w.data && w.data.debt > 0 && (h("p", { class: "banner", role: "status" },
-            "\u0414\u043E\u043B\u0433 \u043F\u043E\u0441\u043B\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u2014 ",
-            coins(w.data.debt),
-            ". \u0427\u0430\u0441\u0442\u044C \u043C\u043E\u043D\u0435\u0442 \u0443\u0436\u0435 \u0431\u044B\u043B\u0430 \u043F\u043E\u0442\u0440\u0430\u0447\u0435\u043D\u0430. \u041F\u043E\u043A\u0430 \u0434\u043E\u043B\u0433 \u043D\u0435 \u043F\u043E\u0433\u0430\u0448\u0435\u043D, \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u044B \u0438 \u043F\u043E\u0434\u0430\u0440\u043A\u0438 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B. \u041D\u043E\u0432\u044B\u0435 \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u0438\u0434\u0443\u0442 \u0432 \u0441\u0447\u0451\u0442 \u0434\u043E\u043B\u0433\u0430.")),
-        status && h("p", { class: "note", role: "status" }, status),
-        h(ErrorLine, { error: error }),
-        h("div", { class: "row" },
-            h("button", { class: "ghost", disabled: pending, onClick: bonus }, "\u0417\u0430\u0431\u0440\u0430\u0442\u044C \u0435\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441")),
-        h("p", { class: "muted" }, "5 \u043C\u043E\u043D\u0435\u0442 \u0440\u0430\u0437 \u0432 \u0434\u0435\u043D\u044C \u043F\u043E UTC. \u041D\u0443\u0436\u043D\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u0430\u044F \u043F\u043E\u0447\u0442\u0430."),
-        packs.data && !packs.data.enabled && h("p", null, "\u041F\u043E\u043A\u0443\u043F\u043A\u0430 \u043C\u043E\u043D\u0435\u0442 \u0437\u0430 \u0440\u0443\u0431\u043B\u0438 \u0441\u0435\u0439\u0447\u0430\u0441 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430."),
-        packs.data?.enabled && (h(Fragment, null,
-            h("h2", null, "\u041A\u0443\u043F\u0438\u0442\u044C \u043C\u043E\u043D\u0435\u0442\u044B"),
-            h("ul", { class: "packs" }, packs.data.items.map((p) => h("li", { key: p.id },
-                h("button", { class: "pack", disabled: pending, onClick: () => buy(p.id) },
-                    h("strong", null, coins(p.coins)),
-                    " ",
-                    h("span", null, rubles(p.price_kopecks)))))),
-            h("p", { class: "muted" },
-                "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043A\u0435\u0442 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430 \u043A \u043E\u043F\u043B\u0430\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u042EKassa. \u041F\u043E\u043B\u043D\u0430\u044F \u0446\u0435\u043D\u0430 \u0443\u043A\u0430\u0437\u0430\u043D\u0430 \u0432 \u0440\u0443\u0431\u043B\u044F\u0445. ",
-                h("a", { href: "/legal/terms" }, "\u0423\u0441\u043B\u043E\u0432\u0438\u044F \u043F\u043E\u043A\u0443\u043F\u043A\u0438")))),
-        h(ErrorLine, { error: purchases.error }),
-        purchases.data && h(PurchaseHistory, { items: purchases.data.items ?? [], enabled: !!packs.data?.enabled, reload: () => { purchases.reload(); w.reload(); setRefresh(n => n + 1); } }),
-        h("div", { class: "row wallet-history-heading" },
-            h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F"),
-            h("button", { class: "ghost", disabled: !w.data?.transactions.items.length, onClick: async () => { if (!confirm("Очистить видимую историю кошелька? Баланс и финансовые записи сохранятся."))
-                    return; try {
-                    await post("/wallet/history/clear");
-                    w.reload();
-                }
-                catch (e) {
-                    setError(e);
-                } } }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u044E")),
-        !w.data ? (w.error ? null : h(Loading, null)) : w.data.transactions.items.length === 0 ? h(Empty, null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043F\u0443\u0441\u0442\u0430. \u041D\u043E\u0432\u044B\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0437\u0434\u0435\u0441\u044C.") : (h("table", { class: "tx" },
-            h("thead", null,
-                h("tr", null,
-                    h("th", { scope: "col" }, "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F"),
-                    h("th", { scope: "col" }, "\u0421 \u043A\u0435\u043C"),
-                    h("th", { scope: "col", class: "num" }, "\u0421\u0443\u043C\u043C\u0430"),
-                    h("th", { scope: "col" }, "\u041A\u043E\u0433\u0434\u0430"))),
-            h("tbody", null, w.data.transactions.items.map((t) => (h("tr", { key: t.id },
-                h("td", null,
-                    txKind[t.kind] ?? t.kind,
-                    t.memo && h("span", { class: "muted" },
-                        " \u00B7 ",
-                        t.memo)),
-                h("td", null, t.counterparty.name),
-                h("td", { class: t.direction === "in" ? "num in" : "num out" },
-                    t.direction === "in" ? "+" : "−",
-                    t.amount),
-                h("td", null,
-                    h(Time, { iso: t.created_at }))))))))));
+        h(WalletGuard, { key: owner, owner: owner },
+            h("a", { href: "/loyalty?tab=promo" }, "\u0410\u043A\u0446\u0438\u0438 \u0438 \u043C\u043E\u043D\u0435\u0442\u044B \u00B7 \u0434\u0435\u043C\u043E \u0431\u0435\u0437 \u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0439"),
+            h("div", { class: "wallet-overview" },
+                h("span", null, "\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u043E"),
+                w.data && h("p", { class: "balance" },
+                    h("strong", null, coins(w.data.balance))),
+                h("a", { href: "/coins" }, "\u041A\u0430\u043A \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u043C\u043E\u043D\u0435\u0442\u044B \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u044B \u2192")),
+            h("nav", { class: "row", "aria-label": "\u041F\u043E\u043A\u0443\u043F\u043A\u0438 \u0437\u0430 \u043C\u043E\u043D\u0435\u0442\u044B" },
+                h("a", { href: "/plus" }, "SocialNet Premium"),
+                h("a", { href: "/digital?library=1" }, "\u041C\u043E\u0438 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0438 \u043F\u043E\u0434\u043F\u0438\u0441\u043A\u0438 \u043D\u0430 \u0430\u0432\u0442\u043E\u0440\u043E\u0432"),
+                h("a", { href: "/fundraisers" }, "\u0421\u0431\u043E\u0440\u044B \u0441\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432")),
+            h(ErrorLine, { error: w.error || packs.error }),
+            w.data && w.data.debt > 0 && (h("p", { class: "banner", role: "status" },
+                "\u0414\u043E\u043B\u0433 \u043F\u043E\u0441\u043B\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u2014 ",
+                coins(w.data.debt),
+                ". \u0427\u0430\u0441\u0442\u044C \u043C\u043E\u043D\u0435\u0442 \u0443\u0436\u0435 \u0431\u044B\u043B\u0430 \u043F\u043E\u0442\u0440\u0430\u0447\u0435\u043D\u0430. \u041F\u043E\u043A\u0430 \u0434\u043E\u043B\u0433 \u043D\u0435 \u043F\u043E\u0433\u0430\u0448\u0435\u043D, \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u044B \u0438 \u043F\u043E\u0434\u0430\u0440\u043A\u0438 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B. \u041D\u043E\u0432\u044B\u0435 \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u0438\u0434\u0443\u0442 \u0432 \u0441\u0447\u0451\u0442 \u0434\u043E\u043B\u0433\u0430.")),
+            status && h("p", { class: "note", role: "status" }, status),
+            h(ErrorLine, { error: error }),
+            h("div", { class: "row" },
+                h("button", { class: "ghost", disabled: pending, onClick: bonus }, "\u0417\u0430\u0431\u0440\u0430\u0442\u044C \u0435\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0439 \u0431\u043E\u043D\u0443\u0441")),
+            h("p", { class: "muted" }, "5 \u043C\u043E\u043D\u0435\u0442 \u0440\u0430\u0437 \u0432 \u0434\u0435\u043D\u044C \u043F\u043E UTC. \u041D\u0443\u0436\u043D\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043D\u043D\u0430\u044F \u043F\u043E\u0447\u0442\u0430."),
+            packs.data && !packs.data.enabled && h("p", null, "\u041F\u043E\u043A\u0443\u043F\u043A\u0430 \u043C\u043E\u043D\u0435\u0442 \u0437\u0430 \u0440\u0443\u0431\u043B\u0438 \u0441\u0435\u0439\u0447\u0430\u0441 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430."),
+            packs.data?.enabled && (h(Fragment, null,
+                h("h2", null, "\u041A\u0443\u043F\u0438\u0442\u044C \u043C\u043E\u043D\u0435\u0442\u044B"),
+                h("ul", { class: "packs" }, packs.data.items.map((p) => h("li", { key: p.id },
+                    h("button", { class: "pack", disabled: pending, onClick: () => buy(p.id) },
+                        h("strong", null, coins(p.coins)),
+                        " ",
+                        h("span", null, rubles(p.price_kopecks)))))),
+                h("p", { class: "muted" },
+                    "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043A\u0435\u0442 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430 \u043A \u043E\u043F\u043B\u0430\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u042EKassa. \u041F\u043E\u043B\u043D\u0430\u044F \u0446\u0435\u043D\u0430 \u0443\u043A\u0430\u0437\u0430\u043D\u0430 \u0432 \u0440\u0443\u0431\u043B\u044F\u0445. ",
+                    h("a", { href: "/legal/terms" }, "\u0423\u0441\u043B\u043E\u0432\u0438\u044F \u043F\u043E\u043A\u0443\u043F\u043A\u0438")))),
+            h(ErrorLine, { error: purchases.error }),
+            purchases.data && h(PurchaseHistory, { items: purchases.data.items ?? [], enabled: !!packs.data?.enabled, reload: () => { purchases.reload(); w.reload(); setRefresh(n => n + 1); } }),
+            h("div", { class: "row wallet-history-heading" },
+                h("h2", null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F"),
+                h("button", { class: "ghost", disabled: !w.data?.transactions.items.length, onClick: async () => { if (!confirm("Очистить видимую историю кошелька? Баланс и финансовые записи сохранятся."))
+                        return; try {
+                        await post("/wallet/history/clear");
+                        w.reload();
+                    }
+                    catch (e) {
+                        setError(e);
+                    } } }, "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u0438\u0441\u0442\u043E\u0440\u0438\u044E")),
+            !w.data ? (w.error ? null : h(Loading, null)) : w.data.transactions.items.length === 0 ? h(Empty, null, "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u043F\u0443\u0441\u0442\u0430. \u041D\u043E\u0432\u044B\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0437\u0434\u0435\u0441\u044C.") : (h("table", { class: "tx" },
+                h("thead", null,
+                    h("tr", null,
+                        h("th", { scope: "col" }, "\u041E\u043F\u0435\u0440\u0430\u0446\u0438\u044F"),
+                        h("th", { scope: "col" }, "\u0421 \u043A\u0435\u043C"),
+                        h("th", { scope: "col", class: "num" }, "\u0421\u0443\u043C\u043C\u0430"),
+                        h("th", { scope: "col" }, "\u041A\u043E\u0433\u0434\u0430"))),
+                h("tbody", null, w.data.transactions.items.map((t) => (h("tr", { key: t.id },
+                    h("td", null,
+                        txKind[t.kind] ?? t.kind,
+                        t.memo && h("span", { class: "muted" },
+                            " \u00B7 ",
+                            t.memo)),
+                    h("td", null, t.counterparty.name),
+                    h("td", { class: t.direction === "in" ? "num in" : "num out" },
+                        t.direction === "in" ? "+" : "−",
+                        t.amount),
+                    h("td", null,
+                        h(Time, { iso: t.created_at }),
+                        h("button", { class: "link sw-receipt", type: "button", onClick: () => receipt(t, txKind[t.kind] ?? t.kind) }, "\u041A\u0432\u0438\u0442\u0430\u043D\u0446\u0438\u044F")))))))))));
 }
 export function SettingsPage() {
     const sessions = useLoad(() => get("/sessions"), []);

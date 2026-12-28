@@ -1,8 +1,9 @@
+import { confirmTransfer } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useState,useRef} from "../vendor/preact/hooks.js";
 import {get,post,Post} from "./api.js";
-import {useMe} from "./session.js";
+import { me as currentUser, useMe } from "./session.js";
 import {ErrorLine,Loading,useLoad} from "./ui.js";
 
 type Video={title:string;plays:number;quarter:number;half:number;three:number;finish:number;converted:number;seconds:number[];measured:number};
@@ -14,10 +15,15 @@ type Panel={manage:boolean;member:boolean;price:number;until?:string;rules?:{wor
 function useAction(done:()=>void){
  const [busy,pending]=useState(false),[error,fail]=useState<unknown>(null),[note,say]=useState("");
  const lock=useRef(false);
- async function send(body:object,success="Готово",route="/studio"){
+ async function send(body:object,success="Готово",route="/studio",authorize?:()=>Promise<boolean>){
   if(lock.current)return;
   lock.current=true;pending(true);fail(null);say("");
-  try{await post(route,body);if(route==="/wallet/transfer")celebrate("coins");done();say(success);}
+  try{
+   if(route==="/wallet/transfer" && (!authorize || !await authorize()))return;
+   await post(route,body);
+   if(route==="/wallet/transfer")celebrate("coins");
+   done();say(success);
+  }
   catch(e){fail(e);}
   finally{lock.current=false;pending(false);}
  }
@@ -148,8 +154,17 @@ export function Credit({item,compact=false}:{item:Post;compact?:boolean}){
  {s?.partners?.map(name=><a href={"/u/"+name}>+ @{name}</a>)}
  {s?.product&&<a href={"/market?product="+s.product.id}>{s.product.title} · {s.product.price} {s.product.stock?"монет":"монет · нет в наличии"}</a>}
  {!compact&&me&&me.id!==item.author.id&&<details><summary>Поддержать автора</summary>
- <form onSubmit={e=>{e.preventDefault();const amount=Number(new FormData(e.currentTarget).get("sum"));if(confirm("Перевести "+amount+" монет автору @"+item.author.username+"?"))void send({to_user_id:item.author.id,amount,memo:"Поддержка автора",idempotency_key:key},"Перевод выполнен","/wallet/transfer");}}>
- <input type="number" min="1" max="1000000" required name="sum" aria-label="Монеты" defaultValue={10}/><button disabled={sent||busy}>Перевести монеты</button></form>{result}</details>}
+ <p class="muted">Под записью перевод не появится. Автор увидит ваше имя в кошельке и уведомлении.</p>
+ <form onSubmit={e=>{
+  e.preventDefault();
+  if(sent||busy)return;
+  const form=e.currentTarget,amount=Number(new FormData(form).get("sum"));
+  void send({to_user_id:item.author.id,amount,memo:"Поддержка автора",idempotency_key:key},"Перевод выполнен","/wallet/transfer",async()=>{
+   if(!await confirmTransfer({amount,recipient:"@"+item.author.username,kind:"person"}))return false;
+   return form.isConnected&&currentUser()?.id===me.id;
+  });
+ }}>
+ <input type="number" min="1" max="1000000" required disabled={sent||busy} name="sum" aria-label="Монеты" defaultValue={10}/><button disabled={sent||busy}>Перевести монеты</button></form>{result}</details>}
  {!compact&&me&&s?.partners?.includes(me.username)&&<button disabled={busy||sent} onClick={()=>send({action:"leave",post_id:item.id},"Соавторство снято")}>Выйти из соавторов</button>}
  </div>;
 }
