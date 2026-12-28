@@ -1,3 +1,4 @@
+import { liveFile, LivePlayer, liveLabel } from "./live-chat.js";
 import { isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -63,10 +64,10 @@ export function ChatFileDraft({ files, disabled }) {
                 MAX_CHAT_FILES),
             h("small", null, "\u041E\u0442\u043F\u0440\u0430\u0432\u044F\u0442\u0441\u044F \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435\u043C")),
         h("div", { class: "chat-file-list" }, files.items.map(item => h("div", { class: "chat-file-card", key: item.key, "aria-busy": item.uploading },
-            item.preview ? h("img", { src: item.preview, alt: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F" }) : h("span", { class: "chat-tool-symbol" },
+            item.kind === "document" && liveFile(item.file) ? h(LivePlayer, { file: item.file }) : item.preview ? h("img", { src: item.preview, alt: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F" }) : h("span", { class: "chat-tool-symbol" },
                 h(Icon, { name: "file" })),
             h("div", { class: "chat-file-info" },
-                h("strong", { title: item.file.name }, item.file.name),
+                h("strong", { title: item.file.name }, item.kind === "document" && liveFile(item.file) ? liveLabel(item.file.name) : item.file.name),
                 h("small", null,
                     Math.ceil(item.file.size / 1024),
                     " \u041A\u0411 \u00B7 ",

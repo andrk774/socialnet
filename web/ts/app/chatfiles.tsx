@@ -1,3 +1,4 @@
+import { liveFile, LivePlayer, liveLabel } from "./live-chat.js";
 import { isPhotoFile, uploadAttachment } from "./attachment-files.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
@@ -46,8 +47,8 @@ export function ChatFileDraft({files,disabled}:{files:ReturnType<typeof useChatF
  return <section class="chat-file-draft" aria-label="Выбранные файлы">
   <header><strong>Вложения · {files.items.length} / {MAX_CHAT_FILES}</strong><small>Отправятся вместе с сообщением</small></header>
   <div class="chat-file-list">{files.items.map(item=><div class="chat-file-card" key={item.key} aria-busy={item.uploading}>
-   {item.preview?<img src={item.preview} alt="Предпросмотр вложения"/>:<span class="chat-tool-symbol"><Icon name="file"/></span>}
-   <div class="chat-file-info"><strong title={item.file.name}>{item.file.name}</strong><small>{Math.ceil(item.file.size/1024)} КБ · {item.uploading?"Загрузка…":item.error?"Ошибка загрузки":"Готово"}</small>
+   {item.kind==="document"&&liveFile(item.file)?<LivePlayer file={item.file}/>:item.preview?<img src={item.preview} alt="Предпросмотр вложения"/>:<span class="chat-tool-symbol"><Icon name="file"/></span>}
+   <div class="chat-file-info"><strong title={item.file.name}>{item.kind==="document"&&liveFile(item.file)?liveLabel(item.file.name):item.file.name}</strong><small>{Math.ceil(item.file.size/1024)} КБ · {item.uploading?"Загрузка…":item.error?"Ошибка загрузки":"Готово"}</small>
     {item.error&&<><span class="chat-file-error" role="alert">{item.error}</span><button type="button" disabled={disabled} onClick={()=>files.retry(item.key)}>Повторить загрузку</button></>}
    </div>
    <button type="button" class="icon-btn" disabled={disabled} aria-label={`Удалить вложение: ${item.file.name}`} onClick={()=>files.remove(item.key)}><Icon name="close"/></button>

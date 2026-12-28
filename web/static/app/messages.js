@@ -1,3 +1,4 @@
+import { LivePlayer, liveLabel, liveDoc } from "./live-chat.js";
 import { openBotPanel } from "./botpanel.js";
 import { emojiSections } from "./emoji-catalog.js";
 import { SearchLens } from "./searchlens.js";
@@ -173,7 +174,7 @@ function preview(m) {
         return "Зашифрованное сообщение";
     if (m.body)
         return m.body;
-    return m.attachments.map((a) => ({ video: "Видеосообщение", photo: "Фото", track: "Трек", voice: "Голосовое", document: "Документ" })[a.kind]).join(", ");
+    return m.attachments.map((a) => liveDoc(a) ? liveLabel(a.title) : ({ video: "Видеосообщение", photo: "Фото", track: "Трек", voice: "Голосовое", document: "Документ" })[a.kind]).join(", ");
 }
 // /im/u/:id — открыть (или создать) личный диалог с пользователем
 export function DirectPage({ userId }) {
@@ -599,6 +600,18 @@ export function ChatPage({ id }) {
     const encrypted = cloud.saved?.encrypted || msgs?.some(m => m.encrypted);
     const translator = useChatTranslator(id, self, !!encrypted);
     const readonly = cloud.saved?.channel && cloud.saved.role === "member";
+    // The existing document flow preserves GIF frames and chat access checks.
+    // Never add a regular document to an encrypted chat on behalf of the user.
+    const attachLive = !cloud.saved || encrypted || readonly || editing ? undefined : async (file) => {
+        if (!alive.current || sending.current || currentConversation.current !== id || self !== me()?.id)
+            return;
+        const extra = [sticker, track, voice, video].filter(Boolean).length;
+        if (files.items.length + extra >= MAX_CHAT_FILES)
+            throw Error("Удалите одно из вложений и повторите.");
+        setShowStickers(false);
+        setGiftPicker(false);
+        await files.add([file], "document", extra);
+    };
     const canCompose = !editing && !readonly && !submitting && !encrypted;
     const canSchedule = !editing && !encrypted && cloud.saved && text.trim() && !reply && !files.items.length && !files.pending && !sticker && !track && !video && !voice && !recording && !preparingVoice;
     function insertTemplate(value) {
@@ -709,10 +722,11 @@ export function ChatPage({ id }) {
                             a.title,
                             " ",
                             h("audio", { controls: true, preload: "none", src: a.url })) :
-                            a.kind === "document" ? h(DocList, { key: a.id, docs: [{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }] }) :
-                                h("div", { key: a.id },
-                                    h(VoiceNote, { url: a.url, seconds: a.duration_sec ?? 0 }),
-                                    a.kind === "voice" && !m.encrypted && !m.deleted_at && !encrypted && cloud.saved && h(VoiceTranscript, { voice: a.id, id: id, mid: m.id, own: m.sender_id === self })))),
+                            !m.deleted_at && !m.encrypted && liveDoc(a) ? h(LivePlayer, { key: a.id, doc: a }) :
+                                a.kind === "document" ? h(DocList, { key: a.id, docs: [{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }] }) :
+                                    h("div", { key: a.id },
+                                        h(VoiceNote, { url: a.url, seconds: a.duration_sec ?? 0 }),
+                                        a.kind === "voice" && !m.encrypted && !m.deleted_at && !encrypted && cloud.saved && h(VoiceTranscript, { voice: a.id, id: id, mid: m.id, own: m.sender_id === self })))),
                 !m.deleted_at && h(ReactionBar, { state: reactions, self: self, mid: m.id }),
                 h("div", { class: "message-meta" },
                     h("span", { class: "message-time", title: new Date(m.created_at).toLocaleString("ru-RU") },
@@ -757,11 +771,11 @@ export function ChatPage({ id }) {
             videoPicker && h(ChatDialog, { title: "\u0412\u0438\u0434\u0435\u043E\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", close: () => setVideoPicker(false) },
                 h(VideoRecorder, { key: id, close: () => setVideoPicker(false), done: v => { setVideo(v); setVideoPicker(false); } })),
             giftPicker && conv?.peer && h(ChatDialog, { title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0443", close: () => setGiftPicker(false) },
-                h(ChatGifts, { key: id, recipient: conv.peer.id, close: () => setGiftPicker(false) })),
+                h(ChatGifts, { key: id, attach: attachLive, recipient: conv.peer.id, close: () => setGiftPicker(false) })),
             h("div", { class: "chat-ai-helper" }, !encrypted && cloud.saved && h(AIText, { text: text, apply: value => { if (alive.current && !sending.current)
                     setText(value); } })),
             showStickers && h(ChatDialog, { title: "\u0421\u0442\u0438\u043A\u0435\u0440\u044B", close: () => setShowStickers(false) },
-                h(CustomStickers, { select: x => { setSticker(x); setShowStickers(false); } })),
+                h(CustomStickers, { key: id, attach: attachLive, select: x => { setSticker(x); setShowStickers(false); } })),
             !editing && text.trim().length > 1 && suggestions.some(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) && h("div", { class: "chat-sticker-suggestions" }, suggestions.filter(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0, 5).map(x => h("button", { title: x.title, onClick: () => { setSticker(x); setText(""); } },
                 h("img", { src: x.url, alt: x.title })))),
             h(ChatFileDraft, { files: files, disabled: submitting }),

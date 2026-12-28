@@ -1,3 +1,4 @@
+import { LivePlayer, liveLabel, liveDoc } from "./live-chat.js";
 import {openBotPanel} from "./botpanel.js";
 import {emojiSections} from "./emoji-catalog.js";
 import { SearchLens } from "./searchlens.js";
@@ -161,7 +162,7 @@ function preview(m?: Message) {
   if (!m) return "";
   if (m.encrypted) return "Зашифрованное сообщение";
   if (m.body) return m.body;
-  return m.attachments.map((a) => ({ video: "Видеосообщение", photo: "Фото", track: "Трек", voice: "Голосовое", document: "Документ" })[a.kind]).join(", ");
+  return m.attachments.map((a) => liveDoc(a)?liveLabel(a.title!):({ video: "Видеосообщение", photo: "Фото", track: "Трек", voice: "Голосовое", document: "Документ" })[a.kind]).join(", ");
 }
 
 // /im/u/:id — открыть (или создать) личный диалог с пользователем
@@ -446,6 +447,15 @@ export function ChatPage({ id }: { id: number }) {
   const encrypted=cloud.saved?.encrypted||msgs?.some(m=>m.encrypted);
   const translator=useChatTranslator(id,self,!!encrypted);
   const readonly=cloud.saved?.channel&&cloud.saved.role==="member";
+  // The existing document flow preserves GIF frames and chat access checks.
+  // Never add a regular document to an encrypted chat on behalf of the user.
+  const attachLive=!cloud.saved||encrypted||readonly||editing?undefined:async(file:File)=>{
+    if(!alive.current||sending.current||currentConversation.current!==id||self!==me()?.id)return;
+    const extra=[sticker,track,voice,video].filter(Boolean).length;
+    if(files.items.length+extra>=MAX_CHAT_FILES)throw Error("Удалите одно из вложений и повторите.");
+    setShowStickers(false);setGiftPicker(false);
+    await files.add([file],"document",extra);
+  };
   const canCompose=!editing&&!readonly&&!submitting&&!encrypted;
   const canSchedule=!editing&&!encrypted&&cloud.saved&&text.trim()&&!reply&&!files.items.length&&!files.pending&&!sticker&&!track&&!video&&!voice&&!recording&&!preparingVoice;
   function insertTemplate(value:string){
@@ -499,6 +509,7 @@ export function ChatPage({ id }: { id: number }) {
                 a.kind === "photo" ? <ChatPhoto key={a.id} photo={a} photos={m.attachments.filter(item => item.kind === "photo")} message={m} sender={m.sender_id===self?me():conv?.peer?.id===m.sender_id?conv.peer:null} onReply={()=>{if(sending.current)return;setReply(m);if(editing)cancelEdit();}} /> :
                 a.kind === "video" ? <PrivateVideo key={a.id} url={a.url}/> :
                 a.kind === "track" ? <span key={a.id} class="track">{a.artist} — {a.title} <audio controls preload="none" src={a.url} /></span> :
+                !m.deleted_at && !m.encrypted && liveDoc(a) ? <LivePlayer key={a.id} doc={a}/> :
                 a.kind === "document" ? <DocList key={a.id} docs={[{ id: a.id, title: a.title ?? "Документ", ext: a.ext ?? "", size: a.size ?? 0, url: a.url }]} /> :
                 <div key={a.id}><VoiceNote url={a.url} seconds={a.duration_sec ?? 0} />
                   {a.kind==="voice"&&!m.encrypted&&!m.deleted_at&&!encrypted&&cloud.saved&&<VoiceTranscript voice={a.id} id={id} mid={m.id} own={m.sender_id===self}/>}
@@ -536,8 +547,8 @@ export function ChatPage({ id }: { id: number }) {
           }}/>}
       </div>}
       {videoPicker&&<ChatDialog title="Видеосообщение" close={()=>setVideoPicker(false)}><VideoRecorder key={id} close={()=>setVideoPicker(false)} done={v=>{setVideo(v);setVideoPicker(false);}}/></ChatDialog>}
-      {giftPicker&&conv?.peer&&<ChatDialog title="Подарок собеседнику" close={()=>setGiftPicker(false)}><ChatGifts key={id} recipient={conv.peer.id} close={()=>setGiftPicker(false)}/></ChatDialog>}
-      <div class="chat-ai-helper">{!encrypted&&cloud.saved&&<AIText text={text} apply={value=>{if(alive.current&&!sending.current)setText(value)}}/>}</div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
+      {giftPicker&&conv?.peer&&<ChatDialog title="Подарок собеседнику" close={()=>setGiftPicker(false)}><ChatGifts key={id} attach={attachLive} recipient={conv.peer.id} close={()=>setGiftPicker(false)}/></ChatDialog>}
+      <div class="chat-ai-helper">{!encrypted&&cloud.saved&&<AIText text={text} apply={value=>{if(alive.current&&!sending.current)setText(value)}}/>}</div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers key={id} attach={attachLive} select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
       {!editing&&text.trim().length>1&&suggestions.some(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()))&&<div class="chat-sticker-suggestions">{suggestions.filter(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0,5).map(x=><button title={x.title} onClick={()=>{setSticker(x);setText("");}}><img src={x.url} alt={x.title}/></button>)}</div>}
       <ChatFileDraft files={files} disabled={submitting}/>
       {track&&<DraftAttachment title={track.title} icon="music" remove={()=>setTrack(null)}/>}

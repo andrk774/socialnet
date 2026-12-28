@@ -1,3 +1,4 @@
+import { AnimatedGift } from "./live-chat.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, fullName } from "./api.js";
@@ -34,6 +35,8 @@ function FriendPreviews({ id }) {
             group("Друзья", friends.data.items, friends.data.total, false)));
 }
 function GiftBox({ gift }) {
+    if (window.MangoLive)
+        return h(AnimatedGift, { name: gift.name, size: 68 });
     const colors = [["#d5325c", "#ffafc4"], ["#a84fb4", "#ffba4a"], ["#ed7047", "#f5cf68"], ["#337ac6", "#5cb9e3"], ["#f4a21c", "#f96255"]];
     const [box, lid] = colors[(gift.id - 1) % colors.length] || colors[0];
     return h("svg", { role: "img", "aria-label": gift.name, viewBox: "0 0 80 80" },

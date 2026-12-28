@@ -24,8 +24,8 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.util.UUID
 
-data class NativeSticker(val id:String,val title:String,val url:String) {
- companion object { fun from(json:JSONObject)=NativeSticker(json.getString("id"),json.optString("title").ifBlank{"Мой стикер"},json.optString("thumb_url").ifBlank{json.optString("url")}) }
+data class NativeSticker(val id:String,val title:String,val url:String,val source:String=url) {
+ companion object { fun from(json:JSONObject)=NativeSticker(json.getString("id"),json.optString("title").ifBlank{"Мой стикер"},json.optString("thumb_url").ifBlank{json.optString("url")},json.optString("url").ifBlank{json.optString("thumb_url")}) }
 }
 
 /** Owned by MobileModel: requests survive rotation and are cancelled on logout. */
@@ -57,7 +57,9 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
  fun clear(){task?.cancel();items=emptyList();result=null;prompt="";title="";error="";notice="";aiEnabled=null}
 }
 
-@Composable fun NativeStickers(state:NativeStickerState,api:SocialnetApi,onSelect:(NativeSticker)->Unit,onClose:()->Unit,onEmoji:((String)->Boolean)?=null){
+@Composable fun NativeStickers(state:NativeStickerState,api:SocialnetApi,onSelect:(NativeSticker)->Unit,onClose:()->Unit,onEmoji:((String)->Boolean)?=null,onLive:((Uri)->Unit)?=null){
+ var live by remember(state){mutableStateOf<Boolean?>(null)}
+ var art by remember(state){mutableStateOf<String?>(null)}
  var group by remember{mutableStateOf(emojiSections.keys.first())}
  var emojiTab by remember{mutableStateOf(false)}
  var tooLong by remember{mutableStateOf(false)}
@@ -88,6 +90,7 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
    if(!emojiTab){
    if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(vertical=12.dp)){
+    if(onLive!=null)item{LiveButtons(!state.busy){art=null;live=it}}
     item{
      Text("Готовые стикеры",style=MaterialTheme.typography.titleMedium)
      Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -107,10 +110,17 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
      Text("Описание передаётся провайдеру ИИ. Генерация может расходовать лимит сервиса. В чат ничего не отправляется автоматически.",style=MaterialTheme.typography.bodySmall)
      Button(onClick=state::generate,enabled=!state.busy&&state.prompt.trim().length>=3,modifier=Modifier.fillMaxWidth()){Text("Сгенерировать стикер")}
     }}}
-    state.result?.let{photo->item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){RemoteArtwork(api,photo.url,Modifier.fillMaxWidth().height(200.dp),fit=true);SocialTextField(state.title,{if(it.length<=64)state.title=it},enabled=!state.busy,label={Text("Название стикера")},modifier=Modifier.fillMaxWidth());Button(onClick=state::save,enabled=!state.busy&&state.title.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Добавить в мои стикеры")}}}}
+    state.result?.let{photo->item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){RemoteArtwork(api,photo.url,Modifier.fillMaxWidth().height(200.dp),fit=true)
+     if(onLive!=null)FilledTonalButton(enabled=!state.busy,onClick={art=photo.source;live=false},modifier=Modifier.fillMaxWidth()){Text("Оживить стикер")}
+     SocialTextField(state.title,{if(it.length<=64)state.title=it},enabled=!state.busy,label={Text("Название стикера")},modifier=Modifier.fillMaxWidth());Button(onClick=state::save,enabled=!state.busy&&state.title.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Добавить в мои стикеры")}}}}
     item{TextButton(onClick=state::load,enabled=!state.busy){Text("Обновить")}}
    }
   }}
+ }
+ if(onLive!=null)live?.let{gifts->
+  val url=art
+  LiveStudio(gifts=gifts,source=if(url==null)null else ({api.download(api.mediaPath(url))}),
+   onAttach={uri->onLive(uri);live=null;art=null},onClose={live=null;art=null})
  }
 }
 }

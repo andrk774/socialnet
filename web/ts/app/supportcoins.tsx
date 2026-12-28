@@ -1,3 +1,4 @@
+import { AnimatedGift } from "./live-chat.js";
 import { confirmTransfer } from "./wallet-guard.js";
 import { CommunityPayment } from "./communitypayment.js";
 import { celebrate } from "./socialmotion.js";
@@ -64,7 +65,7 @@ export function Gifts({ recipient, before = 0 }: { recipient: number; before?: n
   if (!list.data.items.length) return before ? null : <p class="muted">Здесь появятся полученные подарки.</p>;
   return <div>
     {list.data.items.map(g => <article key={g.id}>
-      <strong>🎁 {g.gift.name}</strong> · {g.sender ? <UserLink user={g.sender} /> : "Аноним"} · <Time iso={g.created_at} />
+      <AnimatedGift name={g.gift.name}/> <strong>{g.gift.name}</strong> · {g.sender ? <UserLink user={g.sender} /> : "Аноним"} · <Time iso={g.created_at} />
       {g.message && <p>{g.message}</p>}
     </article>)}
     {!!list.data.next_cursor && (more ? <Gifts recipient={recipient} before={list.data.next_cursor} /> : <button class="link" onClick={() => setMore(true)}>Больше подарков</button>)}

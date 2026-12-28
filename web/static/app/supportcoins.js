@@ -1,3 +1,4 @@
+import { AnimatedGift } from "./live-chat.js";
 import { confirmTransfer } from "./wallet-guard.js";
 import { CommunityPayment } from "./communitypayment.js";
 import { celebrate } from "./socialmotion.js";
@@ -79,9 +80,9 @@ export function Gifts({ recipient, before = 0 }) {
         return before ? null : h("p", { class: "muted" }, "\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043D\u044B\u0435 \u043F\u043E\u0434\u0430\u0440\u043A\u0438.");
     return h("div", null,
         list.data.items.map(g => h("article", { key: g.id },
-            h("strong", null,
-                "\uD83C\uDF81 ",
-                g.gift.name),
+            h(AnimatedGift, { name: g.gift.name }),
+            " ",
+            h("strong", null, g.gift.name),
             " \u00B7 ",
             g.sender ? h(UserLink, { user: g.sender }) : "Аноним",
             " \u00B7 ",

@@ -1,3 +1,4 @@
+import { AnimateResult } from "./live-chat.js";
 import { useAITextAvailable } from "./ai-availability.js";
 import { translate as t, tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
@@ -211,7 +212,7 @@ export function AIText({ text, apply, publication = false, disabled = false }) {
                 publication && text.trim() && h("button", { type: "button", class: "ghost", disabled: locked || text !== reply.source || append.length > limit, onClick: () => { apply(append); setReply(null); } }, en ? "Append" : "Добавить в конец"),
                 h("button", { type: "button", class: "ghost", onClick: () => setReply(null) }, tr("Отмена")))));
 }
-export function AISticker({ created, onWorking }) {
+export function AISticker({ created, onWorking, attach }) {
     useLocale();
     useChatDesign();
     const [enabled, setEnabled] = useState(null), [references, setReferences] = useState(false), [prompt, setPrompt] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(null);
@@ -327,6 +328,7 @@ export function AISticker({ created, onWorking }) {
             h("img", { src: result.url, alt: tr("Созданный стикер") }),
             h("div", null,
                 h("h5", null, tr("Результат ИИ")),
+                attach && h(AnimateResult, { key: result.id, photo: result, disabled: busy, attach: attach }),
                 saved ? h("p", { role: "status" }, tr("Сохранён в «Моих стикерах»")) : h("button", { type: "button", class: "ghost", disabled: busy, onClick: async () => { setBusy(true); onWorking?.(true); setError(null); try {
                         await saveResult(result);
                     }

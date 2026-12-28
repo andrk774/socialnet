@@ -57,6 +57,7 @@ import { MiniPlayer } from "./miniplayer.js";
 import { PhotosPage } from "./photos.js";
 import { h, Fragment, render } from "../vendor/preact/index.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "../vendor/preact/hooks.js";
+import "./live-kit.js";
 import { startTrail } from "./trail.js";
 import { get, put, logout, onAuthChange, post, refresh, signedIn } from "./api.js";
 import { AuthPage } from "./auth.js";
@@ -287,8 +288,9 @@ function Shell() {
     const motion = activeAnimations(user);
     useLayoutEffect(() => window.mangoMotion.sync(user?.id, motion.enabled), [user?.id, motion.enabled]);
     useLayoutEffect(() => {
+        window.MangoLive?.owner(user && !user.consent_required ? user.id : null);
         startTrail(user && !user.consent_required ? user.id : null, get, put);
-        return () => startTrail(null, get, put);
+        return () => { window.MangoLive?.owner(null); startTrail(null, get, put); };
     }, [user?.id, user?.consent_required]);
     useSectionMotion(path, motion.enabled);
     useCursorTrail(motion.cursor_trail, motion.cursor_style);

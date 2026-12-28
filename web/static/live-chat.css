@@ -1,0 +1,16 @@
+/* Keep the quick-chat launcher out of the Send hit area on compact desktops. */
+@media (min-width:761px) and (max-width:1450px) {
+  body:has(.chat .chat-composer) .quick-chats {bottom:clamp(110px,18dvh,166px)}
+  body:has(.chat .chat-file-draft) .quick-chats {bottom:clamp(204px,32dvh,270px)}
+}
+.sn-live-studio {display:grid;gap:7px;min-width:0;grid-template-columns:minmax(0,1fr);margin-block:4px 18px}
+.sn-live-studio>small {display:block;font-size:13px;line-height:1.4}
+.sn-live-cards {margin-block:10px}
+.sn-live-cards>button {width:100%;min-height:44px}
+.sn-live-gift {margin-inline-end:5px}
+.sn-live-gift .ml-decoration canvas {display:block;max-width:100%;object-fit:contain}
+.profile-gift-row .sn-live-gift {flex:1 1 0;min-width:0;margin-inline-end:0}
+.sn-live-player {min-width:0;margin-inline:auto;box-sizing:border-box}
+.sn-live-player .ml-player,.sn-live-player .ml-player canvas {width:100%;max-width:100%;height:auto;box-sizing:border-box}
+.sn-live-player .ml-player canvas {aspect-ratio:1;display:block}
+.chat-file-card .sn-live-player {margin:0}

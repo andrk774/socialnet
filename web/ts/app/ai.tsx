@@ -1,3 +1,4 @@
+import { AnimateResult, QueueLiveFile } from "./live-chat.js";
 import { useAITextAvailable } from "./ai-availability.js";
 import { translate as t, tr, useLocale } from "./i18n.js";
 import { h } from "../vendor/preact/index.js";
@@ -105,7 +106,7 @@ export function AIText({text,apply,publication=false,disabled=false}:{text:strin
   </div>}
  </details></aside>
 }
-export function AISticker({created,onWorking}:{created:(p:Photo)=>Promise<void>;onWorking?:(busy:boolean)=>void}){
+export function AISticker({created,onWorking,attach}:{attach?:QueueLiveFile;created:(p:Photo)=>Promise<void>;onWorking?:(busy:boolean)=>void}){
  useLocale();
  useChatDesign();
  const [enabled,setEnabled]=useState<boolean|null>(null),[references,setReferences]=useState(false),[prompt,setPrompt]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null);
@@ -142,6 +143,6 @@ export function AISticker({created,onWorking}:{created:(p:Photo)=>Promise<void>;
  {(referencePreview||reference)&&<div class="ai-sticker-source"><img src={referencePreview||reference?.thumb_url||reference?.url} alt={tr("Картинка-пример для ИИ")}/><button type="button" disabled={busy} onClick={()=>{setReferenceFile(undefined);setReference(undefined)}}>{tr("Убрать пример")}</button></div>}</div>}
  <p class="muted">{mode!=="text"?tr("Исходник, описание и выбранный пример будут отправлены провайдеру ИИ."):tr("Описание будет отправлено провайдеру ИИ.")} {tr("Результат сохранится в стикерах. Каждый новый вариант использует лимит ИИ.")}</p>
  <button class="primary graffiti-generate" type="button" disabled={busy||!prompt.trim()||(mode!=="text"&&!hasBase)} onClick={()=>void generate()}>{busy?tr("Создаём вариант…"):mode!=="text"?tr("Улучшить с ИИ"):result?tr("Создать ещё вариант"):tr("Создать с ИИ")}</button><ErrorLine error={error}/>
- {result&&<div class="ai-sticker-result"><img src={result.url} alt={tr("Созданный стикер")}/><div><h5>{tr("Результат ИИ")}</h5>{saved?<p role="status">{tr("Сохранён в «Моих стикерах»")}</p>:<button type="button" class="ghost" disabled={busy} onClick={async()=>{setBusy(true);onWorking?.(true);setError(null);try{await saveResult(result)}catch(e){setError(e)}finally{setBusy(false);onWorking?.(false)}}}>{tr("Сохранить стикер")}</button>}<button class="ghost" type="button" disabled={busy} onClick={()=>{setSource(result);setFile(undefined);setMode("upload");setPrompt("")}}>{tr("Изменить этот результат")}</button>{hasDrawing&&<p class="muted">{tr("Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.")}</p>}</div></div>}
+ {result&&<div class="ai-sticker-result"><img src={result.url} alt={tr("Созданный стикер")}/><div><h5>{tr("Результат ИИ")}</h5>{attach&&<AnimateResult key={result.id} photo={result} disabled={busy} attach={attach}/>}{saved?<p role="status">{tr("Сохранён в «Моих стикерах»")}</p>:<button type="button" class="ghost" disabled={busy} onClick={async()=>{setBusy(true);onWorking?.(true);setError(null);try{await saveResult(result)}catch(e){setError(e)}finally{setBusy(false);onWorking?.(false)}}}>{tr("Сохранить стикер")}</button>}<button class="ghost" type="button" disabled={busy} onClick={()=>{setSource(result);setFile(undefined);setMode("upload");setPrompt("")}}>{tr("Изменить этот результат")}</button>{hasDrawing&&<p class="muted">{tr("Ваш рисунок сохранён на вкладке «Нарисовать» до закрытия окна.")}</p>}</div></div>}
  </div>
 }

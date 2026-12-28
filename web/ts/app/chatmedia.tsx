@@ -1,3 +1,4 @@
+import { AnimatedGift, GreetingCard, QueueLiveFile } from "./live-chat.js";
 import { anonymousDefault } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
@@ -74,7 +75,7 @@ export function VideoRecorder({done,close}:{done:(v:VideoMessage)=>void;close:()
 }
 
 type Gift={id:number;name:string;price:number};
-export function ChatGifts({recipient, username, close, onSent}: {recipient: number; username?: string; close: () => void; onSent?: () => void}) {
+export function ChatGifts({recipient, username, close, onSent, attach}: {attach?:QueueLiveFile; recipient: number; username?: string; close: () => void; onSent?: () => void}) {
   const catalog = useLoad(() => get<{items: Gift[]}>("/gifts/catalog"), []);
   const [gift, setGift] = useState<Gift | null>(null);
   const [text, setText] = useState("");
@@ -102,12 +103,13 @@ export function ChatGifts({recipient, username, close, onSent}: {recipient: numb
   }
   return <section class="music-panel creator-gifts" aria-label="Отправить подарок">
     <h2>{username ? "Подарок для @" + username : "Подарок собеседнику"}</h2>
+    {attach && balance===null && !busy && !payload.current && <GreetingCard attach={attach}/>}
     <ErrorLine error={error || catalog.error} />
-    {balance !== null ? <p role="status">Подарок отправлен. В кошельке осталось {coins(balance)}.</p> : <div>
+    {balance !== null ? <p role="status">{gift&&<AnimatedGift name={gift.name} size={114}/>}Подарок отправлен. В кошельке осталось {coins(balance)}.</p> : <div>
       <p>Подарок и поздравление появятся в профиле. Монеты за подарок списываются с вашего баланса и не поступают получателю.</p>
       {!catalog.data && !catalog.error && <Loading />}
       <div class="row">
-        {catalog.data?.items?.map(g => <button class="ghost" key={g.id} aria-pressed={gift?.id === g.id} disabled={busy || !!payload.current} onClick={() => setGift(g)}>🎁 {g.name} · {coins(g.price)}</button>)}
+        {catalog.data?.items?.map(g => <button class="ghost" key={g.id} aria-pressed={gift?.id === g.id} disabled={busy || !!payload.current} onClick={() => setGift(g)}><AnimatedGift name={g.name} size={42}/> {g.name} · {coins(g.price)}</button>)}
       </div>
       {gift && <div>
         <label>Поздравление<textarea maxLength={200} value={text} disabled={busy || !!payload.current} onInput={e => setText(e.currentTarget.value)}/></label>

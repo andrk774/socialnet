@@ -1,3 +1,4 @@
+import { AnimatedGift, GreetingCard } from "./live-chat.js";
 import { anonymousDefault } from "./wallet-guard.js";
 import { celebrate } from "./socialmotion.js";
 import { h } from "../vendor/preact/index.js";
@@ -175,7 +176,7 @@ export function VideoRecorder({ done, close }) {
             h("button", { class: "ghost", onClick: close }, "\u041E\u0442\u043C\u0435\u043D\u0430")),
         h("small", { class: "muted" }, "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u0438\u0435 \u0434\u043E\u0431\u0430\u0432\u0438\u0442 \u0432\u0438\u0434\u0435\u043E \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F."));
 }
-export function ChatGifts({ recipient, username, close, onSent }) {
+export function ChatGifts({ recipient, username, close, onSent, attach }) {
     const catalog = useLoad(() => get("/gifts/catalog"), []);
     const [gift, setGift] = useState(null);
     const [text, setText] = useState("");
@@ -209,15 +210,18 @@ export function ChatGifts({ recipient, username, close, onSent }) {
     }
     return h("section", { class: "music-panel creator-gifts", "aria-label": "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0434\u0430\u0440\u043E\u043A" },
         h("h2", null, username ? "Подарок для @" + username : "Подарок собеседнику"),
+        attach && balance === null && !busy && !payload.current && h(GreetingCard, { attach: attach }),
         h(ErrorLine, { error: error || catalog.error }),
         balance !== null ? h("p", { role: "status" },
+            gift && h(AnimatedGift, { name: gift.name, size: 114 }),
             "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D. \u0412 \u043A\u043E\u0448\u0435\u043B\u044C\u043A\u0435 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ",
             coins(balance),
             ".") : h("div", null,
             h("p", null, "\u041F\u043E\u0434\u0430\u0440\u043E\u043A \u0438 \u043F\u043E\u0437\u0434\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u0435. \u041C\u043E\u043D\u0435\u0442\u044B \u0437\u0430 \u043F\u043E\u0434\u0430\u0440\u043E\u043A \u0441\u043F\u0438\u0441\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0441 \u0432\u0430\u0448\u0435\u0433\u043E \u0431\u0430\u043B\u0430\u043D\u0441\u0430 \u0438 \u043D\u0435 \u043F\u043E\u0441\u0442\u0443\u043F\u0430\u044E\u0442 \u043F\u043E\u043B\u0443\u0447\u0430\u0442\u0435\u043B\u044E."),
             !catalog.data && !catalog.error && h(Loading, null),
             h("div", { class: "row" }, catalog.data?.items?.map(g => h("button", { class: "ghost", key: g.id, "aria-pressed": gift?.id === g.id, disabled: busy || !!payload.current, onClick: () => setGift(g) },
-                "\uD83C\uDF81 ",
+                h(AnimatedGift, { name: g.name, size: 42 }),
+                " ",
                 g.name,
                 " \u00B7 ",
                 coins(g.price)))),

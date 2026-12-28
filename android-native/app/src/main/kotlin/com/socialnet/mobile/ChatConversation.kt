@@ -83,9 +83,14 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  var photoIndex by remember(chat.id){mutableIntStateOf(0)}
  photoGallery?.let{PhotoViewer(vm.api,it,photoIndex){photoGallery=null}}
  if(vm.chatPanel.isNotBlank())ChatToolDialog(vm,vm.chatPanel){vm.chatPanel=""}
- if(stickers)NativeStickers(vm.stickers,vm.api,onSelect={vm.chooseSticker(it);stickers=false},onClose={stickers=false},onEmoji={icon->
+ if(stickers)key(noteOwner, chat.id){NativeStickers(vm.stickers,vm.api,onLive={uri->
+  if(!vm.busy && !composerLocked && vm.editing==null && vm.recordingOwner==noteOwner && vm.selected?.id==chat.id){
+   vm.attachFiles(noteOwner,chat.id,listOf(uri))
+   stickers=false
+  }
+ },onSelect={vm.chooseSticker(it);stickers=false},onClose={stickers=false},onEmoji={icon->
   if(vm.draft.length+icon.length>4000)false else {vm.draft+=icon;true}
- })
+ })}
  LaunchedEffect(chat.id,vm.focusedMessage){vm.focusedMessage?.let{id->val index=vm.lines.indexOfFirst{it.id==id};if(index>=0){scroll.scrollToItem(index+if(vm.messageCursor!=null)1 else 0);positioned=true}}}
  LaunchedEffect(chat.id,vm.lines.lastOrNull()?.id,vm.viewingHistory){
   if(!vm.viewingHistory && vm.lines.isNotEmpty() && selection.isEmpty()){
@@ -187,7 +192,13 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
           else if(line.body.isNotBlank())SafeLinkText(line.body)
           line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(role=Role.Button,onClickLabel="Открыть фото из сообщения",onLongClickLabel=actionLabel,onLongClick={select()},onClick={photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}}),fit=true)}
           line.media.forEach{a->ChatMediaPreview(vm.api,a.optString("url"),a.optString("kind")=="video")}
-          line.files.forEach{f->TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}
+          line.files.forEach{f->
+           val title=f.first.lowercase().removeSuffix(".gif")
+           val open: @Composable ()->Unit = {TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}
+           if(liveFileName.matches(title+".gif") && f.second.startsWith("/api/v1/documents/")){
+            LiveGif(f.second,Modifier.size(184.dp),load={vm.api.download(vm.api.mediaPath(f.second))},fallback=open)
+           }else open()
+          }
           if(!line.deleted)ReactionCounts(reactions,line.id,selection.isNotEmpty()){select()}
           Text(messageClock(line.at),Modifier.align(Alignment.End).padding(top=2.dp),fontSize=11.sp,lineHeight=14.sp,color=colors.muted)
          }

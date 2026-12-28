@@ -1,3 +1,4 @@
+import { LiveStudio } from "./live-chat.js";
 import { stampFile, stampLabels } from "./emoji-catalog.js";
 import { animateSocial } from "./socialmotion.js";
 import { AISticker } from "./ai.js";
@@ -7,7 +8,7 @@ import { ApiError, get, post, upload } from "./api.js";
 import { ErrorLine } from "./ui.js";
 import { Icon } from "./shellparts.js";
 import { useChatDesign } from "./chatdialog.js";
-export function CustomStickers({ select }) {
+export function CustomStickers({ select, attach }) {
     useChatDesign();
     const [items, setItems] = useState([]), [title, setTitle] = useState(""), [file, setFile] = useState(), [preview, setPreview] = useState("");
     const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState(null), [notice, setNotice] = useState("");
@@ -49,6 +50,7 @@ export function CustomStickers({ select }) {
         setBusy(false);
     } }
     return h("section", { class: "custom-stickers" },
+        attach && h(LiveStudio, { attach: attach }),
         h("div", { class: "chat-section-heading" },
             h("span", { class: "chat-tool-symbol" },
                 h(Icon, { name: "photo" })),
@@ -81,6 +83,9 @@ export function CustomStickers({ select }) {
             h("p", null, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0438\u0436\u0435 \u0438 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0435\u0451 \u0432 \u043D\u0430\u0431\u043E\u0440.")),
         h("form", { class: "sticker-create", onSubmit: e => { e.preventDefault(); void create(); } },
             h("h4", null, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u0442\u0438\u043A\u0435\u0440"),
+            file?.type === "image/gif" && h("p", { class: "muted" },
+                "\u0417\u0434\u0435\u0441\u044C GIF \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u043E\u0434\u043D\u0438\u043C \u043A\u0430\u0434\u0440\u043E\u043C.",
+                attach && " Для анимации выберите GIF в студии выше."),
             h("div", { class: "mango-stamps" }, Object.entries(stampLabels).map(([icon, label]) => h("button", { type: "button", key: icon, disabled: busy, onClick: async () => {
                     setBusy(true);
                     try {
@@ -108,5 +113,5 @@ export function CustomStickers({ select }) {
             h("button", { class: "primary", type: "submit", disabled: busy || !file || !title.trim() }, busy ? "Добавляем…" : "Добавить в мои стикеры"),
             h("small", { class: "muted" }, "\u0412 \u0447\u0430\u0442 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0441\u044F \u0434\u043E \u043D\u0430\u0436\u0430\u0442\u0438\u044F \u00AB\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C\u00BB.")),
         h("div", { key: "ai-editor", class: "sticker-ai" },
-            h(AISticker, { created: async (p) => { await post("/stickers", { id: p.id, title: title.trim() || "Стикер с ИИ" }); await load(); } })));
+            h(AISticker, { attach: attach, created: async (p) => { await post("/stickers", { id: p.id, title: title.trim() || "Стикер с ИИ" }); await load(); } })));
 }
