@@ -17,6 +17,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 // Mango outbox model adapted to socialnet: durable client ID, ACK before removal,
 // classified retries, account isolation and server reconciliation.
@@ -57,10 +60,18 @@ class MobileSync private constructor(private val context:Context){
   File(context.cacheDir, "shared").listFiles()?.forEach { it.delete() }
   api.retire { persistSelection(target ?: 0L, next, entries) }
   active = target ?: 0L
+  transfers.value = emptyMap()
   saved = entries
   api = SocialnetApi(context, next)
  } }
  private val policy=RetryPolicy()
+ private val transfers=MutableStateFlow<Map<String,PendingAttachment>>(emptyMap())
+ internal val attachmentTransfers = transfers.asStateFlow()
+ private fun transfer(upload:JSONObject,status:String,progress:Int=0,error:String="") {
+  val row=PendingAttachment(upload.getString("id"),upload.optString("name"),status,progress,error,upload.optLong("file_size"))
+  upload.put("transfer_state",status).put("transfer_error",error)
+  transfers.update{it+(row.id to row)}
+ }
  private val outboxChanges=kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity=1,onBufferOverflow=kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
  internal suspend fun watchOutbox(onChange:suspend ()->Unit){outboxChanges.collect{onChange()}}
  private fun outboxChanged(){outboxChanges.tryEmit(Unit)}
@@ -201,6 +212,13 @@ class MobileSync private constructor(private val context:Context){
   write(key(),s);outboxChanged();schedule(changed=true)
  }}
  suspend fun retry(id:String)=withContext(Dispatchers.IO){mutex.withLock{val s=state();val q=queue(s);for(i in 0 until q.length()){val op=q.getJSONObject(i);if(op.getString("id")==id){op.put("status","pending").put("next",0).put("attempt",0).remove("error")}};write(key(),s);outboxChanged();schedule(changed=true)}}
+ internal suspend fun retryAttachment(id:String,fileId:String)=withContext(Dispatchers.IO){mutex.withLock{
+  val s=state();val op=queue(s).let{q->(0 until q.length()).map{q.getJSONObject(it)}.firstOrNull{it.optString("id")==id}}?:return@withLock
+  val upload=(if(op.has("uploads"))draftUploads(op)else listOf(op)).firstOrNull{it.optString("id")==fileId}?:return@withLock
+  if(upload.has("attachment"))return@withLock
+  transfer(upload,"queued");op.put("status","pending").put("next",0).put("attempt",0).remove("error")
+  write(key(),s);outboxChanged();schedule(changed=true)
+ }}
  suspend fun enqueueForwards(owner:Long,conversation:Long,rows:List<Line>)=withContext(Dispatchers.IO){mutex.withLock{
   check(owner>0 && owner==active && conversation>0)
   val s=state()
@@ -232,15 +250,18 @@ class MobileSync private constructor(private val context:Context){
    val op=q.getJSONObject(i)
    val conversation=op.getLong("conversation")
    if(conversation in blocked||op.optString("status")=="failed"||op.optLong("next")>System.currentTimeMillis()){blocked.add(conversation);i++;continue}
+   var currentUpload:JSONObject?=null
    try{
     val uploads=if(op.has("uploads"))draftUploads(op)else listOf(op)
     for(upload in uploads){
      if((upload.has("bytes")||upload.has("file_size"))&&!upload.has("attachment")){
+      currentUpload=upload;transfer(upload,"uploading");write(key(),s)
       val kind=attachmentKind(upload.optString("mime"),upload.getString("name"))
       val result=if(upload.has("file_size"))api.uploadAttachment(kind.route,upload.getString("name"),kind.mime,upload.getLong("file_size")){out->
-       attachmentFile(upload).inputStream().use{input->AttachmentChunks.restore(input,out,upload.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(upload,index))}}
+       val reporting=AttachmentProgressStream(out,upload.getLong("file_size")){percent->transfer(upload,"uploading",percent)}
+       attachmentFile(upload).inputStream().use{input->AttachmentChunks.restore(input,reporting,upload.getLong("file_size")){bytes,index->cipher.decrypt(bytes,attachmentBinding(upload,index))}}
       }else api.upload(kind.route,upload.getString("name"),kind.mime,android.util.Base64.decode(upload.getString("bytes"),android.util.Base64.NO_WRAP),purpose="message")
-      upload.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));upload.remove("bytes");write(key(),s)
+      upload.put("attachment",JSONObject().put("kind",kind.kind).put("id",result.getString("id")));upload.remove("bytes");transfer(upload,"uploaded",100);write(key(),s);currentUpload=null
      }
     }
     val request=JSONObject().put("body",op.getString("body")).put("client_id",op.getString("id"))
@@ -254,9 +275,11 @@ class MobileSync private constructor(private val context:Context){
     val acknowledged=JSONObject(s.toString());queue(acknowledged).remove(i)
     write(key(),acknowledged);s=acknowledged;q=queue(s)
     outboxChanged()
+    transfers.update{current->current-uploads.map{it.optString("id")}.toSet()}
     uploads.filter{it.has("file_size")}.forEach{attachmentFile(it).delete()}
    }catch(e:Exception){
     if(e is kotlinx.coroutines.CancellationException)throw e
+    currentUpload?.let{transfer(it,"failed",error=mobileOperationError(e))}
     if(e is ApiFailure && e.status==401){
      // An expired login is not a failed message; keep its key and retry budget.
      op.put("status","pending").put("next",0).put("error",mobileOperationError(e));write(key(),s);throw e
@@ -280,6 +303,7 @@ class MobileSync private constructor(private val context:Context){
   }
  }}
  suspend fun logout()=withContext(Dispatchers.IO){mutex.withLock{try{FirebasePush.disconnect(context);api.logout()}finally{
+  transfers.value=emptyMap()
   BackgroundNotifications.clear(context)
   if(active>0){file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;persistSelection(0, api.profile, saved);File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
  }}}

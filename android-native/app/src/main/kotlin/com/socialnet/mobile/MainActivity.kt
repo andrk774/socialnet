@@ -49,9 +49,10 @@ import com.socialnet.mobile.theme.MangoTheme
 
 data class Chat(val id:Long,val title:String,val preview:String,val unread:Int,val avatar:String="",val username:String="",val kind:String="direct",val at:String="",val peerId:Long=0,val firstUnreadId:Long=0,val latestId:Long=0)
 data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList(), val encrypted:Boolean=false, val deleted:Boolean=false,val quote:ChatQuote?=null,val service:Boolean=false)
-data class Pending(val id:String,val text:String,val status:String,val error:String="")
+data class Pending(val id:String,val text:String,val status:String,val error:String="",val attachments:List<PendingAttachment> = emptyList())
 class MobileModel(app:Application):AndroidViewModel(app){
  private val sync=MobileSync.get(app)
+ internal val attachmentTransfers get() = sync.attachmentTransfers
  val api get()=sync.api
  internal var savedAccounts by mutableStateOf(listOf<SavedAccount>())
   private set
@@ -255,6 +256,7 @@ class MobileModel(app:Application):AndroidViewModel(app){
   pending=pendingForChat(state,draftOwner,selected?.id)
  }
  fun retry(id:String)=run{sync.retry(id);loadPending()}
+ internal fun retryAttachment(id:String,fileId:String)=run{sync.retryAttachment(id,fileId);loadPending()}
  fun cancelMfa(){if(!busy){challenge="";error=""}}
  fun login(email:String,password:String)=run{challenge=api.login(email,password);if(challenge.isEmpty()){identify();loadChats()}}
  fun mangoLogin(code:String,verifier:String)=run{api.mangoLogin(code,verifier);challenge="";identify();loadChats()}

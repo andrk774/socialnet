@@ -58,6 +58,7 @@ internal fun mediaOutput(context: Context): String {
 @Composable
 internal fun Modifier.playerSwipe(up: Boolean, action: () -> Unit): Modifier {
     val currentAction by rememberUpdatedState(action)
+    if(touchExplorationActive())return this
     return pointerInput(up) {
         val threshold = 32.dp.toPx()
         var distance = 0f

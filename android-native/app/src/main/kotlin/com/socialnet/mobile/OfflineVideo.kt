@@ -31,7 +31,7 @@ internal fun completeVideo(file: File, expected: Long): Boolean =
 /** Only completed MP4s in the current account's private storage can be opened.
  * A temporary directory is never visible in the offline library. */
 internal class OfflineVideo private constructor(
-    private val context: Context, private val api: SocialnetApi, private val owner: Long,
+    private val context: Context, private val api: SocialnetApi, internal val owner: Long,
 ) {
     private val root = File(context.noBackupFilesDir, "offline-video/$owner")
     companion object {
@@ -67,7 +67,7 @@ internal class OfflineVideo private constructor(
             check(entry(id).deleteRecursively()) { "Не удалось удалить копию с устройства." }
         }
     }
-    suspend fun save(video: JSONObject, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun save(video: JSONObject, progress: (Int) -> Unit, checkTransfer: (Long) -> Unit = {}) = withContext(Dispatchers.IO) {
         val id = video.getString("id")
         val path = video.getString("mp4_url")
         require(downloadableVideo(id, path)) { "Для этого видео нет версии MP4." }
@@ -96,6 +96,7 @@ internal class OfflineVideo private constructor(
                             "Сервер не вернул полный файл MP4."
                         }
                         check(size <= temp.usableSpace - 32L * 1024 * 1024) { "Недостаточно памяти. Освободите место и повторите." }
+                        checkTransfer(size)
                         val input = response.body.byteStream()
                         val buffer = ByteArray(65536)
                         var total = 0L
@@ -109,7 +110,7 @@ internal class OfflineVideo private constructor(
                                 check(total <= size) { "Получен неверный размер видео." }
                                 out.write(buffer, 0, n)
                                 val percent = (total * 99 / size).toInt()
-                                if (last != percent) { progress(percent); last = percent }
+                                if (last != percent) { checkTransfer(size); progress(percent); last = percent }
                             }
                             out.fd.sync()
                         }
@@ -128,44 +129,5 @@ internal class OfflineVideo private constructor(
 }
 
 @Composable internal fun OfflineVideoAction(store: OfflineVideo, video: JSONObject, saved: Boolean, removed: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var downloaded by remember(store, video) { mutableStateOf(saved) }
-    var task by remember { mutableStateOf<Job?>(null) }
-    var percent by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf(false) }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false }, title = { Text("Удалить видео с устройства?") },
-        text = { Text("Исходное видео останется на сервере.") },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
-        confirmButton = { TextButton(onClick = {
-            confirm = false
-            scope.launch {
-                try { store.remove(video.getString("id")); removed() }
-                catch (e: CancellationException) { throw e }
-                catch (e: Exception) { error = mobileOperationError(e) }
-            }
-        }) { Text("Удалить") } },
-    )
-    Column(Modifier.fillMaxWidth()) {
-        if (task != null) {
-            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
-            Text("Загрузка · $percent%. Оставьте плеер открытым.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { task?.cancel() }) { Text("Отменить загрузку") }
-        } else if (downloaded) {
-            TextButton(onClick = { confirm = true }) { Text("Скачано · Удалить с устройства") }
-        } else if (downloadableVideo(video.optString("id"), video.optString("mp4_url"))) {
-            TextButton(onClick = {
-                error = ""
-                percent = 0
-                task = scope.launch {
-                    try { store.save(video) { percent = it }; downloaded = true }
-                    catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { error = mobileOperationError(e) }
-                    finally { task = null }
-                }
-            }) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp)); Text("Скачать для просмотра без сети") }
-        }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-    }
+    QueuedVideoAction(store, video, saved, removed)
 }

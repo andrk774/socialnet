@@ -33,7 +33,7 @@ class AndroidPreferencesTest {
         assertTrue(showReleaseNotes(1L, 5L, 30, 31))
     }
 
-    @Test fun automaticCleanupLeavesNewFilesOutboxInstallersAndSymlinksAlone() {
+    @Test fun automaticCleanupLeavesNewFilesOutboxAndInstallersAlone() {
         val root = temp.root
         val shared = temp.newFolder("shared")
         val effects = temp.newFolder("story-effects")
@@ -47,7 +47,6 @@ class AndroidPreferencesTest {
         val fresh = write(effects, "a", 200000)
         val draft = write(drafts, "attachment", 100000)
         val update = write(archive, "install.apk", 100000)
-        val link = Files.createSymbolicLink(File(shared, "link").toPath(), draft.toPath())
         assertEquals(CacheStats(bytes = 2048L), sharedCache(root, null))
         assertTrue(old.exists())
         assertEquals(CacheStats(bytes = 1024L, removed = 1024L), sharedCache(root, 100000L))
@@ -55,8 +54,18 @@ class AndroidPreferencesTest {
         assertTrue(fresh.exists())
         assertTrue(update.exists())
         assertTrue(draft.exists())
-        assertTrue(Files.isSymbolicLink(link))
         assertEquals(CacheStats(removed = 1024L), sharedCache(root, 300000L))
         assertEquals(CacheStats(), sharedCache(root, null))
+    }
+
+    @Test fun automaticCleanupDoesNotFollowSymbolicLinks() {
+        val shared = temp.newFolder("shared")
+        val source = temp.newFolder("mobile-sync").resolve("attachment").apply { writeBytes(ByteArray(1024)) }
+        val link = try { Files.createSymbolicLink(File(shared, "link").toPath(), source.toPath()) }
+        catch (e: java.nio.file.FileSystemException) { org.junit.Assume.assumeNoException("OS does not allow test symlinks", e); return }
+        catch (e: UnsupportedOperationException) { org.junit.Assume.assumeNoException(e); return }
+        assertEquals(CacheStats(), sharedCache(temp.root, Long.MAX_VALUE))
+        assertTrue(source.exists())
+        assertTrue(Files.isSymbolicLink(link))
     }
 }

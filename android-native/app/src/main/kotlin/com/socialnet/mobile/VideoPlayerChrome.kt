@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 
 internal fun playerTime(milliseconds: Int): String {
@@ -68,7 +71,10 @@ internal fun VideoPlayerChrome(
                     onValueChange = { touched(); scrubbing = true; target = it },
                     onValueChangeFinished = { onSeek(target.toInt()); scrubbing = false; touched() },
                     valueRange = 0f..end, enabled = prepared && duration > 0,
-                    modifier = Modifier.fillMaxWidth().height(28.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min=48.dp).semantics {
+                        contentDescription="Позиция видео"
+                        stateDescription=playerTime(position)+" / "+playerTime(duration)
+                    },
                     thumb = { Box(Modifier.size(if (scrubbing) 12.dp else 8.dp).background(Color.White, CircleShape)) },
                     track = { state ->
                         Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .28f), CircleShape)) {
