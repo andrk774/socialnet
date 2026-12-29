@@ -633,6 +633,13 @@
       "api_token_scope": "wall"
     },
     {
+      "operation": "GET /api/v1/feed/ideas",
+      "sections": [
+        "responses"
+      ],
+      "api_token_scope": null
+    },
+    {
       "operation": "GET /api/v1/forms",
       "sections": [
         "responses"
