@@ -10,14 +10,17 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"socialnet/internal/store"
 )
 
 func (s *Server) discoveryRoutes(r chi.Router) {
-	r.Get("/dating", s.datingList)
-	r.Get("/dating/me", s.datingMe)
-	r.Put("/dating/me", s.datingSave)
-	r.Post("/dating/{id}/like", s.datingLike)
-	r.Post("/dating/boost", s.datingBoost)
+	dating := r.With(s.requireDatingAge)
+	dating.Get("/dating", s.datingList)
+	dating.Get("/dating/me", s.datingMe)
+	dating.Put("/dating/me", s.datingSave)
+	dating.Post("/dating/{id}/like", s.datingLike)
+	dating.Post("/dating/boost", s.datingBoost)
 	r.Get("/market", s.marketList)
 	r.Get("/market/products/{id}/feedback", s.marketFeedback)
 	r.Put("/market/products/{id}/feedback", s.marketFeedback)
@@ -64,7 +67,22 @@ func validText(v string, min, max int) bool {
 	return n >= min && n <= max
 }
 
-const datingEligible = `p.visible AND u.banned_at IS NULL AND u.deleted_at IS NULL
+func (s *Server) requireDatingAge(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		restricted, err := s.store.KnownMinor(r.Context(), userIDFrom(r.Context()))
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		if restricted {
+			writeError(w, 403, "age_restricted", "Знакомства доступны с 18 лет.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+const datingEligible = `NOT ` + store.KnownMinorSQL + ` AND p.visible AND u.banned_at IS NULL AND u.deleted_at IS NULL
  AND p.birth_date<=CURRENT_DATE-interval '18 years'
  AND NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id=$1 AND blocked_id=u.id) OR (blocked_id=$1 AND blocker_id=u.id))`
 

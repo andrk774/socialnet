@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"socialnet/internal/av"
+	"socialnet/internal/s3"
 	"socialnet/internal/store"
 )
 
@@ -263,11 +264,50 @@ func (s *Server) handleDownloadDocument(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h := w.Header()
+	h.Set("Cache-Control", "private, no-store")
+	select {
+	case documentSnapshots <- struct{}{}:
+		defer func() { <-documentSnapshots }()
+	default:
+		h.Set("Retry-After", "5")
+		writeError(w, http.StatusServiceUnavailable, "busy", "Повторите скачивание через несколько секунд.")
+		return
+	}
+	src, err := s.openDocument(r.Context(), id)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, s3.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "storage_unavailable", "Не удалось получить документ. Повторите запрос позже.")
+		return
+	}
+	snapshot, err := verifiedSnapshot(r.Context(), s.avStore, src, doc)
+	_ = src.Close()
+	if errors.Is(err, errDocumentChanged) {
+		writeError(w, http.StatusConflict, "document_changed", "Содержимое изменилось. Попросите владельца загрузить файл заново.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "storage_unavailable", "Не удалось проверить документ. Повторите запрос позже.")
+		return
+	}
+	defer closeSnapshot(snapshot)
+	// Permissions may have changed during verification of a large object.
+	allowed, err := s.store.DocumentAccess(r.Context(), userIDFrom(r.Context()), id)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if !allowed {
+		http.NotFound(w, r)
+		return
+	}
 	h.Set("Content-Disposition", contentDisposition(doc.Title+"."+doc.Ext))
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "private, max-age=3600")
-	s.serveAVFile(w, r, "docs", id, "file.bin", "application/octet-stream")
+	h.Set("Content-Type", "application/octet-stream")
+	http.ServeContent(w, r, "", doc.CreatedAt, snapshot)
 }
 
 // contentDisposition: ASCII-имя для старых клиентов и полное — по RFC 6266/5987.

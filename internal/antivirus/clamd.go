@@ -5,7 +5,9 @@ package antivirus
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -18,6 +20,7 @@ import (
 
 var (
 	ErrRejected    = errors.New("файл не прошёл антивирусную проверку")
+	ErrEncrypted   = fmt.Errorf("%w: содержимое защищено паролем", ErrRejected)
 	ErrUnavailable = errors.New("антивирусная проверка временно недоступна; повторите загрузку позже")
 	ErrTooLarge    = errors.New("файл превышает предел антивирусной проверки")
 )
@@ -35,6 +38,19 @@ type Client struct {
 // Scan uses a server-controlled address, never a value from an upload request.
 // Development opt-out requires two explicit settings and is not a fallback.
 func Scan(ctx context.Context, r io.Reader, size int64) error {
+	return scan(ctx, r, size, nil)
+}
+
+// ScanDigest only accepts a verdict for the same bytes as the multipart upload.
+// Check the same stream that reaches ClamAV, without a separate disk read.
+func ScanDigest(ctx context.Context, r io.Reader, size int64, expected []byte) error {
+	if len(expected) != sha256.Size {
+		return ErrUnavailable
+	}
+	return scan(ctx, r, size, expected)
+}
+
+func scan(ctx context.Context, r io.Reader, size int64, expected []byte) error {
 	if os.Getenv("MANGO_ANTIVIRUS_MODE") == "disabled" {
 		if env := os.Getenv("MANGO_ENV"); env == "TEST" || env == "LOCAL" {
 			return nil
@@ -51,7 +67,17 @@ func Scan(ctx context.Context, r io.Reader, size int64) error {
 	if err != nil {
 		return ErrUnavailable
 	}
-	return client.Scan(ctx, r, size)
+	if expected == nil {
+		return client.Scan(ctx, r, size)
+	}
+	sum := sha256.New()
+	if err := client.Scan(ctx, io.TeeReader(r, sum), size); err != nil {
+		return err
+	}
+	if !bytes.Equal(sum.Sum(nil), expected) {
+		return fmt.Errorf("%w: input changed", ErrUnavailable)
+	}
+	return nil
 }
 
 // Check rewinds a private spool before and after scanning. The caller must not
@@ -139,10 +165,22 @@ func (c Client) Scan(ctx context.Context, r io.Reader, size int64) error {
 	if err != nil || len(response) > 4096 {
 		return ErrUnavailable
 	}
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
+	if response == "INSTREAM size limit exceeded. ERROR\x00" {
+		return ErrTooLarge
+	}
 	if response == "stream: OK\x00" {
 		return nil
 	}
 	if strings.HasPrefix(response, "stream: ") && strings.HasSuffix(response, " FOUND\x00") {
+		switch {
+		case strings.HasPrefix(response, "stream: Heuristics.Encrypted."):
+			return ErrEncrypted
+		case strings.HasPrefix(response, "stream: Heuristics.Limits.Exceeded."):
+			return ErrTooLarge
+		}
 		return ErrRejected
 	}
 	return ErrUnavailable

@@ -29,13 +29,15 @@ func (s *Store) SearchPeople(ctx context.Context, viewer int64, q string, limit 
 	)
 	SELECT `+cardCols+` FROM people u
 	WHERE (CASE WHEN $5 THEN u.is_friend ELSE u.searchable OR u.id=$1 END)
+	AND (u.id=$1 OR u.is_friend OR NOT `+KnownMinorSQL+`)
 	AND lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name) LIKE $2
 	AND lower(u.username::text) LIKE $6
 	AND (NOT $7 OR u.avatar_media_id IS NOT NULL)
 	AND ($8='' OR ((u.id=$1 OR u.profile_visibility='everyone' OR (u.profile_visibility='friends' AND u.is_friend)) AND (lower(u.city) LIKE $9 OR EXISTS(SELECT 1 FROM visible_sections p WHERE p.user_id=u.id AND p.section='contacts' AND lower(p.fields->>'city') LIKE $9))))
 	AND ($10='' OR EXISTS(SELECT 1 FROM visible_sections p WHERE p.user_id=u.id AND p.section='profile' AND p.fields->>'gender'=$10))
 	AND (($11=0 AND $12=0) OR EXISTS(SELECT 1 FROM visible_sections p WHERE p.user_id=u.id AND p.section='profile'
-	 AND CASE WHEN p.fields->>'birth_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
+	 AND CASE WHEN p.fields->>'birth_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+	 AND pg_input_is_valid(p.fields->>'birth_date','date') THEN
 	 ($11=0 OR date_part('year',age(CURRENT_DATE,(p.fields->>'birth_date')::date)) >= $11)
 	 AND ($12=0 OR date_part('year',age(CURRENT_DATE,(p.fields->>'birth_date')::date)) <= $12) ELSE false END))
 	AND ($13='' OR EXISTS(SELECT 1 FROM visible_sections p CROSS JOIN LATERAL jsonb_array_elements(p.items) item WHERE p.user_id=u.id AND p.section='career' AND lower(item->>'name') LIKE $14))

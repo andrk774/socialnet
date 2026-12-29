@@ -121,7 +121,7 @@ func (s *Server) handleUpdatePrivacy(w http.ResponseWriter, r *http.Request) {
 		MessagePrivacy: req.MessagePrivacy, Searchable: req.Searchable,
 	})
 	if errors.Is(err, store.ErrConflict) {
-		writeError(w, 403, "family_locked", "Настройка ограничена семейной защитой. Откройте раздел безопасности.")
+		writeError(w, 403, "family_locked", "Настройка ограничена защитой по возрасту или семейными правилами. Откройте раздел безопасности.")
 		return
 	}
 	if err != nil {

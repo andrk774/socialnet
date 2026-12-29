@@ -183,6 +183,15 @@ func (s *Store) UpdatePrivacy(ctx context.Context, id int64, p PrivacyUpdate) (*
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		if mode == "" {
+			var restricted bool
+			if err := tx.QueryRow(ctx, ageQuery, id).Scan(&restricted); err != nil {
+				return err
+			}
+			if restricted {
+				mode = "friends"
+			}
+		}
 		if mode != "" {
 			if p.Searchable != nil && *p.Searchable {
 				return ErrConflict

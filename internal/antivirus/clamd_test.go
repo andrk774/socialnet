@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -66,8 +67,9 @@ func TestScanVerdictsAndExactBytes(t *testing.T) {
 	}{
 		{"clean", "stream: OK\x00", nil},
 		{"detected", "stream: Eicar-Signature FOUND\x00", ErrRejected},
-		{"unscannable", "stream: Heuristics.Encrypted.Zip FOUND\x00", ErrRejected},
-		{"limit", "INSTREAM size limit exceeded. ERROR\x00", ErrUnavailable},
+		{"unscannable", "stream: Heuristics.Encrypted.Zip FOUND\x00", ErrEncrypted},
+		{"limit", "INSTREAM size limit exceeded. ERROR\x00", ErrTooLarge},
+		{"recursion", "stream: Heuristics.Limits.Exceeded.MaxRecursion FOUND\x00", ErrTooLarge},
 		{"truncated", "stream: OK", ErrUnavailable},
 		{"garbage", "something: OK\x00", ErrUnavailable},
 		{"oversized", strings.Repeat("x", 5000) + "\x00", ErrUnavailable},
@@ -117,5 +119,35 @@ func TestDisabledModeRequiresDevelopmentEnvironment(t *testing.T) {
 	t.Setenv("MANGO_ENV", "TEST")
 	if err := Scan(context.Background(), strings.NewReader("ok"), 2); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestScanDigestBindsCleanVerdictToContent(t *testing.T) {
+	t.Setenv("MANGO_ANTIVIRUS_MODE", "required")
+	previous := active.Swap(nil)
+	t.Cleanup(func() { active.Store(previous) })
+	expected := sha256.Sum256([]byte("report A"))
+	for _, tc := range []struct {
+		payload string
+		want    error
+	}{
+		{"report A", nil}, {"report B", ErrUnavailable},
+	} {
+		addr, got := daemon(t, "stream: OK\x00", false)
+		t.Setenv("MANGO_ANTIVIRUS_ADDR", addr)
+		if err := ScanDigest(t.Context(), strings.NewReader(tc.payload), 8, expected[:]); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: %v", tc.payload, err)
+		}
+		select {
+		case b := <-got:
+			if string(b) != tc.payload {
+				t.Fatalf("wrong bytes")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no payload")
+		}
+	}
+	if !errors.Is(ScanDigest(t.Context(), strings.NewReader("ok"), 2, nil), ErrUnavailable) {
+		t.Fatal("missing digest accepted")
 	}
 }

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http"
 	"strings"
+
+	"socialnet/internal/store"
 )
 
 func (s *Server) spokenUploads(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +172,7 @@ func (s *Server) gameRanking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.discoveryJSON(w, r, `SELECT jsonb_build_object('id',a.id,'name',a.name,'owner_id',a.owner_id,
- 'scores',COALESCE((SELECT jsonb_agg(x) FROM (SELECT u.username,u.first_name,g.score FROM game_scores g JOIN users u ON u.id=g.user_id WHERE g.app_id=a.id AND u.deleted_at IS NULL AND u.banned_at IS NULL ORDER BY g.score DESC,g.updated_at,u.id LIMIT 50)x),'[]'),
+ 'scores',COALESCE((SELECT jsonb_agg(x) FROM (SELECT u.username,u.first_name,g.score FROM game_scores g JOIN users u ON u.id=g.user_id WHERE g.app_id=a.id AND NOT `+store.KnownMinorSQL+` AND u.deleted_at IS NULL AND u.banned_at IS NULL ORDER BY g.score DESC,g.updated_at,u.id LIMIT 50)x),'[]'),
  'achievements',COALESCE((SELECT jsonb_agg(to_jsonb(t)||jsonb_build_object('unlocked',COALESCE((SELECT score FROM game_scores WHERE app_id=a.id AND user_id=$1),0)>=t.threshold)) FROM game_achievements t WHERE t.app_id=a.id),'[]'))
  FROM oauth_apps a JOIN app_listings l ON l.app_id=a.id JOIN users owner ON owner.id=a.owner_id WHERE a.id=$2 AND l.kind='game' AND l.published AND owner.deleted_at IS NULL AND owner.banned_at IS NULL`, userIDFrom(r.Context()), id)
 }

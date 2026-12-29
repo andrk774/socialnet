@@ -42,6 +42,9 @@ func (s *Store) AdminUpdateProfile(ctx context.Context, id int64, p AdminProfile
 		if err != nil {
 			return err
 		}
+		if err = restrictKnownMinor(ctx, tx, id); err != nil {
+			return err
+		}
 		if changed {
 			return revokeCredentialsTx(ctx, tx, id)
 		}

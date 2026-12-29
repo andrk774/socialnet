@@ -19,7 +19,7 @@ func (s *Store) FriendSuggestions(ctx context.Context, me int64) ([]FriendSugges
  )
  SELECT u.id,u.username,u.first_name,u.last_name,u.avatar_media_id::text,count(DISTINCT m.id)
  FROM mine m JOIN follows a ON a.follower_id=m.id JOIN follows b ON b.follower_id=a.followee_id AND b.followee_id=m.id JOIN users u ON u.id=a.followee_id
- WHERE u.id<>$1 AND u.banned_at IS NULL AND u.deleted_at IS NULL AND u.searchable AND u.profile_visibility='everyone' AND u.friends_visibility='everyone'
+ WHERE u.id<>$1 AND NOT `+KnownMinorSQL+` AND u.banned_at IS NULL AND u.deleted_at IS NULL AND u.searchable AND u.profile_visibility='everyone' AND u.friends_visibility='everyone'
  AND NOT EXISTS(SELECT 1 FROM follows x WHERE (x.follower_id=$1 AND x.followee_id=u.id) OR (x.follower_id=u.id AND x.followee_id=$1))
  AND NOT EXISTS(SELECT 1 FROM blocks x WHERE (x.blocker_id=$1 AND x.blocked_id=u.id) OR (x.blocker_id=u.id AND x.blocked_id=$1))
  GROUP BY u.id ORDER BY count(DISTINCT m.id) DESC,u.id LIMIT 20`, me)

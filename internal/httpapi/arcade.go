@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"net/http"
 	"socialnet/internal/arcade"
+	"socialnet/internal/store"
 	"time"
 )
 
@@ -198,7 +199,7 @@ func (s *Server) arcadeRanking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw []byte
-	err := s.store.Pool().QueryRow(r.Context(), `WITH best AS (SELECT u.username,r.score,r.ticks,r.mode,row_number() OVER(PARTITION BY r.user_id ORDER BY CASE WHEN r.mode='sprint' THEN r.ticks END ASC,r.score DESC,r.finished_at) AS n FROM arcade_runs r JOIN users u ON u.id=r.user_id WHERE r.mode=$1 AND r.finished_at IS NOT NULL AND u.deleted_at IS NULL AND u.banned_at IS NULL) SELECT jsonb_build_object('items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT username,score,ticks,mode FROM best WHERE n=1 ORDER BY CASE WHEN mode='sprint' THEN ticks END ASC,score DESC,username LIMIT 50)x`, mode).Scan(&raw)
+	err := s.store.Pool().QueryRow(r.Context(), `WITH best AS (SELECT u.username,r.score,r.ticks,r.mode,row_number() OVER(PARTITION BY r.user_id ORDER BY CASE WHEN r.mode='sprint' THEN r.ticks END ASC,r.score DESC,r.finished_at) AS n FROM arcade_runs r JOIN users u ON u.id=r.user_id WHERE r.mode=$1 AND NOT `+store.KnownMinorSQL+` AND r.finished_at IS NOT NULL AND u.deleted_at IS NULL AND u.banned_at IS NULL) SELECT jsonb_build_object('items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT username,score,ticks,mode FROM best WHERE n=1 ORDER BY CASE WHEN mode='sprint' THEN ticks END ASC,score DESC,username LIMIT 50)x`, mode).Scan(&raw)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

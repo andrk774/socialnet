@@ -25,7 +25,7 @@ func (s *Store) SearchUsers(ctx context.Context, viewer int64, q string, limit i
 	return s.scanCards(ctx, `
 		SELECT `+cardCols+` FROM users u
 		WHERE (($5::text[] IS NULL AND lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name) LIKE $2) OR u.id::text=ANY($5))
-		  AND (u.searchable OR u.id = $1) AND u.banned_at IS NULL AND u.deleted_at IS NULL
+		  AND ((u.searchable AND NOT `+KnownMinorSQL+`) OR u.id = $1) AND u.banned_at IS NULL AND u.deleted_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM blocks b
 			WHERE (b.blocker_id = u.id AND b.blocked_id = $1) OR (b.blocker_id = $1 AND b.blocked_id = u.id))
 		ORDER BY array_position($5::text[],u.id::text),similarity(lower(u.username::text || ' ' || u.first_name || ' ' || u.last_name), lower($3)) DESC, u.id

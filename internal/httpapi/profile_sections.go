@@ -2,13 +2,17 @@ package httpapi
 
 import (
 	"encoding/json"
-	"github.com/go-chi/chi/v5"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+
+	"socialnet/internal/store"
 )
 
 var profileSectionFields = map[string][]string{
@@ -34,6 +38,7 @@ func (s *Server) handleProfileSections(w http.ResponseWriter, r *http.Request) {
 	me := userIDFrom(r.Context())
 	uid := me
 	self := true
+	stranger := false
 	visible := func(string) bool { return true }
 	if chi.URLParam(r, "id") != "" {
 		u, rel, ok := s.targetUser(w, r)
@@ -42,6 +47,7 @@ func (s *Server) handleProfileSections(w http.ResponseWriter, r *http.Request) {
 		}
 		uid = u.ID
 		self = uid == me
+		stranger = !self && !rel.Friends()
 		if !canSee(u.ProfileVisibility, self, rel) {
 			writeError(w, 403, "private", "profile is private")
 			return
@@ -130,13 +136,13 @@ func (s *Server) handleProfileSections(w http.ResponseWriter, r *http.Request) {
 		}
 		fields, _ := json.Marshal(req.Fields)
 		items, _ := json.Marshal(req.Items)
-		tag, err := s.store.Pool().Exec(r.Context(), `INSERT INTO user_profile_sections(user_id,section,fields,items,visibility) SELECT $1,$2,$3,$4,$5 WHERE $6::bigint=0 OR EXISTS(SELECT 1 FROM user_profile_sections WHERE user_id=$1 AND section=$2) ON CONFLICT(user_id,section) DO UPDATE SET fields=$3,items=$4,visibility=$5,revision=user_profile_sections.revision+1 WHERE user_profile_sections.revision=$6`, me, section, fields, items, req.Visibility, req.Revision)
-		if err != nil {
-			s.internalError(w, r, err)
+		err := s.store.SaveProfileSection(r.Context(), me, section, fields, items, req.Visibility, req.Revision)
+		if errors.Is(err, store.ErrConflict) {
+			writeError(w, 409, "conflict", "section changed; reload before saving")
 			return
 		}
-		if tag.RowsAffected() == 0 {
-			writeError(w, 409, "conflict", "section changed; reload before saving")
+		if err != nil {
+			s.internalError(w, r, err)
 			return
 		}
 		req.Section = section
@@ -144,7 +150,9 @@ func (s *Server) handleProfileSections(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, req)
 		return
 	}
-	rows, err := s.store.Pool().Query(r.Context(), `SELECT section,fields,items,visibility,revision FROM user_profile_sections WHERE user_id=$1 ORDER BY section`, uid)
+	rows, err := s.store.Pool().Query(r.Context(), `SELECT p.section,p.fields,p.items,p.visibility,p.revision
+	FROM user_profile_sections p JOIN users u ON u.id=p.user_id
+	WHERE p.user_id=$1 AND (NOT $2::boolean OR NOT `+store.KnownMinorSQL+`) ORDER BY p.section`, uid, stranger)
 	if err != nil {
 		s.internalError(w, r, err)
 		return

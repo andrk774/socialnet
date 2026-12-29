@@ -58,7 +58,10 @@ func (s *Server) receiveUpload(w http.ResponseWriter, r *http.Request, maxBytes 
 			return fail(http.StatusBadRequest, "bad_request", "malformed form")
 		}
 		name := part.FormName()
-		if name == "file" && up.Path == "" {
+		if name == "file" {
+			if up.Path != "" {
+				return fail(http.StatusBadRequest, "multiple_files", "Загрузите файлы по одному.")
+			}
 			f, err := os.CreateTemp(tmpDir, "upload-*")
 			if err != nil {
 				s.internalError(w, r, err)
@@ -85,10 +88,13 @@ func (s *Server) receiveUpload(w http.ResponseWriter, r *http.Request, maxBytes 
 		}
 		up.Fields[name] = string(b)
 	}
-	if up.Path == "" || up.Size == 0 {
+	if up.Path == "" {
 		return fail(http.StatusBadRequest, "bad_request", `multipart field "file" is required`)
 	}
-	if antivirusError(w, scanUploaded(r.Context(), up.Path, up.Size)) {
+	if up.Size == 0 {
+		return fail(http.StatusBadRequest, "empty_file", "Файл пуст. Проверьте его содержимое и повторите загрузку.")
+	}
+	if antivirusError(w, scanUploaded(r.Context(), up.Path, up.Size, up.SHA)) {
 		up.cleanup()
 		return nil, false
 	}

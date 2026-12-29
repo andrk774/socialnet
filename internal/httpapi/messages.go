@@ -173,7 +173,16 @@ func (s *Server) mayMessage(ctx context.Context, me, peer int64, privacy string,
 		return false, nil
 	}
 	if canMessage(privacy, rel) {
-		return true, nil
+		if rel.Friends() {
+			return true, nil
+		}
+		restricted, err := s.store.KnownMinor(ctx, peer)
+		if err != nil {
+			return false, err
+		}
+		if !restricted {
+			return true, nil
+		}
 	}
 	return s.store.UserWroteTo(ctx, peer, me)
 }
