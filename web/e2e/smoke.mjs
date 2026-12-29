@@ -15,6 +15,31 @@ const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXE
 const problems = [];
 const offlineContexts = new WeakSet();
 
+// The unread list triggers a mutation after render. Wait for the server's
+// acknowledgement before navigating, including when the POST finishes first.
+async function openNotifications(page) {
+  const isRead = r => r.request().method() === 'POST' && r.url() === base + '/api/v1/notifications/read';
+  let early;
+  const capture = r => { if (isRead(r)) early = r; };
+  page.on('response', capture);
+  try {
+    const [list] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && r.url() === base + '/api/v1/notifications?limit=50'),
+      page.goto(base + '/notifications'),
+    ]);
+    assert.equal(list.status(), 200);
+    const {unread} = await list.json();
+    assert.ok(Number.isInteger(unread) && unread >= 0);
+    if (unread) {
+      const ack = early || await page.waitForResponse(isRead);
+      assert.equal(ack.status(), 204, 'notifications marked as read');
+      assert.equal(await ack.finished(), null);
+    }
+  } finally {
+    page.off('response', capture);
+  }
+}
+
 async function openSidebarSection(page, href) {
   const link = page.locator(`.sidenav a[href="${href}"]`);
   await link.waitFor({ state: "attached" });
@@ -645,7 +670,7 @@ await anna.page.getByLabel("Текст записи",{exact:true}).fill("Схо�
   await anna.page.goBack();
   await anna.page.getByRole("button", { name: "Мы вернулись" }).click();
   await anna.page.getByText(/группа вернулась/).waitFor();
-  await bob.page.goto(base + "/notifications");
+  await openNotifications(bob.page);
   await bob.page.getByRole("link", { name: "принял(а) вашу заявку в поход" }).waitFor();
 }
 
@@ -1180,7 +1205,8 @@ const layoutProblems = [];
 for (const width of [1280, 390]) {
   await anna.page.setViewportSize({ width, height: 860 });
   for (const [i, route] of auditPaths.entries()) {
-    await anna.page.goto(base + route);
+    if (route === '/notifications') await openNotifications(anna.page);
+    else await anna.page.goto(base + route);
     // The accessible boot screen also has #main; audit the rendered app only.
     await anna.page.locator('#main:not(.app-boot)').waitFor();
     await anna.page.waitForFunction(() => !document.querySelector('#main .loading'), { timeout: 10000 }).catch(() => {});
