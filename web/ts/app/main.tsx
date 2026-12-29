@@ -1,3 +1,4 @@
+import { HeaderDecor } from "./headerdecor.js";
 import { dockPosition } from "./photo-motion.js";
 import "./motion-preferences.js";
 import { LearnPage } from "./learn.js";
@@ -299,7 +300,7 @@ function Shell() {
       <CallManager />
       <MangoToast count={notice}/>
       <ErrorToasts key={user.id}/>
-      <header class="topbar"><div class="topbar-in">
+      <header class="topbar"><HeaderDecor key={user.id} user={user.id}/><div class="topbar-in">
         <a href="/" class="wordmark" aria-label={design.name+" — лента"}><span class={"brand-mark"+([...design.mark].length>1?" brand-pair":"")} aria-hidden="true">{design.mark}</span><span class="network-name">{design.name}</span></a>
         <QuickSearch key={user.id} user={user} path={path}/>
         <div class="topbar-actions"><NotificationMenu unread={unread} onRead={countUnread}/><a href="/music" class="header-action" aria-label="Открыть музыку"><Icon name="music" /></a></div>

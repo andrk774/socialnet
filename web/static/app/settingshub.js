@@ -1,3 +1,4 @@
+import { HeaderDesignPicker } from "./headerdecor.js";
 import { ReaderSettings } from "./readersafety.js";
 import { PublicPostSettings } from "./postprivacy.js";
 import { AnimationSettings, ThemePicker } from "./animationsettings.js";
@@ -72,6 +73,7 @@ function AppearanceSettings() {
             h("span", null, "\u041C\u0435\u043D\u044E \u0441\u0430\u0439\u0442\u0430"),
             h("button", { class: "link", onClick: () => { setHidden(hiddenSections(me.id)); setError(null); menu.current?.showModal(); } }, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043F\u0443\u043D\u043A\u0442\u044B \u043C\u0435\u043D\u044E")),
         h(ThemePicker, { value: theme, onChange: changeTheme }),
+        h(HeaderDesignPicker, { key: me.id, user: me.id }),
         h(AnimationSettings, { key: me.id, user: me }),
         h("div", { class: "settings-row" },
             h("span", null, "\u0410\u0434\u0440\u0435\u0441 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B"),

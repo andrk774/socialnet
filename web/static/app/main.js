@@ -1,3 +1,4 @@
+import { HeaderDecor } from "./headerdecor.js";
 import { dockPosition } from "./photo-motion.js";
 import "./motion-preferences.js";
 import { LearnPage } from "./learn.js";
@@ -389,6 +390,7 @@ function Shell() {
         h(MangoToast, { count: notice }),
         h(ErrorToasts, { key: user.id }),
         h("header", { class: "topbar" },
+            h(HeaderDecor, { key: user.id, user: user.id }),
             h("div", { class: "topbar-in" },
                 h("a", { href: "/", class: "wordmark", "aria-label": design.name + " — лента" },
                     h("span", { class: "brand-mark" + ([...design.mark].length > 1 ? " brand-pair" : ""), "aria-hidden": "true" }, design.mark),
