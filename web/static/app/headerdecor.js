@@ -65,20 +65,26 @@ function motif(style, i) {
     const color = ["#138dff", "#f05ce6", "#0ccd96", "#ffc40b", "#a552fc", "#ff586b"][i];
     return h("g", { transform: "rotate(" + (i % 2 ? 18 : -18) + ")" },
         h("path", { stroke: "#516884", "stroke-width": "3", d: "M0 -5v3" }),
-        h("circle", { r: "7", fill: color, opacity: ".16" }),
-        h("ellipse", { rx: "3.8", ry: "4.6", fill: color }),
+        h("circle", { r: "10", fill: color, opacity: ".08" }),
+        h("circle", { r: "6.4", fill: color, opacity: ".22" }),
+        h("ellipse", { rx: "3.7", ry: "5", fill: color }),
         h("ellipse", { cx: "-1", cy: "-1", rx: ".85", ry: "1.5", fill: "white", opacity: ".62" }));
 }
 function Trim({ style, sample = false }) {
     if (style === "plain")
         return null;
     const id = "sn-trim-" + (sample ? "preview-" : "live-") + style;
-    return h("svg", { "aria-hidden": "true", focusable: "false", class: "sn-trim", width: "100%", height: "15" },
+    return h("svg", { "aria-hidden": "true", focusable: "false", class: "sn-trim sn-" + style, width: "100%", height: "21" },
         h("defs", null,
-            h("pattern", { id: id, width: "360", height: "15", patternUnits: "userSpaceOnUse" },
-                style === "lights" && h("path", { d: "M0 0Q90 5 180 0Q270 5 360 0", stroke: "#8797ac", "stroke-width": "1", fill: "none" }),
-                [0, 1, 2, 3, 4, 5].map(i => h("g", { key: i, transform: "translate(" + (28 + 60 * i) + " " + (i % 3 === 1 ? 7 : 5) + ")" }, motif(style, i))))),
-        h("rect", { width: "100%", height: "15", fill: "url(#" + id + ")" }));
+            h("pattern", { id: id, width: "300", height: "21", patternUnits: "userSpaceOnUse" },
+                style === "lights" && h("path", { d: "M0 0Q75 7 150 0Q225 7 300 0", stroke: "#8797ac", "stroke-width": "1", fill: "none" }),
+                style === "stars" && h("path", { stroke: "#8b87e4", "stroke-dasharray": "2 3", opacity: ".55", d: "M25 6L75 8L125 6M175 6L225 8L275 6", fill: "none" }),
+                style === "bloom" && h("path", { stroke: "#b87892", opacity: ".7", d: "M0 0Q50 12 126 5L140 0M150 0Q200 12 276 5L290 0", fill: "none" }),
+                [0, 1, 2, 3, 4, 5].map(i => h("g", { key: i, transform: "translate(" + (25 + 50 * i) + " " + (i % 3 === 1 ? 8 : 6) + ")" },
+                    h("g", { class: "sn-gem" }, motif(style, i)),
+                    style !== "lights" && h("g", { transform: "translate(22 0)", fill: style === "bloom" ? "#f288b0" : "#f4b341" },
+                        h("path", { class: "sn-twinkle", d: "M0 -3Q0 0 3 0Q0 0 0 3Q0 0 -3 0Q0 0 0 -3" })))))),
+        h("rect", { width: "100%", height: "21", fill: "url(#" + id + ")" }));
 }
 export function HeaderDecor({ user }) {
     return h(Trim, { style: useDesign(user).value });
@@ -89,10 +95,12 @@ export function HeaderDesignPicker({ user }) {
     return h("div", { class: "sn-designs", role: "group", "aria-labelledby": "sn-design-title" },
         h("strong", { id: "sn-design-title" }, en ? "Top bar" : "Верхняя панель"),
         h("div", { class: "sn-design-grid" }, designs.map(([id, ru, label]) => h("button", { key: id, type: "button", "aria-pressed": id === value, onClick: () => select(id) },
-            h("span", { class: "sn-sample", "aria-hidden": "true" },
+            id !== "plain" && h("span", { class: "sn-sample sn-" + id, "aria-hidden": "true" },
                 h(Trim, { style: id, sample: true }),
+                h("b", null, "S"),
                 h("i", null),
-                h("i", null),
+                h("svg", { width: "15", height: "15", viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", "stroke-width": "1.7" },
+                    h("path", { d: "M4 9a6 6 0 1 1 12 0l2 5H2ZM8 17q2 2 4 0" })),
                 h("i", null)),
             h("span", null, en ? label : ru)))),
         h("small", null, en ? "Saved for your account in this browser." : "Для вашего аккаунта в этом браузере."));

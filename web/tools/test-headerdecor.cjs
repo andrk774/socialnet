@@ -38,7 +38,7 @@ const root=path.resolve(__dirname,'../static');
    }
    await page.reload(); await selected(1);
    await page.emulateMedia({reducedMotion:'reduce'});
-   assert.equal(await page.locator('header pattern>g').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+   assert.equal(await page.locator('header .sn-gem').first().evaluate(el=>getComputedStyle(el).animationName),'none');
    await page.goto('http://localhost/?2'); await selected(0);
    await page.goto('http://localhost/?1'); await selected(1);
    await page.locator('main button').first().click();await selected(0);

@@ -57,8 +57,8 @@ function motif(style: Design, i: number) {
   const color = ["#138dff","#f05ce6","#0ccd96","#ffc40b","#a552fc","#ff586b"][i];
   return <g transform={"rotate("+(i%2?18:-18)+")"}>
     <path stroke="#516884" stroke-width="3" d="M0 -5v3"/>
-    <circle r="7" fill={color} opacity=".16"/>
-    <ellipse rx="3.8" ry="4.6" fill={color}/>
+    <circle r="10" fill={color} opacity=".08"/><circle r="6.4" fill={color} opacity=".22"/>
+    <ellipse rx="3.7" ry="5" fill={color}/>
     <ellipse cx="-1" cy="-1" rx=".85" ry="1.5" fill="white" opacity=".62"/>
   </g>;
 }
@@ -66,14 +66,19 @@ function motif(style: Design, i: number) {
 function Trim({style, sample=false}:{style:Design;sample?:boolean}) {
   if (style==="plain") return null;
   const id = "sn-trim-"+(sample?"preview-":"live-")+style;
-  return <svg aria-hidden="true" focusable="false" class="sn-trim" width="100%" height="15">
-    <defs><pattern id={id} width="360" height="15" patternUnits="userSpaceOnUse">
-      {style==="lights" && <path d="M0 0Q90 5 180 0Q270 5 360 0" stroke="#8797ac" stroke-width="1" fill="none"/>}
-      {[0,1,2,3,4,5].map(i=><g key={i} transform={"translate("+(28+60*i)+" "+(i%3===1?7:5)+")"}>
-        {motif(style,i)}
+  return <svg aria-hidden="true" focusable="false" class={"sn-trim sn-"+style} width="100%" height="21">
+    <defs><pattern id={id} width="300" height="21" patternUnits="userSpaceOnUse">
+      {style==="lights" && <path d="M0 0Q75 7 150 0Q225 7 300 0" stroke="#8797ac" stroke-width="1" fill="none"/>}
+      {style==="stars" && <path stroke="#8b87e4" stroke-dasharray="2 3" opacity=".55" d="M25 6L75 8L125 6M175 6L225 8L275 6" fill="none"/>}
+      {style==="bloom" && <path stroke="#b87892" opacity=".7" d="M0 0Q50 12 126 5L140 0M150 0Q200 12 276 5L290 0" fill="none"/>}
+      {[0,1,2,3,4,5].map(i=><g key={i} transform={"translate("+(25+50*i)+" "+(i%3===1?8:6)+")"}>
+        <g class="sn-gem">{motif(style,i)}</g>
+        {style !== "lights" && <g transform="translate(22 0)" fill={style==="bloom"?"#f288b0":"#f4b341"}>
+          <path class="sn-twinkle" d="M0 -3Q0 0 3 0Q0 0 0 3Q0 0 -3 0Q0 0 0 -3"/>
+        </g>}
       </g>)}
     </pattern></defs>
-    <rect width="100%" height="15" fill={"url(#"+id+")"}/>
+    <rect width="100%" height="21" fill={"url(#"+id+")"}/>
   </svg>;
 }
 
@@ -88,7 +93,8 @@ export function HeaderDesignPicker({user}:{user:number}) {
     <strong id="sn-design-title">{en?"Top bar":"Верхняя панель"}</strong>
     <div class="sn-design-grid">
       {designs.map(([id,ru,label])=><button key={id} type="button" aria-pressed={id===value} onClick={()=>select(id)}>
-        <span class="sn-sample" aria-hidden="true"><Trim style={id} sample/><i/><i/><i/></span>
+        {id!=="plain" && <span class={"sn-sample sn-"+id} aria-hidden="true"><Trim style={id} sample/>
+          <b>S</b><i/><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9a6 6 0 1 1 12 0l2 5H2ZM8 17q2 2 4 0"/></svg><i/></span>}
         <span>{en?label:ru}</span>
       </button>)}
     </div>
