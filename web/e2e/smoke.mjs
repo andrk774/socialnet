@@ -40,6 +40,20 @@ async function openNotifications(page) {
   }
 }
 
+// Delivery over WebSocket may precede the sender's HTTP response. Verify
+// both before a full navigation tears down the sender's page.
+async function sendAndReceive(sender, send, received) {
+  const [response] = await Promise.all([
+    sender.waitForResponse(r => r.request().method() === 'POST' &&
+      /^\/api\/v1\/conversations\/\d+\/messages$/.test(new URL(r.url()).pathname)),
+    send(),
+    received.waitFor({ timeout: 5000 }),
+  ]);
+  assert.equal(response.status(), 201, 'message accepted on the server');
+  assert.equal(await response.finished(), null);
+  assert.ok((await response.json()).id > 0, 'saved message has an ID');
+}
+
 async function openSidebarSection(page, href) {
   const link = page.locator(`.sidenav a[href="${href}"]`);
   await link.waitFor({ state: "attached" });
@@ -390,14 +404,16 @@ await anna.page.waitForURL(/\/im\/\d+$/);
 await bob.page.locator('.conv-last').filter({ hasText: /^Привет! Идёшь в субботу\?$/ }).waitFor({ timeout: 5000 }); // список обновился по WebSocket
 await bob.page.locator('#main').getByRole("link", { name: /Анна/ }).click();
 await bob.page.getByLabel("Сообщение", {exact:true}).fill("Иду!");
-await bob.page.getByRole("button", { name: "Отправить", exact: true }).click();
-await anna.page.locator(".msg").filter({ hasText: "Иду!" }).waitFor({ timeout: 5000 });
+await sendAndReceive(bob.page,
+  () => bob.page.getByRole("button", { name: "Отправить", exact: true }).click(),
+  anna.page.locator(".msg").filter({ hasText: "Иду!" }));
 await anna.page.getByLabel("Сообщение", { exact: true }).fill("Первая строка");
 await anna.page.getByLabel("Сообщение", { exact: true }).press("Shift+Enter");
 await anna.page.getByLabel("Сообщение", { exact: true }).pressSequentially("Вторая строка");
 assert.equal(await anna.page.getByLabel("Сообщение", { exact: true }).inputValue(), "Первая строка\nВторая строка");
-await anna.page.getByLabel("Сообщение", { exact: true }).press("Enter");
-await bob.page.locator(".msg").filter({ hasText: "Вторая строка" }).waitFor();
+await sendAndReceive(anna.page,
+  () => anna.page.getByLabel("Сообщение", { exact: true }).press("Enter"),
+  bob.page.locator(".msg").filter({ hasText: "Вторая строка" }));
 await anna.page.screenshot({ path: `${shots}/03-chat.png` });
 
 // опрос: Анна спрашивает, Борис голосует и видит проценты
