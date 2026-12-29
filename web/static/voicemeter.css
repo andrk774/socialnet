@@ -1,4 +1,4 @@
-.chat .sn-rec{display:flex;align-items:center;gap:10px;margin:6px 8px;padding:9px 10px 9px 17px;background:color-mix(in srgb,var(--malachite) 7%,var(--surface));border-radius:22px;color:var(--ink);min-width:0}
+.chat .sn-rec{contain:inline-size;display:flex;align-items:center;gap:10px;margin:6px 8px;padding:9px 10px 9px 17px;background:color-mix(in srgb,var(--malachite) 7%,var(--surface));border-radius:22px;color:var(--ink);min-width:0}
 .chat .sn-rec+.chat-form{display:none!important}
 .sn-rec-light{position:relative;border-radius:50%;width:10px;height:10px;flex:none;background:#ed3659}
 .sn-rec-light::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:#ed365939}
