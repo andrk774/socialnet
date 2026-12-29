@@ -128,3 +128,33 @@ func TestStorePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenDocumentConfinedToStore(t *testing.T) {
+	s, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := s.OpenDocument("invalid"); err == nil {
+		_ = f.Close()
+		t.Fatal("accepted invalid document ID")
+	}
+	id := NewID()
+	path, err := s.Path("docs", id, "file.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "fixture")
+	if err = os.WriteFile(outside, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := s.OpenDocument(id); err == nil {
+		_ = f.Close()
+		t.Fatal("opened a file outside the store")
+	}
+}

@@ -20,11 +20,7 @@ var errDocumentChanged = errors.New("document integrity check failed")
 
 func (s *Server) openDocument(ctx context.Context, id string) (io.ReadCloser, error) {
 	if s.avStore.Remote == nil {
-		path, err := s.avStore.Path("docs", id, "file.bin")
-		if err != nil {
-			return nil, err
-		}
-		return os.Open(path) // #nosec G304 -- strict UUID and fixed filename in av.Store.Path
+		return s.avStore.OpenDocument(id)
 	}
 	key, err := s.avStore.Key("docs", id, "file.bin")
 	if err != nil {

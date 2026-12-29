@@ -382,6 +382,15 @@ func (s *Store) Path(kind, id, name string) (string, error) {
 	return filepath.Join(dir, name), nil
 }
 
+// OpenDocument keeps local reads under the storage root, including when a
+// directory or the final file is replaced with a symbolic link.
+func (s *Store) OpenDocument(id string) (*os.File, error) {
+	if !idRe.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	return os.OpenInRoot(s.root, filepath.Join("docs", id[:2], id, "file.bin"))
+}
+
 func (s *Store) Delete(kind, id string) error {
 	dir, err := s.Dir(kind, id)
 	if err != nil {
