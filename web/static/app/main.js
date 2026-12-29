@@ -27,6 +27,7 @@ import { CommunityAdmin } from "./communityadmin.js";
 import { productEvent } from "./productevents.js";
 import { ReportHistory } from "./reporthistory.js";
 import { AudiencePreview } from "./audiencepreview.js";
+import { IdeasPage } from "./ideas.js";
 import { CollectionsPage } from "./collections.js";
 import { LivePage } from "./live.js";
 import { AuthorStudio } from "./authorstudio.js";
@@ -135,6 +136,8 @@ function routes(path, onRead, myId) {
         return h(LivePage, null);
     if ((p = match("/live/:id", path)))
         return h(LivePage, { id: +p.id });
+    if (match("/ideas", path))
+        return h(IdeasPage, { key: myId, userId: myId });
     if (match("/collections", path))
         return h(CollectionsPage, null);
     if ((p = match("/collections/:id", path)))
@@ -261,7 +264,7 @@ function routes(path, onRead, myId) {
     return h(MangoStatus, { kind: 404 });
 }
 const navGroups = [
-    ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
+    ["Главное", [["/", "Лента"], ["/ideas", "Идеи"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
     ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
     ["Ещё", [["/studio", "Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
             ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/learn", "Mango Learn"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],

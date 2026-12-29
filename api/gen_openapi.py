@@ -361,6 +361,17 @@ r("POST", A + "/comments/{id}/reactions", "posts", "Set comment reaction", obj(r
 r("DELETE", A + "/comments/{id}/reactions", "posts", "Remove comment reaction", code=204)
 r("GET", A + "/users/{id}/posts", "posts", "Стена", resp=obj(items=arr(S("Post")),next_cursor=nullable(int_),can_pin=bool_,**{"pinned_post?":S("Post")}))
 r("GET", A + "/feed/discover", "posts", "Популярные открытые записи и авторы с учётом настроек ленты",resp=obj(popular=arr(obj(id=int_, title=str_, reactions=int_, comments=int_)),authors=arr(obj(username=str_, name=str_, posts=int_))))
+r("GET", A + "/feed/ideas", "posts", "Идеи из открытых публикаций с фото или видео",
+  resp=obj(items=arr(S("Post")), topics=arr(obj(id=str_,title=str_)), **{"next_cursor?":str_}),
+  parameters=[
+    {"name":"mode","in":"query","schema":{**enum("day","trending","personal"),"default":"day"},"description":"Подборка дня, тренды за семь дней или личные рекомендации"},
+    {"name":"topic","in":"query","schema":enum("","art","design","photo","style","home","travel","nature","food","sport","tech","music","diy"),"description":"Пустое значение включает все темы"},
+    {"name":"q","in":"query","schema":{"type":"string","maxLength":64},"description":"Фрагмент текста записи или названия видео"},
+    {"name":"limit","in":"query","schema":{"type":"integer","minimum":1,"maximum":50,"default":24}},
+    {"name":"before","in":"query","schema":{"type":"string","maxLength":4096},"description":"Непрозрачный курсор предыдущей страницы при тех же фильтрах. Срок действия 24 часа с начала просмотра."}])
+r("GET", A + "/feed/ideas/saved", "bookmarks", "Сохранённые видимые идеи из личной подборки. Без подборки возвращается нулевой ID",resp=obj(collection_id=int_,post_ids=arr(int_)))
+r("PUT", A + "/feed/ideas/saved/{id}", "bookmarks", "Сохранить открытую запись в личную подборку идей",resp=obj(collection_id=int_,saved=bool_))
+r("DELETE", A + "/feed/ideas/saved/{id}", "bookmarks", "Убрать запись из личной подборки идей",resp=obj(collection_id=int_,saved=bool_))
 r("GET", A + "/feed", "posts", "Лента: mode=subscriptions|recommendations|friends|communities|interests; recommendations персонально сортирует каждую страницу, before — минимальный id страницы", resp=lst(S("Post")))
 r("PUT", A + "/posts/{id}/recommendation-hide", "posts", "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен", resp=obj(hidden=bool_))
 r("DELETE", A + "/posts/{id}/recommendation-hide", "posts", "Отменить скрытие записи из своих рекомендаций", resp=obj(hidden=bool_))

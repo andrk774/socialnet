@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
                 Text(
                     when (directory) {
                         "calls" -> "Звонки"
+                        "ideas" -> "Идеи"
                         "studio" -> "Кабинет автора"
                         "assistant" -> "ИИ-ассистент"
                         "nearby" -> "Люди рядом"

@@ -1,0 +1,141 @@
+.ideas-page {
+  --idea-accent:var(--malachite-2);
+  --idea-gap:16px;
+  min-width:0;
+  color:var(--ink);
+  container-type:inline-size;
+}
+.ideas-page :is(button,a) {font:inherit;font-weight:550;text-decoration:none;color:inherit}
+.ideas-page button {padding:0;margin:0;background:none;border:0;cursor:pointer}
+.ideas-page svg {flex:none}
+.ideas-page :is(button,a,input):focus-visible {outline:3px solid var(--band);outline-offset:3px}
+.ideas-heading,.ideas-tools,.ideas-filter,.ideas-status {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;
+}
+.ideas-heading h1 {margin:0;font-size:clamp(28px,4.5cqi,38px);font-weight:760;letter-spacing:-.035em}
+.ideas-page .ideas-saved,.ideas-page .ideas-status button,.ideas-page .ideas-empty :is(a,button) {
+  display:inline-flex;align-items:center;gap:7px;border-radius:22px;padding:0 16px;
+  min-height:42px;background:var(--surface);font-size:14px;color:var(--idea-accent);
+}
+.ideas-page .ideas-saved:hover,.ideas-page .ideas-status button:hover {background:var(--tint)}
+.ideas-tools {margin:18px 0 8px}
+.ideas-tools form {position:relative;flex:1;max-width:320px}
+.ideas-tools input {
+  background:var(--surface);border:1px solid transparent;border-radius:22px;
+  font:inherit;font-size:16px;height:44px;width:100%;min-width:0;margin:0;padding:0 44px 0 16px;color:var(--ink);
+}
+.ideas-tools input::placeholder {color:var(--ink-2)}
+.shell .ideas-page .ideas-tools form button {
+  display:grid;place-items:center;position:absolute;right:0;top:0;
+  height:44px;width:44px;border-radius:50%;color:var(--idea-accent);padding:0;border:0;background:transparent;
+}
+.ideas-modes {display:flex;align-items:center;gap:18px;white-space:nowrap}
+.shell .ideas-page .ideas-modes button {padding:0 3px;border:0;background:transparent;min-height:44px;border-radius:4px}
+.ideas-page .ideas-modes button {position:relative;line-height:44px;font-size:16px;color:var(--ink-2)}
+.shell .ideas-page .ideas-modes button:hover {color:var(--idea-accent)}
+.ideas-page .ideas-modes button[aria-pressed=true] {color:var(--ink)}
+.ideas-modes button[aria-pressed=true]::after {
+  content:"";position:absolute;bottom:0;left:0;width:100%;height:3px;
+  border-radius:3px;background:var(--malachite);
+}
+.ideas-topics {
+  display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;overscroll-behavior-x:contain;padding:6px 4px 10px;margin:0 -4px 8px;
+}
+.ideas-page .ideas-topics button {
+  white-space:nowrap;font-size:14px;flex:none;min-height:38px;padding:0 16px;
+  background:var(--surface);color:var(--ink);border-radius:20px;
+}
+.ideas-page .ideas-topics button:hover {box-shadow:inset 0 0 0 1px var(--malachite)}
+.ideas-page .ideas-topics button[aria-pressed=true] {background:var(--ink);color:var(--surface)}
+.ideas-filter {overflow-wrap:anywhere;margin:0 0 12px;font-size:14px}
+.ideas-filter button {color:var(--idea-accent);display:flex;gap:5px;align-items:center;flex:none;min-height:38px}
+.ideas-filter button svg {width:16px}
+.ideas-status {justify-content:center;margin:14px 0;flex-wrap:wrap}
+.ideas-empty {margin:24px auto;padding:38px 12px;text-align:center;max-width:380px}
+.ideas-empty>svg {width:38px;height:38px;color:var(--malachite)}
+.ideas-empty h2 {margin:10px 0;font-size:20px}
+.ideas-empty p {color:var(--ink-2);margin:0 0 18px;overflow-wrap:anywhere}
+.ideas-notice:not(:empty) {
+  position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  z-index:120;pointer-events:none;max-width:380px;width:max-content;max-inline-size:min(90vw,380px);
+  padding:12px 16px;background:var(--ink);color:var(--surface);font-size:14px;
+  box-shadow:0 8px 26px #10182029;border-radius:18px;
+}
+.idea-grid,.ideas-shimmer {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:var(--idea-gap)}
+.idea-grid {grid-auto-rows:4px;align-items:start}
+.idea-card {grid-row-end:span 88;min-width:0;margin:0;padding:0;background:none;border:none;box-shadow:none}
+.idea-inner {position:relative;min-width:0;border-radius:20px}
+.ideas-page .idea-open {display:block;border-radius:inherit;overflow-wrap:anywhere}
+.idea-art,.ideas-shimmer i {
+  position:relative;aspect-ratio:4/5;overflow:hidden;border-radius:20px;
+  background:linear-gradient(135deg,var(--tint),var(--surface));
+}
+.idea-card:nth-child(4n+2) .idea-art {aspect-ratio:10/14}
+.idea-card:nth-child(4n+3) .idea-art {aspect-ratio:1/1}
+.idea-card:nth-child(7n+4) .idea-art {aspect-ratio:7/8}
+.idea-art img {display:block;object-fit:cover;height:100%;width:100%;max-height:none}
+.ideas-page .idea-feature {grid-column:span 2}
+.idea-feature .idea-art {aspect-ratio:1.36}
+.idea-feature .idea-art::after {content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 34%,#050b1585 75%,#050b15d6)}
+.idea-fallback {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--idea-accent);gap:4px;font-size:13px;background:linear-gradient(140deg,var(--surface),var(--tint))}
+.ideas-page .idea-pin,.idea-tag {
+  position:absolute;top:10px;display:flex;align-items:center;justify-content:center;
+  background:#fff;color:#18222f;border-radius:22px;box-shadow:0 1px 8px #0002;
+}
+.ideas-page .idea-pin {right:10px;width:42px;height:42px;min-width:0;min-height:0}
+.ideas-page .idea-pin[aria-pressed=true] {background:#2168bf;color:white}
+.ideas-page .idea-pin[aria-busy=true] {opacity:.7}
+.ideas-page .idea-pin:focus-visible {outline:3px solid white;box-shadow:0 0 0 3px #17203e}
+.idea-tag {
+  left:10px;gap:5px;color:white;background:#101721aa;backdrop-filter:blur(12px);
+  min-height:30px;font-size:12px;font-weight:630;padding:4px 10px;
+}
+.idea-tag svg {width:15px;height:15px}
+.idea-feature .idea-tag {left:16px;top:16px;background:#17223294;font-size:13px}
+.idea-feature .idea-pin {top:14px;right:14px}
+.idea-meta {padding:9px 5px 2px}
+.idea-meta strong {
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font-size:15px;letter-spacing:-.012em;line-height:1.32;font-weight:650;
+}
+.idea-meta span {display:flex;gap:6px;font-size:13px;line-height:1.4;color:var(--ink-2);min-width:0;margin-top:4px}
+.idea-meta :is(bdi,small) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idea-meta small {font:inherit;font-weight:400}
+.idea-feature .idea-meta {position:absolute;bottom:0;left:0;right:0;padding:20px;color:white}
+.idea-feature .idea-meta strong {font-size:clamp(21px,3.1cqi,32px);line-height:1.1;letter-spacing:-.025em}
+.idea-feature .idea-meta span {color:#fffe;margin-top:8px;font-weight:500}
+@container (width >= 800px) {
+  .ideas-topics {flex-wrap:wrap}
+}
+@container (width < 800px) {
+  .idea-grid,.ideas-shimmer {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ideas-modes {gap:13px}
+  .ideas-page .ideas-modes button {font-size:15px}
+}
+@container (width < 580px) {
+  .ideas-tools {flex-direction:column;align-items:stretch;margin:14px 0 4px;gap:6px}
+  .ideas-tools form {order:-1;max-width:none}
+  .ideas-modes {gap:0;justify-content:space-around}
+  .idea-grid,.ideas-shimmer {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+  .idea-card .idea-art,.idea-inner {border-radius:16px}
+  .idea-feature .idea-art {aspect-ratio:1.6}
+  .idea-meta {padding:8px 2px 1px}
+  .idea-meta strong {font-size:14px}
+  .idea-feature .idea-meta {padding:15px}
+  .idea-meta span {font-size:12px}
+  .ideas-page .ideas-topics button {min-height:36px;padding:0 14px}
+  .ideas-page .ideas-saved {padding:0 12px;font-size:13px}
+  .ideas-page .idea-pin {top:7px;right:7px;width:40px;height:40px}
+  .idea-tag {top:8px;left:7px;font-size:11px;padding:2px 7px}
+  .idea-feature .idea-tag {top:12px;left:12px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .shell[data-motion=on] .idea-art img {transition:transform .3s ease}
+  .shell[data-motion=on] .idea-open:hover img {transform:scale(1.045)}
+  .shell[data-motion=on] .idea-pin[aria-pressed=true] svg {animation:idea-spring .34s ease both}
+  .shell[data-motion=on] .ideas-shimmer i {animation:idea-soft .95s ease-in-out infinite alternate}
+  .shell[data-motion=on] .idea-pin {transition:background .18s,color .18s}
+}
+@keyframes idea-spring {0%{transform:scale(.45)}60%{transform:scale(1.17)}100%{transform:scale(1)}}
+@keyframes idea-soft {from{opacity:.45}to{opacity:1}}

@@ -27,6 +27,7 @@ import { CommunityAdmin } from "./communityadmin.js";
 import { productEvent } from "./productevents.js";
 import { ReportHistory } from "./reporthistory.js";
 import { AudiencePreview } from "./audiencepreview.js";
+import { IdeasPage } from "./ideas.js";
 import { CollectionsPage } from "./collections.js";
 import { LivePage } from "./live.js";
 import { AuthorStudio } from "./authorstudio.js";
@@ -116,6 +117,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
   if (match("/studio",path)) return <AuthorStudio/>;
   if (match("/live",path)) return <LivePage/>;
   if ((p=match("/live/:id",path))) return <LivePage id={+p.id}/>;
+  if (match("/ideas",path)) return <IdeasPage key={myId} userId={myId}/>;
   if (match("/collections",path)) return <CollectionsPage/>;
   if ((p=match("/collections/:id",path))) return <CollectionsPage key={p.id} id={+p.id}/>;
   if (match("/profile-preview",path)) return <AudiencePreview key={myId}/>;
@@ -183,7 +185,7 @@ function routes(path: string, onRead: () => void, myId: number): ComponentChildr
 // телефоне — нижняя панель из главных разделов и экран «Ещё».
 type NavItem = [string, string];
 const navGroups: [string, NavItem[]][] = [
-  ["Главное", [["/", "Лента"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
+  ["Главное", [["/", "Лента"], ["/ideas", "Идеи"], ["/im", "Сообщения"], ["/friends", "Друзья"], ["/communities", "Сообщества"], ["/music", "Музыка"], ["/videos", "Видео"], ["/clips", "Клипы"], ["/calls", "Звонки"], ["/notifications", "Уведомления"]]],
   ["Походы", [["/hikes", "Походы"], ["/record", "Записать трек"], ["/companions", "Попутчики"], ["/rides", "Подвоз"], ["/articles", "Статьи"], ["/fundraisers", "Сборы"], ["/offline", "Офлайн"]]],
   ["Ещё", [["/studio","Кабинет автора"], ["/feeds", "Мои ленты"], ["/nearby", "Люди рядом"], ["/photos", "Фото"], ["/bookmarks", "Закладки"], ["/documents", "Документы"], ["/scheduled", "Отложенные"],
     ["/dating", "Знакомства"], ["/market", "Маркет"], ["/spoken", "Подкасты и книги"], ["/games", "Игры"], ["/learn", "Mango Learn"], ["/loyalty", "Бонусы"], ["/ads", "Реклама"], ["/services", "Сервисы"], ["/wallet", "Кошелёк"], ["/digital", "Цифровые товары"], ["/plus", "SocialNet Premium"], ["/settings", "Настройки"]]],

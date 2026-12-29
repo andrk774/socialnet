@@ -14,6 +14,7 @@ export const services = [
     { url: "/clips", name: "Клипы", category: "Медиа", icon: "video", color: "#db315e", text: "Короткие видео: листайте, смотрите и делитесь" },
     { url: "/studio", name: "Кабинет автора", category: "Инструменты", icon: "studio", color: "#5379ad", text: "Публикации, календарь, медиатека и статистика" },
     { url: "/live", name: "Эфиры", category: "Медиа", icon: "live", color: "#d34866", text: "Прямые трансляции, записи и чат" },
+    { url: "/ideas", name: "Идеи", category: "Медиа", icon: "photo", color: "#8662b9", text: "Фото и видео по темам, подборка дня и личная коллекция" },
     { url: "/collections", name: "Коллекции", category: "Инструменты", icon: "bookmark", color: "#6666af", text: "Подборки записей, фото, видео и ссылок" },
     { url: "/music", name: "Музыка", category: "Медиа", icon: "music", color: "#7563d9", text: "Ваша библиотека, плейлисты и перенос музыки" },
     { url: "/videos", name: "Видео", category: "Медиа", icon: "video", color: "#d34866", text: "Смотрите и публикуйте видео" },
