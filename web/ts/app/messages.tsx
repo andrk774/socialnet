@@ -1,3 +1,4 @@
+import { VoiceMeter } from "./voicemeter.js";
 import { DocumentHint, MeetingDraft, PeerIdentity } from "./readersafety.js";
 import { LivePlayer, liveLabel, liveDoc } from "./live-chat.js";
 import {openBotPanel} from "./botpanel.js";
@@ -236,13 +237,30 @@ export function ChatPage({ id }: { id: number }) {
   const photoInput=useRef<HTMLInputElement>(null);
   const recorder=useRef<MediaRecorder|null>(null);
   const recordingTimer=useRef<ReturnType<typeof setTimeout>>();
-  const [recording,setRecording]=useState(false);
+  const [started,setRecording]=useState<number|null>(null);
+  const recording=started!==null;
   const [preparingVoice,setPreparingVoice]=useState(false);
   const voiceBusy=useRef(false),alive=useRef(true);
-  useEffect(()=>{void get<{items:{id:string;url:string;title:string}[]}>("/stickers").then(r=>setSuggestions(r.items),()=>{});return()=>{alive.current=false;clearTimeout(recordingTimer.current);const rec=recorder.current;if(rec){rec.onstop=null;if(rec.state!=="inactive")rec.stop();rec.stream.getTracks().forEach(t=>t.stop());}};},[]);
+  function discardRecording(){
+    clearTimeout(recordingTimer.current);
+    const rec=recorder.current;
+    recorder.current=null;
+    if(!rec)return;
+    rec.onstop=null;rec.ondataavailable=null;rec.onerror=null;
+    if(rec.state!=="inactive")rec.stop();
+    rec.stream.getTracks().forEach(t=>t.stop());
+    if(alive.current)setRecording(null);
+  }
+  useEffect(()=>{
+    void get<{items:{id:string;url:string;title:string}[]}>("/stickers").then(r=>setSuggestions(r.items),()=>{});
+    return()=>{alive.current=false;discardRecording();};
+  },[]);
   async function recordVoice(){
     if(sending.current||voiceBusy.current)return;
-    if(recording){recorder.current?.stop();return;}
+    if(recorder.current){
+      if(recorder.current.state!=="inactive")recorder.current.stop();
+      return;
+    }
     voiceBusy.current=true;setPreparingVoice(true);
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -251,16 +269,22 @@ export function ChatPage({ id }: { id: number }) {
       try{rec=new MediaRecorder(stream);}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}
       recorder.current=rec;const chunks:BlobPart[]=[];
       rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-      const timer=setTimeout(()=>{if(rec.state!=="inactive")rec.stop()},290000);recordingTimer.current=timer;
+      rec.onerror=()=>{
+        if(recorder.current!==rec)return;
+        discardRecording();setError(new Error("Не удалось записать голосовое сообщение"));
+      };
+      recordingTimer.current=setTimeout(()=>{if(rec.state!=="inactive")rec.stop()},290000);
       rec.onstop=async()=>{
-        clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());setRecording(false);
+        if(recorder.current!==rec||!alive.current)return;
+        discardRecording();
+        if(!chunks.length){setError(new Error("Запись пустая. Попробуйте ещё раз."));return;}
         voiceBusy.current=true;setPreparingVoice(true);
         try{const result=await upload<{id:string;duration_sec:number;url:string}>("/voice",new File(chunks,"voice.webm",{type:rec.mimeType}));if(alive.current)setVoice(result);}
         catch(e){if(alive.current)setError(e);}
         finally{voiceBusy.current=false;if(alive.current)setPreparingVoice(false);}
       };
-      rec.start();setRecording(true);
-    }catch(e){if(alive.current)setError(e);}
+      rec.start();setRecording(performance.now());
+    }catch(e){discardRecording();if(alive.current)setError(e);}
     finally{voiceBusy.current=false;if(alive.current)setPreparingVoice(false);}
   }
   async function chooseMusic(){setAttachMenu(false);try{setMusicChoices((await get<{items:{id:string;title:string}[]}>(`/users/${me()?.id}/music?limit=50`)).items);}catch(e){setError(e);}}
@@ -449,6 +473,7 @@ export function ChatPage({ id }: { id: number }) {
   const encrypted=cloud.saved?.encrypted||msgs?.some(m=>m.encrypted);
   const translator=useChatTranslator(id,self,!!encrypted);
   const readonly=cloud.saved?.channel&&cloud.saved.role==="member";
+  useEffect(()=>{if(readonly&&recording)discardRecording();},[readonly,recording]);
   // The existing document flow preserves GIF frames and chat access checks.
   // Never add a regular document to an encrypted chat on behalf of the user.
   const attachLive=!cloud.saved||encrypted||readonly||editing?undefined:async(file:File)=>{
@@ -588,7 +613,9 @@ export function ChatPage({ id }: { id: number }) {
         }}>{icon}</button>)}</div>
       </section>}
       {sticker&&<DraftAttachment title={sticker.title} image={sticker.url} remove={()=>setSticker(null)}/>}
-      <form class="chat-form" onSubmit={send} {...fileDrop(selected=>{
+      {started!==null&&recorder.current&&<VoiceMeter started={started} stream={recorder.current.stream}
+        stop={recordVoice} cancel={discardRecording}/>}
+      <form class="chat-form" hidden={recording} onSubmit={send} {...fileDrop(selected=>{
         if(!sending.current)void files.add(selected,"document",[sticker,track,voice,video].filter(Boolean).length).catch(setError);
       },!!editing||submitting)}>
         {(editing||reply)&&<div class="message-context"><strong>{editing?"Редактируемое сообщение":t("chat.replying")}</strong><p>{(editing||reply)?.body||t("chat.attachment")}</p><button type="button" aria-label="Отменить" onClick={()=>editing?cancelEdit():setReply(null)}><Icon name="close"/></button></div>}

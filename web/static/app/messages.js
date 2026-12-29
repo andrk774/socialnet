@@ -1,3 +1,4 @@
+import { VoiceMeter } from "./voicemeter.js";
 import { DocumentHint, MeetingDraft, PeerIdentity } from "./readersafety.js";
 import { LivePlayer, liveLabel, liveDoc } from "./live-chat.js";
 import { openBotPanel } from "./botpanel.js";
@@ -249,20 +250,35 @@ export function ChatPage({ id }) {
     const photoInput = useRef(null);
     const recorder = useRef(null);
     const recordingTimer = useRef();
-    const [recording, setRecording] = useState(false);
+    const [started, setRecording] = useState(null);
+    const recording = started !== null;
     const [preparingVoice, setPreparingVoice] = useState(false);
     const voiceBusy = useRef(false), alive = useRef(true);
-    useEffect(() => { void get("/stickers").then(r => setSuggestions(r.items), () => { }); return () => { alive.current = false; clearTimeout(recordingTimer.current); const rec = recorder.current; if (rec) {
+    function discardRecording() {
+        clearTimeout(recordingTimer.current);
+        const rec = recorder.current;
+        recorder.current = null;
+        if (!rec)
+            return;
         rec.onstop = null;
+        rec.ondataavailable = null;
+        rec.onerror = null;
         if (rec.state !== "inactive")
             rec.stop();
         rec.stream.getTracks().forEach(t => t.stop());
-    } }; }, []);
+        if (alive.current)
+            setRecording(null);
+    }
+    useEffect(() => {
+        void get("/stickers").then(r => setSuggestions(r.items), () => { });
+        return () => { alive.current = false; discardRecording(); };
+    }, []);
     async function recordVoice() {
         if (sending.current || voiceBusy.current)
             return;
-        if (recording) {
-            recorder.current?.stop();
+        if (recorder.current) {
+            if (recorder.current.state !== "inactive")
+                recorder.current.stop();
             return;
         }
         voiceBusy.current = true;
@@ -285,13 +301,22 @@ export function ChatPage({ id }) {
             const chunks = [];
             rec.ondataavailable = e => { if (e.data.size)
                 chunks.push(e.data); };
-            const timer = setTimeout(() => { if (rec.state !== "inactive")
+            rec.onerror = () => {
+                if (recorder.current !== rec)
+                    return;
+                discardRecording();
+                setError(new Error("Не удалось записать голосовое сообщение"));
+            };
+            recordingTimer.current = setTimeout(() => { if (rec.state !== "inactive")
                 rec.stop(); }, 290000);
-            recordingTimer.current = timer;
             rec.onstop = async () => {
-                clearTimeout(timer);
-                stream.getTracks().forEach(t => t.stop());
-                setRecording(false);
+                if (recorder.current !== rec || !alive.current)
+                    return;
+                discardRecording();
+                if (!chunks.length) {
+                    setError(new Error("Запись пустая. Попробуйте ещё раз."));
+                    return;
+                }
                 voiceBusy.current = true;
                 setPreparingVoice(true);
                 try {
@@ -310,9 +335,10 @@ export function ChatPage({ id }) {
                 }
             };
             rec.start();
-            setRecording(true);
+            setRecording(performance.now());
         }
         catch (e) {
+            discardRecording();
             if (alive.current)
                 setError(e);
         }
@@ -602,6 +628,8 @@ export function ChatPage({ id }) {
     const encrypted = cloud.saved?.encrypted || msgs?.some(m => m.encrypted);
     const translator = useChatTranslator(id, self, !!encrypted);
     const readonly = cloud.saved?.channel && cloud.saved.role === "member";
+    useEffect(() => { if (readonly && recording)
+        discardRecording(); }, [readonly, recording]);
     // The existing document flow preserves GIF frames and chat access checks.
     // Never add a regular document to an encrypted chat on behalf of the user.
     const attachLive = !cloud.saved || encrypted || readonly || editing ? undefined : async (file) => {
@@ -842,7 +870,8 @@ export function ChatPage({ id }) {
                         } });
                     } }, icon)))),
             sticker && h(DraftAttachment, { title: sticker.title, image: sticker.url, remove: () => setSticker(null) }),
-            h("form", { class: "chat-form", onSubmit: send, ...fileDrop(selected => {
+            started !== null && recorder.current && h(VoiceMeter, { started: started, stream: recorder.current.stream, stop: recordVoice, cancel: discardRecording }),
+            h("form", { class: "chat-form", hidden: recording, onSubmit: send, ...fileDrop(selected => {
                     if (!sending.current)
                         void files.add(selected, "document", [sticker, track, voice, video].filter(Boolean).length).catch(setError);
                 }, !!editing || submitting) },

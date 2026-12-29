@@ -1,0 +1,19 @@
+.chat .sn-rec{display:flex;align-items:center;gap:10px;margin:6px 8px;padding:9px 10px 9px 17px;background:color-mix(in srgb,var(--malachite) 7%,var(--surface));border-radius:22px;color:var(--ink);min-width:0}
+.chat .sn-rec+.chat-form{display:none!important}
+.sn-rec-light{position:relative;border-radius:50%;width:10px;height:10px;flex:none;background:#ed3659}
+.sn-rec-light::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:#ed365939}
+.sn-rec-info{display:grid;line-height:1.35;white-space:nowrap;font-size:12px}
+.sn-rec-info [role=timer]{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.sn-rec-wave{display:flex;align-items:center;justify-content:flex-end;gap:3px;flex:1;min-width:0;height:36px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 25%)}
+.sn-rec-wave i{height:30px;flex:1 0 3px;background:var(--malachite);border-radius:8px;transform:scaleY(.12);transition:transform 75ms linear}
+.chat .sn-rec button[type=button]{display:grid;place-items:center;flex:none;width:42px;height:42px;min-width:0;padding:0;border-radius:50%;background:var(--surface);color:var(--ink);border:0;cursor:pointer}
+.chat .sn-rec button.sn-rec-stop{background:#d32548;color:white}
+.sn-rec-stop span{width:15px;height:15px;border-radius:4px;background:currentColor}
+.chat .sn-rec button:focus-visible{outline:2px solid var(--malachite);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ .shell[data-motion=on] .sn-rec-light::before{animation:sn-rec-pulse 1.4s ease-out infinite}
+}
+@keyframes sn-rec-pulse{from{transform:scale(.48);opacity:1}to{transform:scale(1.18);opacity:0}}
+@media(max-width:420px){.chat .sn-rec{gap:8px;margin:4px;padding-right:6px}}
+@media(prefers-reduced-motion:reduce){.sn-rec-wave i{transform:scaleY(.12)!important;transition:none}}
+.shell[data-motion=off] .sn-rec-wave i{transform:scaleY(.12)!important;transition:none}

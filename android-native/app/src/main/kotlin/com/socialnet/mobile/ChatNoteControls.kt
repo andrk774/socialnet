@@ -1,5 +1,6 @@
 package com.socialnet.mobile
 
+import androidx.compose.animation.core.*
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -37,6 +38,26 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
+private fun RecordingBeacon(active: Boolean) {
+    val animate = active && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val pulse = if (animate) {
+        rememberInfiniteTransition(label = "Recording").animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
+            label = "Microphone pulse"
+        )
+    } else null
+    Canvas(Modifier.size(20.dp)) {
+        val red = Color(0xFFE63E5C)
+        val radius = size.minDimension / 2f
+        pulse?.let {
+            drawCircle(red.copy(alpha = .4f * (1f - it.value)), radius * (.48f + .52f * it.value))
+        }
+        drawCircle(if (active) red else Color.Gray, radius * .48f)
+    }
+}
+
+@Composable
 internal fun ChatNoteStatus(state: ChatNoteRecorder) {
     val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(state, lifecycle) {
@@ -52,9 +73,17 @@ internal fun ChatNoteStatus(state: ChatNoteRecorder) {
                 if (state.active && state.video) ChatVideoCapture(state)
                 if (state.active) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.FiberManualRecord, null, tint = Color(0xFFE75B6B), modifier = Modifier.size(14.dp))
+                        RecordingBeacon(state.recording)
+                        if (!state.video) Text(if (state.recording) "Запись" else "Стоп", color = colors.ink,
+                            style = MaterialTheme.typography.labelMedium)
                         Text("${state.seconds / 60}:${(state.seconds % 60).toString().padStart(2, '0')}", color = colors.ink)
-                        if (!state.video) NoteWave(state.levels, 1f, colors.accent, Modifier.weight(1f).height(32.dp))
+                        if (!state.video) {
+                            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                                NoteWave(List((48 - state.levels.size).coerceAtLeast(0)) { 0f } +
+                                    state.levels.map { kotlin.math.sqrt(it) }, 1f, colors.accent,
+                                    Modifier.weight(1f).height(32.dp))
+                            } else Spacer(Modifier.weight(1f))
+                        }
                         else Text(if (state.recording) "Запись видео" else "Подготовка камеры…", color = colors.ink)
                     }
                     Text("← Сдвиньте влево, чтобы отменить", style = MaterialTheme.typography.bodySmall, color = colors.muted,

@@ -29,7 +29,7 @@ const server=http.createServer(async(req,res)=>{
   else if(p==='/media')result={id:'sticker1',url:'/sample.svg',thumb_url:'/sample.svg'};
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));return;
  }
- if(url.pathname==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/mobile-layout.css"><link rel="stylesheet" href="/static/conference.css"><style>body{margin:0;padding:16px}#mount{max-width:1000px;margin:auto}.chat{height:calc(100dvh - 32px)!important}</style><div id="mount"></div></html>');return}
+ if(url.pathname==='/'){res.setHeader('Content-Type','text/html');res.end('<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/mobile-layout.css"><link rel="stylesheet" href="/static/conference.css"><link rel="stylesheet" href="/static/voicemeter.css"><style>body{margin:0;padding:16px}#mount{max-width:1000px;margin:auto}.chat{height:calc(100dvh - 32px)!important}</style><div class="shell" data-motion="on" id="mount"></div></html>');return}
  if(url.pathname==='/test-voice.wav'){const wav=Buffer.alloc(44+48000);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(48000,40);res.setHeader('Content-Type','audio/wav');res.end(wav);return}
  if(url.pathname==='/sample.svg'){res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><circle cx="60" cy="60" r="50" fill="#ffcf48"/></svg>');return}
  const file=path.resolve(root,'.'+url.pathname.replace(/^\/static/,''));
@@ -107,6 +107,34 @@ const server=http.createServer(async(req,res)=>{
  }
  await page.setViewportSize({width:390,height:900});
  await page.getByRole('button',{name:'Прикрепить',exact:true}).click();const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Фото Из галереи устройства'}).click();assert.equal((await chooser).isMultiple(),true);await page.getByRole('dialog').waitFor({state:'detached'});
+ const beforeVoice=writes.filter(x=>x.p==='/voice').length;
+ await page.evaluate(()=>{
+   const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+   navigator.mediaDevices.getUserMedia=async options=>{
+     const stream=await original(options);
+     window.testMicrophone=stream.getAudioTracks()[0];
+     return stream;
+   };
+ });
+ await page.setViewportSize({width:320,height:740});
+ await page.getByRole('button',{name:'Записать голосовое сообщение'}).click();
+ const meter=page.locator('.sn-rec');
+ await meter.waitFor({timeout:5000});
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.sn-rec-wave i')).some(el=>parseFloat(el.style.transform.slice(7))>.16),null,{timeout:5000});
+ await page.waitForFunction(()=>document.querySelector('.sn-rec [role=timer]')?.textContent==='0:01',null,{timeout:3500});
+ assert(await meter.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth));
+ await meter.screenshot({path:out+'/recording.png'});
+ const pulse=()=>meter.locator('.sn-rec-light').evaluate(el=>getComputedStyle(el,'::before').animationName);
+ assert.equal(await pulse(),'sn-rec-pulse');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await pulse(),'none');
+ assert(await meter.getByRole('timer').isVisible());
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.getByRole('button',{name:'Отменить запись'}).click();
+ await meter.waitFor({state:'detached'});
+ assert.equal(await page.evaluate(()=>window.testMicrophone.readyState),'ended');
+ assert.equal(writes.filter(x=>x.p==='/voice').length,beforeVoice);
+ await page.setViewportSize({width:390,height:900});
  await page.getByRole('button',{name:'Записать голосовое сообщение'}).click();
  await page.getByRole('button',{name:'Закончить запись'}).waitFor();await page.waitForTimeout(350);await page.getByRole('button',{name:'Закончить запись'}).click();
  const voice=page.getByRole('group',{name:'Прикреплённое голосовое сообщение'});await voice.waitFor();
