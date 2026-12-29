@@ -59,11 +59,11 @@ export function useAccountLabel(id) {
 }
 export function AccountBadge({ id, compact = false }) {
     const { value } = useAccountLabel(id);
-    if (!value?.kind && !value?.is_bot && !value?.verified)
+    if (!value || value.id !== id || (!value.kind && !value.is_bot && !value.verified))
         return null;
     const label = value.kind === "team" ? "Команда SocialNet" : "Сервис SocialNet";
     return h("span", { class: "account-labels" },
-        value.verified && h("a", { class: "account-label verified-page", href: "/settings?tab=verification", title: "\u0412\u0435\u0440\u0438\u0444\u0438\u0446\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u2014 \u043F\u0440\u0438\u043D\u0430\u0434\u043B\u0435\u0436\u043D\u043E\u0441\u0442\u044C \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0435\u0439", "aria-label": "\u0412\u0435\u0440\u0438\u0444\u0438\u0446\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430" },
+        value.verified && h("a", { class: "account-label verified-page", href: "/settings?tab=verification", title: "\u041F\u0440\u0438\u043D\u0430\u0434\u043B\u0435\u0436\u043D\u043E\u0441\u0442\u044C \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u0435\u0439 SocialNet", "aria-label": "\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430 \u0432 SocialNet" },
             h("svg", { viewBox: "0 0 20 20", "aria-hidden": "true" },
                 h("circle", { cx: "10", cy: "10", r: "9", fill: "currentColor" }),
                 h("path", { d: "m5 10 3 3 7-7", fill: "none", stroke: "white", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" })),
@@ -77,7 +77,9 @@ export function AccountBadge({ id, compact = false }) {
 }
 export function AccountSubtitle({ id }) {
     const { value } = useAccountLabel(id);
-    return value?.kind === "service" ? h("small", null, "\u0421\u0435\u0440\u0432\u0438\u0441\u043D\u044B\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F") : value?.kind === "team" ? h("small", null, "\u041A\u043E\u043C\u0430\u043D\u0434\u0430 SocialNet") : value?.is_bot ? h("small", null, "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A") : null;
+    if (!value || value.id !== id)
+        return null;
+    return value.kind === "service" ? h("small", null, "\u0421\u0435\u0440\u0432\u0438\u0441\u043D\u044B\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F") : value?.kind === "team" ? h("small", null, "\u041A\u043E\u043C\u0430\u043D\u0434\u0430 SocialNet") : value?.is_bot ? h("small", null, "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A") : null;
 }
 export function AccountLabelEditor({ id }) {
     const { value, error } = useAccountLabel(id);

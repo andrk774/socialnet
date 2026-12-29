@@ -1,3 +1,4 @@
+import { GuestPosts } from "./readersafety.js";
 import {h, Fragment} from "../vendor/preact/index.js";
 import {useEffect, useRef, useState} from "../vendor/preact/hooks.js";
 import {del, fetchBlob, fullName, get, Page, put, saveFile, UserCard} from "./api.js";
@@ -74,6 +75,7 @@ function PreviewCard({id,mode}:{id:number;mode:string}){
  {view.settings.blocks.map(k=>k==="about"&&u.about?<p>{u.about}</p>:k==="badges"?<ProfileBadges view={view}/>:null)}
  <strong>Доступны разделы</strong><p>{view.sections?.map(k=>sectionNames[k]).join(" · ")||"Нет открытых разделов"}</p></>}
  <p>{u.relationship.can_write?"Можно написать сообщение":"Сообщения недоступны"}</p>
+ {!u.closed && mode==="guest" && <GuestPosts key={id} owner={id}/>}
  <small>Предпросмотр шапки страницы. Для каждой записи действуют её собственные настройки видимости.</small>
  </div>;
 }

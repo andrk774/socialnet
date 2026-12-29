@@ -51,14 +51,15 @@ export function useAccountLabel(id?: number) {
 
 export function AccountBadge({id, compact = false}: {id?: number; compact?: boolean}) {
   const {value} = useAccountLabel(id);
-  if (!value?.kind && !value?.is_bot && !value?.verified) return null;
+  if (!value || value.id!==id || (!value.kind && !value.is_bot && !value.verified)) return null;
   const label = value.kind === "team" ? "Команда SocialNet" : "Сервис SocialNet";
-  return <span class="account-labels">{value.verified&&<a class="account-label verified-page" href="/settings?tab=verification" title="Верифицированная страница — принадлежность подтверждена администрацией" aria-label="Верифицированная страница"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m5 10 3 3 7-7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{!compact&&"Страница подтверждена"}</a>}{value.kind && <span class={"account-label" + (compact ? " compact" : "")} title={label} aria-label={label}><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="m10 0 3 2 3.5.5.8 3.5L20 10l-2.7 3-.8 3.5-3.5.5-3 3-3-3-3.5-.5-.8-3.5L0 10l2.7-4 .8-3.5L7 2Z"/><path d="m5.7 10 2.7 2.7 5.8-6" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{!compact && label}</span>}{value.is_bot && <span class="account-label bot">Бот</span>}</span>;
+  return <span class="account-labels">{value.verified&&<a class="account-label verified-page" href="/settings?tab=verification" title="Принадлежность страницы подтверждена администрацией SocialNet" aria-label="Страница подтверждена в SocialNet"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m5 10 3 3 7-7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{!compact&&"Страница подтверждена"}</a>}{value.kind && <span class={"account-label" + (compact ? " compact" : "")} title={label} aria-label={label}><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="m10 0 3 2 3.5.5.8 3.5L20 10l-2.7 3-.8 3.5-3.5.5-3 3-3-3-3.5-.5-.8-3.5L0 10l2.7-4 .8-3.5L7 2Z"/><path d="m5.7 10 2.7 2.7 5.8-6" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{!compact && label}</span>}{value.is_bot && <span class="account-label bot">Бот</span>}</span>;
 }
 
 export function AccountSubtitle({id}: {id?: number}) {
   const {value} = useAccountLabel(id);
-  return value?.kind === "service" ? <small>Сервисные уведомления</small> : value?.kind === "team" ? <small>Команда SocialNet</small> : value?.is_bot ? <small>Автоматический помощник</small> : null;
+  if (!value || value.id!==id) return null;
+  return value.kind === "service" ? <small>Сервисные уведомления</small> : value?.kind === "team" ? <small>Команда SocialNet</small> : value?.is_bot ? <small>Автоматический помощник</small> : null;
 }
 
 export function AccountLabelEditor({id}: {id: number}) {

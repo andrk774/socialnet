@@ -25,8 +25,8 @@ function Item({ kind, x }: { kind: Kind; x: Hit }): ComponentChildren {
     case "hikes": return <li><a href={`/events/${x.id}`}>{x.title}</a> <span class="muted">{dateFmt.format(new Date(x.starts_at))} · {translate(x.capacity?"search.attendanceCapacity":"search.attendance",{count:x.going_count,capacity:x.capacity})}</span></li>;
     case "routes": return <li><a href={x.url} target="_blank" rel="noopener">{x.title}</a> <span class="muted">{km(x.distance_m)}, {translate("search.elevation",{count:x.gain_m})} · {fullName(x.author as UserCard)}</span></li>;
     case "articles": return <li><a href={`/articles/${x.id}`}>{x.title}</a> <span class="muted">{fullName(x.author as UserCard)}</span></li>;
-    case "users": return <li><Avatar user={x as unknown as UserCard} size={32} /> <a href={`/u/${x.username}`}>{fullName(x as unknown as UserCard)}</a> <span class="muted">@{x.username}</span></li>;
-    case "communities": return <li><a href={`/c/${x.slug}`}>{x.name}</a> <span class="muted">{x.members_count} {tr("уч.")}</span></li>;
+    case "users": return <li><Avatar user={x as unknown as UserCard} size={32} /> <a href={`/u/${x.username}`}>{fullName(x as unknown as UserCard)}</a> <span class="muted">{locale==="en"?"Profile":"Профиль"} · @{x.username}</span></li>;
+    case "communities": return <li><a href={`/c/${x.slug}`}>{x.name}</a> <span class="muted">{locale==="en"?"Community":"Сообщество"} · /c/{x.slug} · {x.members_count} {tr("уч.")}</span></li>;
     default: return <li><a href={`/music?track=${x.id}`}>{x.artist} — {x.title}</a></li>;
   }
 }

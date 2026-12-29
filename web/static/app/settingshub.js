@@ -1,3 +1,4 @@
+import { ReaderSettings } from "./readersafety.js";
 import { PublicPostSettings } from "./postprivacy.js";
 import { AnimationSettings, ThemePicker } from "./animationsettings.js";
 import { InstallSocialNet } from "./install-socialnet.js";
@@ -30,6 +31,7 @@ export function SettingsHub() {
             h(SecuritySettings, null),
             h(IdentityLinkSettings, null)) : tab === "privacy" ? h("div", null,
             h(PrivacySettings, null),
+            h(ReaderSettings, null),
             h(PublicPostSettings, null),
             h(ActivitySharing, null)) : tab === "notifications" ? h(NotificationSettings, null) : tab === "blocks" ? h(BlocksSettings, null) : tab === "wallet" ? h(WalletPage, null) : tab === "plus" ? h(PlusPage, null) : h(AppearanceSettings, null)),
         h("nav", { class: "settings-navigation", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A" },

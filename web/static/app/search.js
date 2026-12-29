@@ -51,12 +51,17 @@ function Item({ kind, x }) {
             h("a", { href: `/u/${x.username}` }, fullName(x)),
             " ",
             h("span", { class: "muted" },
-                "@",
+                locale === "en" ? "Profile" : "Профиль",
+                " \u00B7 @",
                 x.username));
         case "communities": return h("li", null,
             h("a", { href: `/c/${x.slug}` }, x.name),
             " ",
             h("span", { class: "muted" },
+                locale === "en" ? "Community" : "Сообщество",
+                " \u00B7 /c/",
+                x.slug,
+                " \u00B7 ",
                 x.members_count,
                 " ",
                 tr("уч.")));

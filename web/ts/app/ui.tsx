@@ -1,3 +1,4 @@
+import { MixedName } from "./readersafety.js";
 import { activeAnimations } from "./api.js";
 import { Loader } from "./loaders.js";
 import { useMe } from "./session.js";
@@ -19,7 +20,7 @@ export function Avatar({ user, size = 40 }: { user: UserCard; size?: number }) {
 }
 
 export function UserLink({ user }: { user: UserCard }) {
-  return <a class="user-link" href={`/u/${user.username}`}>{fullName(user)}<AccountBadge id={user.id} compact/></a>;
+  return <a class="user-link" href={`/u/${user.username}`}>{fullName(user)}<MixedName user={user}/><AccountBadge id={user.id} compact/></a>;
 }
 
 
@@ -29,7 +30,8 @@ export function Time({ iso }: { iso: string }) {
   const d = new Date(iso);
   const sec = (d.getTime() - Date.now()) / 1000;
   let text: string;
-  if (Math.abs(sec) < 60) text = tr("только что");
+  if (d.getFullYear() !== new Date().getFullYear()) text = d.toLocaleString(locale,{year:"numeric",month:"short", day:"numeric",hour:"2-digit",minute:"2-digit"});
+  else if (Math.abs(sec) < 60) text = tr("только что");
   else if (Math.abs(sec) < 3600) text = rtf.format(Math.round(sec / 60), "minute");
   else if (Math.abs(sec) < 86400) text = rtf.format(Math.round(sec / 3600), "hour");
   else text = dtf.format(d);

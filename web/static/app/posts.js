@@ -1,3 +1,4 @@
+import { CommentNotice, PostStatistics, useHiddenCounts } from "./readersafety.js";
 import { AudienceHint, ShareNotice } from "./postprivacy.js";
 import { useCommentMotion } from "./socialmotion.js";
 import { GalleryImage } from "./gallerymotion.js";
@@ -541,7 +542,8 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
     const [p, setP] = useState(initial);
     const [placePicker, setPlacePicker] = useState(false);
     const [open, setOpen] = useState(false);
-    useWallLocale();
+    const en = useWallLocale() === "en";
+    const [audienceChanged, changed] = useState(false);
     const [picking, setPicking] = useState(null);
     const [extras, setExtras] = useState(false);
     const [photoIndex, setPhotoIndex] = useState(null);
@@ -591,6 +593,7 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
             return;
         }
         setP(await patch(`/posts/${p.id}`, { audience: a }));
+        changed(true);
     });
     const top = Object.entries(p.reactions).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const mineR = reactions.find(([r]) => r === p.my_reaction);
@@ -630,10 +633,16 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }) {
             mine && !p.community && (h("select", { class: "chip-select", "aria-label": wallText("post.audience"), value: p.audience, onChange: (e) => changeAudience(e.currentTarget.value, e.currentTarget) }, Object.keys(audienceLabel).filter((a) => a !== "list" || p.audience === "list").map((a) => h("option", { key: a, value: a }, audienceLabel[a])))),
             mine ? h("button", { class: "chip", onClick: remove }, wallText("post.remove")) : h(ReportButton, { target: { type: "post", id: p.id }, cls: "chip" }),
             h(PostCollection, { p: p }),
+            !mine && p.my_reaction && h("button", { type: "button", class: "chip", onClick: () => react(null) },
+                wallText("post.unlike"),
+                " \u00B7 ",
+                en ? "also remove this signal from recommendations" : "также исключить её из рекомендаций"),
+            h(PostStatistics, { key: p.id, post: p }),
             h("span", { class: "muted" },
                 wallText("post.views"),
                 " \u00B7 ",
                 p.views ?? 0)),
+        mine && !p.community && audienceChanged && h(AudienceHint, { audience: p.audience, community: false }),
         (p.location || (mine && profileTools === undefined)) && h("div", { class: "geo-attached" },
             p.location && h(LocationLink, { place: p.location }),
             " ",
@@ -720,6 +729,7 @@ function PostCollection({ p }) {
         h(ErrorLine, { error: error ?? list.error }));
 }
 export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }) {
+    const hidden = useHiddenCounts();
     const endpoint = `/${comment ? "comments" : "posts"}/${postId}/reactions`;
     const dialog = useRef(null);
     const [items, setItems] = useState([]);
@@ -731,8 +741,8 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
     useEffect(() => { requested.current = false; setPreview([]); }, [postId, count]);
     const previewUsers = () => { if (requested.current || !count)
         return; requested.current = true; get(`${endpoint}?limit=3`).then(r => setPreview(r.items.map(x => x.user)), () => { requested.current = false; }); };
-    useEffect(() => { if (panel)
-        previewUsers(); }, [panel, postId, count]);
+    useEffect(() => { if (panel && !hidden)
+        previewUsers(); }, [panel, postId, count, hidden]);
     const openList = () => { setItems([]); setCursor(null); dialog.current?.showModal(); void load(); };
     const load = async (after = 0) => {
         setBusy(true);
@@ -750,7 +760,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
         }
     };
     return h(Fragment, null,
-        h("span", { class: panel ? "reaction-summary reaction-summary-panel" : "reaction-summary", onMouseEnter: previewUsers, onFocus: previewUsers },
+        hidden ? h("button", { type: "button", class: "chip", "aria-label": "\u041F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u0430\u043A\u0446\u0438\u0438", onClick: openList }, "\u2026") : h("span", { class: panel ? "reaction-summary reaction-summary-panel" : "reaction-summary", onMouseEnter: previewUsers, onFocus: previewUsers },
             !panel && h("button", { class: "chip reaction-count", title: "\u041F\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u0430\u043A\u0446\u0438\u0438", "aria-label": wallText("post.likes", { count }), onClick: openList }, comment ? count : postCounter(count)),
             h("span", { class: "reaction-preview" },
                 h("span", { class: "reaction-preview-avatars" }, preview.map(user => h(Avatar, { key: user.id, user: user, size: 30 }))),
@@ -771,6 +781,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
 function SharePost({ postId, count, onCount }) {
     const dialog = useRef(null);
     const input = useRef(null);
+    const hidden = useHiddenCounts();
     const [copied, setCopied] = useState(false);
     const [manual, setManual] = useState(false);
     const url = new URL(`/p/${postId}`, location.origin).href;
@@ -795,9 +806,9 @@ function SharePost({ postId, count, onCount }) {
         catch { /* Keep the previous count until the next post refresh. */ }
     }
     return h(Fragment, null,
-        h("button", { class: "chip post-share-action", title: wallText("post.shared", { count }), "aria-label": wallText("post.share"), onClick: () => { setCopied(false); setManual(false); dialog.current?.showModal(); } },
+        h("button", { class: "chip post-share-action", title: hidden ? wallText("post.share") : wallText("post.shared", { count }), "aria-label": wallText("post.share"), onClick: () => { setCopied(false); setManual(false); dialog.current?.showModal(); } },
             h(ActionIcon, { kind: "share" }),
-            h("span", null, postCounter(count))),
+            !hidden && h("span", null, postCounter(count))),
         h("dialog", { class: "music-dialog share-post-dialog", ref: dialog, "aria-label": wallText("post.shareTitle") },
             h("h2", null, wallText("post.shareTitle")),
             h("p", null, wallText("post.shareHint")),
@@ -1382,6 +1393,7 @@ export function Comments({ post: p, onCount, onReport }) {
         h(CommentExtras, { value: draft, onChange: setDraft, disabled: sending || attaching }),
         attaching && h("small", { role: "status" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0432\u043B\u043E\u0436\u0435\u043D\u0438\u044F\u2026"),
         pendingReview && h("p", { role: "status" }, "\u041A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u043D\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443 \u043C\u043E\u0434\u0435\u0440\u0430\u0442\u043E\u0440\u0443."),
+        h(CommentNotice, { post: p }),
         h("form", { class: "comment-form", onSubmit: send, ...fileDrop(attachComment, sending || attaching) },
             replyTo && h("p", { class: "muted", role: "status" },
                 "\u0412 \u043E\u0442\u0432\u0435\u0442 \u043D\u0430 \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F ",

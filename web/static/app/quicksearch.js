@@ -180,7 +180,7 @@ export function QuickSearch({ user, path }) {
                         h(Avatar, { user: u, size: 46 }),
                         h("span", null,
                             fullName(u),
-                            h("small", null, u.mutual_count ? "Общих друзей · " + u.mutual_count : "@" + u.username))),
+                            h("small", null, "@" + u.username + (u.mutual_count ? " · Общих друзей · " + u.mutual_count : "")))),
                     action(u.id, true, u.id === user.id ? "self" : u.status || "none", fullName(u))))),
             results.communities.length > 0 && h("section", null,
                 h("strong", null, "\u0421\u043E\u043E\u0431\u0449\u0435\u0441\u0442\u0432\u0430"),

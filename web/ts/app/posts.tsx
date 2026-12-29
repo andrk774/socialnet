@@ -1,3 +1,4 @@
+import { CommentNotice, PostStatistics, useHiddenCounts } from "./readersafety.js";
 import { AudienceHint, ShareNotice } from "./postprivacy.js";
 import { useCommentMotion } from "./socialmotion.js";
 import { GalleryImage } from "./gallerymotion.js";
@@ -476,7 +477,8 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
   const [p, setP] = useState(initial);
   const [placePicker,setPlacePicker] = useState(false);
   const [open, setOpen] = useState(false);
-  useWallLocale();
+  const en = useWallLocale() === "en";
+  const [audienceChanged, changed] = useState(false);
   const [picking, setPicking] = useState<"head"|"foot"|null>(null);
   const [extras, setExtras] = useState(false);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
@@ -519,6 +521,7 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
     select.value = p.audience; // пока сервер не подтвердил, показываем сохранённое значение
     if (a === "list") { setError(new ApiError(400,"audience_edit","Выбрать отдельных друзей можно при создании записи.")); return; }
     setP(await patch<Post>(`/posts/${p.id}`, { audience: a }));
+    changed(true);
   });
 
   const top = (Object.entries(p.reactions) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -558,8 +561,11 @@ export function PostView({ initial, onDelete, onHide, onTune, profileTools }: { 
         )}
         {mine ? <button class="chip" onClick={remove}>{wallText("post.remove")}</button> : <ReportButton target={{ type: "post", id: p.id }} cls="chip" />}
         <PostCollection p={p}/>
+        {!mine && p.my_reaction && <button type="button" class="chip" onClick={()=>react(null)}>{wallText("post.unlike")} · {en ? "also remove this signal from recommendations" : "также исключить её из рекомендаций"}</button>}
+        <PostStatistics key={p.id} post={p}/>
         <span class="muted">{wallText("post.views")} · {p.views??0}</span>
       </div>}
+      {mine && !p.community && audienceChanged && <AudienceHint audience={p.audience} community={false}/>}
       {(p.location || (mine && profileTools===undefined)) && <div class="geo-attached">{p.location && <LocationLink place={p.location}/>} {mine && <button type="button" class="link" onClick={()=>setPlacePicker(true)}>{p.location?"Изменить место":"Указать место"}</button>}</div>}
       {placePicker && <LocationPicker initial={p.location} hint="Место увидят те же люди, которым доступна запись." onClose={()=>setPlacePicker(false)} onSave={async value=>{await put(`/posts/${p.id}/location`,{location:value});setP({...p,location:value});setPlacePicker(false);}}/>}
       {(p.recommendation_reason || (onHide && !mine)) && <p class="muted post-text">{p.recommendation_reason && <span>{reasonText(p.recommendation_reason)}</span>} {onHide && !mine && <button class="link" onClick={() => act(() => onHide(p))}>{wallText("post.hide")}</button>} {onTune&&<button class="link" onClick={()=>onTune(p)}>{wallText("feed.why")}</button>}</p>}
@@ -638,6 +644,7 @@ function PostCollection({p}:{p:Post}) {
 }
 
 export function ReactionUsers({ postId, count, custom = [], panel = false, comment = false }: { postId: number; count: number; custom?: Emoji[]; panel?: boolean; comment?: boolean }) {
+  const hidden = useHiddenCounts();
   const endpoint=`/${comment?"comments":"posts"}/${postId}/reactions`;
   const dialog = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<{ user: UserCard; reaction: string }[]>([]);
@@ -648,7 +655,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
   const requested = useRef(false);
   useEffect(()=>{requested.current=false;setPreview([]);},[postId,count]);
   const previewUsers=()=>{if(requested.current||!count)return;requested.current=true;get<Page<{user:UserCard}>>(`${endpoint}?limit=3`).then(r=>setPreview(r.items.map(x=>x.user)),()=>{requested.current=false;});};
-  useEffect(()=>{if(panel)previewUsers();},[panel,postId,count]);
+  useEffect(()=>{if(panel && !hidden)previewUsers();},[panel,postId,count,hidden]);
   const openList=()=>{setItems([]);setCursor(null);dialog.current?.showModal();void load();};
   const load = async (after = 0) => {
     setBusy(true); setError(null);
@@ -658,7 +665,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
       setCursor(result.next_cursor);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  return <><span class={panel?"reaction-summary reaction-summary-panel":"reaction-summary"} onMouseEnter={previewUsers} onFocus={previewUsers}>{!panel&&<button class="chip reaction-count" title="Посмотреть реакции" aria-label={wallText("post.likes",{count})} onClick={openList}>{comment?count:postCounter(count)}</button>}<span class="reaction-preview"><span class="reaction-preview-avatars">{preview.map(user=><Avatar key={user.id} user={user} size={30}/>)}</span><button class="link" onClick={openList}>{count===0?"Пока нет реакций":`Реакции: ${count}`}</button></span></span>
+  return <>{hidden ? <button type="button" class="chip" aria-label="Посмотреть реакции" onClick={openList}>…</button> : <span class={panel?"reaction-summary reaction-summary-panel":"reaction-summary"} onMouseEnter={previewUsers} onFocus={previewUsers}>{!panel&&<button class="chip reaction-count" title="Посмотреть реакции" aria-label={wallText("post.likes",{count})} onClick={openList}>{comment?count:postCounter(count)}</button>}<span class="reaction-preview"><span class="reaction-preview-avatars">{preview.map(user=><Avatar key={user.id} user={user} size={30}/>)}</span><button class="link" onClick={openList}>{count===0?"Пока нет реакций":`Реакции: ${count}`}</button></span></span>}
     <dialog class="reaction-dialog" ref={dialog} aria-label={comment?"Реакции на комментарий":"Реакции на публикацию"} onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }} onKeyDown={(e) => e.stopPropagation()}>
       <header><h2>{comment?"Оценили комментарий":"Оценили публикацию"}</h2><button class="icon-btn" aria-label="Закрыть список" onClick={() => dialog.current?.close()}>×</button></header>
       <ul>{items.map((item) => <li key={item.user.id}><Avatar user={item.user} /><UserLink user={item.user} /><ReactionIcon r={item.reaction} custom={custom} /></li>)}</ul>
@@ -671,6 +678,7 @@ export function ReactionUsers({ postId, count, custom = [], panel = false, comme
 function SharePost({postId,count,onCount}:{postId:number;count:number;onCount:(count:number)=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const input=useRef<HTMLInputElement>(null);
+  const hidden = useHiddenCounts();
   const [copied,setCopied]=useState(false);
   const [manual,setManual]=useState(false);
   const url=new URL(`/p/${postId}`, location.origin).href;
@@ -693,9 +701,9 @@ function SharePost({postId,count,onCount}:{postId:number;count:number;onCount:(c
     } catch { /* Keep the previous count until the next post refresh. */ }
   }
   return <>
-    <button class="chip post-share-action" title={wallText("post.shared",{count})} aria-label={wallText("post.share")}
+    <button class="chip post-share-action" title={hidden ? wallText("post.share") : wallText("post.shared",{count})} aria-label={wallText("post.share")}
       onClick={()=>{setCopied(false);setManual(false);dialog.current?.showModal();}}>
-      <ActionIcon kind="share"/><span>{postCounter(count)}</span>
+      <ActionIcon kind="share"/>{!hidden && <span>{postCounter(count)}</span>}
     </button>
     <dialog class="music-dialog share-post-dialog" ref={dialog} aria-label={wallText("post.shareTitle")}>
       <h2>{wallText("post.shareTitle")}</h2>
@@ -979,6 +987,7 @@ export function Comments({ post: p, onCount, onReport }: { post: Post & {discuss
       <CommentExtras value={draft} onChange={setDraft} disabled={sending||attaching}/>
       {attaching&&<small role="status">Загружаем вложения…</small>}
       {pendingReview && <p role="status">Комментарий отправлен на проверку модератору.</p>}
+      <CommentNotice post={p}/>
       <form class="comment-form" onSubmit={send} {...fileDrop(attachComment, sending||attaching)}>
         {replyTo && <p class="muted" role="status">В ответ на комментарий пользователя {fullName(replyTo.author)} <button type="button" class="link" onClick={() => setReplyTo(null)}>Отменить</button></p>}
         <label class="sr-only" for={`c-${p.id}`}>Комментарий</label>

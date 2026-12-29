@@ -1,3 +1,4 @@
+import { DocumentHint, MeetingDraft, PeerIdentity } from "./readersafety.js";
 import { LivePlayer, liveLabel, liveDoc } from "./live-chat.js";
 import {openBotPanel} from "./botpanel.js";
 import {emojiSections} from "./emoji-catalog.js";
@@ -184,6 +185,7 @@ export function DirectPage({ userId }: { userId: number }) {
   return (
     <section class="chat">
       <h1>{peer.data ? fullName(peer.data) : "Новый диалог"}</h1>
+      {peer.data && peer.data.id===userId && <PeerIdentity user={peer.data} loaded/>}
       <Empty>Сообщений ещё нет.</Empty>
       <form class="chat-form" onSubmit={send}>
         <MessageField value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
@@ -468,7 +470,7 @@ export function ChatPage({ id }: { id: number }) {
   return (
     <section class="chat">
       <header class="chat-top"><a href="/im" aria-label="Все диалоги"><Icon name="close"/></a>{conv?.peer&&<Avatar user={conv.peer}/>}<div class="chat-identity"><h1><button type="button" class="chat-title-toggle" aria-expanded={titleOpen}
-        title={conv?title(conv):"Диалог"} onClick={()=>expandTitle(!titleOpen)}>{conv?title(conv):"Диалог"}</button></h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/></div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" aria-expanded={showSearch} onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
+        title={conv?title(conv):"Диалог"} onClick={()=>expandTitle(!titleOpen)}>{conv?title(conv):"Диалог"}</button></h1><AccountBadge id={conv?.peer?.id} compact/><AccountSubtitle id={conv?.peer?.id}/>{conv?.peer && <PeerIdentity key={conv.peer.id} user={conv.peer}/>}</div>{conv?.peer&&<button class="icon-btn" aria-label="Позвонить" onClick={()=>startCall(conv.peer!)}><Icon name="phone"/></button>}<button class="icon-btn" aria-label="Поиск по загруженным сообщениям" aria-expanded={showSearch} onClick={()=>setShowSearch(!showSearch)}><Icon name="search"/></button>{conv&&<ChatTools sync={canCompose?cloud.sync:undefined} insertTemplate={canCompose?insertTemplate:undefined} role={cloud.saved?.role} event={!!conv.event_id} encrypted={encrypted} changed={cloud.reload} translation={translator.panel} restore={updateMessage} key={id} id={id} group={conv.kind==="group"}/>}</header>
       {translator.banner}
       {nativeCall&&conv?.peer&&<div class="music-panel"><p>{nativeCall==="video"?"Видеозвонок":"Аудиозвонок"}: {title(conv)}</p><button class="primary" onClick={()=>{const video=nativeCall==="video";setNativeCall(null);history.replaceState(null,"",location.pathname);startCall(conv.peer!,video);}}>Начать звонок</button><button class="ghost" onClick={()=>{setNativeCall(null);history.replaceState(null,"",location.pathname);}}>Отмена</button></div>}
       {showSearch&&<div class="chat-search-box"><input autoFocus type="search" aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" value={search} onInput={e=>setSearch(e.currentTarget.value)} onKeyDown={e=>{if(e.key==="Escape"&&!search)setShowSearch(false)}}/>
@@ -551,6 +553,7 @@ export function ChatPage({ id }: { id: number }) {
       <div class="chat-ai-helper">{!encrypted&&cloud.saved&&<AIText text={text} apply={value=>{if(alive.current&&!sending.current)setText(value)}}/>}</div>{showStickers&&<ChatDialog title="Стикеры" close={()=>setShowStickers(false)}><CustomStickers key={id} attach={attachLive} select={x=>{setSticker(x);setShowStickers(false)}}/></ChatDialog>}
       {!editing&&text.trim().length>1&&suggestions.some(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()))&&<div class="chat-sticker-suggestions">{suggestions.filter(x=>x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0,5).map(x=><button title={x.title} onClick={()=>{setSticker(x);setText("");}}><img src={x.url} alt={x.title}/></button>)}</div>}
       <ChatFileDraft files={files} disabled={submitting}/>
+      {files.items.some(item=>item.kind==="document") && <DocumentHint/>}
       {track&&<DraftAttachment title={track.title} icon="music" remove={()=>setTrack(null)}/>}
       {video&&<div><PrivateVideo key={video.id} url={video.url}/><button onClick={()=>setVideo(null)}>Убрать видео</button></div>}
       {attachMenu&&<ChatDialog title="Добавить в сообщение" close={()=>setAttachMenu(false)}><div class="chat-attachment-grid">
@@ -562,7 +565,7 @@ export function ChatPage({ id }: { id: number }) {
         <AttachmentOption icon="grid" title="Сервис" description="Раздел SocialNet" action={()=>{setServicePicker(true);setAttachMenu(false);}}/>
         {conv?.peer&&<AttachmentOption icon="heart" title="Подарок" description="Для собеседника" action={()=>{setGiftPicker(true);setAttachMenu(false);}}/>}
         <AttachmentOption icon="nearby" title="Геопозиция" description="Добавить точку на карте" action={attachLocation}/>
-      </div><p class="chat-picker-hint">Выбранное появится в черновике. Отправьте сообщение, когда будете готовы.</p></ChatDialog>}
+      </div><DocumentHint/><MeetingDraft draft={text} apply={value=>{setText(value);setAttachMenu(false)}}/><p class="chat-picker-hint">Выбранное появится в черновике. Отправьте сообщение, когда будете готовы.</p></ChatDialog>}
       {showCloudBox&&cloudBox&&canCompose&&<ChatDialog title="CloudBox" close={()=>setShowCloudBox(false)} back={()=>{setShowCloudBox(false);setAttachMenu(true)}}>
         <CloudBoxPicker key={chatKey} chat base={cloudBox} draft={text} limit={4000} disabled={submitting} apply={value=>{setText(value);setShowCloudBox(false)}}/>
       </ChatDialog>}

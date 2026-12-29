@@ -1,3 +1,4 @@
+import { DocumentHint, MeetingDraft, PeerIdentity } from "./readersafety.js";
 import { LivePlayer, liveLabel, liveDoc } from "./live-chat.js";
 import { openBotPanel } from "./botpanel.js";
 import { emojiSections } from "./emoji-catalog.js";
@@ -201,6 +202,7 @@ export function DirectPage({ userId }) {
     }
     return (h("section", { class: "chat" },
         h("h1", null, peer.data ? fullName(peer.data) : "Новый диалог"),
+        peer.data && peer.data.id === userId && h(PeerIdentity, { user: peer.data, loaded: true }),
         h(Empty, null, "\u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439 \u0435\u0449\u0451 \u043D\u0435\u0442."),
         h("form", { class: "chat-form", onSubmit: send },
             h(MessageField, { value: text, onInput: (e) => setText(e.target.value) }),
@@ -633,7 +635,8 @@ export function ChatPage({ id }) {
                 h("h1", null,
                     h("button", { type: "button", class: "chat-title-toggle", "aria-expanded": titleOpen, title: conv ? title(conv) : "Диалог", onClick: () => expandTitle(!titleOpen) }, conv ? title(conv) : "Диалог")),
                 h(AccountBadge, { id: conv?.peer?.id, compact: true }),
-                h(AccountSubtitle, { id: conv?.peer?.id })),
+                h(AccountSubtitle, { id: conv?.peer?.id }),
+                conv?.peer && h(PeerIdentity, { key: conv.peer.id, user: conv.peer })),
             conv?.peer && h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0437\u0432\u043E\u043D\u0438\u0442\u044C", onClick: () => startCall(conv.peer) },
                 h(Icon, { name: "phone" })),
             h("button", { class: "icon-btn", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043F\u043E \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043D\u043D\u044B\u043C \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F\u043C", "aria-expanded": showSearch, onClick: () => setShowSearch(!showSearch) },
@@ -779,6 +782,7 @@ export function ChatPage({ id }) {
             !editing && text.trim().length > 1 && suggestions.some(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) && h("div", { class: "chat-sticker-suggestions" }, suggestions.filter(x => x.title.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())).slice(0, 5).map(x => h("button", { title: x.title, onClick: () => { setSticker(x); setText(""); } },
                 h("img", { src: x.url, alt: x.title })))),
             h(ChatFileDraft, { files: files, disabled: submitting }),
+            files.items.some(item => item.kind === "document") && h(DocumentHint, null),
             track && h(DraftAttachment, { title: track.title, icon: "music", remove: () => setTrack(null) }),
             video && h("div", null,
                 h(PrivateVideo, { key: video.id, url: video.url }),
@@ -793,6 +797,8 @@ export function ChatPage({ id }) {
                     h(AttachmentOption, { icon: "grid", title: "\u0421\u0435\u0440\u0432\u0438\u0441", description: "\u0420\u0430\u0437\u0434\u0435\u043B SocialNet", action: () => { setServicePicker(true); setAttachMenu(false); } }),
                     conv?.peer && h(AttachmentOption, { icon: "heart", title: "\u041F\u043E\u0434\u0430\u0440\u043E\u043A", description: "\u0414\u043B\u044F \u0441\u043E\u0431\u0435\u0441\u0435\u0434\u043D\u0438\u043A\u0430", action: () => { setGiftPicker(true); setAttachMenu(false); } }),
                     h(AttachmentOption, { icon: "nearby", title: "\u0413\u0435\u043E\u043F\u043E\u0437\u0438\u0446\u0438\u044F", description: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u043E\u0447\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435", action: attachLocation })),
+                h(DocumentHint, null),
+                h(MeetingDraft, { draft: text, apply: value => { setText(value); setAttachMenu(false); } }),
                 h("p", { class: "chat-picker-hint" }, "\u0412\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0432 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u0435. \u041E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435, \u043A\u043E\u0433\u0434\u0430 \u0431\u0443\u0434\u0435\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u044B.")),
             showCloudBox && cloudBox && canCompose && h(ChatDialog, { title: "CloudBox", close: () => setShowCloudBox(false), back: () => { setShowCloudBox(false); setAttachMenu(true); } },
                 h(CloudBoxPicker, { key: chatKey, chat: true, base: cloudBox, draft: text, limit: 4000, disabled: submitting, apply: value => { setText(value); setShowCloudBox(false); } })),

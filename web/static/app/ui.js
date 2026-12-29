@@ -1,3 +1,4 @@
+import { MixedName } from "./readersafety.js";
 import { activeAnimations } from "./api.js";
 import { Loader } from "./loaders.js";
 import { useMe } from "./session.js";
@@ -19,6 +20,7 @@ export function Avatar({ user, size = 40 }) {
 export function UserLink({ user }) {
     return h("a", { class: "user-link", href: `/u/${user.username}` },
         fullName(user),
+        h(MixedName, { user: user }),
         h(AccountBadge, { id: user.id, compact: true }));
 }
 export function Time({ iso }) {
@@ -27,7 +29,9 @@ export function Time({ iso }) {
     const d = new Date(iso);
     const sec = (d.getTime() - Date.now()) / 1000;
     let text;
-    if (Math.abs(sec) < 60)
+    if (d.getFullYear() !== new Date().getFullYear())
+        text = d.toLocaleString(locale, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    else if (Math.abs(sec) < 60)
         text = tr("только что");
     else if (Math.abs(sec) < 3600)
         text = rtf.format(Math.round(sec / 60), "minute");

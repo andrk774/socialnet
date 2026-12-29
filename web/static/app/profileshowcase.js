@@ -1,3 +1,4 @@
+import { GuestPosts } from "./readersafety.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { del, fetchBlob, fullName, get, put, saveFile } from "./api.js";
@@ -123,6 +124,7 @@ function PreviewCard({ id, mode }) {
             h("strong", null, "\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0440\u0430\u0437\u0434\u0435\u043B\u044B"),
             h("p", null, view.sections?.map(k => sectionNames[k]).join(" · ") || "Нет открытых разделов")),
         h("p", null, u.relationship.can_write ? "Можно написать сообщение" : "Сообщения недоступны"),
+        !u.closed && mode === "guest" && h(GuestPosts, { key: id, owner: id }),
         h("small", null, "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0448\u0430\u043F\u043A\u0438 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u0414\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0438 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u044E\u0442 \u0435\u0451 \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0432\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u0438."));
 }
 function ProfileQR() {

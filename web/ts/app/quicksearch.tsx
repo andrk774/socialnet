@@ -133,7 +133,7 @@ export function QuickSearch({user,path}:{user:Self;path:string}) {
       {results.users.length>0 && <section><strong>Люди</strong>{results.users.slice(0,3).map(u=>
         <div class="qs-row" key={"u"+u.id}>
           <a data-result="" href={"/u/"+encodeURIComponent(u.username)} onClick={()=>setOpen(false)}><Avatar user={u} size={46}/>
-            <span>{fullName(u)}<small>{u.mutual_count?"Общих друзей · "+u.mutual_count:"@"+u.username}</small></span>
+            <span>{fullName(u)}<small>{"@"+u.username+(u.mutual_count?" · Общих друзей · "+u.mutual_count:"")}</small></span>
           </a>{action(u.id,true,u.id===user.id?"self":u.status||"none",fullName(u))}
         </div>)}</section>}
       {results.communities.length>0 && <section><strong>Сообщества</strong>{results.communities.slice(0,3).map(c=>

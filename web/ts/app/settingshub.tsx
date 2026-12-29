@@ -1,3 +1,4 @@
+import { ReaderSettings } from "./readersafety.js";
 import { PublicPostSettings } from "./postprivacy.js";
 import { AnimationSettings, ThemePicker } from "./animationsettings.js";
 import { InstallSocialNet } from "./install-socialnet.js";
@@ -22,7 +23,7 @@ import { Icon, navIcon } from "./shellparts.js";
 const tabs=[["verification","Верификация"],["general","Аккаунт и внешний вид"],["footprint","Цифровой след"],["security","Безопасность"],["privacy","Приватность"],["notifications","Уведомления"],["blocks","Чёрный список"],["wallet","Кошелёк"],["plus","Подписка Плюс"]];
 export function SettingsHub(){const tab=query("tab")??"general";return <div class="settings-hub"><div class="settings-body">{tab==="footprint"?<div class="sn-trail">
   {h("sn-activity",{})}{h("sn-personal",{})}{h("sn-trail-downloads",{})}
-</div>:tab==="verification"?<VerificationSettings/>:tab==="security"?<div><AccountCheck/><SecuritySettings/><IdentityLinkSettings/></div>:tab==="privacy"?<div><PrivacySettings/><PublicPostSettings/><ActivitySharing/></div>:tab==="notifications"?<NotificationSettings/>:tab==="blocks"?<BlocksSettings/>:tab==="wallet"?<WalletPage/>:tab==="plus"?<PlusPage/>:<AppearanceSettings/>}</div><nav class="settings-navigation" aria-label="Разделы настроек"><a href="/data_protection?section=privacy">Защита данных</a>{tabs.map(([id,label])=><a href={`/settings?tab=${id}`} aria-current={tab===id?"page":undefined}>{label}</a>)}</nav></div>;}
+</div>:tab==="verification"?<VerificationSettings/>:tab==="security"?<div><AccountCheck/><SecuritySettings/><IdentityLinkSettings/></div>:tab==="privacy"?<div><PrivacySettings/><ReaderSettings/><PublicPostSettings/><ActivitySharing/></div>:tab==="notifications"?<NotificationSettings/>:tab==="blocks"?<BlocksSettings/>:tab==="wallet"?<WalletPage/>:tab==="plus"?<PlusPage/>:<AppearanceSettings/>}</div><nav class="settings-navigation" aria-label="Разделы настроек"><a href="/data_protection?section=privacy">Защита данных</a>{tabs.map(([id,label])=><a href={`/settings?tab=${id}`} aria-current={tab===id?"page":undefined}>{label}</a>)}</nav></div>;}
 function AppearanceSettings(){const me=useMe()!;const menu=useRef<HTMLDialogElement>(null);const [hidden,setHidden]=useState<string[]>([]);const [error,setError]=useState<unknown>(null);const [theme,setTheme]=useState(()=>{try{return localStorage.getItem("sn-theme")??"system";}catch{return "system";}});
  useEffect(()=>{
    const sync=()=>setTheme(document.documentElement.dataset.theme ?? "system");
