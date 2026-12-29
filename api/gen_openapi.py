@@ -285,6 +285,8 @@ r("POST", A + "/creator-products/{id}/notes", "wallet", "Добавить мат
 r("DELETE", A + "/creator-products/{id}", "wallet", "Остановить продажу с сохранением оплаченного доступа", code=204)
 
 r("PATCH", A + "/users/me/privacy", "users", "Настройки приватности", S("Privacy"), S("Self"))
+r("GET", A + "/users/me/public-posts", "posts", "Проверить свои личные записи с аудиторией «Все» и получить до пяти последних ID", resp=obj(count=int_, revision=str_, sample=arr(int_)))
+r("PATCH", A + "/users/me/public-posts", "posts", "Ограничить проверенный список записей друзьями. При изменении списка требуется новая проверка", obj(revision=str_, confirm=bool_), obj(changed=int_))
 r("PUT", A + "/users/me/avatar", "users", "Установить аватар", obj(media_id=nullable(uuid)), S("Self"))
 r("GET", A + "/users/{id}", "users", "Профиль пользователя", resp=S("Profile"))
 r("GET", A + "/users/by-username/{username}", "users", "Профиль по username", resp=S("Profile"))

@@ -1,3 +1,4 @@
+import { AudienceHint, ShareNotice } from "./postprivacy.js";
 import { useCommentMotion } from "./socialmotion.js";
 import { GalleryImage } from "./gallerymotion.js";
 import { ActionMark } from "./actionmarks.js";
@@ -403,6 +404,7 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }) 
                     setShowCloudBox(false);
                     return true;
                 }, base: cloudBox, draft: text, limit: 10000, disabled: busy, apply: value => { setText(value); setShowCloudBox(false); } })),
+        (!empty || advanced) && h(AudienceHint, { audience: audience, community: !!communityId }),
         h("div", { class: "composer-bar" },
             h("div", { class: "composer-tools" },
                 h("button", { type: "button", class: "ghost composer-attachment composer-live", title: "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-label": "\u041F\u0440\u0438\u043A\u0440\u0435\u043F\u0438\u0442\u044C \u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044E", "aria-expanded": livePicker, disabled: liveId !== null, onClick: () => setLivePicker(!livePicker) },
@@ -799,6 +801,7 @@ function SharePost({ postId, count, onCount }) {
         h("dialog", { class: "music-dialog share-post-dialog", ref: dialog, "aria-label": wallText("post.shareTitle") },
             h("h2", null, wallText("post.shareTitle")),
             h("p", null, wallText("post.shareHint")),
+            h(ShareNotice, null),
             h("label", null,
                 wallText("post.link"),
                 h("input", { ref: input, readOnly: true, value: url, onFocus: e => e.currentTarget.select() })),

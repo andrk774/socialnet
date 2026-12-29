@@ -373,6 +373,8 @@ func (s *Server) Router() http.Handler {
 				r.Get("/users/me/consents", s.handleConsents)
 				r.Post("/users/me/consents", s.handleAcceptConsents)
 				r.Patch("/users/me/privacy", s.handleUpdatePrivacy)
+				r.Get("/users/me/public-posts", s.handlePublicPosts)
+				r.Patch("/users/me/public-posts", s.handlePublicPosts)
 				r.Get("/users/me/family", s.handleFamily)
 				r.Post("/users/me/family", s.handleFamily)
 				r.Post("/users/me/android-health", s.handleAndroidHealth)

@@ -126,6 +126,8 @@ const postVisible = `
 			AND EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = $1 AND x.followee_id = p.author_id)
 			AND EXISTS (SELECT 1 FROM follows y WHERE y.follower_id = p.author_id AND y.followee_id = $1))
 		OR (p.audience = 'list'
+			AND EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = $1 AND x.followee_id = p.author_id)
+			AND EXISTS (SELECT 1 FROM follows y WHERE y.follower_id = $1 AND y.followee_id = p.author_id)
 			AND EXISTS (SELECT 1 FROM post_audience pa WHERE pa.post_id = p.id AND pa.user_id = $1))
 	)
 	AND (p.community_id IS NOT NULL OR NOT EXISTS (

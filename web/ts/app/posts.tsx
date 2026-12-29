@@ -1,3 +1,4 @@
+import { AudienceHint, ShareNotice } from "./postprivacy.js";
 import { useCommentMotion } from "./socialmotion.js";
 import { GalleryImage } from "./gallerymotion.js";
 import { ActionMark } from "./actionmarks.js";
@@ -352,6 +353,7 @@ function PostEditor({ communityId, onPosted, compact = false, studio = false }: 
           void addPhotos([image]);setShowCloudBox(false);return true;
         }} base={cloudBox} draft={text} limit={10000} disabled={busy} apply={value=>{setText(value);setShowCloudBox(false)}}/>
       </ChatDialog>}
+      {(!empty || advanced) && <AudienceHint audience={audience} community={!!communityId}/>}
       <div class="composer-bar">
         <div class="composer-tools">
           <button type="button" class="ghost composer-attachment" title="Прикрепить трансляцию" aria-label="Прикрепить трансляцию" aria-expanded={livePicker} disabled={liveId!==null} onClick={()=>setLivePicker(!livePicker)}><Icon name="video"/><span>Эфир</span></button>
@@ -698,6 +700,7 @@ function SharePost({postId,count,onCount}:{postId:number;count:number;onCount:(c
     <dialog class="music-dialog share-post-dialog" ref={dialog} aria-label={wallText("post.shareTitle")}>
       <h2>{wallText("post.shareTitle")}</h2>
       <p>{wallText("post.shareHint")}</p>
+      <ShareNotice/>
       <label>{wallText("post.link")}<input ref={input} readOnly value={url} onFocus={e=>e.currentTarget.select()}/></label>
       <p role="status">{copied?wallText("post.copied"):manual?wallText("post.manual"):""}</p>
       <div class="library-actions">
