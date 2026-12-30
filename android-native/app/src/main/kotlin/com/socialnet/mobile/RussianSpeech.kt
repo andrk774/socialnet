@@ -10,12 +10,17 @@ import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -72,6 +77,27 @@ internal data class SpeechWeight(val path: String, val bytes: Long, val sha256: 
     }
 }
 
+// Blocking OkHttp reads need an explicit cancellation signal even if the server
+// has stopped responding. Keep the watcher alive until the body has been closed.
+internal suspend fun SpeechWeight.download(dir: File, call: Call) = coroutineScope {
+    val watcher = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+        try { awaitCancellation() } finally { call.cancel() }
+    }
+    try {
+        call.execute().use { response ->
+            check(response.isSuccessful && response.request.url.isHttps)
+            val body = checkNotNull(response.body)
+            check(body.contentLength() == -1L || body.contentLength() == bytes)
+            install(dir, body.byteStream())
+        }
+    } catch (failure: java.io.IOException) {
+        currentCoroutineContext().ensureActive()
+        throw failure
+    } finally {
+        watcher.cancel()
+    }
+}
+
 internal object RussianSpeech {
     private const val REVISION = "e18123ee13f694036a1eea82eb43f9895387cb59"
     private const val ROOT = "https://huggingface.co/alphacep/vosk-model-small-streaming-ru/resolve/$REVISION/"
@@ -95,12 +121,7 @@ internal object RussianSpeech {
                 if (weight.valid(dir)) continue
                 if (!allowDownload) return@withLock false
                 val request = Request.Builder().url(ROOT + weight.path).build()
-                installer.newCall(request).execute().use { response ->
-                    check(response.isSuccessful && response.request.url.isHttps)
-                    val body = checkNotNull(response.body)
-                    check(body.contentLength() == -1L || body.contentLength() == weight.bytes)
-                    weight.install(dir, body.byteStream())
-                }
+                weight.download(dir, installer.newCall(request))
             }
             true
         }

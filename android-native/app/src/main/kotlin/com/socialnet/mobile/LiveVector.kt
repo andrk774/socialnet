@@ -68,39 +68,39 @@ internal fun LiveVector(
     if (composition == null) {
         if (result.isFailure) LaunchedEffect(art) { onFailure?.invoke() }
         Box(modifier, contentAlignment = Alignment.Center) { Text(art.emoji) }
-        return@key
-    }
-    val mode = liveVectorMode()
-    val playback = remember { LivePlayback() }
-    val focused = LocalWindowInfo.current.isWindowFocused
-    var visible by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var taps by remember { mutableIntStateOf(0) }
-    var consumed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(visible, focused, mode, taps, reaction) {
-        val action = playback.update(
-            active = visible && focused,
-            mode = if (reaction && mode == "loop") "once" else mode,
-            limited = !ValueAnimator.areAnimatorsEnabled(),
-            tap = taps != consumed,
-        )
-        consumed = taps
-        if (action != LivePlayback.Action.LOOP && action != LivePlayback.Action.ONCE) return@LaunchedEffect
-        val duration = composition.duration.inWholeNanoseconds.coerceAtLeast(1L)
-        val start = withFrameNanos { it }
-        while (ValueAnimator.areAnimatorsEnabled()) {
-            val elapsed = withFrameNanos { it } - start
-            if (action == LivePlayback.Action.ONCE && elapsed >= duration) {
-                progress = 1f
-                break
+    } else {
+        val mode = liveVectorMode()
+        val playback = remember { LivePlayback() }
+        val focused = LocalWindowInfo.current.isWindowFocused
+        var visible by remember { mutableStateOf(false) }
+        var progress by remember { mutableFloatStateOf(0f) }
+        var taps by remember { mutableIntStateOf(0) }
+        var consumed by remember { mutableIntStateOf(0) }
+        LaunchedEffect(visible, focused, mode, taps, reaction) {
+            val action = playback.update(
+                active = visible && focused,
+                mode = if (reaction && mode == "loop") "once" else mode,
+                limited = !ValueAnimator.areAnimatorsEnabled(),
+                tap = taps != consumed,
+            )
+            consumed = taps
+            if (action != LivePlayback.Action.LOOP && action != LivePlayback.Action.ONCE) return@LaunchedEffect
+            val duration = composition.duration.inWholeNanoseconds.coerceAtLeast(1L)
+            val start = withFrameNanos { it }
+            while (ValueAnimator.areAnimatorsEnabled()) {
+                val elapsed = withFrameNanos { it } - start
+                if (action == LivePlayback.Action.ONCE && elapsed >= duration) {
+                    progress = 1f
+                    break
+                }
+                progress = (elapsed % duration).toFloat() / duration
             }
-            progress = (elapsed % duration).toFloat() / duration
         }
+        val painter = rememberLottiePainter(composition = composition, progress = { progress })
+        Image(painter, if (reaction) art.emoji else art.label, modifier
+            .onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
+            .then(if (replay) Modifier.clickable(onClickLabel = "Повторить анимацию") { taps++ } else Modifier))
     }
-    val painter = rememberLottiePainter(composition = composition, progress = { progress })
-    Image(painter, if (reaction) art.emoji else art.label, modifier
-        .onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
-        .then(if (replay) Modifier.clickable(onClickLabel = "Повторить анимацию") { taps++ } else Modifier))
 }
 
 @Composable

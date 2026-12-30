@@ -2,7 +2,14 @@ package com.socialnet.mobile
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -16,6 +23,25 @@ class RussianSpeechTest {
 
     private val fixture = SpeechWeight("lang/tokens.txt", 3,
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+    @Test fun cancelWhileWaitingForModelResponse() = runBlocking {
+        val dir = temp.newFolder()
+        val started = CompletableDeferred<Unit>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            started.complete(Unit)
+            val deadline = System.nanoTime() + 8_000_000_000L
+            while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.sleep(10)
+            throw java.io.IOException("Simulated stalled response")
+        }.build()
+        val call = client.newCall(Request.Builder().url("https://example.invalid/weights").build())
+        val task = launch(Dispatchers.IO) { fixture.download(dir, call) }
+        withTimeout(4000) {
+            started.await()
+            task.cancelAndJoin()
+        }
+        assertTrue(call.isCanceled())
+        assertFalse(fixture.file(dir).exists())
+    }
 
     @Test fun rejectIncompleteOversizedAndCorruptWeights() {
         val dir = temp.newFolder()

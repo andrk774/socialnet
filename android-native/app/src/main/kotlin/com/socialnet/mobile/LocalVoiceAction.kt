@@ -78,9 +78,9 @@ internal fun LocalVoiceAction(
                     currentCoroutineContext().ensureActive()
                     text = result
                 } catch (e: CancellationException) { throw e }
-                catch (e: LocalSpeechFailure) { error = e.notice }
-                catch (_: LinkageError) { error = "Распознавание недоступно на этом устройстве." }
-                catch (_: Exception) { error = failure }
+                catch (e: LocalSpeechFailure) { currentCoroutineContext().ensureActive(); error = e.notice }
+                catch (_: LinkageError) { currentCoroutineContext().ensureActive(); error = "Распознавание недоступно на этом устройстве." }
+                catch (_: Exception) { currentCoroutineContext().ensureActive(); error = failure }
                 finally { job = null }
             }
         }
