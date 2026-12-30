@@ -1488,6 +1488,7 @@ r("GET",A+"/messages/business","messages","Шаблоны и автоответ"
 r("PUT",A+"/messages/business","messages","Обновить шаблоны и автоответ",business,business)
 r("PUT",A+"/voice/{vid}/transcription-consent","messages","Разрешение автора на расшифровку",obj(allowed=bool_),code=204)
 r("POST",A+"/conversations/{id}/messages/{mid}/transcribe","messages","Расшифровать голосовое с разрешения",obj(voice_id=uuid,consent=bool_),obj(text=str_))
+r("POST",A+"/conversations/{id}/messages/{mid}/local-voice-access","messages","Проверить разрешение на расшифровку на устройстве",obj(voice_id=uuid),obj(allowed=bool_))
 R[("GET",A+"/conversations")]["parameters"]=[qparam("folder",enum("personal","work","groups","channels","drafts"),"Папка"),qparam("conversation_id",int_,"Диалог")]
 r("GET",A+"/music/listen/{id}/votes","music","Голосование друзей",resp="json")
 r("PUT",A+"/music/listen/{id}/votes","music","Выбрать трек",obj(round=uuid,track_id=uuid),code=204)

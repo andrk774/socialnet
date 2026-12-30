@@ -161,6 +161,14 @@ func TestChatVoiceConsent(t *testing.T) {
 	mid := idOf(m)
 	path := p("/conversations/%d/messages/%d/transcribe", id, mid)
 	consent := p("/voice/%s/transcription-consent", vid)
+	local := p("/conversations/%d/messages/%d/local-voice-access", id, mid)
+	localReq := map[string]any{"voice_id": vid}
+	c.req("POST", local, localReq, 404)
+	b.req("POST", local, localReq, 403)
+	a.req("POST", local, map[string]any{"voice_id": "invalid"}, 422)
+	if a.req("POST", local, localReq, 200)["allowed"] != true {
+		t.Fatal("owner cannot transcribe locally")
+	}
 	req := map[string]any{"consent": true, "voice_id": vid}
 	c.req("POST", path, req, 404)
 	b.req("POST", path, map[string]any{"voice_id": vid}, 422)
@@ -175,10 +183,15 @@ func TestChatVoiceConsent(t *testing.T) {
 	check("voice_consent_required")
 	a.req("PUT", consent, map[string]bool{"allowed": true}, 204)
 	check("speech_disabled")
+	if b.req("POST", local, localReq, 200)["allowed"] != true {
+		t.Fatal("access should not require a provider")
+	}
 	a.req("PUT", consent, map[string]bool{"allowed": false}, 204)
 	check("voice_consent_required")
+	b.req("POST", local, localReq, 403)
 	a.req("DELETE", p("/conversations/%d/messages/%d", id, mid), nil, 200)
 	b.req("POST", path, req, 404)
+	a.req("POST", local, localReq, 404)
 }
 
 func TestVoiceForm(t *testing.T) {

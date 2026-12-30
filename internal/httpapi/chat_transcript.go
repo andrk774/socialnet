@@ -41,6 +41,61 @@ func (s *Server) handleVoiceConsent(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// Only the attachment ID crosses this boundary. Never invoke an AI provider,
+// reserve a quota or return a reusable authorization token here.
+func (s *Server) handleLocalVoiceAccess(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	conv, ok := s.conversation(w, r)
+	if !ok {
+		return
+	}
+	mid, ok := pathID(w, r, "mid")
+	if !ok {
+		return
+	}
+	var req struct {
+		VoiceID string `json:"voice_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if !validUUID(req.VoiceID) {
+		writeError(w, 422, "invalid_voice", "Выберите голосовое сообщение.")
+		return
+	}
+	if s.allowVoiceTranscript(w, r, conv.ID, mid, req.VoiceID) {
+		writeJSON(w, 200, map[string]bool{"allowed": true})
+	}
+}
+
+func (s *Server) allowVoiceTranscript(w http.ResponseWriter, r *http.Request, conversation, mid int64, voiceID string) bool {
+	// VoiceAccess alone would also allow an unrelated message, a forwarded
+	// copy, or an unsent upload. Scope consent to the original sent voice.
+	ctx := r.Context()
+	uid := userIDFrom(ctx)
+	var permission bool
+	err := s.store.Pool().QueryRow(ctx, `SELECT v.owner_id=$1 OR (v.allow_transcription AND m.sender_id=v.owner_id)
+			FROM messages m JOIN conversation_state st ON st.conversation_id=m.conversation_id AND st.user_id=$1
+			JOIN message_attachments a ON a.message_id=m.id AND a.kind='voice'
+			JOIN voices v ON v.id=a.voice_id AND v.media_type='voice'
+			JOIN conversations c ON c.id=m.conversation_id
+			WHERE c.id=$2 AND m.id=$3 AND v.id=$4::uuid AND NOT c.has_encrypted
+			AND m.kind='text' AND m.deleted_at IS NULL AND m.ciphertext IS NULL`, uid, conversation, mid, voiceID).Scan(&permission)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, 404, "not_found", "Голосовое недоступно.")
+		return false
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return false
+	}
+	if !permission {
+		writeError(w, 403, "voice_consent_required", "Автор не разрешил расшифровку этой записи.")
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleVoiceTranscript(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	conv, ok := s.conversation(w, r)
@@ -64,31 +119,7 @@ func (s *Server) handleVoiceTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	uid := userIDFrom(ctx)
-	// VoiceAccess alone would also allow an unrelated message, a forwarded
-	// copy, or an unsent upload. Scope consent to the original sent voice.
-	allowed := func() bool {
-		var permission bool
-		err := s.store.Pool().QueryRow(ctx, `SELECT v.owner_id=$1 OR (v.allow_transcription AND m.sender_id=v.owner_id)
-			FROM messages m JOIN conversation_state st ON st.conversation_id=m.conversation_id AND st.user_id=$1
-			JOIN message_attachments a ON a.message_id=m.id AND a.kind='voice'
-			JOIN voices v ON v.id=a.voice_id AND v.media_type='voice'
-			JOIN conversations c ON c.id=m.conversation_id
-			WHERE c.id=$2 AND m.id=$3 AND v.id=$4::uuid AND NOT c.has_encrypted
-			AND m.kind='text' AND m.deleted_at IS NULL AND m.ciphertext IS NULL`, uid, conv.ID, mid, req.VoiceID).Scan(&permission)
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, 404, "not_found", "Голосовое недоступно.")
-			return false
-		}
-		if err != nil {
-			s.internalError(w, r, err)
-			return false
-		}
-		if !permission {
-			writeError(w, 403, "voice_consent_required", "Автор не разрешил расшифровку этой записи.")
-			return false
-		}
-		return true
-	}
+	allowed := func() bool { return s.allowVoiceTranscript(w, r, conv.ID, mid, req.VoiceID) }
 	if !allowed() {
 		return
 	}

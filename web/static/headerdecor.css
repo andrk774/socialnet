@@ -1,17 +1,16 @@
-.sn-trim{position:absolute;inset:0 0 auto;display:block;pointer-events:none;user-select:none;width:100%;height:21px;z-index:1}
-.sn-lights{--tint:#1ea9e4;--glow:#13d4ad}
+svg.sn-trim{position:absolute;inset:0 0 auto;display:block;pointer-events:none;user-select:none;width:100%;height:21px;z-index:1}
+.sn-lights{--tint:#1475eb;--glow:#00b69c}
 .sn-spooky{--tint:#9c55e7;--glow:#ff8924}
 .sn-stars{--tint:#5a66df;--glow:#b17af5}
 .sn-bloom{--tint:#ed6592;--glow:#ffb491}
-.topbar:has(>.sn-trim){background-color:var(--surface)}
-.sn-trim,.sn-sample{background-image:linear-gradient(108deg,color-mix(in srgb,var(--tint) 13%,transparent),transparent 40%,color-mix(in srgb,var(--glow) 12%,transparent))}
-.topbar>.sn-trim{height:100%;background-size:160% 100%;animation:none}
-.topbar:has(.sn-trim)>.topbar-in{position:relative;z-index:2}
-.topbar:has(.sn-trim)>.topbar-in .brand-mark{box-shadow:0 3px 10px #1782c42b}
+.topbar:has(>svg.sn-trim){background-color:var(--surface)}
+svg.sn-trim,.sn-sample{background-image:linear-gradient(108deg,color-mix(in srgb,var(--tint) 13%,transparent),transparent 40%,color-mix(in srgb,var(--glow) 12%,transparent))}
+.topbar>svg.sn-trim{height:100%;background-size:160% 100%;animation:none}
+.topbar:has(svg.sn-trim)>.topbar-in{position:relative;z-index:2}
+.topbar:has(svg.sn-trim)>.topbar-in .brand-mark{box-shadow:0 3px 10px #1782c42b}
 .topbar:has(.sn-spooky) .brand-mark{background:linear-gradient(135deg,#7143c2,#401d69)}
 .topbar:has(.sn-stars) .brand-mark{background:linear-gradient(135deg,#476fe9,#623abf)}
 .topbar:has(.sn-bloom) .brand-mark{background:linear-gradient(135deg,#ed5684,#b52465)}
-.topbar:has(.sn-lights) .brand-mark{background:linear-gradient(135deg,#08a9c7,#1859cb)}
 .sn-designs{padding:18px 0;border-bottom:1px solid var(--line)}
 .sn-designs .sn-design-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .sn-designs .sn-design-grid button[type=button]{position:relative;display:block;width:100%;min-width:0;min-height:44px;height:auto;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);padding:0;overflow:hidden;font:inherit;font-size:14px;text-align:left;cursor:pointer;white-space:normal}
@@ -25,21 +24,53 @@
 .sn-sample b,.sn-sample i:last-child{display:grid;place-items:center;background:var(--tint);color:white;border-radius:6px;height:20px;width:20px;flex:none}
 .sn-sample i{flex:1;height:16px;background:color-mix(in srgb,var(--tint) 15%,transparent);border-radius:9px}
 .sn-sample i:last-child{border-radius:50%;background:linear-gradient(125deg,var(--glow),var(--tint))}
-.sn-sample .sn-trim{background:none}
+.sn-sample svg.sn-trim{background:none}
 .sn-designs small{color:var(--muted)}
-@media(max-width:480px){.sn-designs .sn-design-grid{gap:8px}.sn-designs .sn-sample{gap:5px;padding-inline:8px}.sn-designs .sn-design-grid button[type=button]{font-size:13px}.sn-designs .sn-design-grid button>span:last-child{padding-left:8px}.sn-sample svg:not(.sn-trim){display:none}}
+@media(max-width:480px){.sn-designs .sn-design-grid{gap:8px}.sn-designs .sn-sample{gap:5px;padding-inline:8px}.sn-designs .sn-design-grid button[type=button]{font-size:13px}.sn-designs .sn-design-grid button>span:last-child{padding-left:8px}.sn-sample svg:not(svg.sn-trim){display:none}}
 @media(prefers-reduced-motion:no-preference){
- .shell[data-motion=on] .topbar>.sn-trim{animation:sn-sky 9s ease-in-out infinite alternate}
- .shell[data-motion=on] .sn-trim .sn-gem{animation:sn-glimmer 2.4s ease-in-out infinite alternate}
- .shell[data-motion=on] .sn-trim .sn-twinkle{animation:sn-glimmer 1.4s ease-in-out infinite alternate-reverse}
- .shell[data-motion=on] .sn-trim.sn-bloom .sn-gem{animation:sn-petals 4s ease-in-out infinite alternate}
- .shell[data-motion=on] .sn-trim.sn-spooky pattern>g:nth-of-type(even) .sn-gem{animation:sn-bat 2.6s ease-in-out infinite}
- .shell[data-motion=on] .sn-trim pattern>g:nth-of-type(even) .sn-gem{animation-delay:-2.1s}
- .shell[data-motion=on] .sn-trim pattern>g:nth-of-type(3n) .sn-gem{animation-delay:-1.2s}
- .shell[data-motion=on] .topbar:has(.sn-trim) :is(.header-action,.brand-mark){transition:transform .22s ease}
- .shell[data-motion=on] .topbar:has(.sn-trim) :is(.header-action,.brand-mark):hover{transform:translateY(-2px) scale(1.05)}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] .topbar>svg.sn-trim:not(.sn-lights){animation:sn-sky 9s ease-in-out infinite alternate}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] svg.sn-trim:not(.sn-lights) .sn-gem{animation:sn-glimmer 2.4s ease-in-out infinite alternate}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] svg.sn-trim .sn-twinkle{animation:sn-glimmer 1.4s ease-in-out infinite alternate-reverse}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] svg.sn-trim.sn-bloom .sn-gem{animation:sn-petals 4s ease-in-out infinite alternate}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] svg.sn-trim.sn-spooky pattern>g:nth-of-type(even) .sn-gem{animation:sn-bat 2.6s ease-in-out infinite}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] svg.sn-trim pattern>g:nth-of-type(even) .sn-gem{animation-delay:-2.1s}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] svg.sn-trim pattern>g:nth-of-type(3n) .sn-gem{animation-delay:-1.2s}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] .topbar:has(svg.sn-trim) :is(.header-action,.brand-mark){transition:transform .22s ease}
+ :root:not([data-motion-level=off]) .shell[data-motion=on] .topbar:has(svg.sn-trim) :is(.header-action,.brand-mark):hover{transform:translateY(-2px) scale(1.05)}
 }
 @keyframes sn-sky{to{background-position:100% 0}}
 @keyframes sn-glimmer{0%,15%{opacity:.42;transform:scale(.84)}80%,100%{opacity:1;transform:scale(1.06)}}
 @keyframes sn-petals{to{transform:translate(3px,3px) rotate(48deg)}}
 @keyframes sn-bat{0%,50%,100%{transform:translateY(0)}20%,35%{transform:translateY(3px) scaleY(.56)}27%,42%{transform:translateY(2px)}}
+
+/* Winter lights stay above the controls. Keep the header height unchanged. */
+.topbar>svg.sn-lights,.sn-designs .sn-sample.sn-lights{
+ background-image:radial-gradient(ellipse at 8% -50%,#58ceff55,transparent 62%),
+ radial-gradient(ellipse at 85% -45%,#ab6dff42,transparent 67%),
+ linear-gradient(104deg,#00ceb724,transparent 35%,#89aaff15 64%,#f0408121);
+ background-size:140% 100%
+}
+.topbar>svg.sn-lights{box-shadow:inset 0 -1px #489afd36}
+.topbar>svg.sn-lights>g{transform:scaleY(.73)}
+.topbar:has(>svg.sn-lights)>.topbar-in{top:2px}
+.sn-aura{opacity:.36}
+.sn-glint{opacity:.72}
+.sn-holiday-hint{margin:0 0 4px;font-size:14px;color:var(--ink)}
+.topbar:has(>svg.sn-lights) .brand-mark{
+ position:relative;overflow:visible;background:linear-gradient(145deg,#00b9e6,#1a68e6 65%,#5251d8);
+ box-shadow:0 3px 12px #2682f445
+}
+.topbar:has(>svg.sn-lights) .brand-mark::after{
+ content:"";pointer-events:none;position:absolute;left:-8px;top:-9px;width:25px;height:18px;transform:rotate(-18deg);
+ background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'%3E%3Cpath fill='%23e32d52' d='M3 11Q5 -3 15 2Q22 4 26 14L8 14Q10 9 9 7Z'/%3E%3Cpath fill='%23ff5164' d='M10 3Q17 0 23 12L11 12Z'/%3E%3Cg fill='white' stroke='%23bbd4f3' stroke-width='.8'%3E%3Ccircle cx='4.2' cy='12' r='3.6'/%3E%3Crect x='7' y='12' width='20' height='6' rx='3'/%3E%3C/g%3E%3C/svg%3E")
+}
+.sn-designs .sn-sample.sn-lights b{background:linear-gradient(130deg,#00adeb,#334ae6)}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-motion-level=off]) .shell[data-motion=on] .sn-bulb{animation:sn-ripple 3.6s ease-in-out infinite}
+ :root:not([data-motion-level=off],[data-motion-level=soft]) .shell[data-motion=on] .sn-glint{animation:sn-frost 4.2s ease-in-out infinite}
+ :root:not([data-motion-level=off],[data-motion-level=soft]) .shell[data-motion=on] .topbar>svg.sn-lights{animation:sn-sky 10s ease-in-out infinite alternate}
+ :root[data-motion-level=soft] .shell[data-motion=on] .sn-bulb{animation:sn-breathe 6s ease-in-out infinite}
+}
+@keyframes sn-ripple{0%,100%{opacity:.72;transform:rotate(-5deg)}40%{opacity:1;transform:rotate(6deg)}58%{opacity:1;transform:rotate(2deg)}}
+@keyframes sn-frost{0%,30%,70%,100%{opacity:.12}48%,54%{opacity:1}}
+@keyframes sn-breathe{0%,100%{opacity:.78}50%{opacity:1}}

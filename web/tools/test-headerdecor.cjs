@@ -37,6 +37,17 @@ const root=path.resolve(__dirname,'../static');
     if(process.env.SN_SHOTS && i<3)await page.screenshot({path:path.join(process.env.SN_SHOTS,'sn-decor-'+width+'-'+i+'.png'),clip:{x:0,y:0,width,height:420}});
    }
    await page.reload(); await selected(1);
+   const effect = () => page.locator('header .sn-bulb').first().evaluate(e=>getComputedStyle(e).animationName);
+   assert.equal(await effect(),'sn-ripple');
+   assert.equal(await page.locator('header .sn-bulb').count(),8);
+   assert.equal(await page.locator('header .sn-trim').evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+   await page.evaluate(()=>document.documentElement.dataset.motionLevel='soft');
+   assert.equal(await effect(),'sn-breathe');
+   await page.evaluate(()=>document.documentElement.dataset.motionLevel='off');
+   assert.equal(await effect(),'none');
+   await page.evaluate(()=>{document.documentElement.dataset.motionLevel='full';document.querySelector('.shell').dataset.motion='off'});
+   assert.equal(await effect(),'none');
+   await page.evaluate(()=>document.querySelector('.shell').dataset.motion='on');
    await page.emulateMedia({reducedMotion:'reduce'});
    assert.equal(await page.locator('header .sn-gem').first().evaluate(el=>getComputedStyle(el).animationName),'none');
    await page.goto('http://localhost/?2'); await selected(0);

@@ -54,28 +54,55 @@ function motif(style: Design, i: number) {
   if (style === "bloom") return <g fill={i%2?"#fa96bb":"#ea5688"}>
     {[0,72,144,216,288].map(a=><ellipse key={a} transform={"rotate("+a+")"} cy="-2.8" rx="1.9" ry="2.5"/>)}
     <circle r="1.4" fill="#ffe599"/></g>;
-  const color = ["#138dff","#f05ce6","#0ccd96","#ffc40b","#a552fc","#ff586b"][i];
-  return <g transform={"rotate("+(i%2?18:-18)+")"}>
-    <path stroke="#516884" stroke-width="3" d="M0 -5v3"/>
-    <circle r="10" fill={color} opacity=".08"/><circle r="6.4" fill={color} opacity=".22"/>
-    <ellipse rx="3.7" ry="5" fill={color}/>
-    <ellipse cx="-1" cy="-1" rx=".85" ry="1.5" fill="white" opacity=".62"/>
+  return null;
+}
+
+// The bulbs and glints share one small vector tile. Only the top strip is
+// painted, even on a multi-row header. Nothing participates in hit testing.
+const bulbs = ["#ff315f","#009bff","#ffad00","#00c888","#d645fc","#ff6840","#3466ff","#ffb500"];
+function Garland({id}:{id:string}) {
+  return <g>
+    <defs>
+      {bulbs.map((color,i)=><radialGradient key={color} id={id+"-glow-"+i}>
+        <stop offset="0" stop-color={color}/><stop offset=".38" stop-color={color} stop-opacity=".85"/>
+        <stop offset="1" stop-color={color} stop-opacity="0"/>
+      </radialGradient>)}
+      <g id={id}>
+        <path d="M0 .5Q72 7 144 .5" fill="none" stroke="#365681" stroke-width="1.1" opacity=".75"/>
+        <path d="M144 .5Q216 7 288 .5" fill="none" stroke="#365681" stroke-width="1.1" opacity=".75"/>
+        {bulbs.map((color,i)=>{
+          const x=18+i*36, y=i%4===1||i%4===2?4:2;
+          return <g key={color} transform={`translate(${x} ${y}) rotate(${i%2?12:-12})`} style={{color}}>
+            <g class="sn-bulb sn-gem" style={{animationDelay:(-i*.37)+"s"}}>
+              <circle class="sn-aura" r="19" cy="4" fill={"url(#"+id+"-glow-"+i+")"}/>
+              <path d="M-2.6 1Q-2.6 -1 0 -1Q2.6 -1 2.6 1V3H-2.6Z" fill="#405779"/>
+              <path d="M-3.9 4C-3.9 1 3.9 1 3.9 4Q3.8 10 0 10Q-3.8 10 -3.9 4Z" fill="currentColor"/>
+              <ellipse cx="-1.4" cy="5" rx=".9" ry="1.7" fill="#fff" opacity=".88"/>
+            </g>
+            <path class="sn-glint" style={{animationDelay:(-i*.53)+"s"}} transform="translate(16 6)" fill={i%2?"#ffa209":"#38b5ff"} d="M0 -3.4Q.5 -.5 3 0Q.5 .5 0 3.4Q-.5 .5 -3 0Q-.5 -.5 0 -3.4"/>
+          </g>;
+        })}
+      </g>
+    </defs>
+    {Array.from({length:16},(_,i)=><use key={i} href={"#"+id} x={288*i}/>)}
   </g>;
 }
 
 function Trim({style, sample=false}:{style:Design;sample?:boolean}) {
   if (style==="plain") return null;
   const id = "sn-trim-"+(sample?"preview-":"live-")+style;
+  if (style==="lights") return <svg aria-hidden="true" focusable="false" class="sn-trim sn-lights" width="100%" height="21">
+    <Garland id={id}/>
+  </svg>;
   return <svg aria-hidden="true" focusable="false" class={"sn-trim sn-"+style} width="100%" height="21">
     <defs><pattern id={id} width="300" height="21" patternUnits="userSpaceOnUse">
-      {style==="lights" && <path d="M0 0Q75 7 150 0Q225 7 300 0" stroke="#8797ac" stroke-width="1" fill="none"/>}
       {style==="stars" && <path stroke="#8b87e4" stroke-dasharray="2 3" opacity=".55" d="M25 6L75 8L125 6M175 6L225 8L275 6" fill="none"/>}
       {style==="bloom" && <path stroke="#b87892" opacity=".7" d="M0 0Q50 12 126 5L140 0M150 0Q200 12 276 5L290 0" fill="none"/>}
       {[0,1,2,3,4,5].map(i=><g key={i} transform={"translate("+(25+50*i)+" "+(i%3===1?8:6)+")"}>
         <g class="sn-gem">{motif(style,i)}</g>
-        {style !== "lights" && <g transform="translate(22 0)" fill={style==="bloom"?"#f288b0":"#f4b341"}>
+        <g transform="translate(22 0)" fill={style==="bloom"?"#f288b0":"#f4b341"}>
           <path class="sn-twinkle" d="M0 -3Q0 0 3 0Q0 0 0 3Q0 0 -3 0Q0 0 0 -3"/>
-        </g>}
+        </g>
       </g>)}
     </pattern></defs>
     <rect width="100%" height="21" fill={"url(#"+id+")"}/>
@@ -98,6 +125,7 @@ export function HeaderDesignPicker({user}:{user:number}) {
         <span>{en?label:ru}</span>
       </button>)}
     </div>
+    {value==="lights" && <p class="sn-holiday-hint">{en?"The lights follow your animation settings.":"Гирлянда учитывает ваши настройки анимации."}</p>}
     <small>{en?"Saved for your account in this browser.":"Для вашего аккаунта в этом браузере."}</small>
   </div>;
 }

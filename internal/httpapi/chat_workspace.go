@@ -19,6 +19,7 @@ import (
 func (s *Server) chatWorkspaceRoutes(r chi.Router) {
 	r.Patch("/conversations/{id}/scheduled-messages/{scheduled}", s.handleScheduledMessages)
 	r.Put("/voice/{vid}/transcription-consent", s.handleVoiceConsent)
+	r.Post("/conversations/{id}/messages/{mid}/local-voice-access", s.handleLocalVoiceAccess)
 	r.Get("/conversations/{id}/draft", s.handleChatDraft)
 	r.Put("/conversations/{id}/draft", s.handleChatDraft)
 	r.Put("/conversations/{id}/folder", s.handleChatFolder)
