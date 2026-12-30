@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../static');
  try{
   for(const [width,theme] of [[360,'dark'],[1280,'light']]){
    const page=await browser.newPage({viewport:{width,height:700},colorScheme:theme});
-   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(4000);
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
    await page.route('**/*',route=>{
     const u=new URL(route.request().url());
     if(u.origin!=='http://localhost')return route.abort();
@@ -41,15 +41,30 @@ const root=path.resolve(__dirname,'../static');
    assert.equal(await effect(),'sn-ripple');
    assert.equal(await page.locator('header .sn-bulb').count(),8);
    assert.equal(await page.locator('header .sn-trim').evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+   // Test rendered copies, not just the animation on the invisible SVG definition.
+   // Exclude the moving background and caret from the sample.
+   await page.addStyleTag({content:'.topbar>svg.sn-lights{background-image:none!important}'});
+   const checkFrames = async moving => {
+    const box=await page.locator('header').boundingBox();
+    const snapshot=()=>page.screenshot({clip:{...box,height:13},caret:'hide'});
+    await page.waitForTimeout(250);
+    const first=await snapshot();
+    await page.waitForTimeout(730);
+    assert.equal(!first.equals(await snapshot()),moving,'rendered garland, '+width+'px');
+   };
+   await checkFrames(true);
    await page.evaluate(()=>document.documentElement.dataset.motionLevel='soft');
    assert.equal(await effect(),'sn-breathe');
+   await checkFrames(true);
    await page.evaluate(()=>document.documentElement.dataset.motionLevel='off');
    assert.equal(await effect(),'none');
+   await checkFrames(false);
    await page.evaluate(()=>{document.documentElement.dataset.motionLevel='full';document.querySelector('.shell').dataset.motion='off'});
    assert.equal(await effect(),'none');
    await page.evaluate(()=>document.querySelector('.shell').dataset.motion='on');
    await page.emulateMedia({reducedMotion:'reduce'});
    assert.equal(await page.locator('header .sn-gem').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+   await checkFrames(false);
    await page.goto('http://localhost/?2'); await selected(0);
    await page.goto('http://localhost/?1'); await selected(1);
    await page.locator('main button').first().click();await selected(0);
