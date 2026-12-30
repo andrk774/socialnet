@@ -142,6 +142,10 @@ const server=http.createServer(async(req,res)=>{
   assert.equal(await listAction([1,2,3,4]),0,"account preference");
   await page.locator('[data-effect="lists"]').check();
   await page.emulateMedia({reducedMotion:"reduce"});
+  // Chromium acknowledges emulation before the MediaQueryList change event.
+  // Wait for the app to apply the preference before mutating the next list.
+  await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches&&
+    document.documentElement.dataset.motionLevel==="off");
   assert.equal(await listAction([1,2,3,4,5]),0,"OS reduced motion");
   const summary=page.locator("#menus summary");
   await summary.click();
