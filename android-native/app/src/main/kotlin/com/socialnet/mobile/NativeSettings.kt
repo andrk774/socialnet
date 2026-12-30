@@ -83,6 +83,8 @@ import org.json.JSONObject
  "Приложение"->{
  com.socialnet.mobile.theme.AppearanceSettings()
  HorizontalDivider()
+ HeaderLightsSettings()
+ HorizontalDivider()
  PanelSettings()
  HorizontalDivider()
  DevicePrivacySettings()

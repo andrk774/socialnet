@@ -191,7 +191,13 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
           else if(line.encrypted)Text(stringResource(R.string.stars_encrypted))
           else if(line.body.isNotBlank())SafeLinkText(line.body)
           line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(role=Role.Button,onClickLabel="Открыть фото из сообщения",onLongClickLabel=actionLabel,onLongClick={select()},onClick={photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}}),fit=true)}
-          line.media.forEach{a->ChatMediaPreview(vm.api,a.optString("url"),a.optString("kind")=="video")}
+          line.media.forEach { a ->
+           val url = a.optString("url")
+           ChatMediaPreview(vm.api, url, a.optString("kind") == "video")
+           if (a.optString("kind") == "voice" && !line.deleted && !line.encrypted && !line.service) {
+            SocialVoiceAction(vm.api, chat.id, line.id, url)
+           }
+          }
           line.files.forEach{f->
            val title=f.first.lowercase().removeSuffix(".gif")
            val open: @Composable ()->Unit = {TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}

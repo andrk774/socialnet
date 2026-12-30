@@ -1,0 +1,19 @@
+appId: com.socialnet.mobile
+---
+# Test account, Android settings → Приложение, start without decoration.
+- scrollUntilVisible:
+    element:
+      text: "Новый год без анимации"
+    direction: DOWN
+- tapOn: "^Новый год$"
+- assertVisible:
+    text: "^Новый год$"
+    selected: true
+- tapOn: "Новый год без анимации"
+- assertVisible:
+    text: "Новый год без анимации"
+    selected: true
+- tapOn: "Без украшений"
+- assertVisible:
+    text: "Без украшений"
+    selected: true

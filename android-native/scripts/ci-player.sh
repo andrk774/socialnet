@@ -22,3 +22,8 @@ check_phase media3 playback 'PASS Media3 playback:'
 # Keep storage intact to test queue position after process death.
 adb shell am force-stop "$pkg"
 check_phase media3 restore 'PASS Media3 restore:'
+
+if [[ -n "${MAESTRO_BIN:-}" ]]; then
+  adb shell am force-stop "$pkg"
+  MAESTRO_CLI_NO_ANALYTICS=1 timeout 240 "$MAESTRO_BIN" test .maestro/empty-login.yaml
+fi

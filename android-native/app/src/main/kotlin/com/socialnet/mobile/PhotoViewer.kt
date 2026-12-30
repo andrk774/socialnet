@@ -1,8 +1,6 @@
 ﻿package com.socialnet.mobile
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.material.icons.Icons
@@ -12,12 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -39,11 +33,28 @@ import org.json.JSONObject
  IconButton(enabled=pager.currentPage<photos.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.currentPage+1)}}){Icon(Icons.Outlined.ChevronRight,"Следующее фото")}
  }
  HorizontalPager(state=pager,userScrollEnabled=!zoomed,modifier=Modifier.weight(1f).fillMaxWidth(),key={photos[it].optString("id",it.toString())}){page->
- val photo=photos[page];var bitmap by remember(photo){mutableStateOf<android.graphics.Bitmap?>(null)};var error by remember(photo){mutableStateOf("")};var revision by remember{mutableIntStateOf(0)}
- var scale by remember{mutableFloatStateOf(1f)};var offset by remember{mutableStateOf(Offset.Zero)}
- LaunchedEffect(pager.currentPage){scale=1f;offset=Offset.Zero;zoomed=false}
- LaunchedEffect(photo,revision){error="";try{val bytes=api.download(api.mediaPath(photo.optString("url")));bitmap=withContext(Dispatchers.Default){val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds);var sample=1;while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2560)sample*=2;BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=sample})?:error("Не удалось прочитать фотографию")}}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Фото недоступно"}}
- BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+ val photo=photos[page]
+ var original by remember(photo){ mutableStateOf<ByteArray?>(null) }
+ var error by remember(photo){ mutableStateOf("") }
+ var revision by remember(photo){ mutableIntStateOf(0) }
+ val active = pager.currentPage == page
+ val required = active || pager.settledPage == page
+ LaunchedEffect(photo, revision, required) {
+     if (!required) {
+         original = null
+         return@LaunchedEffect
+     }
+     if (active) zoomed = false
+     error = ""
+     try {
+         original = api.download(api.mediaPath(photo.optString("url")))
+     } catch (e: CancellationException) {
+         throw e
+     } catch (e: Exception) {
+         error = e.message ?: "Фото недоступно"
+     }
+ }
+ Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer {
      val distance=(pager.currentPage-page+pager.currentPageOffsetFraction).coerceIn(-1f,1f)
      rotationY=distance*16f
      cameraDistance=18f*density
@@ -51,10 +62,14 @@ import org.json.JSONObject
      scaleY=scaleX
      alpha=1f-kotlin.math.abs(distance)*.25f
  },contentAlignment=Alignment.Center){
- val width=constraints.maxWidth.toFloat();val height=constraints.maxHeight.toFloat()
- val transform=rememberTransformableState{change,pan,_->scale=(scale*change).coerceIn(1f,5f);val x=width*(scale-1)/2;val y=height*(scale-1)/2;offset=Offset((offset.x+pan.x).coerceIn(-x,x),(offset.y+pan.y).coerceIn(-y,y));zoomed=scale>1.01f}
- bitmap?.let{b->Image(b.asImageBitmap(),"Фотография ${page+1}",contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize().transformable(state=transform,canPan={scale>1.01f}).pointerInput(page){detectTapGestures(onDoubleTap={scale=if(scale>1f)1f else 2.5f;offset=Offset.Zero;zoomed=scale>1f})}.graphicsLayer{scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y})}
- if(bitmap==null&&error.isBlank())CircularProgressIndicator(color=Color.White)
+ original?.let { bytes ->
+     TiledPhoto(bytes, "Фотография ${page+1}", active, onZoom = { zoomed = it }) {
+         original = null
+         if (active) zoomed = false
+         error = "Не удалось прочитать фотографию"
+     }
+ }
+ if(original==null&&error.isBlank())CircularProgressIndicator(color=Color.White)
  if(error.isNotBlank())Column(horizontalAlignment=Alignment.CenterHorizontally){Text(error,Modifier.padding(16.dp));TextButton(onClick={revision++}){Text("Повторить")}}
  }
  }

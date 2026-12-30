@@ -114,7 +114,7 @@ internal class ChatReactionState(val owner:Long) {
         onCheckedChange={state.choose(mid,emoji)},
         modifier=modifier.testTag("reaction-$emoji").semantics{contentDescription=description},
         colors=IconButtonDefaults.iconToggleButtonColors(checkedContainerColor=chatColors().accent.copy(alpha=.25f))){
-        Text(emoji,fontSize=23.sp,maxLines=1)
+        VectorReaction(emoji,30.dp) { Text(emoji,fontSize=23.sp,maxLines=1) }
     }
 }
 
@@ -152,10 +152,13 @@ internal class ChatReactionState(val owner:Long) {
         for((emoji,people) in rows.groupBy{it.emoji}){
             val mine=state.mine(mid)==emoji
             Surface(shape=CircleShape,color=if(mine)chatColors().accent.copy(alpha=.18f) else chatColors().glass){
-                Text("$emoji ${people.size}", Modifier.combinedClickable(enabled=!selection,
+                Row(Modifier.combinedClickable(enabled=!selection,
                     onLongClick=onSelect,onClick={state.dialog=mid})
                     .semantics{selected=mine}.padding(horizontal=10.dp,vertical=6.dp),
-                    style=MaterialTheme.typography.labelLarge)
+                    verticalAlignment=Alignment.CenterVertically) {
+                    VectorReaction(emoji,20.dp) { Text(emoji,style=MaterialTheme.typography.labelLarge) }
+                    Text(" ${people.size}",style=MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

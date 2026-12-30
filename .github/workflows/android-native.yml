@@ -35,6 +35,15 @@ jobs:
       - name: Unit tests and debug APKs
         working-directory: android-native
         run: bash gradlew --no-daemon --max-workers=2 --continue testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify and unpack Maestro CLI for the login smoke test
+        run: |
+          curl --fail --location --retry 3 --max-time 240 -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  $RUNNER_TEMP/maestro.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/ui-driver"
+          driver="$(find "$RUNNER_TEMP/ui-driver" -type f -path '*/bin/maestro' -print -quit)"
+          test -f "$driver"
+          chmod +x "$driver"
+          echo "MAESTRO_BIN=$driver" >> "$GITHUB_ENV"
       - name: Enable KVM
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Offline Android tests

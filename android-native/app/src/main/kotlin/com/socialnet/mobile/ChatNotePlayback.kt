@@ -174,3 +174,28 @@ internal fun ChatMediaPreview(api: SocialnetApi?, url: String, video: Boolean) {
         if (error.isNotBlank()) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
+
+// The server authorizes the exact original message both before processing and before display.
+// No call to the remote transcription API, even on older servers.
+@Composable
+internal fun SocialVoiceAction(api: SocialnetApi, conversation: Long, message: Long, url: String) {
+    val voice = url.removePrefix("/api/v1/voice/")
+    if (url == voice || runCatching { java.util.UUID.fromString(voice).toString() }.getOrNull() != voice) return
+    LocalVoiceAction(
+        identity = "${api.profile}:$conversation:$message:$voice",
+        authorize = {
+            val permission = try {
+                api.request("/conversations/$conversation/messages/$message/local-voice-access",
+                    org.json.JSONObject().put("voice_id", voice), allowOffline = false)
+            } catch (e: CancellationException) { throw e }
+            catch (e: ApiFailure) {
+                throw LocalSpeechFailure(if (e.status == 403) "Автор не разрешил расшифровку."
+                    else "Не удалось подтвердить доступ к записи.")
+            } catch (_: Exception) {
+                throw LocalSpeechFailure("Для проверки разрешения подключитесь к сети.")
+            }
+            if (!permission.optBoolean("allowed")) throw LocalSpeechFailure("Нет разрешения на расшифровку.")
+        },
+        load = { api.download(url) },
+    )
+}

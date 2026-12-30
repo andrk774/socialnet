@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
         }
     }
     var assistantHelp by remember(directory) { mutableStateOf(false) }
+    Box {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
         navigationIcon = {
@@ -92,6 +93,8 @@ import androidx.compose.ui.unit.dp
             if (chats) IconButton(onClick = onCreateChat) { Icon(Icons.Outlined.Edit, "Новая беседа") }
         },
     )
+    HeaderLights(Modifier.fillMaxWidth().statusBarsPadding().height(15.dp))
+    }
     if (assistantHelp) AlertDialog(
         onDismissRequest = { assistantHelp = false },
         dismissButton = { TextButton(onClick = { assistantHelp = false; openBots() }) { Text("Открыть ботов в браузере") } },

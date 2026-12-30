@@ -1,0 +1,13 @@
+appId: com.socialnet.mobile
+---
+- launchApp:
+    clearState: false
+- assertVisible: "Вход в SocialNet"
+- scrollUntilVisible:
+    element:
+      text: "Войти"
+    direction: DOWN
+- assertVisible:
+    text: "Войти"
+    enabled: false
+- assertVisible: "Забыли пароль[?]"

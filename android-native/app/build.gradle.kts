@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.net.URI
 
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.plugin.compose"); id("com.google.gms.google-services") apply false }
@@ -25,11 +26,13 @@ tasks.configureEach {
 }
 android {
  namespace = "com.socialnet.mobile"
+ // Keep gallery requests static. LiveGif explicitly opts in after validating frame limits.
+ packaging.resources.excludes += "META-INF/services/coil3.util.DecoderServiceLoaderTarget"
  sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/vkImportAssets").get().asFile)
  sourceSets.getByName("test").resources.srcDir(rootProject.file("../testdata"))
  compileSdk { version = release(37) { minorApiLevel = 1 } }
  buildToolsVersion = "36.0.0"
- defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("52").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.37").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
+ defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("55").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.40").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
  buildFeatures { compose = true; buildConfig = true }
  defaultConfig { manifestPlaceholders["musicLinkHost"] = URI(serverUrl ?: "https://social.mangoecosystem.ru/").host }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -48,6 +51,8 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+ implementation("io.github.alexzhirkevich:compottie-lite:2.4.0")
+ implementation("io.github.panpf.zoomimage:zoomimage-compose-coil3:1.7.0")
  implementation("io.coil-kt.coil3:coil-gif:3.6.3")
  implementation("pl.droidsonroids.gif:android-gif-drawable:1.2.34")
  implementation("io.github.webrtc-sdk:android:150.7871.10")
@@ -112,3 +117,44 @@ if (providers.gradleProperty("mangoComposeMetrics").orNull == "true") {
   metricsDestination.set(layout.buildDirectory.dir("compose/metrics"))
  }
 }
+
+// Official Android runtime. The model is separate and fetched on the phone only by request.
+abstract class PrepareSherpaRuntime : DefaultTask() {
+    @get:OutputFile abstract val aar: RegularFileProperty
+    @get:Optional @get:InputFile abstract val localCopy: RegularFileProperty
+    @get:Input abstract val sha256: Property<String>
+    @get:Input abstract val releaseUrl: Property<String>
+    @get:Input abstract val offline: Property<Boolean>
+
+    @TaskAction fun prepare() {
+        val file = aar.get().asFile
+        fun verify(input: File): Boolean = input.isFile && input.length() == 58117176L &&
+            MessageDigest.getInstance("SHA-256").digest(input.readBytes()).joinToString("") { "%02x".format(it) } == sha256.get()
+        if (verify(file)) return
+        file.parentFile.mkdirs()
+        val temp = File.createTempFile("sherpa-", ".part", file.parentFile)
+        try {
+            val local = localCopy.orNull?.asFile
+            if (local != null) local.copyTo(temp, overwrite = true) else {
+                check(!offline.get()) { "Offline build requires MANGO_SHERPA_AAR pointing to the official 2.0.4 Android runtime" }
+                val connection = URI(releaseUrl.get()).toURL().openConnection()
+                connection.connectTimeout = 20000
+                connection.readTimeout = 90000
+                connection.getInputStream().use { src -> temp.outputStream().use { dst -> src.copyTo(dst) } }
+            }
+            check(verify(temp)) { "Invalid sherpa-onnx 2.0.4 Android runtime checksum" }
+            temp.copyTo(file, overwrite = true)
+        } finally { temp.delete() }
+    }
+}
+
+val prepareSherpaRuntime = tasks.register<PrepareSherpaRuntime>("prepareSherpaRuntime") {
+    aar.set(layout.buildDirectory.file("sherpa/sherpa-onnx-2.0.4.aar"))
+    localCopy.fileProvider(providers.environmentVariable("MANGO_SHERPA_AAR").map { File(it) })
+    sha256.set("1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc")
+    releaseUrl.set("https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar")
+    offline.set(gradle.startParameter.isOffline)
+}
+dependencies { implementation(files(prepareSherpaRuntime.flatMap { it.aar })) }
+// Android uses only the JNI bridge and libonnxruntime; omit the standalone C/C++ APIs.
+android.packaging.jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")

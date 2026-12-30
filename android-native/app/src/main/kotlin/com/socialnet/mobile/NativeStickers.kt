@@ -90,7 +90,10 @@ class NativeStickerState(private val scope:CoroutineScope,private val api:Social
    if(!emojiTab){
    if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(vertical=12.dp)){
-    if(onLive!=null)item{LiveButtons(!state.busy){art=null;live=it}}
+    if(onLive!=null){
+     item{LiveButtons(!state.busy){art=null;live=it}}
+     item{VectorPicks(!state.busy,onLive)}
+    }
     item{
      Text("Готовые стикеры",style=MaterialTheme.typography.titleMedium)
      Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
