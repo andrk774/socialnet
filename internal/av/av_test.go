@@ -158,3 +158,26 @@ func TestOpenDocumentConfinedToStore(t *testing.T) {
 		t.Fatal("opened a file outside the store")
 	}
 }
+
+// MediaRecorder.start(timeslice) writes streaming WebM without a Segment Duration.
+// A successful upload must use the actual tracks, not a duration from the client.
+func TestStreamingMessageDuration(t *testing.T) {
+	need(t)
+	for _, tt := range []struct {
+		name  string
+		input []string
+		want  float64
+	}{
+		{"voice", []string{"-f", "lavfi", "-i", "anullsrc=r=48000:d=1.4", "-c:a", "libopus"}, 1.4},
+		{"video", []string{"-f", "lavfi", "-i", "color=black:s=64x64:d=1.6", "-c:v", "libvpx"}, 1.6},
+		{"short", []string{"-f", "lavfi", "-i", "anullsrc=r=48000:d=0.2", "-c:a", "libopus"}, 0.2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := gen(t, "stream.webm", append(tt.input, "-live", "1")...)
+			p, err := ProbeMessage(t.Context(), src)
+			if err != nil || p.Seconds < tt.want-0.09 || p.Seconds > tt.want+0.09 {
+				t.Fatalf("duration from packets: %+v %v", p, err)
+			}
+		})
+	}
+}

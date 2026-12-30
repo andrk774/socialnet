@@ -167,6 +167,35 @@ func ProbeFile(ctx context.Context, path string) (*Probe, error) {
 	return p, nil
 }
 
+// ProbeMessage определяет длительность потокового WebM из MediaRecorder.
+// Если в контейнере нет Duration, измеряем пакеты до конца файла без
+// декодирования. Лимиты длительности затем проверяет обработчик сообщения.
+func ProbeMessage(ctx context.Context, path string) (*Probe, error) {
+	p, err := ProbeFile(ctx, path)
+	if err != nil || p.Format != "matroska" || p.Seconds != 0 || (p.Audio() == nil && p.Video() == nil) {
+		return p, err
+	}
+	args := append(baseArgs(), "-nostdin", "-nostats", "-progress", "pipe:1",
+		"-f", p.Format, "-i", "file:"+path, "-map", "0:v:0?", "-map", "0:a:0?",
+		"-c", "copy", "-f", "null", "-")
+	out, err := run(ctx, 30*time.Second, "ffmpeg", args...)
+	if err != nil {
+		return nil, ErrCorrupt
+	}
+	for line := range strings.Lines(string(out)) {
+		if value, ok := strings.CutPrefix(line, "out_time_us="); ok {
+			us, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+			if err == nil && us > 0 {
+				p.Seconds = float64(us) / 1e6
+			}
+		}
+	}
+	if p.Seconds == 0 {
+		return nil, ErrCorrupt
+	}
+	return p, nil
+}
+
 // TranscodeAudio перекодирует в MP3 192 kbit/s без метаданных и обложек.
 func TranscodeAudio(ctx context.Context, in, out, format string, maxSeconds int) error {
 	args := append(baseArgs(), "-nostdin", "-y",

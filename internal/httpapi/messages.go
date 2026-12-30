@@ -688,7 +688,7 @@ func (s *Server) handleUploadVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer up.cleanup()
-	probe, err := av.ProbeFile(r.Context(), up.Path)
+	probe, err := av.ProbeMessage(r.Context(), up.Path)
 	if errors.Is(err, av.ErrUnsupported) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "supported: OGG/Opus, WEBM, M4A, MP3, WAV")
 		return

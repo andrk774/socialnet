@@ -11,6 +11,7 @@ import { Avatar, ErrorLine, ErrorNotice, Loading, Time, useLoad } from "./ui.js"
 interface Call {id:number;caller_id:number;callee_id:number;video:boolean;status:string;offer?:string;answer?:string;peer:UserCard;created_at:string;answered_at?:string;ended_at?:string}
 // Only these deliberately written messages bypass the generic network fallback.
 class CallError extends Error {}
+class MissingIceRoute extends CallError {}
 const live=(c:Call)=>c.status==="ringing"||c.status==="active";
 const labels:Record<string,string>={ringing:"Вызов",active:"Принят",ended:"Завершён",declined:"Отклонён",missed:"Пропущен"};
 export function startCall(peer:UserCard,video=false){window.dispatchEvent(new CustomEvent("socialnet-call",{detail:{peer,video}}));}
@@ -30,7 +31,7 @@ export async function gather(pc:RTCPeerConnection){
  const candidates=()=>pc.localDescription?.sdp.match(/^a=candidate:.+ typ (?:host|relay|srflx|prflx)\b.*$/gm)??[];
  const ready=()=>{
   if(pc.signalingState==="closed"||pc.connectionState==="closed")throw new CallError("Вызов отменён.");
-  if(!candidates().length)throw new CallError("Не удалось найти путь для звонка. Проверьте подключение к интернету и повторите вызов.");
+  if(!candidates().length)throw new MissingIceRoute("Не удалось найти путь для звонка. Проверьте подключение к интернету и повторите вызов.");
  };
  if(pc.iceGatheringState==="complete"){ready();return;}
  await new Promise<void>((resolve,reject)=>{
@@ -106,16 +107,19 @@ export function CallManager(){
    const rtc=await prepare(c.video);
    await rtc.setRemoteDescription({type:"offer",sdp:detail.offer});
    await rtc.setLocalDescription(await rtc.createAnswer());
-   await gather(rtc);
-   if(gen!==generation.current)return;
-   // This signaling protocol exchanges complete descriptions without trickle ICE.
-   // With no candidates on either side, there is no route to try.
-   const answer=rtc.localDescription!.sdp;
-   if(!/^a=candidate:/m.test(detail.offer)&&!/^a=candidate:/m.test(answer)){
+   // A missing local ICE route rejects gather before we can submit an answer.
+   // End this ring on both devices, but never decline a newer incoming call.
+   try {
+    await gather(rtc);
+   } catch (e) {
+    if (!(e instanceof MissingIceRoute)) throw e;
+    if(gen!==generation.current||current.current?.id!==c.id)return;
     setError(new CallError("Не удалось установить связь. Проверьте сеть или настройку TURN. Микрофон и камера выключены."));
     await end("decline",true);
     return;
    }
+   if(gen!==generation.current)return;
+   const answer=rtc.localDescription!.sdp;
    await post(`/calls/${c.id}/action`,{action:"answer",answer});
    if(gen!==generation.current)return;
    update({...c,status:"active"});connectionDeadline();

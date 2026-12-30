@@ -78,15 +78,13 @@ const key={name:'frame.png',mimeType:'image/png',buffer:fs.readFileSync(path.joi
    my_reaction:null,reactions:{},created_at:"2026-12-03T22:20:00Z"};
   render(h(PostView,{initial:post}),document.querySelector("#root"));
  });
- await p.getByLabel('Открыть фотографию 1',{exact:true}).click();
+ await p.getByLabel('Открыть фотографию 1 из 1',{exact:true}).click();
  const close=btn('Закрыть просмотр');
  await close.waitFor();
- const box=await close.boundingBox(),author=await q('.photo-author').boundingBox();
- assert(box.width===40&&box.height===40&&box.x>=0&&box.x+box.width<=width);
- if(width>760){
-  assert(Math.abs(box.y+20-author.y-author.height/2)<5);
-  assert.equal(await close.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
- }
+ const box=await close.boundingBox(),expand=await btn('На весь экран').boundingBox();
+ assert(box.width===44&&box.height===44&&box.x>=0&&box.x+box.width<=width);
+ assert(expand.x>=0&&expand.x+expand.width<=box.x,'photo controls should not overlap');
+ assert.notEqual(await close.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
  await close.click();
  await q('.photo-viewer').waitFor({state:'detached'});
  assert.deepEqual(errors,[]);console.log('PASS',width,'previews, cancel, failure, post IDs, profile playback, playlist, mix, next, attachment search');await p.close();

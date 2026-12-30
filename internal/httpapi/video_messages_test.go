@@ -49,3 +49,24 @@ func TestPrivateVideoMessages(t *testing.T) {
 	a.req("DELETE", p("/conversations/%d/messages/%d", int64(m["conversation_id"].(float64)), int64(m["id"].(float64))), nil, 200)
 	check(b, 404)
 }
+
+func TestStreamingChatRecordings(t *testing.T) {
+	needFFmpeg(t)
+	ts, _, _ := setupFull(t, 1000)
+	user := register(t, ts, "speaker")
+	for _, tc := range []struct {
+		path   string
+		media  []string
+		status int
+	}{
+		{"/voice", []string{"-f", "lavfi", "-i", "anullsrc=r=48000:d=1.1", "-c:a", "libopus"}, 201},
+		{"/video-messages", []string{"-f", "lavfi", "-i", "color=blue:s=128x96:d=1.1", "-c:v", "libvpx"}, 201},
+		{"/voice", []string{"-f", "lavfi", "-i", "anullsrc=r=48000:d=0.2", "-c:a", "libopus"}, 422},
+	} {
+		data := genMedia(t, "stream.webm", append(tc.media, "-live", "1")...)
+		status, result := uploadFile(t, ts, user, "/api/v1"+tc.path, "stream.webm", data, nil)
+		if status != tc.status || (status == 201 && result["duration_sec"] != float64(1)) {
+			t.Fatalf("%s: %d %v", tc.path, status, result)
+		}
+	}
+}

@@ -25,7 +25,7 @@ func (s *Server) handleUploadVideoMessage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer up.cleanup()
-	probe, err := av.ProbeFile(r.Context(), up.Path)
+	probe, err := av.ProbeMessage(r.Context(), up.Path)
 	if errors.Is(err, av.ErrUnsupported) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "supported: MP4, WEBM")
 		return
