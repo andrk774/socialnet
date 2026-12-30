@@ -25,5 +25,7 @@ check_phase media3 restore 'PASS Media3 restore:'
 
 if [[ -n "${MAESTRO_BIN:-}" ]]; then
   adb shell am force-stop "$pkg"
+  adb shell am start -W -n "$pkg/.MainActivity"
+  python3 scripts/check-empty-login.py
   MAESTRO_CLI_NO_ANALYTICS=1 timeout 240 "$MAESTRO_BIN" test .maestro/empty-login.yaml
 fi

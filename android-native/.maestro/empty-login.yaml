@@ -7,7 +7,8 @@ appId: com.socialnet.mobile
     element:
       text: "Войти"
     direction: DOWN
-- assertVisible:
-    text: "Войти"
-    enabled: false
-- assertVisible: "Забыли пароль[?]"
+- assertVisible: "^Войти$"
+- tapOn: "Забыли пароль[?]"
+- assertVisible: "Для восстановления пароля введите электронную почту вместо имени пользователя[.]"
+- tapOn: "Понятно"
+- assertVisible: "Вход в SocialNet"
