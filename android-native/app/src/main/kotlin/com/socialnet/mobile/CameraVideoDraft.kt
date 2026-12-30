@@ -13,15 +13,14 @@ import java.io.File
 // Upload starts only from the composer's Publish button. Retain the ID across
 // processing delays and errors so that a status check never uploads another copy.
 internal class CameraVideoDraft(val file:File) {
+    private val transferKey = java.util.UUID.randomUUID()
     private var uploadedId:String?=null
     var phase by mutableStateOf("")
         private set
     var accepted by mutableStateOf(false)
     suspend fun readyId(api:SocialnetApi):String = ensureReady(
         upload={
-            api.uploadFile("/videos",file,"video/mp4","Видео с камеры"){
-                phase="Загрузка видео · $it%"
-            }.getString("id")
+            enqueueClip(api,file,transferKey){ phase="Загрузка видео · $it%" }
         },
         status={id->api.request("/videos/$id",allowOffline=false).optString("status")}
     )

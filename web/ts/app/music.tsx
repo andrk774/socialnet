@@ -1,3 +1,4 @@
+import {ActionMenu,MotionList} from "./creator-surfaces.js";
 import {reorder,MangoStatus} from "./mango-ui.js";
 import {CoverPrompt,PlaylistArt} from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
@@ -351,16 +352,16 @@ export function MusicPage({ userId, active=true, onPlayerChange }: { userId: num
       <MusicDownloads track={t} userId={userId}/>
     </>;
   }
-  const rows = (items: Track[]) => <ol class="tracks music-tracks">{items.map((t, i) => <li key={t.id}>
+  const rows = (items: Track[]) => <MotionList as="ol" class="tracks music-tracks">{items.map((t, i) => <li key={t.id}>
     <button class={playing?.id === t.id ? "track-btn on" : "track-btn"} aria-label={`${playing?.id === t.id && !paused ? "Пауза" : "Слушать"}: ${t.artist} — ${t.title}`} onClick={() => toggleTrack(items, i)}>{t.cover_url && <img class="music-track-cover" src={t.cover_thumb_url||t.cover_url} alt="" loading="lazy"/>}<span class="track-play-symbol">{playing?.id === t.id && !paused ? "Ⅱ" : "▶"}</span></button>
     <span class="music-track-title"><strong>{t.title}</strong><small><ArtistLink name={t.artist}/></small><span class="sr-only">{t.artist} — {t.title}</span></span><span class="muted">{duration(t.duration_sec)}</span>
     <div class="music-track-actions"><button class="icon-btn" title="Добавить в плейлист" aria-label={`Добавить в плейлист: ${t.title}`} onClick={() => { setAddTrack(t); setDialogError(null); addDialog.current?.showModal(); }}><Icon name="plus" /></button>
     {!t.in_my_music && !tracks.some((x) => x.id === t.id) && <button class="link" onClick={() => act(async () => { await post(`/tracks/${t.id}/my-music`); await load(); results.reload(); })}>Себе</button>}
     {selected && tab === "playlists" && search.length < 2 && <button class="icon-btn" aria-label={`Убрать из плейлиста: ${t.title}`} onClick={() => act(async () => { await del(`/playlists/${selected.id}/tracks/${t.id}`); setSelected(await get(`/playlists/${selected.id}`)); playlists.reload(); })}>×</button>}
     <button class="icon-btn" disabled={busy} title="Микс по треку" aria-label={`Микс по треку: ${t.title}`} onClick={()=>void mixFromTrack(t)}><Icon name="music" /></button>
-    <details class="track-menu"><summary aria-label={`Действия: ${t.title}`} title="Действия с треком">•••</summary><div class="track-menu-panel">
+    <ActionMenu class="track-menu"><summary aria-label={`Действия: ${t.title}`} title="Действия с треком">•••</summary><div class="track-menu-panel">
       {trackCommands(t)}
-    </div></details></div></li>)}</ol>;
+    </div></ActionMenu></div></li>)}</MotionList>;
   const cards = <div class="music-playlists">{playlists.data?.items.map((pl, i) => <button key={pl.id} class={`playlist-card tone-${i % 4}`} onClick={() => openPlaylist(pl.id)}><PlaylistArt user={userId} list={pl.id} cover={pl.cover_url}/><strong>{pl.title}</strong><small>Треков: {pl.track_count}</small></button>)}</div>;
   const dialogClose = (ref: typeof mixDialog) => <button type="button" class="music-dialog-close" aria-label="Закрыть окно" onClick={() => ref.current?.close()}>×</button>;
   return <section class="music-page">

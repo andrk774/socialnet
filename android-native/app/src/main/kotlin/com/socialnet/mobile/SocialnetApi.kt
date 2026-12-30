@@ -31,6 +31,13 @@ internal fun <T> readScreen(path:String,fetch:()->T):T {
  return fetch()
 }
 class SocialnetApi(context: Context, internal val profile: String = "session") {
+ internal val app: Context = context.applicationContext
+ internal suspend fun videoTransferRequest(owner:Long,path:String,body:JSONObject?,method:String?)=
+  withContext(Dispatchers.IO){lock.withLock{
+   require(path.startsWith("/resumable-videos"))
+   verifyMusicOwner(owner.toString())
+   raw(path,body,method=method)
+  }}
  @Volatile private var retired = false
  private fun requireActive() = check(!retired) { "Аккаунт изменился" }
  internal suspend fun retire(persistSelection: () -> Unit) = lock.withLock {

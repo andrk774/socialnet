@@ -13,7 +13,7 @@ declare global {
   }
 }
 (() => {
-  const features:string[][] = [["likes", "Искры при лайке", "Like particles"], ["carousel", "Объёмная карусель", "3D carousel"], ["stack", "Стопка карточек", "Card stack"], ["nav", "Нижняя навигация", "Bottom navigation"], ["parallax", "Параллакс фотографий", "Photo parallax"], ["grid", "Появление снимков", "Photo entrance"]];
+  const features:string[][] = [["likes", "Искры при лайке", "Like particles"], ["carousel", "Объёмная карусель", "3D carousel"], ["stack", "Стопка карточек", "Card stack"], ["nav", "Нижняя навигация", "Bottom navigation"], ["parallax", "Параллакс фотографий", "Photo parallax"], ["grid", "Появление снимков", "Photo entrance"], ["lists", "Движение элементов списка", "List transitions"]];
   const heading = ["Реакции и фотографии", "Reactions and photos"];
   const levels:Intensity[] = ["full", "soft", "off"];
   const root = document.documentElement;

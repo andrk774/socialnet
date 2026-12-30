@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -81,13 +84,36 @@ import org.json.JSONObject
     onSelectAll={selected=selectVisibleMusic(selected,shown.map{it.getString("id")}.toSet())},onClear={clear()},
     onDownload={s.downloadMany(picked);center=true},onPlaylist={addTracks=picked},onRemove={removeIds=selected;dialog="remove"})
    if(shown.isEmpty()&&!busy)Text(if(query.isEmpty())"Добавьте треки из вашей музыки"else "Ничего не найдено",Modifier.padding(16.dp))
-   LazyColumn(Modifier.weight(1f)){itemsIndexed(shown,key={_,t->t.getString("id")}){i,t->
+   val canDrag = !busy && !selecting && query.isBlank() && order==MusicOrder.SAVED
+   var preview by remember(p, query, order, busy, selecting){mutableStateOf<List<JSONObject>?>(null)}
+   val rows=preview ?: shown
+   val listState=rememberLazyListState()
+   val reorder=rememberReorderableLazyListState(listState){from,to->
+    if(canDrag) {
+     val current=preview ?: shown
+     if(from.index in current.indices && to.index in current.indices)
+      preview=current.toMutableList().apply { add(to.index,removeAt(from.index)) }
+    }
+   }
+   LazyColumn(Modifier.weight(1f),state=listState){itemsIndexed(rows,key={_,t->t.getString("id")}){i,t->
     val id=t.getString("id");val movable=query.isBlank()&&order==MusicOrder.SAVED
+    ReorderableItem(reorder,key=id,enabled=canDrag) {
+     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+      if(canDrag && rows.size>1) Icon(Icons.Default.DragHandle,"Переместить трек",Modifier.size(44.dp)
+       .draggableHandle(onDragStopped={
+        val ids=preview?.map{it.getString("id")}
+        preview=null
+        if(canDrag && ids!=null && ids!=tracks.map{it.getString("id")})saveOrder(p,ids)
+       }).padding(10.dp))
+      Box(Modifier.weight(1f)) {
     MusicLibraryRow(api,s,t,selecting,id in selected,
      onSelect={selecting=true;selected=toggleMusicSelection(selected,id)},onPlay={s.start(shown,i,source=p.optString("title"));onFull()},onPlaylist={addTracks=listOf(t)},
      onRemove={removeIds=setOf(id);dialog="remove"},
      moveUp=if(movable&&i>0)({saveOrder(p,moveMusic(tracks.map{it.getString("id")},id,-1))})else null,
      moveDown=if(movable&&i<shown.lastIndex)({saveOrder(p,moveMusic(tracks.map{it.getString("id")},id,1))})else null,enabled=!busy)
+      }
+     }
+    }
    }}
   }
  }

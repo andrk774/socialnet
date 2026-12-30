@@ -32,7 +32,7 @@ android {
  sourceSets.getByName("test").resources.srcDir(rootProject.file("../testdata"))
  compileSdk { version = release(37) { minorApiLevel = 1 } }
  buildToolsVersion = "36.0.0"
- defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("55").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.40").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
+ defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("56").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.41").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
  buildFeatures { compose = true; buildConfig = true }
  defaultConfig { manifestPlaceholders["musicLinkHost"] = URI(serverUrl ?: "https://social.mangoecosystem.ru/").host }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -61,6 +61,9 @@ dependencies {
  implementation("androidx.media3:media3-exoplayer:$media3Version")
  implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
  implementation("androidx.media3:media3-session:$media3Version")
+ implementation("androidx.media3:media3-transformer:$media3Version")
+ implementation("androidx.media3:media3-ui:$media3Version")
+ implementation("sh.calvin.reorderable:reorderable:3.1.0")
  implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
  implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
  implementation("com.google.firebase:firebase-messaging")

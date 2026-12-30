@@ -1,3 +1,4 @@
+import { StoryLayers, useStoryLayers } from "./storylayers.js";
 import { h, Fragment } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { parseMaskPreset } from "./storymaskformat.js";
@@ -8,6 +9,7 @@ import { maskCatalog } from "./mask-art.js";
 import { getMaskLook, setMaskLook, maskLookEvent } from "./mask-style.js";
 export const storyMasks = [["none", "Без маски"], ...maskCatalog.map(([id, label]) => [id, label])];
 export function StoryMaskEditor({ file, onReady }) {
+    const layers = useStoryLayers(invalidate);
     const canvas = useRef(null), dragging = useRef(null);
     const [photo, setPhoto] = useState(null), [error, setError] = useState('');
     const [revision, setRevision] = useState(0), [loadingPreset, setLoadingPreset] = useState(false);
@@ -74,7 +76,7 @@ export function StoryMaskEditor({ file, onReady }) {
             c.font = 'bold ' + Math.max(1, Math.round(unit * .058)) + 'px system-ui';
             c.fillText(title.trim() || (instant ? 'Мой день' : sunset ? 'Золотой час' : 'На связи'), w / 2, h - unit * .09, w * .88);
         }
-        if (mask === 'none' && template === 'original' && !mirror && !square && brightness === 100 && saturation === 100) {
+        if (!layers.items.length && mask === 'none' && template === 'original' && !mirror && !square && brightness === 100 && saturation === 100) {
             onReady(file);
             return;
         }
@@ -85,15 +87,29 @@ export function StoryMaskEditor({ file, onReady }) {
         c.scale(scale, scale);
         drawMask(c, mask);
         c.restore();
+        if (layers.items.length)
+            layers.paint?.(c, layers.items);
         el.toBlob(blob => { if (!live)
             return; if (blob)
             onReady(new File([blob], 'story-mask.jpg', { type: 'image/jpeg' }));
         else
             setError('Не удалось подготовить фото. Попробуйте выбрать его заново.'); }, 'image/jpeg', .92);
         return () => { live = false; };
-    }, [photo, mask, x, y, size, angle, file, revision, loadingPreset, template, title, brightness, saturation, mirror, square]);
+    }, [photo, mask, x, y, size, angle, file, revision, loadingPreset, template, title, brightness, saturation, mirror, square, layers.items]);
     function invalidate() { onReady(null); setRevision(v => v + 1); }
-    function move(e) { detachAnchor(); const r = canvas.current.getBoundingClientRect(); invalidate(); setX(Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100))); setY(Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100))); }
+    function move(e) {
+        const r = canvas.current.getBoundingClientRect();
+        const limit = (value) => Math.max(0, Math.min(100, Math.round(value * 100)));
+        const x = limit((e.clientX - r.left) / r.width), y = limit((e.clientY - r.top) / r.height);
+        if (layers.current) {
+            layers.edit({ x, y });
+            return;
+        }
+        detachAnchor();
+        invalidate();
+        setX(x);
+        setY(y);
+    }
     function adjust(set, value) { detachAnchor(); invalidate(); set(Number(value)); }
     const [locating, locate] = useState(false), [hint, explain] = useState("");
     const detector = useRef(null);
@@ -126,6 +142,7 @@ export function StoryMaskEditor({ file, onReady }) {
         setAngle(Math.round((mirror ? -1 : 1) * point.angle * 180 / Math.PI));
     }
     function selectMask(id) {
+        layers.select(null);
         if (aligned.current && photo && anchor.current?.image === photo && id !== "none")
             align(photo, anchor.current.point, id);
         else
@@ -197,10 +214,11 @@ export function StoryMaskEditor({ file, onReady }) {
     } }
     return h("section", { class: "story-mask-editor", "aria-label": "\u041C\u0430\u0441\u043A\u0438 \u0434\u043B\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u0438" },
         h("div", { class: "story-mask-preview" },
-            h("canvas", { ref: canvas, "aria-label": "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u0441 \u043C\u0430\u0441\u043A\u043E\u0439", style: { touchAction: mask === 'none' ? 'auto' : 'none' }, onPointerDown: e => { if (mask === 'none')
+            h("canvas", { ref: canvas, "aria-label": "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0444\u043E\u0442\u043E\u0433\u0440\u0430\u0444\u0438\u0438 \u0441 \u043C\u0430\u0441\u043A\u043E\u0439", style: { touchAction: !layers.current && mask === 'none' ? 'auto' : 'none' }, onPointerDown: e => { if (!layers.current && mask === 'none')
                     return; dragging.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e); }, onPointerMove: e => { if (dragging.current === e.pointerId)
                     move(e); }, onPointerUp: () => { dragging.current = null; }, onPointerCancel: () => { dragging.current = null; } }),
             !photo && !error && h("p", { role: "status" }, "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u043C \u0444\u043E\u0442\u043E\u2026")),
+        h(StoryLayers, { model: layers }),
         h(MaskPicker, { value: mask, mode: "photo", select: selectMask }),
         mask !== 'none' && h(Fragment, null,
             h("p", { class: "hint" }, "\u041F\u0435\u0440\u0435\u0442\u0430\u0449\u0438\u0442\u0435 \u043C\u0430\u0441\u043A\u0443 \u043D\u0430 \u043B\u0438\u0446\u043E \u0438\u043B\u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u0442\u0435 \u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u043F\u043E\u043B\u0437\u0443\u043D\u043A\u0430\u043C\u0438."),

@@ -1,3 +1,5 @@
+import {ClipWave} from "./clipwave.js";
+import {mp4Module} from "./creator-modules.js";
 import {h} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {get,post,PostVideo} from "./api.js";
@@ -41,15 +43,16 @@ function MixForm({userId,remix,initialTrack}:{userId:number;remix:string;initial
  const single=["portrait","mono","mirror"].includes(layout);
  const capabilities=useLoad(()=>get<{auto_captions:boolean}>("/ai/status"),[]);
  const [captions,setCaptions]=useState(false);
- const [download,setDownload]=useState(""),[warning,setWarning]=useState("");
+ const [progress,report]=useState<number|null>(null);
+ const [download,setDownload]=useState<{url:string;name:string}|null>(null),[warning,setWarning]=useState("");
  const recording=useRef<AbortController|null>(null);
- useEffect(()=>()=>{if(download)URL.revokeObjectURL(download)},[download]);
+ useEffect(()=>()=>{if(download)URL.revokeObjectURL(download.url)},[download]);
  useEffect(()=>()=>{recording.current?.abort()},[]);
  const a=videos.find(v=>v.id===base),b=single||layout==="soundtrack"?null:videos.find(v=>v.id===second),music=local||single?null:tracks.find(t=>t.id===track);
  const length=end-start,max=Math.min(180,(a?.duration_sec??0)-start,b?.duration_sec??180,music?music.duration_sec-offset:180);
  const ready=a&&length>0&&length<=max&&(single||(layout==="soundtrack"?!!music:!!b));
  function stop(){main.current?.pause();other.current?.pause();audio.current?.pause()}
- useEffect(()=>{stop();fail(null);done("");setWarning("");setDownload("")},[layout,base,second,track,start,end,offset]);
+ useEffect(()=>{stop();fail(null);done("");setWarning("");setDownload(null)},[layout,base,second,track,start,end,offset]);
  async function preview(){
   const el=main.current;
   if(!el||!ready)return;
@@ -61,7 +64,7 @@ function MixForm({userId,remix,initialTrack}:{userId:number;remix:string;initial
    await Promise.all([el.play(),other.current?.play(),audio.current?.play()]);
   }catch(e){stop();fail(e)}
  }
- async function create(){
+ async function create(mp4=false){
   if(!ready||busy)return;
   stop();fail(null);wait(true);
   try{
@@ -69,12 +72,19 @@ function MixForm({userId,remix,initialTrack}:{userId:number;remix:string;initial
      if(!main.current||!other.current)return;
      const controller=new AbortController();
      recording.current=controller;
+     setDownload(null);
      setWarning("");
      try{
-       const blob=await mixSound(main.current,other.current,start,end,controller.signal);
-       if(!controller.signal.aborted)setDownload(URL.createObjectURL(blob));
-     }catch(e){if(!controller.signal.aborted)setWarning(e instanceof Error?e.message:"Не удалось записать клип")}
-     finally{recording.current=null}
+       if(mp4)report(0);
+       const blob=mp4
+         ?await (await mp4Module()).remixMP4(main.current.src,other.current.src,start,end,controller.signal,report)
+         :await mixSound(main.current,other.current,start,end,controller.signal);
+       if(!controller.signal.aborted)setDownload({url:URL.createObjectURL(blob),name:mp4?"remix.mp4":"remix.webm"});
+     }catch(e){
+       if(!controller.signal.aborted)setWarning(mp4?
+         "Не удалось собрать MP4. Проверьте наличие звука и соединение. Для точной обрезки нужна поддержка H.264 в браузере."+(supportsSoundMix()?" Можно записать WebM.":""):
+         e instanceof Error?e.message:"Не удалось записать клип");
+     }finally{recording.current=null;report(null)}
      return;
    }
    const result=await post<{id:string}>(`/videos/${base}/edit-media`,{action:"compose",layout,start,end,auto_captions:captions&&!!capabilities.data?.auto_captions,second_video:b?.id??"",track:music?.id??"",music_start:music?offset:0});
@@ -83,13 +93,13 @@ function MixForm({userId,remix,initialTrack}:{userId:number;remix:string;initial
  }
  if(sources.error)return <ErrorLine error={sources.error}/>;
  if(!sources.data)return <Loading/>;
- return <form onSubmit={e=>{e.preventDefault();void create()}}>
+ return <form onSubmit={e=>{e.preventDefault();void create(local)}}>
  <p>Выберите готовые ролики из своей видеотеки. Вторая запись начнётся с нуля. Трек из каталога заменит исходный звук.</p>
  {remix&&!videos.some(v=>v.id===remix)&&<p role="status">Исходный клип недоступен для монтажа в вашей видеотеке. Выберите другой.</p>}
  {initialTrack&&!tracks.some(t=>t.id===initialTrack)&&<p role="status">Исходный трек недоступен. Выберите другой.</p>}
  <button type="button" class="ghost" disabled={busy} onClick={sources.reload}>Обновить список</button>
  {!videos.length?<p>Сначала загрузите видео ниже и дождитесь обработки.</p>:<fieldset disabled={busy}>
- <label>Монтаж<select value={layout} onChange={e=>choose(e.currentTarget.value)}>{supportsSoundMix()&&<option value="original">Звук из своего клипа</option>}{layouts.map(([id,label])=><option value={id}>{label}</option>)}</select></label>
+ <label>Монтаж<select value={layout} onChange={e=>choose(e.currentTarget.value)}><option value="original">Звук из своего клипа</option>{layouts.map(([id,label])=><option value={id}>{label}</option>)}</select></label>
  <label>Основное видео<select required value={base} onChange={e=>{const id=e.currentTarget.value;select(id);if(second===id)pair("");begin(0);until(Math.min(10,videos.find(v=>v.id===id)?.duration_sec??10,b?.duration_sec??180,music?.duration_sec??180))}}>
  <option value="">Выберите ролик</option>{videos.map(v=><option value={v.id}>{v.title} · {duration(v.duration_sec)}</option>)}</select></label>
  {!single&&layout!=="soundtrack"&&<label>{local?"Клип со звуком":"Второе видео"}<select required value={second} onChange={e=>pair(e.currentTarget.value)}>
@@ -103,20 +113,25 @@ function MixForm({userId,remix,initialTrack}:{userId:number;remix:string;initial
  <div class="row"><label>Начало, с<input required type="number" min="0" step=".1" max={a?.duration_sec} value={start} onInput={e=>begin(+e.currentTarget.value)}/></label>
  <label>Конец, с<input required type="number" min=".1" step=".1" max={a?.duration_sec} value={end} onInput={e=>until(+e.currentTarget.value)}/></label>
  {music&&<label>Трек с позиции, с<input required type="number" min="0" step=".1" max={Math.min(1800,music.duration_sec)} value={offset} onInput={e=>seek(+e.currentTarget.value)}/></label>}</div>
+ {a&&music&&<ClipWave key={music.url} url={music.url} duration={music.duration_sec} offset={offset} length={length}
+   limit={Math.min(180,a.duration_sec-start,b?.duration_sec??180)}
+   change={(from,span)=>{seek(from);until(Math.round((start+span)*10)/10)}}/>}
  {a&&<div class={"clip-composition "+layout}>
  <video style={layout==="portrait"?{aspectRatio:"9 / 16",height:"42dvh",objectFit:"cover",margin:"auto"}:layout==="mirror"?{transform:"scaleX(-1)"}:layout==="mono"?{filter:"grayscale(1)"}:{}} playsInline muted={!!music||local} ref={main} preload="none" src={a.mp4_url} poster={a.poster_url} onTimeUpdate={e=>{if(!recording.current&&e.currentTarget.currentTime>=end)stop()}} onEnded={()=>{if(!recording.current)stop()}}/>
  {b&&<video playsInline muted={!!music} ref={other} preload="none" src={b.mp4_url} poster={b.poster_url}/>}
  {music&&<audio ref={audio} preload="none" src={music.url}/>}</div>}
  {a&&(length<=0||length>max)&&<p role="status">Выберите отрезок от 0,1 до {Math.max(0,max).toFixed(1)} с. Предел клипа — 180 секунд.</p>}
- <p class="muted">{local?"Второй клип заменит звук первого. Во время записи держите вкладку открытой. Файл WebM останется на устройстве. Его можно загрузить в видеотеку ниже.":"Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки."}</p>
+ <p class="muted">{local?"Звук второго клипа заменит исходный. Соберите MP4 прямо в браузере. Файл останется на устройстве."+(supportsSoundMix()?" Для записи WebM держите вкладку открытой." :""):"Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки."}</p>
  {!local&&capabilities.data?.auto_captions&&<label><span><input type="checkbox" checked={captions} onChange={e=>setCaptions(e.currentTarget.checked)}/> Создать субтитры клипа автоматически</span><small>Аудиодорожка готового клипа отправится настроенному провайдеру ИИ для распознавания речи. Будет использована квота аккаунта.</small></label>}
  <div class="row"><button class="ghost" type="button" disabled={!ready} onClick={()=>void preview()}>Просмотр</button>
  <button class="ghost" type="button" onClick={stop}>Стоп</button>
- <button class="primary" disabled={!ready||!!saved}>{busy?"Монтируем…":local?"Записать ремикс":"Создать клип"}</button></div>
+ {local&&supportsSoundMix()&&<button type="button" class="ghost" disabled={!ready} onClick={()=>void create()}>Записать ремикс</button>}
+ <button class="primary" disabled={!ready||!!saved}>{busy?"Монтируем…":local?"Собрать MP4":"Создать клип"}</button></div>
  </fieldset>}
+ {progress!==null&&<p role="status">Собираем MP4 · {progress}%</p>}
  {busy&&local&&<button class="ghost" type="button" onClick={()=>{recording.current?.abort();stop()}}>Отменить запись</button>}
  {warning&&<p role="alert">{warning}</p>}
- {download&&<a class="primary" href={download} download="remix.webm">Скачать ремикс</a>}
+ {download&&<a class="primary" href={download.url} download={download.name}>Скачать ремикс</a>}
  {saved&&<p role="status">Клип отправлен на обработку. <a href={`/videos?tab=mine&video=${saved}`}>Открыть после обработки</a></p>}
  <ErrorLine error={error}/></form>;
 }

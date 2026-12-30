@@ -1,3 +1,4 @@
+import { MotionList } from "./creator-surfaces.js";
 import { tr } from "./i18n.js";
 import { NotificationActions } from "./notificationactions.js";
 import { h } from "../vendor/preact/index.js";
@@ -65,7 +66,7 @@ export function NotificationMenu({ unread, onRead }) {
                 h(ErrorLine, { error: error }),
                 !items && !error ? h(Loading, null) : visible.length === 0 ? h(Empty, null, tr("Нет уведомлений по выбранному фильтру.")) : [false, true].map(read => visible.some(n => n.read === read) && h("section", { key: String(read), "aria-label": read ? tr("Просмотренные") : tr("Новые") },
                     h("h2", null, read ? tr("Просмотренные") : tr("Новые")),
-                    h("ul", null, visible.filter(n => n.read === read).map(n => h("li", { key: n.id, class: n.read ? "" : "unread" },
+                    h(MotionList, { as: "ul" }, visible.filter(n => n.read === read).map(n => h("li", { key: n.id, class: n.read ? "" : "unread" },
                         n.actor ? h(Avatar, { user: n.actor, size: 44 }) : h("span", { class: "notification-system" },
                             h(Icon, { name: "bell" })),
                         h("div", null,

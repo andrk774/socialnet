@@ -123,10 +123,11 @@ private val record=Color(0xFFFF484F)
                     }
                     val file=movie
                     if(file!=null){
-                        ShotVideoPlayer(file,Modifier.weight(1f).fillMaxWidth())
+                        key(file) { ShotVideoPlayer(file,Modifier.weight(1f).fillMaxWidth()) }
+                        ClipTrim(file,{busy=it}){edited->movie=edited;file.delete()}
                         Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick=::back){Text("Переснять")}
-                            Button(onClick={handedOff=true;onVideo(file)},modifier=Modifier.weight(1f)){Text("Использовать видео")}
+                            TextButton(enabled=!busy,onClick=::back){Text("Переснять")}
+                            Button(enabled=!busy,onClick={handedOff=true;onVideo(file)},modifier=Modifier.weight(1f)){Text("Использовать видео")}
                         }
                     }else if(!granted){
                         Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){

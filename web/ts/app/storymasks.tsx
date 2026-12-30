@@ -1,3 +1,4 @@
+import {StoryLayers,useStoryLayers} from "./storylayers.js";
 import {h,Fragment} from "../vendor/preact/index.js";
 import {useEffect,useRef,useState} from "../vendor/preact/hooks.js";
 import {MaskKind,MaskPreset,parseMaskPreset} from "./storymaskformat.js";
@@ -12,6 +13,7 @@ import {getMaskLook,setMaskLook,maskLookEvent} from "./mask-style.js";
 export const storyMasks=[["none","Без маски"],...maskCatalog.map(([id,label])=>[id,label])];
 
 export function StoryMaskEditor({file,onReady}:{file:File;onReady:(file:File|null)=>void}){
+ const layers=useStoryLayers(invalidate);
  const canvas=useRef<HTMLCanvasElement>(null),dragging=useRef<number|null>(null);
  const [photo,setPhoto]=useState<HTMLImageElement|null>(null),[error,setError]=useState('');
  const [revision,setRevision]=useState(0),[loadingPreset,setLoadingPreset]=useState(false);
@@ -47,13 +49,20 @@ export function StoryMaskEditor({file,onReady}:{file:File;onReady:(file:File|nul
    c.font='bold '+Math.max(1,Math.round(unit*.058))+'px system-ui';
    c.fillText(title.trim()||(instant?'Мой день':sunset?'Золотой час':'На связи'),w/2,h-unit*.09,w*.88);
   }
-  if(mask==='none'&&template==='original'&&!mirror&&!square&&brightness===100&&saturation===100){onReady(file);return}
+  if(!layers.items.length&&mask==='none'&&template==='original'&&!mirror&&!square&&brightness===100&&saturation===100){onReady(file);return}
   c.save();c.translate(el.width*x/100,el.height*y/100);c.rotate(angle*Math.PI/180);const scale=el.width*size/100;c.scale(scale,scale);drawMask(c,mask);c.restore();
+  if(layers.items.length)layers.paint?.(c,layers.items);
   el.toBlob(blob=>{if(!live)return;if(blob)onReady(new File([blob],'story-mask.jpg',{type:'image/jpeg'}));else setError('Не удалось подготовить фото. Попробуйте выбрать его заново.')},'image/jpeg',.92);
   return()=>{live=false};
- },[photo,mask,x,y,size,angle,file,revision,loadingPreset,template,title,brightness,saturation,mirror,square]);
+ },[photo,mask,x,y,size,angle,file,revision,loadingPreset,template,title,brightness,saturation,mirror,square,layers.items]);
  function invalidate(){onReady(null);setRevision(v=>v+1)}
- function move(e:PointerEvent){detachAnchor();const r=canvas.current!.getBoundingClientRect();invalidate();setX(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)));setY(Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100)))}
+ function move(e:PointerEvent){
+  const r=canvas.current!.getBoundingClientRect();
+  const limit=(value:number)=>Math.max(0,Math.min(100,Math.round(value*100)));
+  const x=limit((e.clientX-r.left)/r.width),y=limit((e.clientY-r.top)/r.height);
+  if(layers.current){layers.edit({x,y});return}
+  detachAnchor();invalidate();setX(x);setY(y);
+ }
  function adjust(set:(n:number)=>void,value:string){detachAnchor();invalidate();set(Number(value))}
  const [locating,locate]=useState(false),[hint,explain]=useState("");
  const detector=useRef<AbortController|null>(null);
@@ -83,6 +92,7 @@ export function StoryMaskEditor({file,onReady}:{file:File;onReady:(file:File|nul
    setAngle(Math.round((mirror?-1:1)*point.angle*180/Math.PI));
  }
  function selectMask(id:string){
+  layers.select(null);
   if(aligned.current&&photo&&anchor.current?.image===photo&&id!=="none")align(photo,anchor.current.point,id);
   else invalidate();
   setMask(id);
@@ -109,7 +119,8 @@ export function StoryMaskEditor({file,onReady}:{file:File;onReady:(file:File|nul
  }
  async function loadPreset(file:File){detachAnchor();const request=++presetRequest.current;onReady(null);setLoadingPreset(true);try{if(file.size>16384)throw new Error("Файл настроек слишком большой (максимум 16 КБ).");const text=await file.text();if(request!==presetRequest.current)return;const preset=parseMaskPreset(text),e=preset.effects[0];invalidate();setMaskLook(e?.look??"volume");setMask(e?.kind??"none");setX(e?.x??50);setY(e?.y??35);setSize(e?.size??45);setAngle(e?.rotation??0);setError("")}catch(e){if(request===presetRequest.current)setError(e instanceof Error?e.message:"Не удалось открыть настройки маски.")}finally{if(request===presetRequest.current)setLoadingPreset(false)}}
  return <section class="story-mask-editor" aria-label="Маски для истории">
-  <div class="story-mask-preview"><canvas ref={canvas} aria-label="Предпросмотр фотографии с маской" style={{touchAction:mask==='none'?'auto':'none'}} onPointerDown={e=>{if(mask==='none')return;dragging.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);move(e)}} onPointerMove={e=>{if(dragging.current===e.pointerId)move(e)}} onPointerUp={()=>{dragging.current=null}} onPointerCancel={()=>{dragging.current=null}}/>{!photo&&!error&&<p role="status">Открываем фото…</p>}</div>
+  <div class="story-mask-preview"><canvas ref={canvas} aria-label="Предпросмотр фотографии с маской" style={{touchAction:!layers.current&&mask==='none'?'auto':'none'}} onPointerDown={e=>{if(!layers.current&&mask==='none')return;dragging.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);move(e)}} onPointerMove={e=>{if(dragging.current===e.pointerId)move(e)}} onPointerUp={()=>{dragging.current=null}} onPointerCancel={()=>{dragging.current=null}}/>{!photo&&!error&&<p role="status">Открываем фото…</p>}</div>
+  <StoryLayers model={layers}/>
   <MaskPicker value={mask} mode="photo" select={selectMask}/>
   {mask!=='none'&&<><p class="hint">Перетащите маску на лицо или настройте положение ползунками.</p>
    {hasPhotoDetector()&&<button class="mask-locate" type="button" disabled={locating||!photo} onClick={()=>void positionOnFace()}>{locating?"Ищем лицо…":"На лицо · на этом устройстве"}</button>}

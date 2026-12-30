@@ -1,11 +1,16 @@
 package com.socialnet.mobile
 
-import android.media.MediaPlayer
-import android.net.Uri
-import android.widget.VideoView
-import android.widget.FrameLayout
-import android.content.Context
-import android.view.Gravity
+import androidx.compose.ui.platform.LocalContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,28 +39,16 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Crop the video to the portrait viewport, like a full-screen short-video feed. */
-private class ClipVideoView(context: Context) : VideoView(context) {
-    var videoAspect = 0f
-        set(value) { field = value; requestLayout() }
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = MeasureSpec.getSize(heightMeasureSpec)
-        if (width == 0 || height == 0 || videoAspect <= 0) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
-        if (width.toFloat() / height > videoAspect) setMeasuredDimension(width, kotlin.math.ceil(width / videoAspect).toInt())
-        else setMeasuredDimension(kotlin.math.ceil(height * videoAspect).toInt(), height)
-    }
-}
-
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, active: Boolean, muted: Boolean,
+internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, active: Boolean, preload: Boolean, muted: Boolean,
                           suspended: Boolean, onViewed: (String) -> Unit, onDoubleTap: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val url = video.optString("mp4_url").takeUnless { it.isBlank() || it == "null" }
         ?: video.optString("hls_url").takeUnless { it.isBlank() || it == "null" }.orEmpty()
-    var player by remember(url) { mutableStateOf<VideoView?>(null) }
-    var media by remember(url) { mutableStateOf<MediaPlayer?>(null) }
+    val context = LocalContext.current
+    var player by remember(url) { mutableStateOf<ExoPlayer?>(null) }
     var headers by remember(url) { mutableStateOf<Map<String, String>?>(null) }
     var error by remember(url) { mutableStateOf("") }
     var playing by remember(url) { mutableStateOf(false) }
@@ -71,10 +64,11 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val shouldPlay = active && foreground && !paused && !suspended
     val likeNow by rememberUpdatedState(onDoubleTap)
-    val mutedNow by rememberUpdatedState(muted)
+    // Compose keeps the same keyed page alive when it becomes the current clip.
+    val prepare = foreground && (active || preload)
 
-    LaunchedEffect(url, active, retry) {
-        if (active && headers == null) {
+    LaunchedEffect(url, prepare, retry) {
+        if (prepare && headers == null) {
             try {
                 if (url.isBlank()) error = "Клип ещё обрабатывается"
                 else headers = api.mediaHeaders(url)
@@ -83,15 +77,15 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         }
     }
     LaunchedEffect(active) { if (!active) { player?.pause(); playing = false; paused = false } }
-    LaunchedEffect(shouldPlay, ready) {
+    LaunchedEffect(shouldPlay, ready, player) {
         if (!shouldPlay) playing = false
         if (ready) {
             if (shouldPlay) {
-                player?.let { MusicSession.get(it.context).pause(); it.start() }
+                player?.let { MusicSession.get(context).pause(); it.play() }
             } else player?.pause()
         }
     }
-    LaunchedEffect(muted, ready) { media?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) }
+    LaunchedEffect(muted, active, player) { player?.volume = if (!active || muted) 0f else 1f }
     val videoId = video.optString("id")
     val rendered = shouldPlay && ready && firstFrame && playing && !buffering && !scrubbing
     LaunchedEffect(videoId, rendered) {
@@ -117,7 +111,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
     LaunchedEffect(shouldPlay, ready, coverage) {
         coverage.interrupt()
         while (shouldPlay && ready) {
-            player?.let { position = it.currentPosition; playing = it.isPlaying }
+            player?.let { position = it.currentPosition.coerceAtLeast(0L).toInt(); playing = it.isPlaying }
             if (playing && shouldPlay && !scrubbing && !buffering && firstFrame) {
                 val next = coverage.sample(position, duration)
                 if (next != 0) milestone = next
@@ -131,7 +125,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
             if (event == Lifecycle.Event.ON_RESUME) foreground = true
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); player?.stopPlayback() }
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
     val gestures = if (active && ready && !suspended) Modifier
         .semantics {
@@ -141,34 +135,53 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
             detectTapGestures(onTap = { paused = !paused }, onDoubleTap = { likeNow() })
         } else Modifier
     Box(Modifier.fillMaxSize().background(Color.Black).then(gestures), contentAlignment = Alignment.Center) {
-        if (active && headers != null && error.isBlank()) key(url, retry) {
-            AndroidView(factory = { context ->
-                val view = ClipVideoView(context).also { view ->
-                    player = view; ready = false; firstFrame = false
-                    view.setOnPreparedListener { mp ->
-                        media = mp; mp.isLooping = true
-                        if (mp.videoWidth > 0 && mp.videoHeight > 0) view.videoAspect = mp.videoWidth.toFloat() / mp.videoHeight
-                        mp.setVolume(if (mutedNow) 0f else 1f, if (mutedNow) 0f else 1f)
-                        duration = view.duration.coerceAtLeast(0); ready = true
-                        if (position > 0) view.seekTo(position)
+        if (prepare && headers != null && error.isBlank()) key(url, retry) {
+            AndroidView(factory = { ctx ->
+                val origin = BuildConfig.SERVER_URL.toHttpUrl()
+                val auth = headers.orEmpty()
+                val http = api.networkClient().newBuilder().addInterceptor { chain ->
+                    val dest = chain.request().url
+                    if (dest.scheme != origin.scheme || dest.host != origin.host || dest.port != origin.port)
+                        throw java.io.IOException("Unexpected media host")
+                    val request = chain.request().newBuilder()
+                    auth.forEach { (k, v) -> request.header(k, v) }
+                    chain.proceed(request.build())
+                }.build()
+                val source = DefaultMediaSourceFactory(OkHttpDataSource.Factory(http))
+                val control = DefaultLoadControl.Builder().setBufferDurationsMs(1200, 4500, 350, 900).build()
+                val engine = ExoPlayer.Builder(ctx).setMediaSourceFactory(source).setLoadControl(control).build()
+                player = engine
+                ready = false
+                firstFrame = false
+                engine.volume = 0f
+                engine.repeatMode = Player.REPEAT_MODE_ONE
+                engine.addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() { if (player === engine) firstFrame = true }
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (player !== engine) return
+                        buffering = state == Player.STATE_BUFFERING
+                        if (state == Player.STATE_READY) {
+                            if (engine.duration > 0) duration = engine.duration.toInt()
+                            ready = true
+                        }
                     }
-                    view.setOnInfoListener { _, what, _ ->
-                        if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { firstFrame = true; buffering = false }
-                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) buffering = true
-                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) buffering = false
-                        false
+                    override fun onPlayerError(cause: PlaybackException) {
+                        if (player === engine) { error = "Не удалось воспроизвести клип"; playing = false }
                     }
-                    view.setOnErrorListener { _, _, _ -> error = "Не удалось воспроизвести клип"; playing = false; true }
-                    view.setVideoURI(Uri.parse(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(url)), headers)
+                })
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    this.player = engine
+                    isClickable = false
+                    engine.setMediaItem(MediaItem.fromUri(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(url)), position.toLong())
+                    engine.prepare()
                 }
-                FrameLayout(context).apply {
-                    clipChildren = true; clipToPadding = true
-                    addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-                }
-            }, onRelease = { frame ->
-                val view = frame.getChildAt(0) as VideoView
-                view.stopPlayback()
-                if (player === view) { player = null; media = null; ready = false; firstFrame = false; playing = false }
+            }, onRelease = { view ->
+                val old = view.player
+                view.player = null
+                if (old === player) { player = null; ready = false; firstFrame = false; playing = false }
+                old?.release()
             }, modifier = Modifier.fillMaxSize())
         }
         if (!firstFrame) RemoteArtwork(api, video.optString("poster_url"), Modifier.fillMaxSize())
@@ -198,7 +211,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                 .background(Color.Black.copy(alpha = .3f), CircleShape),
                 position = { tvStart(position.toLong(), duration.toLong()) },
                 pause = { paused = true; player?.pause() },
-                resume = { ms -> coverage.interrupt(); player?.seekTo(ms); paused = false })
+                resume = { ms -> coverage.interrupt(); player?.seekTo(ms.toLong()); paused = false })
         }
         if (active && ready && duration > 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .4f))))
@@ -208,7 +221,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                 color = Color.White, style = MaterialTheme.typography.labelSmall)
             Slider(value = (if (scrubbing) target else position.toFloat()).coerceIn(0f, duration.toFloat()),
                 onValueChange = { target = it; scrubbing = true },
-                onValueChangeFinished = { coverage.interrupt(); player?.seekTo(target.toInt()); position = target.toInt(); scrubbing = false },
+                onValueChangeFinished = { coverage.interrupt(); player?.seekTo(target.toLong()); position = target.toInt(); scrubbing = false },
                 valueRange = 0f..duration.toFloat(), modifier = Modifier.fillMaxWidth().height(32.dp)
                     .semantics { contentDescription = "Позиция в клипе" },
                 thumb = { Box(Modifier.size(if (scrubbing) 16.dp else 10.dp).background(ClipAccent, CircleShape)) },

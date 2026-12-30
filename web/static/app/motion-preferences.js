@@ -1,5 +1,5 @@
 (() => {
-    const features = [["likes", "Искры при лайке", "Like particles"], ["carousel", "Объёмная карусель", "3D carousel"], ["stack", "Стопка карточек", "Card stack"], ["nav", "Нижняя навигация", "Bottom navigation"], ["parallax", "Параллакс фотографий", "Photo parallax"], ["grid", "Появление снимков", "Photo entrance"]];
+    const features = [["likes", "Искры при лайке", "Like particles"], ["carousel", "Объёмная карусель", "3D carousel"], ["stack", "Стопка карточек", "Card stack"], ["nav", "Нижняя навигация", "Bottom navigation"], ["parallax", "Параллакс фотографий", "Photo parallax"], ["grid", "Появление снимков", "Photo entrance"], ["lists", "Движение элементов списка", "List transitions"]];
     const heading = ["Реакции и фотографии", "Reactions and photos"];
     const levels = ["full", "soft", "off"];
     const root = document.documentElement;

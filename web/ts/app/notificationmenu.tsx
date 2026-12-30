@@ -1,3 +1,4 @@
+import {MotionList} from "./creator-surfaces.js";
 import {tr} from "./i18n.js";
 import { NotificationActions } from "./notificationactions.js";
 import { h } from "../vendor/preact/index.js";
@@ -22,11 +23,11 @@ export function NotificationMenu({unread,onRead}:{unread:number;onRead:()=>void}
       <header><div><strong>{tr("Уведомления")}</strong><small>{tr("Ваш профиль и события")}</small></div><a class="notification-settings" href="/settings?tab=notifications"><Icon name="settings"/><span>{tr("Настройки")}</span></a></header>
       <div class="notification-filters"><label>{tr("Источники")}<select aria-label={tr("Источники уведомлений")} value={filter} onChange={e=>setFilter(e.currentTarget.value)}><option value="all">{tr("Все события")}</option><option value="social">{tr("Общение")}</option><option value="other">{tr("Другие источники")}</option></select></label><button class="link" disabled={busy||!items?.some(n=>!n.read)} onClick={read}>{busy?tr("Сохранение…"):tr("Прочитать все")}</button></div>
       <div class="notification-scroll"><ErrorLine error={error}/>{!items&&!error?<Loading/>:visible.length===0?<Empty>{tr("Нет уведомлений по выбранному фильтру.")}</Empty>:[false,true].map(read=>visible.some(n=>n.read===read)&&<section key={String(read)} aria-label={read?tr("Просмотренные"):tr("Новые")}>
-        <h2>{read?tr("Просмотренные"):tr("Новые")}</h2><ul>{visible.filter(n=>n.read===read).map(n=><li key={n.id} class={n.read?"":"unread"}>
+        <h2>{read?tr("Просмотренные"):tr("Новые")}</h2><MotionList as="ul">{visible.filter(n=>n.read===read).map(n=><li key={n.id} class={n.read?"":"unread"}>
           {n.actor?<Avatar user={n.actor} size={44}/>:<span class="notification-system"><Icon name="bell"/></span>}
           <div><div class="notification-title">{n.actor?<UserLink user={n.actor}/>:<strong>SocialNet</strong>}<Time iso={n.created_at}/></div><p class="notification-event">{tr(notifText[n.type]??"Новое событие")}</p>{n.body&&<p class="admin-notification-body">{n.body}</p>}<a class="notification-cta" href={href(n)}>{n.ticket_id?tr("Открыть обращение"):n.conversation_id?tr("Открыть сообщение"):n.post_id?tr("Открыть запись"):n.event_id?tr("К мероприятию"):n.ride_id?tr("К поездке"):n.type==="video_ready"?tr("Смотреть видео"):n.actor?tr("Открыть профиль"):tr("Подробнее")}<span aria-hidden="true"> →</span></a></div>
           <NotificationActions id={n.id} onChanged={()=>{void get<Page<Notification>>("/notifications?limit=50").then(r=>setItems(r.items),setError);onRead()}}/>{!n.read&&<span class="notification-dot" aria-label={tr("Не прочитано")}/>}
-        </li>)}</ul>
+        </li>)}</MotionList>
       </section>)}</div><footer><a href="/notifications" onClick={()=>setOpen(false)}>{tr("Показать все уведомления")}<span aria-hidden="true">→</span></a></footer>
     </section>}
   </div>;

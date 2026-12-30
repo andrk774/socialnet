@@ -1,3 +1,4 @@
+import {MotionList} from "./creator-surfaces.js";
 import { LiveStudio, QueueLiveFile } from "./live-chat.js";
 import {stampFile, stampLabels} from "./emoji-catalog.js";
 import { animateSocial } from "./socialmotion.js";
@@ -23,10 +24,10 @@ export function CustomStickers({select,attach}:{attach?:QueueLiveFile;select:(st
  {attach&&<LiveStudio attach={attach}/>}
  <div class="chat-section-heading"><span class="chat-tool-symbol"><Icon name="photo"/></span><div><h3>Мои стикеры</h3><p class="muted">Ваш набор для любого настроения</p></div><span class="sticker-count">{items.length}</span></div>
  <ErrorLine error={error}/>{notice&&<p class="chat-feedback" role="status">{notice}</p>}
- {loading?<p role="status" class="muted">Загружаем ваш набор…</p>:items.length?<div class="sticker-library">{items.map(x=><article key={x.id}>
+ {loading?<p role="status" class="muted">Загружаем ваш набор…</p>:items.length?<MotionList as="div" class="sticker-library">{items.map(x=><article key={x.id}>
  <button type="button" class="sticker-pick" disabled={busy} onPointerEnter={e=>{if(e.pointerType==="mouse")animateSocial(e.currentTarget.querySelector("img"),"messages")}} onFocus={e=>{if(e.currentTarget.matches(":focus-visible"))animateSocial(e.currentTarget.querySelector("img"),"messages")}} aria-label={`Выбрать: ${x.title}`} onClick={()=>select(x)}><img src={x.thumb_url} alt=""/><span>{x.title}</span></button>
  <button type="button" class="sticker-remove" disabled={busy} aria-label={`Удалить стикер ${x.title}`} onClick={async()=>{if(!confirm(`Удалить стикер «${x.title}» из вашего набора?`))return;setBusy(true);setError(null);try{await post("/stickers/remove",{id:x.id});await load()}catch(e){setError(e)}finally{setBusy(false)}}}><Icon name="trash"/></button>
- </article>)}</div>:!error&&<div class="chat-empty"><Icon name="photo"/><strong>Здесь будет ваш первый стикер</strong><p>Выберите картинку ниже и добавьте её в набор.</p></div>}
+ </article>)}</MotionList>:!error&&<div class="chat-empty"><Icon name="photo"/><strong>Здесь будет ваш первый стикер</strong><p>Выберите картинку ниже и добавьте её в набор.</p></div>}
  <form class="sticker-create" onSubmit={e=>{e.preventDefault();void create()}}>
  <h4>Добавить стикер</h4>
  {file?.type==="image/gif"&&<p class="muted">Здесь GIF сохранится одним кадром.{attach&&" Для анимации выберите GIF в студии выше."}</p>}

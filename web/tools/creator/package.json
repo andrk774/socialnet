@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@formkit/auto-animate": "0.9.0",
+    "konva": "10.14.0",
+    "mediabunny": "1.66.8",
+    "wavesurfer.js": "7.12.12"
+  },
+  "name": "socialnet-creator",
+  "scripts": {
+    "build": "tsc && node build.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

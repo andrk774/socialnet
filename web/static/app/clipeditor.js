@@ -1,3 +1,5 @@
+import { ClipWave } from "./clipwave.js";
+import { mp4Module } from "./creator-modules.js";
 import { h } from "../vendor/preact/index.js";
 import { useEffect, useRef, useState } from "../vendor/preact/hooks.js";
 import { get, post } from "./api.js";
@@ -39,16 +41,17 @@ function MixForm({ userId, remix, initialTrack }) {
     const single = ["portrait", "mono", "mirror"].includes(layout);
     const capabilities = useLoad(() => get("/ai/status"), []);
     const [captions, setCaptions] = useState(false);
-    const [download, setDownload] = useState(""), [warning, setWarning] = useState("");
+    const [progress, report] = useState(null);
+    const [download, setDownload] = useState(null), [warning, setWarning] = useState("");
     const recording = useRef(null);
     useEffect(() => () => { if (download)
-        URL.revokeObjectURL(download); }, [download]);
+        URL.revokeObjectURL(download.url); }, [download]);
     useEffect(() => () => { recording.current?.abort(); }, []);
     const a = videos.find(v => v.id === base), b = single || layout === "soundtrack" ? null : videos.find(v => v.id === second), music = local || single ? null : tracks.find(t => t.id === track);
     const length = end - start, max = Math.min(180, (a?.duration_sec ?? 0) - start, b?.duration_sec ?? 180, music ? music.duration_sec - offset : 180);
     const ready = a && length > 0 && length <= max && (single || (layout === "soundtrack" ? !!music : !!b));
     function stop() { main.current?.pause(); other.current?.pause(); audio.current?.pause(); }
-    useEffect(() => { stop(); fail(null); done(""); setWarning(""); setDownload(""); }, [layout, base, second, track, start, end, offset]);
+    useEffect(() => { stop(); fail(null); done(""); setWarning(""); setDownload(null); }, [layout, base, second, track, start, end, offset]);
     async function preview() {
         const el = main.current;
         if (!el || !ready)
@@ -68,7 +71,7 @@ function MixForm({ userId, remix, initialTrack }) {
             fail(e);
         }
     }
-    async function create() {
+    async function create(mp4 = false) {
         if (!ready || busy)
             return;
         stop();
@@ -80,18 +83,26 @@ function MixForm({ userId, remix, initialTrack }) {
                     return;
                 const controller = new AbortController();
                 recording.current = controller;
+                setDownload(null);
                 setWarning("");
                 try {
-                    const blob = await mixSound(main.current, other.current, start, end, controller.signal);
+                    if (mp4)
+                        report(0);
+                    const blob = mp4
+                        ? await (await mp4Module()).remixMP4(main.current.src, other.current.src, start, end, controller.signal, report)
+                        : await mixSound(main.current, other.current, start, end, controller.signal);
                     if (!controller.signal.aborted)
-                        setDownload(URL.createObjectURL(blob));
+                        setDownload({ url: URL.createObjectURL(blob), name: mp4 ? "remix.mp4" : "remix.webm" });
                 }
                 catch (e) {
                     if (!controller.signal.aborted)
-                        setWarning(e instanceof Error ? e.message : "Не удалось записать клип");
+                        setWarning(mp4 ?
+                            "Не удалось собрать MP4. Проверьте наличие звука и соединение. Для точной обрезки нужна поддержка H.264 в браузере." + (supportsSoundMix() ? " Можно записать WebM." : "") :
+                            e instanceof Error ? e.message : "Не удалось записать клип");
                 }
                 finally {
                     recording.current = null;
+                    report(null);
                 }
                 return;
             }
@@ -109,7 +120,7 @@ function MixForm({ userId, remix, initialTrack }) {
         return h(ErrorLine, { error: sources.error });
     if (!sources.data)
         return h(Loading, null);
-    return h("form", { onSubmit: e => { e.preventDefault(); void create(); } },
+    return h("form", { onSubmit: e => { e.preventDefault(); void create(local); } },
         h("p", null, "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0433\u043E\u0442\u043E\u0432\u044B\u0435 \u0440\u043E\u043B\u0438\u043A\u0438 \u0438\u0437 \u0441\u0432\u043E\u0435\u0439 \u0432\u0438\u0434\u0435\u043E\u0442\u0435\u043A\u0438. \u0412\u0442\u043E\u0440\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u043D\u0430\u0447\u043D\u0451\u0442\u0441\u044F \u0441 \u043D\u0443\u043B\u044F. \u0422\u0440\u0435\u043A \u0438\u0437 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430 \u0437\u0430\u043C\u0435\u043D\u0438\u0442 \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0437\u0432\u0443\u043A."),
         remix && !videos.some(v => v.id === remix) && h("p", { role: "status" }, "\u0418\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u043A\u043B\u0438\u043F \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0434\u043B\u044F \u043C\u043E\u043D\u0442\u0430\u0436\u0430 \u0432 \u0432\u0430\u0448\u0435\u0439 \u0432\u0438\u0434\u0435\u043E\u0442\u0435\u043A\u0435. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439."),
         initialTrack && !tracks.some(t => t.id === initialTrack) && h("p", { role: "status" }, "\u0418\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0442\u0440\u0435\u043A \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439."),
@@ -118,7 +129,7 @@ function MixForm({ userId, remix, initialTrack }) {
             h("label", null,
                 "\u041C\u043E\u043D\u0442\u0430\u0436",
                 h("select", { value: layout, onChange: e => choose(e.currentTarget.value) },
-                    supportsSoundMix() && h("option", { value: "original" }, "\u0417\u0432\u0443\u043A \u0438\u0437 \u0441\u0432\u043E\u0435\u0433\u043E \u043A\u043B\u0438\u043F\u0430"),
+                    h("option", { value: "original" }, "\u0417\u0432\u0443\u043A \u0438\u0437 \u0441\u0432\u043E\u0435\u0433\u043E \u043A\u043B\u0438\u043F\u0430"),
                     layouts.map(([id, label]) => h("option", { value: id }, label)))),
             h("label", null,
                 "\u041E\u0441\u043D\u043E\u0432\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E",
@@ -162,6 +173,7 @@ function MixForm({ userId, remix, initialTrack }) {
                 music && h("label", null,
                     "\u0422\u0440\u0435\u043A \u0441 \u043F\u043E\u0437\u0438\u0446\u0438\u0438, \u0441",
                     h("input", { required: true, type: "number", min: "0", step: ".1", max: Math.min(1800, music.duration_sec), value: offset, onInput: e => seek(+e.currentTarget.value) }))),
+            a && music && h(ClipWave, { key: music.url, url: music.url, duration: music.duration_sec, offset: offset, length: length, limit: Math.min(180, a.duration_sec - start, b?.duration_sec ?? 180), change: (from, span) => { seek(from); until(Math.round((start + span) * 10) / 10); } }),
             a && h("div", { class: "clip-composition " + layout },
                 h("video", { style: layout === "portrait" ? { aspectRatio: "9 / 16", height: "42dvh", objectFit: "cover", margin: "auto" } : layout === "mirror" ? { transform: "scaleX(-1)" } : layout === "mono" ? { filter: "grayscale(1)" } : {}, playsInline: true, muted: !!music || local, ref: main, preload: "none", src: a.mp4_url, poster: a.poster_url, onTimeUpdate: e => { if (!recording.current && e.currentTarget.currentTime >= end)
                         stop(); }, onEnded: () => { if (!recording.current)
@@ -172,7 +184,7 @@ function MixForm({ userId, remix, initialTrack }) {
                 "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043E\u0442\u0440\u0435\u0437\u043E\u043A \u043E\u0442 0,1 \u0434\u043E ",
                 Math.max(0, max).toFixed(1),
                 " \u0441. \u041F\u0440\u0435\u0434\u0435\u043B \u043A\u043B\u0438\u043F\u0430 \u2014 180 \u0441\u0435\u043A\u0443\u043D\u0434."),
-            h("p", { class: "muted" }, local ? "Второй клип заменит звук первого. Во время записи держите вкладку открытой. Файл WebM останется на устройстве. Его можно загрузить в видеотеку ниже." : "Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки."),
+            h("p", { class: "muted" }, local ? "Звук второго клипа заменит исходный. Соберите MP4 прямо в браузере. Файл останется на устройстве." + (supportsSoundMix() ? " Для записи WebM держите вкладку открытой." : "") : "Используйте материалы, которые вам разрешено публиковать. Новая копия будет доступна только вам. Изменить аудиторию можно после обработки."),
             !local && capabilities.data?.auto_captions && h("label", null,
                 h("span", null,
                     h("input", { type: "checkbox", checked: captions, onChange: e => setCaptions(e.currentTarget.checked) }),
@@ -181,10 +193,15 @@ function MixForm({ userId, remix, initialTrack }) {
             h("div", { class: "row" },
                 h("button", { class: "ghost", type: "button", disabled: !ready, onClick: () => void preview() }, "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440"),
                 h("button", { class: "ghost", type: "button", onClick: stop }, "\u0421\u0442\u043E\u043F"),
-                h("button", { class: "primary", disabled: !ready || !!saved }, busy ? "Монтируем…" : local ? "Записать ремикс" : "Создать клип"))),
+                local && supportsSoundMix() && h("button", { type: "button", class: "ghost", disabled: !ready, onClick: () => void create() }, "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0440\u0435\u043C\u0438\u043A\u0441"),
+                h("button", { class: "primary", disabled: !ready || !!saved }, busy ? "Монтируем…" : local ? "Собрать MP4" : "Создать клип"))),
+        progress !== null && h("p", { role: "status" },
+            "\u0421\u043E\u0431\u0438\u0440\u0430\u0435\u043C MP4 \u00B7 ",
+            progress,
+            "%"),
         busy && local && h("button", { class: "ghost", type: "button", onClick: () => { recording.current?.abort(); stop(); } }, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C"),
         warning && h("p", { role: "alert" }, warning),
-        download && h("a", { class: "primary", href: download, download: "remix.webm" }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0440\u0435\u043C\u0438\u043A\u0441"),
+        download && h("a", { class: "primary", href: download.url, download: download.name }, "\u0421\u043A\u0430\u0447\u0430\u0442\u044C \u0440\u0435\u043C\u0438\u043A\u0441"),
         saved && h("p", { role: "status" },
             "\u041A\u043B\u0438\u043F \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D \u043D\u0430 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0443. ",
             h("a", { href: `/videos?tab=mine&video=${saved}` }, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u043E\u0441\u043B\u0435 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0438")),

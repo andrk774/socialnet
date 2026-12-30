@@ -1,3 +1,4 @@
+import { ActionMenu, MotionList } from "./creator-surfaces.js";
 import { reorder, MangoStatus } from "./mango-ui.js";
 import { CoverPrompt, PlaylistArt } from "./musicprompt.js";
 import { MusicList } from "./musiclist.js";
@@ -562,7 +563,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
                 } }, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0438\u0437 \u043C\u043E\u0435\u0439 \u043C\u0443\u0437\u044B\u043A\u0438"),
             h(MusicDownloads, { track: t, userId: userId }));
     }
-    const rows = (items) => h("ol", { class: "tracks music-tracks" }, items.map((t, i) => h("li", { key: t.id },
+    const rows = (items) => h(MotionList, { as: "ol", class: "tracks music-tracks" }, items.map((t, i) => h("li", { key: t.id },
         h("button", { class: playing?.id === t.id ? "track-btn on" : "track-btn", "aria-label": `${playing?.id === t.id && !paused ? "Пауза" : "Слушать"}: ${t.artist} — ${t.title}`, onClick: () => toggleTrack(items, i) },
             t.cover_url && h("img", { class: "music-track-cover", src: t.cover_thumb_url || t.cover_url, alt: "", loading: "lazy" }),
             h("span", { class: "track-play-symbol" }, playing?.id === t.id && !paused ? "Ⅱ" : "▶")),
@@ -582,7 +583,7 @@ export function MusicPage({ userId, active = true, onPlayerChange }) {
             selected && tab === "playlists" && search.length < 2 && h("button", { class: "icon-btn", "aria-label": `Убрать из плейлиста: ${t.title}`, onClick: () => act(async () => { await del(`/playlists/${selected.id}/tracks/${t.id}`); setSelected(await get(`/playlists/${selected.id}`)); playlists.reload(); }) }, "\u00D7"),
             h("button", { class: "icon-btn", disabled: busy, title: "\u041C\u0438\u043A\u0441 \u043F\u043E \u0442\u0440\u0435\u043A\u0443", "aria-label": `Микс по треку: ${t.title}`, onClick: () => void mixFromTrack(t) },
                 h(Icon, { name: "music" })),
-            h("details", { class: "track-menu" },
+            h(ActionMenu, { class: "track-menu" },
                 h("summary", { "aria-label": `Действия: ${t.title}`, title: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F \u0441 \u0442\u0440\u0435\u043A\u043E\u043C" }, "\u2022\u2022\u2022"),
                 h("div", { class: "track-menu-panel" }, trackCommands(t)))))));
     const cards = h("div", { class: "music-playlists" }, playlists.data?.items.map((pl, i) => h("button", { key: pl.id, class: `playlist-card tone-${i % 4}`, onClick: () => openPlaylist(pl.id) },

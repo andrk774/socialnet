@@ -176,7 +176,7 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                 val compact = maxHeight < 560.dp
                 val narrow = maxWidth < 360.dp
                 if (clips.isNotEmpty()) VerticalPager(
-                    state = pager, modifier = Modifier.fillMaxSize(),
+                    state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = if (limited) 0 else 1,
                     key = { "${clips[it].first.optLong("id")}:${clips[it].second.optString("id")}" }
                 ) { index ->
                     val (post, video) = clips[index]
@@ -232,6 +232,8 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                             RemoteArtwork(api, video.clipText("poster_url"), Modifier.fillMaxSize())
                             Button(modifier = Modifier.align(Alignment.Center), onClick = { allowed = true }) { Text("Загрузить клип") }
                         } else ClipPlayback(api, video, id, active = settled, muted = muted,
+                            preload = !limited && !blocked && index == pager.settledPage + 1 &&
+                                androidx.compose.ui.platform.LocalContext.current.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false,
                             suspended = blocked || pager.isScrollInProgress, onViewed = ::recordView,
                             onDoubleTap = { if (liked) pulse++ else like() })
                         ClipByline(api, post, video, author, compact, settled && !blocked && !limited && !pager.isScrollInProgress,

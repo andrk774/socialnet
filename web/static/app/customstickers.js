@@ -1,3 +1,4 @@
+import { MotionList } from "./creator-surfaces.js";
 import { LiveStudio } from "./live-chat.js";
 import { stampFile, stampLabels } from "./emoji-catalog.js";
 import { animateSocial } from "./socialmotion.js";
@@ -60,7 +61,7 @@ export function CustomStickers({ select, attach }) {
             h("span", { class: "sticker-count" }, items.length)),
         h(ErrorLine, { error: error }),
         notice && h("p", { class: "chat-feedback", role: "status" }, notice),
-        loading ? h("p", { role: "status", class: "muted" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0432\u0430\u0448 \u043D\u0430\u0431\u043E\u0440\u2026") : items.length ? h("div", { class: "sticker-library" }, items.map(x => h("article", { key: x.id },
+        loading ? h("p", { role: "status", class: "muted" }, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0432\u0430\u0448 \u043D\u0430\u0431\u043E\u0440\u2026") : items.length ? h(MotionList, { as: "div", class: "sticker-library" }, items.map(x => h("article", { key: x.id },
             h("button", { type: "button", class: "sticker-pick", disabled: busy, onPointerEnter: e => { if (e.pointerType === "mouse")
                     animateSocial(e.currentTarget.querySelector("img"), "messages"); }, onFocus: e => { if (e.currentTarget.matches(":focus-visible"))
                     animateSocial(e.currentTarget.querySelector("img"), "messages"); }, "aria-label": `Выбрать: ${x.title}`, onClick: () => select(x) },
