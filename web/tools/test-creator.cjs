@@ -113,8 +113,11 @@ const server=http.createServer(async(req,res)=>{
   });
   await page.waitForFunction(()=>window.ready?.name==="base.png");
   await page.locator(".story-layers summary").click();
-  await page.getByLabel("Новая надпись").fill("Лето");
+  const caption=`<b data-qa="literal">Лето</b> & ' " — 5 < 8 > 4 % _ $1 😀`;
+  await page.getByLabel("Новая надпись").fill(caption);
   await button("Добавить текст").click();
+  assert.equal(await button(caption).textContent(),caption);
+  assert.equal(await button(caption).locator("*").count(),0,"layer title must be plain text");
   await page.waitForFunction(()=>window.ready?.type==="image/jpeg");
   await button("Стикер ⭐").click();
   await button("⭐").waitFor();
@@ -129,8 +132,49 @@ const server=http.createServer(async(req,res)=>{
     const ctx=output.getContext("2d");ctx.drawImage(bmp,0,0);bmp.close();
     return output.width===480&&output.height===320&&ctx.getImageData(0,0,480,320).data.some((v,i)=>i%4===0&&v>210);
   }),"text and sticker exported in JPEG");
-  await button("Удалить слой").click();await button("Лето").click();await button("Удалить слой").click();
+  await button("Удалить слой").click();await button(caption).click();await button("Удалить слой").click();
   await page.waitForFunction(()=>window.ready?.name==="base.png");
+  // Generate actual images and count sticker object URLs to check the pre-decode boundary.
+  const images=await page.evaluate(async()=>{
+    const sample=document.createElement("canvas");
+    function image(width,height,type="image/png"){
+      sample.width=width;sample.height=height;
+      return sample.toDataURL(type).split(",")[1];
+    }
+    window.stickerURLs=0;
+    const create=URL.createObjectURL.bind(URL);
+    URL.createObjectURL=file=>{
+      if(file instanceof File&&file.name.startsWith("sticker."))window.stickerURLs++;
+      return create(file);
+    };
+    return {png:image(2048,2),jpeg:image(32,32,"image/jpeg"),wide:image(2049,2),tall:image(2,2049,"image/jpeg")};
+  });
+  const upload=(image,type="png")=>page.getByLabel("Свой стикер",{exact:true}).setInputFiles({
+    name:"sticker."+type,mimeType:"image/"+type,buffer:Buffer.from(image,"base64")
+  });
+  const alert=page.locator(".story-layers [role=alert]");
+  for(const [data,type,message] of [
+    [images.wide,"png","2048"],[images.tall,"jpeg","2048"],
+    [images.png,"jpeg","формат"],[images.jpeg,"png","формат"],
+    [images.jpeg.slice(0,12),"jpeg","формат"],[images.png.slice(0,12),"png","формат"],
+    ["","png","2 МБ"],[Buffer.alloc(2*1024*1024+1),"png","2 МБ"]
+  ]){
+    await upload(data,type);
+    await page.locator(".story-layers fieldset:not([disabled])").waitFor();
+    assert((await alert.textContent()).includes(message));
+    assert.equal(await page.evaluate(()=>window.stickerURLs),0,"invalid sticker reached object URL");
+    assert.equal(await page.locator(".story-layers [aria-pressed]").count(),0);
+  }
+  for(const [image,type] of [[images.png,"png"],[images.jpeg,"jpeg"]]){
+    await upload(image,type);
+    await page.locator(".story-layers [aria-pressed=true]").waitFor();
+    await page.waitForFunction(()=>window.ready?.type==="image/jpeg");
+    assert.equal(await alert.count(),0);
+    await button("Удалить слой").click();
+    await page.waitForFunction(()=>window.ready?.name==="base.png");
+  }
+  assert.equal(await page.evaluate(()=>window.stickerURLs),2);
+  assert.equal(writes.length,1,"local sticker editing must not upload files");
   const listAction=async values=>page.evaluate(async list=>{
     document.getElementById("lists").scrollIntoView({block:"center",behavior:"instant"});
     const counts=[];const original=Element.prototype.animate;
@@ -155,7 +199,7 @@ const server=http.createServer(async(req,res)=>{
   await page.waitForFunction(()=>{const b=document.querySelector("#menus [data-placement]").getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight});
   await page.keyboard.press("Escape");assert(await summary.evaluate(e=>document.activeElement===e&&!e.parentElement.open));
   assert.deepEqual(errors,[]);
-  console.log("PASS creator tools: lazy local modules, drag and numeric sync, MP4 with AAC, story JPEG layers, list opt-out, reduced motion, small-screen floating menu");
+  console.log("PASS creator tools: lazy local modules, drag and numeric sync, MP4 with AAC, literal captions, sticker preflight, story JPEG layers, list opt-out, reduced motion, small-screen floating menu");
  }catch(e){
    console.error(errors,(await page.locator("body").innerText()).slice(0,1800));
    if(process.env.SN_SHOTS)await page.screenshot({path:path.resolve(process.env.SN_SHOTS,"creator-failure.png"),fullPage:true});

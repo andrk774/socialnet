@@ -14,6 +14,44 @@ export function useStoryLayers(reset) {
 }
 const stickers = ["🍊", "💚", "⭐", "🌸", "✨", "🔥"];
 const limit = 8;
+const maxSide = 2048;
+const stickerSizeError = "Стикер должен быть не больше 2048 × 2048.";
+// Read dimensions before handing a compressed sticker to the image decoder.
+// This is a size preflight, not a substitute for decoding the actual image.
+function stickerSize(data, mime) {
+    const end = data.byteLength;
+    if (mime === "image/png") {
+        if (end < 33 || data.getUint32(0) !== 0x89504e47 || data.getUint32(4) !== 0x0d0a1a0a ||
+            data.getUint32(8) !== 13 || data.getUint32(12) !== 0x49484452)
+            return;
+        return { width: data.getUint32(16), height: data.getUint32(20) };
+    }
+    if (mime !== "image/jpeg" || end < 4 || data.getUint16(0) !== 0xffd8)
+        return;
+    // Skip JPEG metadata using segment lengths, stopping at the first frame.
+    let pos = 2;
+    while (pos < end) {
+        if (data.getUint8(pos++) !== 0xff)
+            return;
+        while (pos < end && data.getUint8(pos) === 0xff)
+            pos++;
+        if (pos + 3 > end)
+            return;
+        const marker = data.getUint8(pos++);
+        if (marker === 0xda || marker === 0xd9)
+            return;
+        const length = data.getUint16(pos);
+        if (length < 2 || pos + length > end)
+            return;
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+            if (length < 8)
+                return;
+            return { width: data.getUint16(pos + 5), height: data.getUint16(pos + 3) };
+        }
+        pos += length;
+    }
+    return;
+}
 export function StoryLayers({ model }) {
     const { items, current, edit, change, select, paint } = model;
     const next = useRef(1);
@@ -26,8 +64,17 @@ export function StoryLayers({ model }) {
         try {
             let image;
             if (file) {
-                if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+                if (!["image/png", "image/jpeg"].includes(file.type) || !file.size || file.size > 2 * 1024 * 1024) {
                     fail("Выберите PNG или JPEG до 2 МБ.");
+                    return;
+                }
+                const size = stickerSize(new DataView(await file.arrayBuffer()), file.type);
+                if (!size?.width || !size.height) {
+                    fail("Проверьте формат файла. Нужен PNG или JPEG.");
+                    return;
+                }
+                if (size.width > maxSide || size.height > maxSide) {
+                    fail(stickerSizeError);
                     return;
                 }
                 const url = URL.createObjectURL(file);
@@ -35,8 +82,8 @@ export function StoryLayers({ model }) {
                     image = new Image();
                     image.src = url;
                     await image.decode();
-                    if (image.naturalWidth > 2048 || image.naturalHeight > 2048) {
-                        fail("Стикер должен быть не больше 2048 × 2048.");
+                    if (image.naturalWidth > maxSide || image.naturalHeight > maxSide) {
+                        fail(stickerSizeError);
                         return;
                     }
                 }
