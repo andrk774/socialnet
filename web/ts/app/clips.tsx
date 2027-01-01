@@ -12,7 +12,7 @@ import {FollowSource} from "./videojourney.js";
 import {FeedPreferences,reasonText} from "./feedprefs.js";
 import { navigate, usePath } from "./router.js";
 
-const modes = [["all", "Для вас"], ["subscriptions", "Подписки"], ["mine", "Мои клипы"], ["search", "Поиск клипов"]];
+const modes = [["all", "Для вас"], ["subscriptions", "Подписки"], ["friends", "Друзья"], ["mine", "Мои клипы"], ["search", "Поиск клипов"]];
 const count = (n: number) => new Intl.NumberFormat("ru", {notation:"compact",maximumFractionDigits:1}).format(n);
 type Report = {type:"post"|"comment";id:number;text:string;author:Post["author"]};
 
@@ -27,7 +27,7 @@ export function ClipsPage() {
     <header class="clips-header"><a class="clips-home" href="/" aria-label="Назад в ленту"><Icon name="chevron"/></a><div><span class="clips-eyebrow">КОРОТКО О ГЛАВНОМ</span><h1>Клипы</h1></div><a class="clips-publish" href="/videos?tab=mine&create=clip" aria-label="Опубликовать клип"><Icon name="plus"/><span>Опубликовать</span></a></header>
     <nav class="clips-mobile-nav" aria-label="Разделы клипов">
       {modes.map(([id,label],i)=><a key={id} href={`/clips?mode=${id}`} aria-label={label} title={label} aria-current={mode===id?"page":undefined}>
-        {i===0?"Клипы":i===1?<><span>Подписки</span><Icon name="people"/></>:<Icon name={i===2?"profile":"search"}/>}
+        {i===0?"Клипы":i===1?<><span>Подписки</span><Icon name="people"/></>:<Icon name={id==="friends"?"heart":id==="mine"?"profile":"search"}/>}
       </a>)}
     </nav>
     {mode==="search"&&<form class="clips-search" onSubmit={e=>{e.preventDefault();navigate(`/clips?mode=search&q=${encodeURIComponent(draft.trim())}`)}}><Icon name="search"/><input type="search" aria-label="Поиск клипов" placeholder="Название клипа или текст публикации" maxLength={64} value={draft} onInput={e=>setDraft(e.currentTarget.value)}/><button type="submit">Найти</button></form>}
@@ -189,7 +189,7 @@ function ClipsFeed({mode,search,navigation,refresh}:{refresh:()=>void;mode:strin
           preview={compact&&active===key&&!discussion&&!report&&!tuning} openComments={showComments}
           cues={active===key?info?.cues:undefined} cc={cc} toggleCC={()=>setCC(v=>!v)}
           onHeart={()=>{if(p.my_reaction!=="like")void like()}}/>)}
-        <div key={clips.length?"end":"empty"} class="clips-end" role="status"><Icon name="clips"/><strong>{busy?"Загружаем клипы…":!clips.length?mode==="mine"?"Ваши клипы будут здесь":mode==="subscriptions"?"Пока нет клипов от подписок":search?"Клипы не найдены":"Пока нет клипов":"Вы посмотрели доступные клипы"}</strong>{!busy&&!clips.length&&<p>{mode==="mine"?"Загрузите видео до 3 минут и опубликуйте его в записи.":"Откройте «Для вас» или подпишитесь на авторов и сообщества."}</p>}{!busy&&!clips.length&&mode==="subscriptions"&&<a href="/clips?mode=all">Смотреть рекомендации</a>}<ErrorLine error={error}/>{!busy&&cursor!==null&&<button onClick={()=>void more()}>{error?"Повторить":"Загрузить ещё"}</button>}</div>
+        <div key={clips.length?"end":"empty"} class="clips-end" role="status"><Icon name="clips"/><strong>{busy?"Загружаем клипы…":!clips.length?mode==="friends"?"Здесь появятся доступные вам клипы взаимных подписок":mode==="mine"?"Ваши клипы будут здесь":mode==="subscriptions"?"Пока нет клипов от подписок":search?"Клипы не найдены":"Пока нет клипов":"Вы посмотрели доступные клипы"}</strong>{!busy&&!clips.length&&<p>{mode==="mine"?"Загрузите видео до 3 минут и опубликуйте его в записи.":"Откройте «Для вас» или подпишитесь на авторов и сообщества."}</p>}{!busy&&!clips.length&&mode==="subscriptions"&&<a href="/clips?mode=all">Смотреть рекомендации</a>}<ErrorLine error={error}/>{!busy&&cursor!==null&&<button onClick={()=>void more()}>{error?"Повторить":"Загрузить ещё"}</button>}</div>
       </div>
       {current&&<aside class="clip-actions" aria-label="Действия с клипом">
         <button class="clip-sound" title={muted?"Включить звук":"Выключить звук"} aria-label={muted?"Включить звук":"Выключить звук"} onClick={()=>setMuted(v=>!v)}><Icon name={muted?"muted":"volume"}/></button>

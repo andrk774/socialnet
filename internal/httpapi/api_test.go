@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -33,6 +34,11 @@ func setup(t *testing.T, burst int) *httptest.Server {
 // setupFull возвращает ещё сервер и «почтовый ящик», куда падают все письма.
 func setupFull(t *testing.T, burst int) (*httptest.Server, *Server, *mailer.Memory) {
 	t.Helper()
+	return setupFullWithScanner(t, burst, serveUploadScan)
+}
+
+func setupFullWithScanner(t *testing.T, burst int, scan func(net.Conn)) (*httptest.Server, *Server, *mailer.Memory) {
+	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
@@ -53,6 +59,7 @@ func setupFull(t *testing.T, burst int) (*httptest.Server, *Server, *mailer.Memo
 		t.Fatal(err)
 	}
 
+	startTestScanner(t, scan)
 	cfg := config.Config{
 		JWTSecret:  []byte(strings.Repeat("s", 32)),
 		AccessTTL:  time.Minute,

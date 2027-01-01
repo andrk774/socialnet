@@ -17,11 +17,14 @@ const recommendationExclusions = ` AND NOT (p.author_id=ANY(COALESCE(fp.hidden_a
  AND NOT EXISTS(SELECT 1 FROM feed_hidden_posts fh WHERE fh.user_id=$1 AND fh.post_id=p.id)
 `
 
+const feedLearningStart = `COALESCE((SELECT recommendation_reset_at FROM feed_preferences WHERE user_id=$1), '-infinity'::timestamptz)`
+
 type recommendationSignal struct {
-	topics, likedTopics int
-	tags                []int64
-	learned             float64
-	familiar, seen      bool
+	reduced, priorLike, priorBookmark bool
+	topics, likedTopics               int
+	tags                              []int64
+	learned                           float64
+	familiar, seen                    bool
 }
 
 // Recommend within a chronological page. The cursor is the minimum ID in the
@@ -40,7 +43,7 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 	rows, err := s.pool.Query(ctx, `WITH recent_likes AS MATERIALIZED (
  SELECT p.id,p.author_id,p.community_id FROM post_likes l JOIN posts p ON p.id=l.post_id
  JOIN users a ON a.id=p.author_id LEFT JOIN communities c ON c.id=p.community_id
- WHERE l.user_id=$1 AND `+postVisible+` AND NOT EXISTS(SELECT FROM feed_hidden_posts fh WHERE fh.user_id=$1 AND fh.post_id=p.id) ORDER BY l.post_id DESC LIMIT 200
+ WHERE l.user_id=$1 AND l.created_at >= `+feedLearningStart+` AND `+postVisible+` AND NOT EXISTS(SELECT FROM feed_hidden_posts fh WHERE fh.user_id=$1 AND fh.post_id=p.id) ORDER BY l.post_id DESC LIMIT 200
  ), liked_tags AS (SELECT DISTINCT ph.hashtag_id FROM post_hashtags ph JOIN recent_likes l ON l.id=ph.post_id)
  SELECT p.id,rp.mode,rp.rollout,
  (SELECT count(*) FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
@@ -49,7 +52,11 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
  EXISTS(SELECT 1 FROM recent_likes l WHERE
  (p.community_id IS NOT NULL AND l.community_id=p.community_id) OR
  (p.community_id IS NULL AND l.community_id IS NULL AND l.author_id=p.author_id)),
- EXISTS(SELECT 1 FROM post_views v WHERE v.post_id=p.id AND v.user_id=$1),
+ EXISTS(SELECT 1 FROM post_views v WHERE v.post_id=p.id AND v.user_id=$1 AND v.viewed_at >= `+feedLearningStart+`),
+ EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
+ WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(fp.reduced_topics)),
+ fp.recommendation_reset_at IS NOT NULL AND EXISTS(SELECT 1 FROM post_likes l WHERE l.user_id=$1 AND l.post_id=p.id AND l.created_at < fp.recommendation_reset_at),
+ fp.recommendation_reset_at IS NOT NULL AND EXISTS(SELECT 1 FROM bookmarks b WHERE b.user_id=$1 AND b.kind='post' AND b.target=p.id::text AND b.created_at < fp.recommendation_reset_at),
  ARRAY(SELECT hashtag_id FROM post_hashtags WHERE post_id=p.id ORDER BY hashtag_id LIMIT 24)
  FROM posts p CROSS JOIN recommendation_policy rp LEFT JOIN feed_preferences fp ON fp.user_id=$1 WHERE p.id=ANY($2)`, viewer, ids)
 	if err != nil {
@@ -62,7 +69,7 @@ func (s *Store) RecommendedFeed(ctx context.Context, viewer, before int64, limit
 	for rows.Next() {
 		var id int64
 		var v recommendationSignal
-		if err = rows.Scan(&id, &mode, &rollout, &v.topics, &v.likedTopics, &v.familiar, &v.seen, &v.tags); err != nil {
+		if err = rows.Scan(&id, &mode, &rollout, &v.topics, &v.likedTopics, &v.familiar, &v.seen, &v.reduced, &v.priorLike, &v.priorBookmark, &v.tags); err != nil {
 			return nil, err
 		}
 		signals[id] = v
@@ -119,13 +126,19 @@ func (s *Store) rankRecommendedPosts(ctx context.Context, viewer int64, posts []
 		if s.seen {
 			score -= 8
 		}
-		if p.LikedByMe {
+		if s.reduced {
+			score -= 9
+			p.RecommendationFactors = append(p.RecommendationFactors, "reduced_topic")
+		}
+		if p.LikedByMe && !s.priorLike {
 			score -= 4
 		}
-		if p.Bookmarked {
+		if p.Bookmarked && !s.priorBookmark {
 			score -= 3
 		}
 		switch {
+		case s.reduced:
+			p.RecommendationReason = "Тема с пониженным приоритетом"
 		case s.topics > 0:
 			p.RecommendationReason = "По вашим интересам"
 		case s.likedTopics > 0 || s.familiar:

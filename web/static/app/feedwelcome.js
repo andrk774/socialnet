@@ -9,22 +9,30 @@ export function FeedWelcome({ onSaved, empty }) {
     useEffect(() => { let alive = true; void Promise.all([get("/feed/preferences"), get("/feed/news/preferences"), get("/discover/communities")]).then(([p, n, c]) => { if (!alive)
         return; setPrefs(p); setSelected(p.topics); setOpen(!p.onboarding_done && !p.topics.length); setNews(n.enabled); setCommunities(c.items); }, e => { if (alive)
         setError(e); }); return () => { alive = false; }; }, []);
-    async function save() { if (!prefs || busy)
-        return; setBusy(true); setError(null); try {
-        await put("/feed/preferences", { ...prefs, topics: selected });
-        const n = await get("/feed/news/preferences");
-        await put("/feed/news/preferences", { ...n, enabled: news });
-        setSaved(true);
-        setOpen(false);
-        window.dispatchEvent(new Event("sn-news-preferences"));
-        onSaved();
+    async function save() {
+        if (!prefs || busy)
+            return;
+        setBusy(true);
+        setError(null);
+        try {
+            const updated = { ...prefs, topics: selected, hidden_topics: prefs.hidden_topics.filter(tag => !selected.includes(tag)),
+                reduced_topics: prefs.reduced_topics?.filter(tag => !selected.includes(tag)) };
+            await put("/feed/preferences", updated);
+            setPrefs(updated);
+            const n = await get("/feed/news/preferences");
+            await put("/feed/news/preferences", { ...n, enabled: news });
+            setSaved(true);
+            setOpen(false);
+            window.dispatchEvent(new Event("sn-news-preferences"));
+            onSaved();
+        }
+        catch (e) {
+            setError(e);
+        }
+        finally {
+            setBusy(false);
+        }
     }
-    catch (e) {
-        setError(e);
-    }
-    finally {
-        setBusy(false);
-    } }
     async function join(id) { if (busy)
         return; setBusy(true); setError(null); try {
         await post(`/communities/${id}/join`);

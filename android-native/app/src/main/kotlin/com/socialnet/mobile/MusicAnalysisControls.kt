@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +35,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted->denied=!granted;s.enableAnalysis(granted)}
     fun enable(){denied=false;if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)s.enableAnalysis(true)else permission.launch(Manifest.permission.RECORD_AUDIO)}
     HorizontalDivider(Modifier.padding(vertical=16.dp))
+    Text("Обложка во время воспроизведения",style=MaterialTheme.typography.titleMedium)
+    PlayerChips(coverModes,s.coverMotion,s::changeCoverMotion)
+    Text("Движение останавливается на паузе и в режиме энергосбережения.",style=MaterialTheme.typography.bodySmall)
     Text("Анимация плеера",style=MaterialTheme.typography.titleMedium)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Text("Метка перемотки на волне и спектре",Modifier.weight(1f))
@@ -74,4 +79,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
     val active=s.analysisStatus=="Анализируется звук трека"
     val tempo=s.spectrum.bpm?.let { "≈ $it BPM" }?:"Определяем ритм…"
     Text(if(active)"${if(s.spectrumMode)"Спектр"else "Реакция на басы"} · $tempo" else s.analysisStatus.ifBlank{"Ожидание звука"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable internal fun PlayerChips(options: Map<String,String>, selected: String, change: (String)->Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        options.forEach { (key,label) ->
+            FilterChip(selected==key, onClick={change(key)}, label={Text(label)})
+        }
+    }
 }

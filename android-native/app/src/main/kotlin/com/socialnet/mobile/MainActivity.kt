@@ -48,7 +48,7 @@ import org.json.JSONObject
 import com.socialnet.mobile.theme.MangoTheme
 
 data class Chat(val id:Long,val title:String,val preview:String,val unread:Int,val avatar:String="",val username:String="",val kind:String="direct",val at:String="",val peerId:Long=0,val firstUnreadId:Long=0,val latestId:Long=0)
-data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList(), val encrypted:Boolean=false, val deleted:Boolean=false,val quote:ChatQuote?=null,val service:Boolean=false)
+data class Line(val id:Long,val body:String,val at:String,val files:List<Pair<String,String>> = emptyList(),val mine:Boolean=false,val photos:List<String> = emptyList(),val media:List<JSONObject> = emptyList(), val encrypted:Boolean=false, val deleted:Boolean=false,val quote:ChatQuote?=null,val service:Boolean=false, val attachmentKinds: List<String> = emptyList())
 data class Pending(val id:String,val text:String,val status:String,val error:String="",val attachments:List<PendingAttachment> = emptyList())
 class MobileModel(app:Application):AndroidViewModel(app){
  private val sync=MobileSync.get(app)
@@ -154,6 +154,13 @@ class MobileModel(app:Application):AndroidViewModel(app){
  fun removeAttachment(fileId:String)=run{
   val id=selected?.id?:return@run;val owner=draftOwner;draftJob?.join();sync.removeDraftAttachment(owner,id,fileId)
   val data=sync.cached().optJSONObject("drafts")?.optJSONObject(id.toString())?:JSONObject();if(selected?.id==id&&draftOwner==owner)restoreComposer(data)
+ }
+ fun moveAttachment(fileId: String, offset: Int) = run {
+  val id = selected?.id ?: return@run
+  val owner = draftOwner
+  draftJob?.join()
+  val files = sync.moveDraftAttachment(owner, id, fileId, offset)
+  if (selected?.id == id && draftOwner == owner) attachments = files
  }
  fun chooseSticker(value:NativeSticker)=run{val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,null);attachments=emptyList();sticker=value;draftJob?.join()}
  fun beginEdit(line:Line)=run{val id=selected?.id?:return@run;draftJob?.join();sync.attachDraft(draftOwner,id,null);attachments=emptyList();editing=line;reply=null;draft=line.body;sticker=null;draftJob?.join()}
@@ -475,7 +482,6 @@ class MainActivity:ProtectedActivity(){
  val context=LocalContext.current
 
  val music=remember(vm.api){MusicSession.get(context)}
- if(vm.ready)ListenObserver(vm.api,music)
  if(vm.ready)AudienceObserver(vm.api,tab,directory)
  vm.newConversation?.let{CreateChatDialog(vm,it)}
  var fullMusic by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
@@ -556,12 +562,10 @@ class MainActivity:ProtectedActivity(){
 
  if(directory=="calls"){NativeCalls(vm)
  }else if(directory=="nearby"){
-  Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-   Text("Люди рядом",style=MaterialTheme.typography.headlineSmall)
-   Text("Найдите людей поблизости или общайтесь без подключения к интернету.")
-   OutlinedButton(onClick={openSection(context,"nearby")},modifier=Modifier.fillMaxWidth()){Text("Люди поблизости · геолокация")}
-   Button(onClick={mesh=true},modifier=Modifier.fillMaxWidth()){Text("Рядом · чат без интернета")}
-  }
+  NativeServices(vm.api, "nearby", onBack={directory=""}, onMesh={mesh=true}, onConversation={id ->
+   directory="";settings=false;searching=false;tab="Чаты"
+   vm.open(vm.chats.find { it.id == id } ?: Chat(id,"SocialNet","",0))
+  })
  }else if(directory=="ideas"){key(vm.api,vm.recordingOwner){NativeIdeas(vm.api)}
  }else if(directory=="studio"){CreatorStudio(vm.api)
  }else if(directory=="assistant"){NativeAssistant(vm.api,ownerId=vm.recordingOwner,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,ownerId=vm.recordingOwner,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onDownloads={showMusicDownloads=true},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onCall={vm.calls.dial(vm.recordingOwner,it.toContact(),false)},onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api, onBack = { selectTab("Главная") })else NativeFeed(vm.api,postRequested=newFeedPost,onPostRequestHandled={newFeedPost=false})}}else if(settings && vm.selected==null){

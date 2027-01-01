@@ -358,6 +358,9 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  TextButton(onClick={s.clearCache()}){Text("Очистить кэш")}
  Text("Скачанные вручную треки не удаляются. При заполнении кэша удаляются давно не использовавшиеся треки.",style=MaterialTheme.typography.bodySmall)
  HorizontalDivider(Modifier.padding(vertical=16.dp))
+ Text("Кнопка на экране блокировки", style=MaterialTheme.typography.titleMedium)
+ PlayerChips(lockButtons,s.lockAction,s::changeLockAction)
+ Text("Расположение кнопок зависит от версии Android и устройства.",style=MaterialTheme.typography.bodySmall)
  Text("Плавный переход · ${s.crossfade} с");Slider(s.crossfade.toFloat(),{s.changeCrossfade(it.toInt())},valueRange=0f..12f,steps=11);Text("0 — без перехода",style=MaterialTheme.typography.bodySmall)
  Text("Громкость");Slider(s.volume,{s.setLoudness(it)})
  MusicAnalysisControls(s)

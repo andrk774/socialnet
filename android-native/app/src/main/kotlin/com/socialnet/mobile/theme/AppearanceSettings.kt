@@ -86,4 +86,11 @@ internal fun accentColors(key: String, dark: Boolean): ColorScheme {
             dynamicLightColorScheme(LocalContext.current).primary)
     }
     if (accent == "amber") DiamondThemePreview()
+    Text("Анимации", style = MaterialTheme.typography.titleMedium)
+    Text("Переходы, значки навигации и эффекты плеера. Системное отключение анимации имеет приоритет.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val motion = MotionLevel.resolve(appearancePreference("motion", "normal"), true)
+    MotionLevel.entries.forEach { level ->
+        ThemeChoice("motion", level.key, level.title, motion == level)
+    }
 }

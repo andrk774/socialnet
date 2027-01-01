@@ -58,7 +58,9 @@ fun MangoTheme(
 
     val semanticColors = if (useDark) DarkSemanticColors else LightSemanticColors
 
+    val motion = MotionLevel.resolve(appearancePreference("motion", "normal"), android.animation.ValueAnimator.areAnimatorsEnabled())
     CompositionLocalProvider(
+        LocalMotion provides motion,
         LocalMangoSemanticColors provides semanticColors,
         LocalMangoSpacing provides MangoSpacing(),
     ) {

@@ -179,14 +179,30 @@ internal class OfflineHls(
         val parts = playlist(url)
         val target = ceil(parts.maxOf { it.duration?.toDouble() ?: 0.0 }).toInt()
         val local = StringBuilder("#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:$target\n")
-        check(directory.mkdirs()) { "Не удалось создать папку HLS" }
+        check(directory.isDirectory || directory.mkdirs()) { "Не удалось создать папку HLS" }
+        // A resumable staging area contains only a digest and completed byte counts.
+        // Never store remote URLs. A different playlist invalidates all old segments.
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        parts.forEach { digest.update((it.toString()+"\n").toByteArray()) }
+        val signature = java.util.Base64.getEncoder().encodeToString(digest.digest())
+        val media = File(directory,"media.bin")
+        val checkpoint = File(directory,"resume")
+        val records = if (checkpoint.isFile && checkpoint.length() <= 32768) checkpoint.readLines() else emptyList()
+        val lengths = records.drop(1).map { it.toLongOrNull() ?: 0L }
+        val completed = if (records.firstOrNull()==signature && lengths.size<=parts.size &&
+            lengths.all { it in 1..MEDIA_LIMIT } && lengths.sum()<=minOf(media.length(),MEDIA_LIMIT)) lengths else emptyList()
+        java.io.RandomAccessFile(media,"rw").use { it.setLength(completed.sum()) }
+        checkpoint.writeText((listOf(signature)+completed.map { it.toString() }).joinToString("\n",postfix="\n"))
         var previous = -1
         var offset = 0L
         // A single data file keeps Android's file count and size checks constant even
         // for long playlists. Media3 reads the original segment boundaries via ranges.
-        File(directory, "media.bin").outputStream().use { out ->
+        java.io.FileOutputStream(media,true).use { out ->
             parts.forEachIndexed { index, part ->
-                val size = copy(part.url, part.range, out, MEDIA_LIMIT - offset)
+                currentCoroutineContext().ensureActive()
+                val size = completed.getOrNull(index) ?: copy(part.url, part.range, out, MEDIA_LIMIT - offset).also {
+                    checkpoint.appendText("$it\n")
+                }
                 if (part.discontinuity) local.appendLine("#EXT-X-DISCONTINUITY")
                 if (part.duration == null) {
                     local.appendLine("#EXT-X-MAP:URI=\"media.bin\",BYTERANGE=\"$size@$offset\"")
@@ -201,6 +217,7 @@ internal class OfflineHls(
             }
             out.fd.sync()
         }
+        checkpoint.delete()
         local.appendLine("#EXT-X-ENDLIST")
         File(directory, "index.m3u8").outputStream().use { out ->
             out.write(local.toString().toByteArray())

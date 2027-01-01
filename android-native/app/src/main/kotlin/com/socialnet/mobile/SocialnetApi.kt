@@ -290,19 +290,47 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
   }
   cachedRead("media:$path"){try{fetch()}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();fetch()}}
  }}
- suspend fun downloadAudio(url:String,destination:java.io.File,progress:suspend(Int)->Unit)=withContext(Dispatchers.IO){
+ suspend fun downloadAudio(url:String,destination:java.io.File,resume:Boolean=false,progress:suspend(Int)->Unit)=withContext(Dispatchers.IO){
   val path=mediaPath(url)
   val headers=mediaHeaders(url)
-  val request=Request.Builder().url(BuildConfig.SERVER_URL.trimEnd('/')+path).apply{headers.forEach{(k,v)->header(k,v)}}.build()
+  val validator=destination.musicValidator()
+  val previous=if(resume&&validator.isFile&&validator.length() in 1..512)validator.readText() else ""
+  val offset=if(previous.isNotBlank()&&destination.isFile)destination.length() else 0L
+  val request=Request.Builder().url(BuildConfig.SERVER_URL.trimEnd('/')+path).apply{
+   headers.forEach{(k,v)->header(k,v)}
+   header("Accept-Encoding","identity")
+   if(offset>0)header("Range","bytes=$offset-").header("If-Range",previous)
+  }.build()
   val call=client.newBuilder().callTimeout(java.time.Duration.ofMinutes(5)).build().newCall(request)
   val job=kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
-  // A child is cancelled immediately, including while execute/read blocks.
   val cancellation=launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED){try{kotlinx.coroutines.awaitCancellation()}finally{call.cancel()}}
   try{call.execute().use{response->
+   if(response.code==416&&offset>0){validator.delete();throw java.io.IOException("Диапазон устарел")}
    if(!response.isSuccessful)throw ApiFailure(response.code,"Не удалось скачать трек (${response.code})")
-   val body=response.body;val length=body.contentLength();check(length<=50L*1024*1024){"Трек больше 50 МБ"}
-   var total=0L;var last=-1
-   body.byteStream().use{input->destination.outputStream().use{out->val buffer=ByteArray(65536);while(true){if(!job.isActive)throw kotlinx.coroutines.CancellationException();val n=input.read(buffer);if(n<0)break;total+=n;check(total<=50L*1024*1024){"Трек больше 50 МБ"};out.write(buffer,0,n);val percent=if(length>0)(total*100/length).toInt()else 0;if(percent!=last){progress(percent);last=percent}};out.fd.sync()}}
+   val body=response.body
+   val append=response.code==206
+   val length=if(append)verifiedAudioLength(offset,body.contentLength(),response.header("Content-Range")) else body.contentLength()
+   check(length<=MAX_MUSIC_BYTES){"Трек больше 50 МБ"}
+   var total=if(append)offset else 0L
+   var last=-1
+   body.byteStream().use{input->java.io.FileOutputStream(destination,append).use{out->
+    if(resume&&!append){
+     val marker=response.header("ETag")?.takeIf{it.startsWith('"')&&it.endsWith('"')}?:response.header("Last-Modified")
+     validator.writeText(marker.orEmpty())
+    }
+    val buffer=ByteArray(65536)
+    while(true){
+     if(!job.isActive)throw kotlinx.coroutines.CancellationException()
+     val n=input.read(buffer)
+     if(n<0)break
+     total+=n
+     check(total<=MAX_MUSIC_BYTES){"Трек больше 50 МБ"}
+     out.write(buffer,0,n)
+     val percent=if(length>0)(total*100/length).toInt()else 0
+     if(percent!=last){progress(percent);last=percent}
+    }
+    out.fd.sync()
+   }}
    check(total>0&&(length<0||total==length)){"Загрузка прервана"}
   }}finally{cancellation.cancel()}
  }

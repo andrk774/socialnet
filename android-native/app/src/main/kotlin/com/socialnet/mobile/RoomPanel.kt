@@ -73,7 +73,9 @@ internal fun RoomPanel(room: NativeRoom, media: NativeRtc) {
                 val name = if (self) "Вы" else person.name
                 Column(Modifier.fillMaxWidth().background(Color(0xFF223550), RoundedCornerShape(14.dp)).padding(6.dp)) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.32f), contentAlignment = Alignment.Center) {
-                        if (camera && connected) {
+                        if (self && media.sharing) {
+                            Icon(Icons.Outlined.ScreenShare, "Вы показываете экран", Modifier.size(36.dp))
+                        } else if (camera && connected) {
                             key(peer?.key) { CallSurface(media, self, Modifier.fillMaxSize(), peer?.link?.remote) }
                         } else Text(if (connected) name.take(1).uppercase() else "Соединяем…",
                             style = if (connected) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodySmall)

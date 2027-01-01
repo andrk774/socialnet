@@ -148,4 +148,35 @@ class MusicDownloadNotificationsTest {
         task.close()
         assertTrue(notices().isEmpty())
     }
+
+    @Test fun pausingAndResumingUseDifferentPrivateActions() {
+        val track=JSONObject().put("title","Тест").put("artist","Исполнитель")
+        val current=MusicDownloadNotifications(app,23,"track","work-id")
+        current.start(track)
+        val pause=notices().single().actions.single()
+        assertEquals("Пауза",pause.title)
+        val intent=shadowOf(pause.actionIntent).savedIntent
+        assertEquals(23L,intent.getLongExtra("owner",0))
+        assertEquals("work-id",intent.getStringExtra("work"))
+        assertFalse(intent.getBooleanExtra("resume",true))
+        MusicDownloadNotifications(app,23,"track","work-id").paused(track,57)
+        current.close()
+        val paused=notices().single()
+        assertEquals(57,paused.extras.getInt(Notification.EXTRA_PROGRESS))
+        val resume=paused.actions.single()
+        assertEquals("Продолжить",resume.title)
+        assertTrue(shadowOf(resume.actionIntent).savedIntent.getBooleanExtra("resume",false))
+        assertNotEquals(pause.actionIntent,resume.actionIntent)
+    }
+
+    @Test fun recapSharesOnlyTheVisibleSummary() {
+        val data=JSONObject("""{"period":"year","year":2031,"days":7,"tracks":12,
+            "top_artists":[{"artist":"Артист"}],"top_tracks":[{"id":"private-id","artist":"А",
+            "title":"Тест","url":"private-url"},{"title":"private-second"}]}""")
+        val text=musicRecapText(data)
+        assertTrue(text.contains("2031"))
+        assertTrue(text.contains("Трек № 1 — А — Тест"))
+        assertFalse(text.contains("private"))
+        assertEquals("",musicRecapText(JSONObject()))
+    }
 }

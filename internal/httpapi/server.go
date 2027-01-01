@@ -426,6 +426,7 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/feed/ideas/saved/{id}", s.handleIdeasSaved)
 				r.Get("/feed/preferences", s.handleFeedPreferences)
 				r.Put("/feed/preferences", s.handleFeedPreferences)
+				r.Post("/feed/recommendations/reset", s.handleResetFeedRecommendations)
 				r.Get("/post-drafts/{scope}", s.handlePostDraft)
 				r.Put("/post-drafts/{scope}", s.handlePostDraft)
 				r.Get("/hashtags/{tag}/posts", s.handleHashtag)

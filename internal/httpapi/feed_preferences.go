@@ -52,6 +52,13 @@ func (s *Server) handleFeedPreferences(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "invalid_topics", "invalid topics")
 		return
 	}
+	// Clients predating reduced_topics omit it. Preserve that user's choice.
+	if p.ReducedTopics != nil {
+		if p.ReducedTopics, ok = normalizeFeedTerms(p.ReducedTopics, true); !ok {
+			writeError(w, 422, "invalid_topics", "invalid reduced topics")
+			return
+		}
+	}
 	if p.HiddenTopics, ok = normalizeFeedTerms(p.HiddenTopics, true); !ok {
 		writeError(w, 422, "invalid_topics", "invalid hidden topics")
 		return
@@ -82,5 +89,31 @@ func (s *Server) handleFeedPreferences(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	if p.ReducedTopics == nil {
+		saved, err := s.store.FeedPreferences(r.Context(), user)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		p = saved
+	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) handleResetFeedRecommendations(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Confirm bool `json:"confirm"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if !request.Confirm {
+		writeError(w, http.StatusBadRequest, "confirm_required", "confirm reset")
+		return
+	}
+	if err := s.store.ResetFeedRecommendations(r.Context(), userIDFrom(r.Context())); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"reset": true})
 }

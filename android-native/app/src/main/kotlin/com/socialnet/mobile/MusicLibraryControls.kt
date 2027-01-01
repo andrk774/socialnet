@@ -3,6 +3,8 @@ package com.socialnet.mobile
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -102,12 +104,14 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
    }
    Row(verticalAlignment=Alignment.CenterVertically){Text("Только Wi-Fi",Modifier.weight(1f));Switch(s.wifiDownloads,{s.changeWifiDownloads(it)},enabled=!s.downloadsBusy)}
    Text("При включении — только Wi-Fi, не отмеченный как лимитный. Это настройка скачивания; воспроизведение и кэш настраиваются в плеере.",style=MaterialTheme.typography.bodySmall)
-   val rows=s.downloadRows;val active=rows.count{it.active};val done=rows.count{it.bytes>0};val retry=rows.filter{!it.active&&it.bytes==0L}
+   val rows=s.downloadRows;val active=rows.count{it.active};val done=rows.count{it.bytes>0};val paused=rows.count{it.paused};val retry=rows.filter{!it.active&&!it.paused&&it.bytes==0L}
    Text("Скачано $done из ${rows.size} · в очереди $active",Modifier.padding(top=12.dp))
    if(rows.isNotEmpty())LinearProgressIndicator(progress={rows.sumOf{it.percent}.toFloat()/(rows.size*100f)},modifier=Modifier.fillMaxWidth().padding(vertical=8.dp))
    Text("${"%.1f".format(rows.sumOf{it.bytes}/1048576.0)} МБ на устройстве · прогресс по трекам",style=MaterialTheme.typography.bodySmall)
-   Row{
-    TextButton(onClick={s.cancelDownloads()},enabled=active>0&&!s.downloadsBusy){Text("Отменить очередь")}
+   Row(Modifier.horizontalScroll(rememberScrollState())){
+    if(active>0) TextButton(onClick={s.pauseDownloads(rows)},enabled=!s.downloadsBusy){Text("Приостановить все")}
+    if(paused>0) TextButton(onClick={s.resumeDownloads(rows)},enabled=!s.downloadsBusy){Text("Продолжить · $paused")}
+    TextButton(onClick={s.cancelDownloads()},enabled=(active+paused)>0&&!s.downloadsBusy){Text("Отменить очередь")}
     TextButton(onClick={s.downloadMany(retry.map{it.track})},enabled=retry.isNotEmpty()&&!s.downloadsBusy){Text("Повторить ${retry.size}")}
    }
    if(retry.isNotEmpty()) TextButton(enabled = !s.downloadsBusy,
@@ -116,10 +120,14 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
    if(s.downloadNotice.isNotBlank())Text(s.downloadNotice,Modifier.padding(vertical=8.dp))
    if(rows.isEmpty())Text("Выберите «Скачать» в меню трека или выделите несколько треков удержанием.",Modifier.padding(vertical=24.dp))
    LazyColumn(Modifier.weight(1f)){items(rows,key={it.track.optString("id")}){row->Column{
-    ListItem(leadingContent={MangoTransfer(row)},headlineContent={Text(row.track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text(row.track.optString("artist")+"\n"+row.state+(if(row.active&&row.percent>0)" · ${row.percent.coerceIn(0,99)}%"else "")+(if(row.reason.isNotBlank())"\n"+row.reason else ""))},trailingContent={
-     IconButton(enabled=!s.downloadsBusy,onClick={when{row.active->s.cancelDownload(row.track);row.bytes>0->remove=row.track;else->s.download(row.track)}}){Icon(when{row.active->Icons.Default.Close;row.bytes>0->Icons.Default.DeleteOutline;else->Icons.Default.Refresh},when{row.active->"Отменить загрузку";row.bytes>0->"Удалить файл с устройства";else->"Скачать повторно"})}
+    ListItem(leadingContent={MangoTransfer(row)},headlineContent={Text(row.track.optString("title"),maxLines=1,overflow=TextOverflow.Ellipsis)},supportingContent={Text(row.track.optString("artist")+"\n"+row.state+(if(row.priority)" · приоритет" else "")+(if((row.active||row.paused)&&row.percent>0)" · ${row.percent.coerceIn(0,99)}%"else "")+(if(row.reason.isNotBlank())"\n"+row.reason else ""))},trailingContent={
+     IconButton(enabled=!s.downloadsBusy,onClick={when{row.active->s.pauseDownloads(listOf(row));row.paused->s.resumeDownloads(listOf(row));row.bytes>0->remove=row.track;else->s.download(row.track)}}){Icon(when{row.active->Icons.Default.Pause;row.paused->Icons.Default.PlayArrow;row.bytes>0->Icons.Default.DeleteOutline;else->Icons.Default.Refresh},when{row.active->"Приостановить загрузку";row.paused->"Продолжить загрузку";row.bytes>0->"Удалить файл с устройства";else->"Скачать повторно"})}
     })
-
+    if(row.active||row.paused) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+     if(row.active&&!row.priority&&row.state!="Скачивается") TextButton(enabled=!s.downloadsBusy,
+      onClick={s.prioritizeDownload(row.track)}){Text("Скачать первым")}
+     TextButton(enabled=!s.downloadsBusy,onClick={s.cancelDownload(row.track)}){Text("Отменить")}
+    }
    }}}
   }}
  }

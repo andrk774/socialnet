@@ -26,7 +26,11 @@ func (s *Server) handlePostView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Author.ID != me {
-		_, err = s.store.Pool().Exec(r.Context(), `INSERT INTO post_views(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, me)
+		// A view is still unique for creator analytics, but its first occurrence
+		// after the viewer's reset can inform the new recommendations.
+		_, err = s.store.Pool().Exec(r.Context(), `INSERT INTO post_views(post_id,user_id) VALUES($1,$2)
+ ON CONFLICT(post_id,user_id) DO UPDATE SET viewed_at=EXCLUDED.viewed_at
+ WHERE post_views.viewed_at < (SELECT recommendation_reset_at FROM feed_preferences WHERE user_id=$2)`, id, me)
 	}
 	if err != nil {
 		s.internalError(w, r, err)

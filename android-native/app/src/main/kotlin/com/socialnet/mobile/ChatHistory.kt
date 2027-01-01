@@ -19,7 +19,7 @@ internal fun parseChatLine(m:JSONObject,owner:Long):Line{
  return Line(m.getLong("id"),if(deleted || encrypted) "" else m.optString("body"),m.optString("created_at"),
   attachments.filter{it.optString("kind") !in setOf("photo","voice","video","track")}.map{Pair(it.optString("title").ifBlank{"Файл"},it.optString("url"))},
   m.optLong("sender_id")==owner,attachments.filter{it.optString("kind")=="photo"}.map{it.optString("url")},attachments.filter{it.optString("kind") in setOf("voice","video","track")},encrypted,deleted,
-  if(deleted || encrypted)null else chatQuote(m.optJSONObject("reply")),m.optString("kind")=="service")
+  if(deleted || encrypted)null else chatQuote(m.optJSONObject("reply")),m.optString("kind")=="service",attachments.map{it.optString("kind")})
 }
 // Reconnect may have missed more than a page. Fetch back to the last known
 // message before committing the refreshed window; never leave a silent gap.

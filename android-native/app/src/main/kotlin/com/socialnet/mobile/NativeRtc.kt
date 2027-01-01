@@ -147,13 +147,15 @@ internal class NativeRtc(
     private var display: ScreenCapturerAndroid? = null
     private var displayHelper: SurfaceTextureHelper? = null
     private var displayCall: String? = null
+    private var displayStopped: (() -> Unit)? = null
 
     // Replace the source on the negotiated video track. Each start consumes a new
     // system grant. Camera stays off after a stop, even if Android revokes access.
-    fun shareScreen(id: String, grant: android.content.Intent): Boolean {
+    fun shareScreen(id: String, grant: android.content.Intent, onStopped: () -> Unit = {}): Boolean {
         val source = videoSource ?: return false
         if (closed || display != null || !CallMediaService.projection(id, true)) return false
         displayCall = id
+        displayStopped = onStopped
         return try {
             if (cameraOn) toggleCamera()
             val texture = checkNotNull(SurfaceTextureHelper.create("SocialNetDisplay", eglContext))
@@ -190,6 +192,9 @@ internal class NativeRtc(
         runCatching { displayHelper?.dispose() }
         displayHelper = null
         CallMediaService.projection(id, false)
+        val notify = displayStopped
+        displayStopped = null
+        if (!closed) notify?.invoke()
     }
 
     fun toggleCamera() {

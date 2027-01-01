@@ -58,10 +58,24 @@ func TestClipsVisibilityAndPagination(t *testing.T) {
 	if len(items(viewer.req("GET", p("/clips?before=%d", first), nil, 200))) != 0 {
 		t.Fatal("unexpected extra clips")
 	}
+	checkFriends := func(want int) {
+		t.Helper()
+		if got := len(items(viewer.req("GET", p("/clips?mode=friends"), nil, 200))); got != want {
+			t.Fatalf("friends feed contains %d clips, want %d", got, want)
+		}
+	}
+	checkFriends(0)
+	for i, pair := range [][2]int64{{viewer.ID, author.ID}, {author.ID, viewer.ID}} {
+		if _, err := s.store.Pool().Exec(t.Context(), "INSERT INTO follows(follower_id,followee_id) VALUES($1,$2)", pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+		checkFriends(i * 2) // mutual follows only, including neither private post nor private media
+	}
 	viewer.req("PUT", p("/feed/preferences"), map[string]any{"hidden_authors": []int64{author.ID}}, 200)
 	if len(items(viewer.req("GET", p("/clips"), nil, 200))) != 0 {
 		t.Fatal("hidden author included")
 	}
+	checkFriends(0)
 	viewer.req("PUT", p("/feed/preferences"), map[string]any{}, 200)
 	author.req("DELETE", p("/posts/%d", second), nil, 204)
 	if len(items(viewer.req("GET", p("/clips"), nil, 200))) != 1 {

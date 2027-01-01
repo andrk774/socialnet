@@ -137,6 +137,17 @@ class MusicSession private constructor(private val context:Context){
  val saved get()=current?.let{savedOverrides[it.optString("id")]?:it.optBoolean("in_my_music",true)}?:false
  fun toggleSaved(){val track=current?:return;if(saving)return;val id=track.getString("id");val wasSaved=saved;saving=true;scope.launch{try{if(wasSaved)api.update("/tracks/$id/my-music",JSONObject(),"DELETE")else api.request("/tracks/$id/my-music",JSONObject());savedOverrides=savedOverrides+(id to !wasSaved)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Не удалось изменить медиатеку"}finally{saving=false}}}
  var analysisEnabled by mutableStateOf(prefs.getBoolean("analysis-enabled",false));private set
+ var coverMotion by mutableStateOf(coverMode(prefs.getString("cover-motion",null)));private set
+ fun changeCoverMotion(value:String){
+  coverMotion=coverMode(value)
+  prefs.edit().putString("cover-motion",coverMotion).apply()
+ }
+ var lockAction by mutableStateOf(lockButton(prefs.getString("music-action",null)));private set
+ fun changeLockAction(value:String){
+  lockAction=lockButton(value)
+  prefs.edit().putString("music-action",lockAction).apply()
+  changed?.invoke()
+ }
  var animationStyle by mutableStateOf(playerStyle(prefs.getString("animation-style",null)));private set
  fun changeAnimationStyle(value:String){if(value !in playerStyles)return;animationStyle=value;prefs.edit().putString("animation-style",value).apply();changeSpectrumMode(value=="spectrum")}
  var spectrumMode by mutableStateOf(prefs.getBoolean("spectrum-mode",false));private set
@@ -225,7 +236,7 @@ class MusicSession private constructor(private val context:Context){
  }
  suspend fun refreshDownloads(){val store=offline;val snapshot=withContext(Dispatchers.IO){Pair(store?.tracks()?:emptyList(),store?.rows(downloadInfos)?:emptyList())};if(store===offline){downloads=snapshot.first;downloadRows=snapshot.second;wifiDownloads=store?.wifiOnly?:false}}
  fun downloaded(t:JSONObject)=downloads.any{it.optString("id")==t.optString("id")}
- fun downloadState(t:JSONObject)=downloadRows.firstOrNull{it.track.optString("id")==t.optString("id")}?.let{if(it.active)if(it.state=="Скачивается")"${it.percent.coerceIn(0,99)}%"else it.state else if(it.bytes==0L)"Повторить"else ""}.orEmpty()
+ fun downloadState(t:JSONObject)=downloadRows.firstOrNull{it.track.optString("id")==t.optString("id")}?.let{if(it.active)if(it.state=="Скачивается")"${it.percent.coerceIn(0,99)}%"else it.state else if(it.paused)"На паузе" else if(it.bytes==0L)"Повторить"else ""}.orEmpty()
  fun download(t:JSONObject)=downloadMany(listOf(t))
  fun downloadMany(tracks:List<JSONObject>){downloadAction{store->
   var queued=0
@@ -246,7 +257,14 @@ class MusicSession private constructor(private val context:Context){
  fun libraryRemoved(ids:Set<String>){savedOverrides=savedOverrides+ids.associateWith{false}}
  fun removeDownload(t:JSONObject)=downloadAction{it.remove(t)}
  fun cancelDownload(t:JSONObject)=downloadAction{it.cancel(t)}
- fun cancelDownloads()=downloadAction{store->downloadRows.filter{it.active}.forEach{store.cancel(it.track)}}
+ fun cancelDownloads()=downloadAction{store->downloadRows.filter{it.active||it.paused}.forEach{store.cancel(it.track)}}
+ fun pauseDownloads(rows:List<MusicDownload>)=downloadAction{store->
+  rows.filter{it.active}.forEach{check(offline===store);store.pause(it.track,notify=rows.size==1)}
+ }
+ fun resumeDownloads(rows:List<MusicDownload>)=downloadAction{store->
+  rows.filter{it.paused}.forEach{check(offline===store);store.resume(it.track)}
+ }
+ fun prioritizeDownload(track:JSONObject)=downloadAction{it.prioritize(track)}
  fun dismissUnfinished(tracks:List<JSONObject>)=downloadAction{store->tracks.forEach{store.dismissUnfinished(it)}}
  fun removeDownloads(tracks:List<JSONObject>)=downloadAction{store->tracks.forEach{store.remove(it)}}
  fun changeWifiDownloads(value:Boolean)=downloadAction{it.setWifiOnly(value)}
@@ -512,6 +530,7 @@ class MusicSession private constructor(private val context:Context){
   val previous=player;player=null;previous?.release();playing=false;audio.abandonAudioFocusRequest(focus)
  }
  fun close(preserveResume:Boolean=false){
+  endListening()
   fragmentEnd=0
   selectionEpoch++;elapsed=positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
   if(preserveResume&&queue.isNotEmpty())persistQueue(true)

@@ -28,10 +28,10 @@ import org.json.JSONObject
  }
 }
 
-@Composable fun NativeSettings(api:SocialnetApi,ownerId:Long=0,onBack:()->Unit,onLogout:()->Unit){
+@Composable fun NativeSettings(api:SocialnetApi,ownerId:Long=0,onBack:()->Unit,onLogout:()->Unit,privacyOnly:Boolean=false){
  var commands by remember(ownerId){mutableStateOf(false)}
  if(commands && ownerId>0) AssistantCommands(ownerId,onClose={commands=false})
- var page by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Настройки")};var user by remember{mutableStateOf<JSONObject?>(null)}
+ var page by androidx.compose.runtime.saveable.rememberSaveable(privacyOnly){mutableStateOf(if(privacyOnly)"Приватность" else "Настройки")};var user by remember{mutableStateOf<JSONObject?>(null)}
  var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope();val context=LocalContext.current
  var authAppearance by remember{mutableStateOf(false)}
@@ -39,7 +39,7 @@ import org.json.JSONObject
  var choice by remember{mutableStateOf<Pair<String,String>?>(null)}
  fun update(key:String,value:Any){busy=true;scope.launch{try{user=api.update("/users/me/privacy",JSONObject().put(key,value),"PATCH");error=""}catch(e:Exception){error=e.message?:"Не удалось сохранить"}finally{busy=false}}}
  LaunchedEffect(Unit){try{user=api.request("/users/me")}catch(e:Exception){error=e.message?:"Не удалось загрузить"}}
- BackHandler{if(page=="Настройки")onBack()else page="Настройки"}
+ BackHandler{if(privacyOnly||page=="Настройки")onBack()else page="Настройки"}
  if(page=="Диагностика"){DiagnosticsScreen(api){page="Настройки"};return}
  if(page=="Уведомления"){NotificationPreferences(api){page="Настройки"};return}
  if(page=="Прокси"){ProxyScreen{page="Данные и память"};return}

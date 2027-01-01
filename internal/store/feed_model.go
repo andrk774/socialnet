@@ -54,9 +54,9 @@ func fitFeedModel(examples []feedExample) feedModel {
 func (s *Store) viewerFeedModel(ctx context.Context, viewer int64) (feedModel, error) {
 	// Saving and liking the same post count once. A hide overrides both.
 	rows, err := s.pool.Query(ctx, `WITH signals AS (
- (SELECT post_id,true AS positive FROM post_likes WHERE user_id=$1 ORDER BY post_id DESC LIMIT 200)
+ (SELECT post_id,true AS positive FROM post_likes WHERE user_id=$1 AND created_at >= `+feedLearningStart+` ORDER BY post_id DESC LIMIT 200)
  UNION ALL
- (SELECT p.id,true FROM (SELECT target FROM bookmarks WHERE user_id=$1 AND kind='post'
+ (SELECT p.id,true FROM (SELECT target FROM bookmarks WHERE user_id=$1 AND kind='post' AND created_at >= `+feedLearningStart+`
     ORDER BY id DESC LIMIT 200) b JOIN posts p ON p.id=CASE WHEN b.target ~ '^[0-9]{1,19}$'
     AND (length(b.target)<19 OR b.target COLLATE "C" <= '9223372036854775807') THEN b.target::bigint END)
  UNION ALL

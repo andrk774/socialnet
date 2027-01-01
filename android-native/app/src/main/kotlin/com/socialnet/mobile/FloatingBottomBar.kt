@@ -57,8 +57,9 @@ internal fun FloatingBottomBar(
 ) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
     val foreground = if (dark) Color(0xFFE0FFFC) else ink
+    val motion = com.socialnet.mobile.theme.LocalMotion.current
     val activeIndex = items.indexOf(selected).coerceAtLeast(0)
-    val position by animateFloatAsState(activeIndex.toFloat(), tween(420), label = "Положение выемки")
+    val position by animateFloatAsState(activeIndex.toFloat(), tween(motion.ms(420)), label = "Положение выемки")
     BoxWithConstraints(
         Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets)
             .padding(horizontal = 10.dp).padding(bottom = 6.dp),
@@ -71,7 +72,7 @@ internal fun FloatingBottomBar(
         val glyph = minOf(26.dp, radius)
         val interactions = remember(items) { items.map { MutableInteractionSource() } }
         val pressed by interactions[activeIndex].collectIsPressedAsState()
-        val scale by animateFloatAsState(if (pressed) .90f else 1f, tween(110), label = "Нажатие")
+        val scale by animateFloatAsState(if (pressed) 1f - .1f * motion.distance else 1f, tween(motion.ms(110)), label = "Нажатие")
         Box(
             Modifier.fillMaxWidth().height(rise + body).drawWithCache {
                 val path = Path()
@@ -106,8 +107,8 @@ internal fun FloatingBottomBar(
                         (rise.toPx() - glyph.toPx() / 2).roundToInt())
                 }.size(glyph).graphicsLayer { scaleX = scale; scaleY = scale },
                 transitionSpec = {
-                    (fadeIn(tween(160, 70)) + scaleIn(tween(220, 60), .65f)) togetherWith
-                        (fadeOut(tween(100)) + scaleOut(tween(100), .65f))
+                    (fadeIn(tween(motion.ms(160), motion.ms(70))) + scaleIn(tween(motion.ms(220), motion.ms(60)), .65f)) togetherWith
+                        (fadeOut(tween(motion.ms(100))) + scaleOut(tween(motion.ms(100)), .65f))
                 },
                 label = "Значок раздела",
             ) { name ->
@@ -118,8 +119,8 @@ internal fun FloatingBottomBar(
                     key(name) {
                         val active = name == selected
                         val down by interactions[index].collectIsPressedAsState()
-                        val lift by animateFloatAsState(if (active) 1f else 0f, tween(245), label = "Подъём")
-                        val press by animateFloatAsState(if (down) .84f else 1f, tween(100), label = "Касание")
+                        val lift by animateFloatAsState(if (active) 1f else 0f, tween(motion.ms(245)), label = "Подъём")
+                        val press by animateFloatAsState(if (down) 1f - .16f * motion.distance else 1f, tween(motion.ms(100)), label = "Касание")
                         Box(
                             Modifier.weight(1f).fillMaxHeight().selectable(
                                 selected = active, interactionSource = interactions[index], indication = null,
@@ -143,8 +144,8 @@ internal fun FloatingBottomBar(
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = active, modifier = Modifier.offset(y = radius / 2),
-                                enter = fadeIn(tween(170, 170)) + slideInVertically(tween(190, 150)) { it / 3 },
-                                exit = fadeOut(tween(90)) + slideOutVertically(tween(90)) { it / 3 },
+                                enter = fadeIn(tween(motion.ms(170), motion.ms(170))) + slideInVertically(tween(motion.ms(190), motion.ms(150))) { it / 3 },
+                                exit = fadeOut(tween(motion.ms(90))) + slideOutVertically(tween(motion.ms(90))) { it / 3 },
                             ) {
                                 BasicText(
                                     destinationCaption(name),

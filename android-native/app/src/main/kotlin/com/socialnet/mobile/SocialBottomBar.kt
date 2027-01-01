@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -59,9 +60,17 @@ internal fun destinationCaption(label: String) = if (label == "Уведомле�
 }
 
 @Composable private fun TabIcon(label: String, active: Boolean, unread: Int) {
-    val size by androidx.compose.animation.core.animateDpAsState(if (active) 26.dp else 24.dp, label = "Раздел")
+    val motion = com.socialnet.mobile.theme.LocalMotion.current
+    val emphasis by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0f,
+        androidx.compose.animation.core.tween(motion.ms(235)), label = "Раздел")
     BadgedBox(badge = { ChatBadge(label, unread) }) {
-        Icon(destinationIcon(label, active), null, Modifier.size(size))
+        Icon(destinationIcon(label, active), null, Modifier.size(24.dp).graphicsLayer {
+            val arc = 4f * emphasis * (1f - emphasis) * motion.distance
+            translationY = -2.dp.toPx() * arc
+            rotationZ = 4f * arc
+            scaleX = 1f + emphasis * .08f + arc * .08f
+            scaleY = scaleX
+        })
     }
 }
 

@@ -76,6 +76,8 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
     val limited = limitAutoplay()
     val notices = remember { SnackbarHostState() }
     var muted by remember { mutableStateOf(false) }
+    var remixSource by remember { mutableStateOf<String?>(null) }
+    var clipSong by remember { mutableStateOf<DraftMedia?>(null) }
     var uploading by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf<JSONObject?>(null) }
     var likesPost by remember { mutableStateOf<JSONObject?>(null) }
@@ -107,7 +109,10 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
     BackHandler(enabled = !uploading && comments == null && likesPost == null && !menu && !searchOpen &&
         (onBack != null || query.isNotBlank() || mode != "all"), onBack = ::back)
 
-    if (uploading) MediaUploadDialog(api, "clip", onClose = { uploading = false }, onDone = {
+    if (uploading) MediaUploadDialog(api, "clip", remixId = remixSource, initialTrackId = clipSong?.id, initialTrackTitle = clipSong?.title.orEmpty(),
+        onClose = { uploading = false; remixSource = null; clipSong = null }, onDone = {
+        remixSource = null
+        clipSong = null
         uploading = false
         query = ""
         mode = "mine"
@@ -222,11 +227,6 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                             catch (_: Exception) { canRemix = false }
                         }
                     }
-                    val remix = when {
-                        canRemix -> "videos?tab=mine&remix=" + Uri.encode(videoId)
-                        sound.isNotBlank() -> "videos?tab=mine&track=" + Uri.encode(sound)
-                        else -> null
-                    }
                     Box(Modifier.fillMaxSize()) {
                         if (limited && !allowed) {
                             RemoteArtwork(api, video.clipText("poster_url"), Modifier.fillMaxSize())
@@ -260,8 +260,25 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                                     .putExtra(Intent.EXTRA_TEXT, BuildConfig.SERVER_URL.trimEnd('/') + "/p/$id")
                                 context.startActivity(Intent.createChooser(intent, "Поделиться клипом"))
                             }
-                            if (remix != null) ClipAction(Icons.Default.AutoAwesome, "Открыть редактор", if (remix.contains("remix=")) "Ремикс" else "Звук") {
-                                openSection(context, remix)
+                            if (track != null && sound.isNotEmpty()) {
+                                val inLibrary = track.optBoolean("in_my_music") || track.optBoolean("saved")
+                                ClipAction(if (inLibrary) Icons.Default.LibraryMusic else Icons.Default.PlaylistAdd,
+                                    "Сохранить трек " + track.clipText("title"), if (inLibrary) "В музыке" else "В музыку",
+                                    enabled = !pending && !inLibrary) {
+                                    act {
+                                        api.request("/tracks/${Uri.encode(sound)}/my-music", JSONObject())
+                                        change(id) { updated ->
+                                            updated.objectItems("tracks").firstOrNull { it.clipText("id") == sound }
+                                                ?.put("in_my_music", true)
+                                        }
+                                        notice("Трек добавлен в «Мою музыку»")
+                                    }
+                                }
+                            }
+                            if (canRemix || sound.isNotBlank()) ClipAction(Icons.Default.AutoAwesome, "Открыть редактор", if (canRemix) "Ремикс" else "Звук") {
+                                remixSource = videoId.takeIf { canRemix }
+                                clipSong = track?.takeIf { sound.isNotBlank() }?.let { DraftMedia(sound, it.optString("title")) }
+                                uploading = true
                             }
                             if (!compact && video.clipText("poster_url").isNotBlank()) {
                                 val shape = RoundedCornerShape(12.dp)
@@ -292,13 +309,14 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                         IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                     }
                     Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Сменить ленту") {
-                        mode = when (mode) { "all" -> "subscriptions"; "subscriptions" -> "mine"; else -> "all" }
+                        mode = when (mode) { "all" -> "subscriptions"; "subscriptions" -> "friends"; "friends" -> "mine"; else -> "all" }
                     }.padding(vertical = 3.dp)) {
                         Text("Клипы", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(when {
                             query.isNotEmpty() -> "Поиск · $query"
                             mode == "subscriptions" -> "Подписки"
+                            mode == "friends" -> "Друзья"
                             mode == "mine" -> "Мои клипы"
                             else -> "Для вас"
                         }, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .86f),
@@ -313,7 +331,7 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreHoriz, "Действия с клипами") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            listOf("all" to "Для вас", "subscriptions" to "Подписки", "mine" to "Мои клипы").forEach { (key, label) ->
+                            listOf("all" to "Для вас", "subscriptions" to "Подписки", "friends" to "Друзья", "mine" to "Мои клипы").forEach { (key, label) ->
                                 DropdownMenuItem(text = { Text(label) }, trailingIcon = {
                                     if (mode == key) Icon(Icons.Default.Check, "Выбрано")
                                 }, onClick = { menu = false; mode = key; query = "" })
@@ -346,11 +364,12 @@ private fun ClipFeed(api: SocialnetApi, onBack: (() -> Unit)?) {
                             error.isNotBlank() -> error
                             query.isNotEmpty() -> "Клипы не найдены"
                             mode == "subscriptions" -> "В подписках пока нет клипов"
+                            mode == "friends" -> "Здесь появятся доступные вам клипы взаимных подписок"
                             mode == "mine" -> "Вы ещё не добавили клипов"
                             else -> "Клипов пока нет"
                         }, style = MaterialTheme.typography.titleMedium)
                         if (error.isNotBlank()) TextButton(onClick = { retry++ }) { Text("Повторить", color = Color.White) }
-                        else if (query.isNotEmpty() || mode == "subscriptions") TextButton(onClick = { query = ""; mode = "all" }) {
+                        else if (query.isNotEmpty() || mode == "subscriptions" || mode == "friends") TextButton(onClick = { query = ""; mode = "all" }) {
                             Text("Показать все клипы", color = Color.White)
                         } else Button(onClick = { uploading = true }) { Text("Добавить первый клип") }
                     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
@@ -119,7 +120,22 @@ private fun liveArtwork(shade: Color): Modifier {
     if (!state.isAtLeast(Lifecycle.State.RESUMED) || !ValueAnimator.areAnimatorsEnabled() ||
         context.getSystemService(PowerManager::class.java).isPowerSaveMode) return Modifier
     val music = remember(context) { MusicSession.get(context) }
+    val style = music.coverMotion
+    if (style == "off") return Modifier
     val movement = rememberInfiniteTransition(label = "cover")
+    if (style == "vinyl") {
+        val rotation by movement.animateFloat(0f, 360f,
+            infiniteRepeatable(tween(28_000, easing = LinearEasing), RepeatMode.Restart), label = "Винил")
+        return Modifier.clip(CircleShape).graphicsLayer { rotationZ = rotation }.drawWithContent {
+            drawContent()
+            val radius = size.minDimension / 2
+            for (i in 0..5) drawCircle(Color.White.copy(alpha=.16f),radius*(.84f+i*.026f),
+                style=androidx.compose.ui.graphics.drawscope.Stroke(width=radius*.003f))
+            drawCircle(Color.Black.copy(alpha=.68f),radius*.118f)
+            drawCircle(shade,radius*.084f)
+            drawCircle(Color.White.copy(alpha=.85f),radius*.027f)
+        }
+    }
     val phase by movement.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(4_800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -127,8 +143,15 @@ private fun liveArtwork(shade: Color): Modifier {
     )
     return Modifier.graphicsLayer {
         val scale = musicCoverScale(phase, if (music.analysisEnabled) music.spectrum.beat else 0f)
-        scaleX = scale
-        scaleY = scale
+        if (style == "pan") {
+            scaleX = 1.09f
+            scaleY = 1.09f
+            translationX = size.width * (phase - .5f) * .075f
+            translationY = size.height * (.5f - phase) * .05f
+        } else {
+            scaleX = scale
+            scaleY = scale
+        }
     }.drawWithContent {
         drawContent()
         val light = Offset(size.width * (phase * 1.5f - .25f), size.height * (.25f + .5f * phase))

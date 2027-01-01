@@ -74,6 +74,14 @@ export interface Mark {
   id: number; route_id: string; author: UserCard; kind: MarkKind; lat: number; lon: number; title: string; note: string;
   photo_url: string | null; thumb_url: string | null; verified_on: string; checks: number; my_check: boolean; created_at: string;
 }
+export interface FeedPreferencesData {
+  topics: string[];
+  reduced_topics?: string[]; // Absent on servers predating the four-level preference control.
+  hidden_topics: string[];
+  hidden_words: string[];
+  hidden_authors: number[];
+  onboarding_done?: boolean;
+}
 export interface ContentLocation { lat:number; lon:number; name:string }
 export interface Post { studio?:{trial?:string;partners?:string[];product?:{id:number;title:string;price:number;stock:number}}; views?: number; shares_count?: number;
  recommendation_reason?: string;

@@ -10,6 +10,12 @@ const server = http.createServer(async(req, res) => {
   if (p.startsWith('/api/v1/')) {
     res.setHeader('Content-Type', 'application/json'); calls.push(req.method + ' ' + p);
     if (p.endsWith('/recommendation-hide') && req.method === 'PUT' && rejectHide) { rejectHide = false; res.statusCode = 503; return res.end(JSON.stringify({error:{code:'qa_unavailable', message:'Сервис временно недоступен'}})); }
+    if (p === '/api/v1/feed/recommendations/reset' && req.method === 'POST') {
+      let body=''; for await (const chunk of req) body+=chunk;
+      if (JSON.parse(body).confirm !== true) { res.statusCode = 400; return res.end('{}'); }
+      prefs={...prefs,topics:[],reduced_topics:[]};
+      return res.end(JSON.stringify({reset:true}));
+    }
     if (p === '/api/v1/feed/preferences') {
       if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;prefs=JSON.parse(body);}
       return res.end(JSON.stringify(prefs));
@@ -50,6 +56,29 @@ const server = http.createServer(async(req, res) => {
     await modal.getByText('Сохранить настройки').click();
     await page.getByText('Нет записей').waitFor();
     assert.deepEqual(prefs,{topics:['спорт'],hidden_topics:['реклама','походы'],hidden_words:['скидка'],hidden_authors:[10,7]});
+    // A newer server enables the fourth slider position and explicit reset.
+    prefs={topics:['спорт'],reduced_topics:['музыка'],hidden_topics:['реклама'],hidden_words:['скидка'],hidden_authors:[10]};
+    await page.reload();
+    const why = page.getByRole('button',{name:'Почему я это вижу?'});
+    await why.click();
+    const slider = modal.getByRole('slider',{name:'#спорт', exact:true});
+    await slider.press('ArrowLeft');
+    await slider.press('ArrowLeft');
+    assert.equal(await slider.getAttribute('aria-valuetext'),'Реже');
+    await modal.getByText('Сохранить настройки').click();
+    await modal.waitFor({state:'hidden'});
+    assert.deepEqual(prefs.reduced_topics,['музыка','спорт']);
+    assert.deepEqual(prefs.topics,[]);
+    await why.click();
+    const reset = modal.getByRole('button',{name:'Сбросить рекомендации'});
+    await reset.click();
+    await modal.getByRole('button',{name:'Отмена',exact:true}).click();
+    assert.ok(!calls.includes('POST /api/v1/feed/recommendations/reset'));
+    await reset.click();
+    await modal.getByRole('button',{name:'Сбросить',exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.equal(calls.filter(x=>x==='POST /api/v1/feed/recommendations/reset').length,1);
+    assert.deepEqual(prefs,{topics:[],reduced_topics:[],hidden_topics:['реклама'],hidden_words:['скидка'],hidden_authors:[10]});
     assert.deepEqual(errors,[]);
     console.log('PASS recommendations: reason, interests, author and topic settings, failed hide keeps post, persisted hide, undo, no duplicate posts. Local fixtures only.');
   } finally {await browser.close();server.close();}

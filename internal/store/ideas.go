@@ -55,7 +55,8 @@ type IdeaPosition struct {
 
 const ideaPersonal = `, recent AS MATERIALIZED (
  SELECT p.author_id,p.community_id,p.id ` + publicDiscoveryFrom + `
- AND EXISTS (SELECT FROM post_likes l WHERE l.post_id=p.id AND l.user_id=$1 AND l.created_at<=$4)
+ AND EXISTS (SELECT FROM post_likes l WHERE l.post_id=p.id AND l.user_id=$1
+   AND l.created_at>=COALESCE(fp.recommendation_reset_at,'-infinity'::timestamptz) AND l.created_at<=$4)
  ORDER BY p.id DESC LIMIT 200
 ), liked_tags AS (
  SELECT DISTINCT ph.hashtag_id FROM post_hashtags ph JOIN recent r ON r.id=ph.post_id
@@ -64,6 +65,8 @@ const ideaPersonal = `, recent AS MATERIALIZED (
 const ideaAffinity = `(
  CASE WHEN EXISTS (SELECT FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
    WHERE ph.post_id=b.id AND lower(h.tag::text)=ANY(b.topics)) THEN 4 ELSE 0 END
+ - CASE WHEN EXISTS (SELECT FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
+   WHERE ph.post_id=b.id AND lower(h.tag::text)=ANY(b.reduced_topics)) THEN 8 ELSE 0 END
  + CASE WHEN EXISTS (SELECT FROM post_hashtags ph JOIN liked_tags lt ON lt.hashtag_id=ph.hashtag_id
    WHERE ph.post_id=b.id) THEN 2 ELSE 0 END
  + CASE WHEN EXISTS (SELECT FROM recent r WHERE (b.community_id IS NOT NULL AND r.community_id=b.community_id)
@@ -81,7 +84,7 @@ func (s *Store) rankIdeaWindow(ctx context.Context, viewer int64, f IdeaFilter, 
 		order = `(b.likes_count::bigint+2*b.comments_count::bigint) DESC,b.id DESC`
 	}
 	rows, err := s.pool.Query(ctx, `WITH batch AS MATERIALIZED (
- SELECT p.id,p.author_id,p.community_id,p.likes_count,p.comments_count,fp.topics `+
+ SELECT p.id,p.author_id,p.community_id,p.likes_count,p.comments_count,fp.topics,fp.reduced_topics `+
 		IdeasPublicFrom+ideasFilter+` AND p.id<$3 ORDER BY p.id DESC LIMIT $7
  ), ranked AS (SELECT * FROM batch ORDER BY id DESC LIMIT $8)`+extra+
 		` SELECT b.id,(SELECT count(*) FROM batch)>$8 FROM ranked b ORDER BY `+order,

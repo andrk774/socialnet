@@ -43,7 +43,11 @@ import org.json.JSONObject
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, active: Boolean, preload: Boolean, muted: Boolean,
-                          suspended: Boolean, onViewed: (String) -> Unit, onDoubleTap: () -> Unit) {
+                          suspended: Boolean, onViewed: (String) -> Unit, onDoubleTap: () -> Unit,
+                          storyProgress: ((Float) -> Unit)? = null, storyEnd: (() -> Unit)? = null) {
+    val storyMode = storyEnd != null
+    val finished by rememberUpdatedState(storyEnd)
+    val reportProgress by rememberUpdatedState(storyProgress)
     val owner = LocalLifecycleOwner.current
     val url = video.optString("mp4_url").takeUnless { it.isBlank() || it == "null" }
         ?: video.optString("hls_url").takeUnless { it.isBlank() || it == "null" }.orEmpty()
@@ -77,11 +81,14 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         }
     }
     LaunchedEffect(active) { if (!active) { player?.pause(); playing = false; paused = false } }
-    LaunchedEffect(shouldPlay, ready, player) {
+    LaunchedEffect(shouldPlay, ready, player, muted) {
         if (!shouldPlay) playing = false
         if (ready) {
             if (shouldPlay) {
-                player?.let { MusicSession.get(context).pause(); it.play() }
+                player?.let {
+                    if (!storyMode || !muted) MusicSession.get(context).pause()
+                    it.play()
+                }
             } else player?.pause()
         }
     }
@@ -112,7 +119,8 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         coverage.interrupt()
         while (shouldPlay && ready) {
             player?.let { position = it.currentPosition.coerceAtLeast(0L).toInt(); playing = it.isPlaying }
-            if (playing && shouldPlay && !scrubbing && !buffering && firstFrame) {
+            if (storyMode && duration > 0) reportProgress?.invoke((position.toFloat() / duration).coerceIn(0f, 1f))
+            if (!storyMode && playing && shouldPlay && !scrubbing && !buffering && firstFrame) {
                 val next = coverage.sample(position, duration)
                 if (next != 0) milestone = next
             } else coverage.interrupt()
@@ -127,7 +135,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    val gestures = if (active && ready && !suspended) Modifier
+    val gestures = if (!storyMode && active && ready && !suspended) Modifier
         .semantics {
             onClick(label = if (paused) "Воспроизвести клип" else "Пауза клипа") { paused = !paused; true }
         }
@@ -154,11 +162,15 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                 ready = false
                 firstFrame = false
                 engine.volume = 0f
-                engine.repeatMode = Player.REPEAT_MODE_ONE
+                engine.repeatMode = if (storyMode) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
                 engine.addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() { if (player === engine) firstFrame = true }
                     override fun onPlaybackStateChanged(state: Int) {
                         if (player !== engine) return
+                        if (state == Player.STATE_ENDED && storyMode) {
+                            finished?.invoke()
+                            return
+                        }
                         buffering = state == Player.STATE_BUFFERING
                         if (state == Player.STATE_READY) {
                             if (engine.duration > 0) duration = engine.duration.toInt()
@@ -171,7 +183,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                 })
                 PlayerView(ctx).apply {
                     useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    resizeMode = if (storyMode) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     this.player = engine
                     isClickable = false
                     engine.setMediaItem(MediaItem.fromUri(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(url)), position.toLong())
@@ -203,7 +215,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                     if (captions.enabled) "Скрыть субтитры" else "Показать субтитры", tint = Color.White)
             }
         }
-        if (active) {
+        if (active && !storyMode) {
             val targetMedia = remember(url, video) {
                 tvMedia(BuildConfig.SERVER_URL, url, video.optString("title"))?.takeUnless { it.music }
             }
@@ -213,7 +225,7 @@ internal fun ClipPlayback(api: SocialnetApi, video: JSONObject, postId: Long, ac
                 pause = { paused = true; player?.pause() },
                 resume = { ms -> coverage.interrupt(); player?.seekTo(ms.toLong()); paused = false })
         }
-        if (active && ready && duration > 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        if (!storyMode && active && ready && duration > 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .4f))))
             .padding(horizontal = 6.dp)) {
             if (scrubbing || paused) Text(playerTime(if (scrubbing) target.toInt() else position) + " / " + playerTime(duration),

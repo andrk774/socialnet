@@ -376,7 +376,7 @@ r("GET", A + "/feed", "posts", "Лента: mode=subscriptions|recommendations|f
 r("PUT", A + "/posts/{id}/recommendation-hide", "posts", "Не интересно: скрыть доступную запись только из своих рекомендаций; повтор безопасен", resp=obj(hidden=bool_))
 r("DELETE", A + "/posts/{id}/recommendation-hide", "posts", "Отменить скрытие записи из своих рекомендаций", resp=obj(hidden=bool_))
 r("GET", A + "/clips", "posts", "Клипы до 3 минут, новые первыми", resp=lst(S("Post")),
-  parameters=[{"name":"rank","in":"query","schema":enum("watch"),"description":"Учитывать просмотр на текущей странице общей ленты без поискового запроса"}])
+  parameters=[{"name":"mode","in":"query","schema":enum("all","subscriptions","friends","mine")},{"name":"rank","in":"query","schema":enum("watch"),"description":"Учитывать просмотр на текущей странице общей ленты без поискового запроса"}])
 r("GET", A + "/hashtags/{tag}/posts", "posts", "Посты по хэштегу", resp=lst(S("Post")))
 # --- уведомления ---
 r("GET", A + "/notifications", "notifications", "Уведомления", resp={"allOf": [lst(S("Notification")), obj(unread=int_)]})
@@ -1006,10 +1006,12 @@ r("POST",A+"/posts/{id}/view","posts","Зафиксировать уникаль
 
 feed_terms={"type":"array","items":{"type":"string","maxLength":64},"maxItems":100}
 feed_authors={"type":"array","items":{"type":"integer","minimum":1},"maxItems":100}
-feed_fields=dict(topics=feed_terms,hidden_topics=feed_terms,hidden_words=feed_terms,hidden_authors=feed_authors)
+feed_fields=dict(topics=feed_terms,reduced_topics=feed_terms,hidden_topics=feed_terms,hidden_words=feed_terms,hidden_authors=feed_authors)
 feed_prefs=obj(**feed_fields,onboarding_done=bool_)
+feed_confirmation={"type":"boolean","enum":[True]}
+r("POST",A+"/feed/recommendations/reset","posts","Сбросить интересы и отметки «Не интересно», сохранив фильтры тем, слов и авторов",obj(confirm=feed_confirmation),obj(reset=feed_confirmation))
 r("GET",A+"/feed/preferences","posts","Настройки ленты",resp=feed_prefs)
-r("PUT",A+"/feed/preferences","posts","Заменить интересы и исключения, пропущенные списки очищаются",obj(**{k+"?":v for k,v in feed_fields.items()}),feed_prefs)
+r("PUT",A+"/feed/preferences","posts","Заменить интересы и исключения. Пропущенные списки очищаются, кроме reduced_topics",obj(**{k+"?":v for k,v in feed_fields.items()}),feed_prefs)
 # Routes introduced by the existing local feature work, previously undocumented.
 for method,path,tag,summary in [
 
@@ -1217,8 +1219,8 @@ r("GET", A+"/admin/users/{id}/audience", "moderation", "Данные профи�
 r("POST", A+"/music/recognize", "music", "Поиск музыки по аудиоотпечатку",body=obj(fingerprint=str_),resp=obj(track=nullable({"type":"object"}),indexed=int_))
 r("GET", A+"/music/stats", "music", "Личная статистика прослушиваний за период", resp=obj(period=str_,year=int_,days=int_,tracks=int_,artists=int_,top_tracks=arr({"type":"object"}),top_artists=arr({"type":"object"}),months=arr(obj(month=str_,days=int_,tracks=int_)),years=arr(int_)),parameters=[{"name":"period","in":"query","schema":{"type":"string","enum":["30","90","all","year"]}},{"name":"year","in":"query","schema":int_}])
 r("GET", A+"/music/listen", "music", "Сохранённая очередь и друзья в эфире",resp=obj(state=nullable({"type":"object"}),friends=arr(obj(id=int_,name=str_))))
-r("GET", A+"/music/listen/{id}", "music", "Текущий трек друга с его разрешения",resp=obj(track={"type":"object"},position_ms=int_,playing=bool_))
-r("PUT", A+"/music/listen", "music", "Сохранить очередь и режим совместного прослушивания",body=obj(ids={**arr({"type":"string","format":"uuid"}),"minItems":1,"maxItems":200},index=int_,position_ms=int_,playing=bool_,sharing=bool_,**{"revision?":str_, "poll?":arr(uuid)}),resp=obj(revision=str_))
+r("GET", A+"/music/listen/{id}", "music", "Совместное прослушивание или музыкальный статус профиля",resp={"oneOf":[obj(track={"type":"object"},position_ms=int_,playing=bool_),obj(status=nullable({"type":"object"}))]},parameters=[{"name":"status","in":"query","schema":enum("1")}])
+r("PUT", A+"/music/listen", "music", "Сохранить очередь и режим совместного прослушивания",body=obj(ids={**arr({"type":"string","format":"uuid"}),"minItems":1,"maxItems":200},index=int_,position_ms=int_,playing=bool_,sharing=bool_,**{"profile_status?":bool_,"revision?":str_, "poll?":arr(uuid)}),resp=obj(revision=str_))
 r("DELETE", A+"/music/listen", "music", "Удалить сохранённую очередь и прекратить передачу",code=204)
 r("GET", A+"/music/year", "music", "Личные итоги за календарный год UTC. Один трек учитывается раз в день.", resp=obj(year=int_,days=int_,tracks=int_,top_tracks=arr(obj(id=str_,title=str_,artist=str_,days=int_)),top_artists=arr(obj(artist=str_,days=int_))))
 r("GET", A+"/music/catalog", "music", "Каталог доступной музыки", resp="json")

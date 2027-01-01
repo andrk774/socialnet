@@ -52,6 +52,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  var videoMode by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
  val noteScope=rememberCoroutineScope()
  val noteOwner=vm.recordingOwner
+ var style by remember(noteOwner,chat.id){mutableStateOf(ChatPreferences.read(context,noteOwner,chat.id))}
  val note=remember(chat.id,noteOwner){ChatNoteRecorder(context,noteScope){uri->vm.sendRecordedNote(noteOwner,chat.id,uri)}}
  val composerLocked=note.active||note.sending||note.retry
  var cloudBox by remember(noteOwner,chat.id){mutableStateOf(false)}
@@ -66,11 +67,11 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
    catch(_:Exception){ /* Recheck when the attachment menu opens again. */ }
   }
  }
- if(cloudBox)CloudBoxDialog(vm.draft,!vm.busy&&!composerLocked&&vm.editing==null,{cloudBox=false}){link->
+ if(cloudBox)key(noteOwner,chat.id){CloudBoxDialog(vm.draft,!vm.busy&&!composerLocked&&vm.editing==null,{cloudBox=false}){link->
   if(vm.recordingOwner==noteOwner&&vm.selected?.id==chat.id&&!vm.busy&&vm.editing==null&&!composerLocked){
    cloudBoxDraft(vm.draft,link)?.let{vm.draft=it;cloudBox=false}
   }
- }
+ }}
  val recordPermission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()){grants->
   note.notice(if(grants.values.all{it})"Разрешение получено. Удерживайте кнопку для записи."else "Для записи разрешите доступ к микрофону и камере.")
  }
@@ -82,7 +83,19 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
  var photoGallery by remember(chat.id){mutableStateOf<List<org.json.JSONObject>?>(null)}
  var photoIndex by remember(chat.id){mutableIntStateOf(0)}
  photoGallery?.let{PhotoViewer(vm.api,it,photoIndex){photoGallery=null}}
- if(vm.chatPanel.isNotBlank())ChatToolDialog(vm,vm.chatPanel){vm.chatPanel=""}
+ if(vm.chatPanel.isNotBlank())key(noteOwner,chat.id,vm.chatPanel){
+  when(vm.chatPanel){
+   "members" -> if(chat.kind=="group")GroupMembers(vm,chat){vm.chatPanel=""}
+   "preferences" -> ChatPreferencesDialog(style,{vm.chatPanel=""}){updated->
+    if(noteOwner>0&&vm.recordingOwner==noteOwner&&vm.selected?.id==chat.id){
+     ConversationNotifications.configure(context,noteOwner,chat.id,style,updated)
+     style=updated
+     vm.chatPanel=""
+    }
+   }
+   else -> ChatToolDialog(vm,vm.chatPanel){vm.chatPanel=""}
+  }
+ }
  if(stickers)key(noteOwner, chat.id){NativeStickers(vm.stickers,vm.api,onLive={uri->
   if(!vm.busy && !composerLocked && vm.editing==null && vm.recordingOwner==noteOwner && vm.selected?.id==chat.id){
    vm.attachFiles(noteOwner,chat.id,listOf(uri))
@@ -131,7 +144,7 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
   }
  }
  Box(Modifier.weight(1f).fillMaxWidth()){
-  ChatBackdrop(Modifier.matchParentSize())
+  ChatWallpaperView(style.wallpaper,Modifier.matchParentSize())
   CompositionLocalProvider(LocalContentColor provides colors.ink){
    Column(Modifier.fillMaxSize()){
     if(selection.isNotEmpty())SelectionHeader(vm,chat.id,picked)
@@ -190,20 +203,26 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
           if(line.deleted)Text(stringResource(R.string.chat_deleted))
           else if(line.encrypted)Text(stringResource(R.string.stars_encrypted))
           else if(line.body.isNotBlank())SafeLinkText(line.body)
-          line.photos.forEachIndexed{index,url->RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(role=Role.Button,onClickLabel="Открыть фото из сообщения",onLongClickLabel=actionLabel,onLongClick={select()},onClick={photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}}),fit=true)}
-          line.media.forEach { a ->
+          albumOrder(line).forEach { (kind,index) ->
+           when(kind){
+            AlbumKind.PHOTO -> {val url=line.photos[index];RemoteArtwork(vm.api,url,Modifier.width(bubbleWidth-24.dp).heightIn(min=140.dp,max=320.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(role=Role.Button,onClickLabel="Открыть фото из сообщения",onLongClickLabel=actionLabel,onLongClick={select()},onClick={photoIndex=index;photoGallery=line.photos.mapIndexed{i,path->org.json.JSONObject().put("id","${line.id}-$i").put("url",path)}}),fit=true)}
+            AlbumKind.MEDIA -> {
+           val a=line.media[index]
            val url = a.optString("url")
            ChatMediaPreview(vm.api, url, a.optString("kind") == "video")
            if (a.optString("kind") == "voice" && !line.deleted && !line.encrypted && !line.service) {
             SocialVoiceAction(vm.api, chat.id, line.id, url)
            }
           }
-          line.files.forEach{f->
+            AlbumKind.FILE -> {
+           val f=line.files[index]
            val title=f.first.lowercase().removeSuffix(".gif")
            val open: @Composable ()->Unit = {TextButton(onClick={vm.openFile(f.second,f.first)},enabled=!vm.busy){Icon(Icons.Default.AttachFile,null);Text(f.first)}}
            if(liveFileName.matches(title+".gif") && f.second.startsWith("/api/v1/documents/")){
             LiveGif(f.second,Modifier.size(184.dp),load={vm.api.download(vm.api.mediaPath(f.second))},fallback=open)
            }else open()
+            }
+           }
           }
           if(!line.deleted)ReactionCounts(reactions,line.id,selection.isNotEmpty()){select()}
           Text(messageClock(line.at),Modifier.align(Alignment.End).padding(top=2.dp),fontSize=11.sp,lineHeight=14.sp,color=colors.muted)
@@ -235,8 +254,19 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
      Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)){
       Text("Вложения · ${vm.attachments.size} / $MAX_CHAT_ATTACHMENTS",fontSize=12.sp,color=colors.muted)
       LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=6.dp)){
-       items(vm.attachments,key={it.id}){file->
+       itemsIndexed(vm.attachments,key={_,file->file.id}){index,file->
+        Column(Modifier.animateItem()){
+        if(vm.attachments.size>1)Row(Modifier.width(240.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+         IconButton({vm.moveAttachment(file.id,-1)},enabled=index>0&&!vm.busy){
+          Icon(Icons.Default.ChevronLeft,"Переместить раньше · ${file.name}")
+         }
+         Text("${index+1} из ${vm.attachments.size}",style=MaterialTheme.typography.labelLarge)
+         IconButton({vm.moveAttachment(file.id,1)},enabled=index<vm.attachments.lastIndex&&!vm.busy){
+          Icon(Icons.Default.ChevronRight,"Переместить позже · ${file.name}")
+         }
+        }
         AttachmentTransferCard(PendingAttachment(file.id,file.name,"draft",bytes=file.size),remove=if(vm.busy)null else ({vm.removeAttachment(file.id)}))
+        }
        }
       }
      }
@@ -282,6 +312,15 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
 @Composable private fun CloudBoxDialog(draft:String,enabled:Boolean,close:()->Unit,add:(String)->Unit){
  val context=LocalContext.current
  var raw by remember{mutableStateOf("")}
+ var picking by remember{mutableStateOf(true)}
+ if(picking){
+  ChatCloudBoxPicker({picking=false}){chosen->
+   picking=false
+   raw=chosen
+   if(enabled&&cloudBoxDraft(draft,chosen)!=null)add(chosen)
+  }
+  return
+ }
  val link=cloudBoxLink(raw)
  val fits=cloudBoxDraft(draft,raw)!=null
  AlertDialog(
@@ -290,7 +329,8 @@ private fun messageClock(at:String)=runCatching{java.time.Instant.parse(at).atZo
   text={
    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
     Text(stringResource(R.string.chat_cloud_hint))
-    OutlinedButton(onClick={openCheckedLink(context,"$CLOUD_BOX_ORIGIN/")}){Text(stringResource(R.string.chat_cloud_open))}
+    FilledTonalButton(onClick={picking=true}){Text("Выбрать файл или папку")}
+   OutlinedButton(onClick={openCheckedLink(context,"$CLOUD_BOX_ORIGIN/")}){Text(stringResource(R.string.chat_cloud_open))}
     OutlinedTextField(value=raw,onValueChange={raw=it},singleLine=true,modifier=Modifier.fillMaxWidth(),
      label={Text(stringResource(R.string.chat_cloud_label))},placeholder={Text("$CLOUD_BOX_ORIGIN/s/…")},
      isError=raw.isNotBlank()&&!fits)

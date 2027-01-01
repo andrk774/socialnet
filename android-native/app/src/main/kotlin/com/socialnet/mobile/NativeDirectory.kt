@@ -33,17 +33,23 @@ import org.json.JSONObject
  var allPeople by remember(section){mutableStateOf(false)}
  val isPeople=section=="friends"||(section=="search"&&kind=="users")
  val searchText=if(isPeople)query.trim().removePrefix("@").trim() else query.trim()
- val searchReady=if(isPeople)people.canSearch(searchText) else searchText.length>=2
+ val searchReady=if(isPeople)people.canSearch(searchText) else searchText.codePointCount(0,searchText.length)>=2
+ val contentSearch=section=="search"&&kind !in setOf("users","communities")
+ var results by remember(api,section,kind,query){mutableStateOf(emptyMap<String,List<JSONObject>>())}
  val searchMode=section=="search"||(section=="friends"&&allPeople)
- var rows by remember(section){mutableStateOf(emptyList<JSONObject>())}
+ var rows by remember(api,section,kind){mutableStateOf(emptyList<JSONObject>())}
  var busy by remember{mutableStateOf(false)}
  var error by remember{mutableStateOf("")}
  var revision by remember{mutableStateOf(0)}
- LaunchedEffect(section,query,kind,revision,people,allPeople){
-  error="";busy=true;rows=emptyList()
+ LaunchedEffect(api,section,query,kind,revision,people,allPeople){
+  error="";busy=true;rows=emptyList();results=emptyMap()
   try{
    if(searchMode){
-    if(searchReady){delay(350);val r=api.request("/search?type=$kind&limit=50&q="+java.net.URLEncoder.encode(searchText,"UTF-8")+(if(isPeople)people.query() else ""));val a=r.optJSONArray("items");rows=a?.let{(0 until it.length()).map{i->it.getJSONObject(i)}}?:emptyList()}
+    if(searchReady){
+     delay(350)
+     val response=api.request(directoryPath(kind,searchText,people),allowOffline=false)
+     if(contentSearch)results=directoryGroups(kind,response) else rows=response.objectItems()
+    }
    }else{
     val filteredFriends=section=="friends"&&people.serverActive
     val path=if(filteredFriends)"/search?type=users&friends_only=true&q="+java.net.URLEncoder.encode(searchText,"UTF-8")+people.query()
@@ -57,12 +63,12 @@ import org.json.JSONObject
  }
  fun title(x:JSONObject)=x.optString("name").ifBlank{"${x.optString("first_name")} ${x.optString("last_name")}".trim()}
  if(filters&&isPeople)PeopleFiltersSheet(people,onClose={filters=false},onApply={people=it;filters=false})
- if(filters&&!isPeople)DirectoryFilterDialog(onClose={filters=false}){
+ if(filters&&!isPeople&&!contentSearch)DirectoryFilterDialog(onClose={filters=false}){
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp, vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
    Row(verticalAlignment=Alignment.CenterVertically){Text("Фильтры",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium);IconButton(onClick={filters=false}){Icon(Icons.Outlined.Close,"Закрыть фильтры")}}
    ListItem(headlineContent={Text("По алфавиту")},trailingContent={Switch(alphabetical,{alphabetical=it})})
    ListItem(headlineContent={Text("Только с фотографией")},trailingContent={Switch(withPhoto,{withPhoto=it})})
-   Text("Имя пользователя",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Text("Адрес сообщества",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
    SocialSearch(username,{username=it.take(64)},"Например, alex",Modifier.fillMaxWidth())
    Text("Для загруженных результатов",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    Button(onClick={filters=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(16.dp)){Text("Показать результаты")}
@@ -71,14 +77,17 @@ import org.json.JSONObject
  }
  Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
   if(section!="search")Text(if(section=="friends"){if(allPeople)"Поиск людей" else "Мои друзья"} else "Мои подписки",style=MaterialTheme.typography.headlineSmall)
-  SocialSearch(query,{query=it.take(64)},if(section=="communities")"Поиск подписок" else "Имя или название",Modifier.fillMaxWidth())
+  SocialSearch(query,{query=it.take(it.offsetByCodePoints(0,it.codePointCount(0,it.length).coerceAtMost(64)))},
+   when{section=="communities"->"Поиск подписок";contentSearch->"Название, исполнитель или тема";else->"Имя или название"},Modifier.fillMaxWidth())
   Row(verticalAlignment=Alignment.CenterVertically){
    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-   if(section=="search"){FilterChip(kind=="users",{kind="users"},label={Text("Люди")});Spacer(Modifier.width(8.dp));FilterChip(kind=="communities",{kind="communities"},label={Text("Сообщества")})}
+   if(section=="search"){directoryKinds.forEach{(key,label)->
+    FilterChip(kind==key,{filters=false;kind=key},label={Text(label)})
+   }}
    else if(section=="friends"){FilterChip(!allPeople,{allPeople=false},label={Text("Все друзья")});FilterChip(allPeople,{allPeople=true},label={Text("Найти друзей")})}
    else if(section=="communities"){FilterChip(!managed,{managed=false},label={Text("Все")});Spacer(Modifier.width(8.dp));FilterChip(managed,{managed=true},label={Text("Управляемые")})}
    }
-   IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(if(isPeople)people.active else alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
+   if(!contentSearch)IconButton(onClick={filters=true}){Icon(Icons.Outlined.Tune,"Фильтры",tint=if(if(isPeople)people.active else alphabetical||withPhoto||username.isNotBlank())MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}
    IconButton(onClick={revision++}){Icon(Icons.Outlined.Refresh,"Обновить")}
   }
   Box(Modifier.fillMaxWidth().height(20.dp)){
@@ -86,7 +95,17 @@ import org.json.JSONObject
    else if(section=="friends"&&!allPeople&&error.isBlank())Text("Друзей в списке · ${rows.size}",style=MaterialTheme.typography.labelMedium)
   }
   if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-  val shown=rows.filter{(isPeople||((!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("username").contains(username,true)))&&(searchMode||(isPeople&&people.serverActive)||title(it).contains(searchText,true)||(isPeople&&it.optString("username").contains(searchText,true)))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(if(isPeople)people.alphabetical else alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
+  if(section=="search" && !searchReady) TextButton(onClick={onOpen("search/geo")}){
+   Icon(Icons.Outlined.Map,null)
+   Text("Фото и записи на карте",Modifier.padding(start=6.dp))
+  }
+  if(contentSearch) {
+   if(!busy&&results.isEmpty()&&error.isEmpty())Text(if(!searchReady)"Введите хотя бы два символа" else "Ничего не найдено")
+   if(kind!="all"&&results[kind].orEmpty().size>=50)Text("Показаны первые 50 результатов. Уточните поиск.",style=MaterialTheme.typography.bodySmall)
+   key(query,kind){DirectoryResults(api,kind,results,{kind=it},onOpen)}
+   return@Column
+  }
+  val shown=rows.filter{(isPeople||((!withPhoto||(!it.isNull("avatar_url")&&it.optString("avatar_url").isNotBlank()))&&it.optString("slug").ifBlank{it.optString("username")}.contains(username.trim().removePrefix("@"),true)))&&(searchMode||(isPeople&&people.serverActive)||title(it).contains(searchText,true)||(isPeople&&it.optString("username").contains(searchText,true)))&&(section!="communities"||!managed||it.optString("my_role") in listOf("owner","admin","editor"))}.let{if(if(isPeople)people.alphabetical else alphabetical)it.sortedBy{r->title(r).lowercase()}else it}
   if(!busy&&shown.isEmpty()&&error.isEmpty())Text(if(searchMode&&!searchReady)"Введите минимум две буквы или выберите фильтры людей" else "Ничего не найдено")
   if(searchMode&&rows.size>=50)Text("Показаны первые 50 результатов. Уточните поиск.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   LazyColumn{items(shown,key={it.optLong("id")}){x->

@@ -67,6 +67,62 @@ internal class OfflineVideo private constructor(
             check(entry(id).deleteRecursively()) { "Не удалось удалить копию с устройства." }
         }
     }
+    // Only the authenticated owner can start an edit, even when the source post
+    // belongs to them but embeds somebody else's video. Never edit the offline copy.
+    suspend fun copyForEdit(id: String, output: File, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        require(videoKey(id) != null)
+        checkOwner()
+        val video = api.request("/videos/"+id, allowOffline=false)
+        check(video.getString("id")==id && video.getLong("owner_id")==owner && video.getString("status")=="ready") {
+            "Редактировать можно только свои готовые видео."
+        }
+        val path = video.getString("mp4_url")
+        require(downloadableVideo(id,path))
+        download(path, output, progress) { require(it <= 1024L*1024*1024) { "Файл больше 1 ГБ" } }
+        checkOwner()
+    }
+
+    private suspend fun download(path: String, file: File, progress: (Int)->Unit, checkTransfer:(Long)->Unit) = coroutineScope {
+        val temp = requireNotNull(file.parentFile)
+        val request = Request.Builder().url(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(path))
+            .header("Accept-Encoding", "identity")
+        api.mediaHeaders(path, forceRefresh = true).forEach { (k,v) -> request.header(k,v) }
+        val call = api.networkClient().newBuilder().followRedirects(false).followSslRedirects(false)
+            .callTimeout(30, TimeUnit.MINUTES).build().newCall(request.build())
+        val cancel = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { call.cancel() }
+        }
+        try {
+            call.execute().use { response ->
+                if (response.code != 200) throw ApiFailure(response.code, "Видео недоступно для загрузки.")
+                val size = response.body.contentLength()
+                require(response.body.contentType()?.let { it.type == "video" && it.subtype == "mp4" } == true && size > 0) {
+                    "Сервер не вернул полный файл MP4."
+                }
+                check(size <= temp.usableSpace - 32L * 1024 * 1024) { "Недостаточно памяти. Освободите место и повторите." }
+                checkTransfer(size)
+                val input = response.body.byteStream()
+                val buffer = ByteArray(65536)
+                var total = 0L
+                var last = -1
+                file.outputStream().use { out ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        check(total <= size) { "Получен неверный размер видео." }
+                        out.write(buffer, 0, n)
+                        val percent = (total * 99 / size).toInt()
+                        if (last != percent) { checkTransfer(size); progress(percent); last = percent }
+                    }
+                    out.fd.sync()
+                }
+                if (!completeVideo(file, size)) throw IOException("Incomplete MP4")
+            }
+        } finally { cancel.cancel() }
+    }
+
     suspend fun save(video: JSONObject, progress: (Int) -> Unit, checkTransfer: (Long) -> Unit = {}) = withContext(Dispatchers.IO) {
         val id = video.getString("id")
         val path = video.getString("mp4_url")
@@ -80,45 +136,9 @@ internal class OfflineVideo private constructor(
             check(temp.mkdirs()) { "Не удалось создать папку для видео." }
             try {
                 val file = File(temp, "video.mp4")
-                val request = Request.Builder().url(BuildConfig.SERVER_URL.trimEnd('/') + api.mediaPath(path))
-                    .header("Accept-Encoding", "identity")
-                api.mediaHeaders(path, forceRefresh = true).forEach { (k,v) -> request.header(k,v) }
-                val call = api.networkClient().newBuilder().followRedirects(false).followSslRedirects(false)
-                    .callTimeout(30, TimeUnit.MINUTES).build().newCall(request.build())
-                val cancel = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try { awaitCancellation() } finally { call.cancel() }
-                }
-                try {
-                    call.execute().use { response ->
-                        if (response.code != 200) throw ApiFailure(response.code, "Видео недоступно для загрузки.")
-                        val size = response.body.contentLength()
-                        require(response.body.contentType()?.let { it.type == "video" && it.subtype == "mp4" } == true && size > 0) {
-                            "Сервер не вернул полный файл MP4."
-                        }
-                        check(size <= temp.usableSpace - 32L * 1024 * 1024) { "Недостаточно памяти. Освободите место и повторите." }
-                        checkTransfer(size)
-                        val input = response.body.byteStream()
-                        val buffer = ByteArray(65536)
-                        var total = 0L
-                        var last = -1
-                        file.outputStream().use { out ->
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val n = input.read(buffer)
-                                if (n < 0) break
-                                total += n
-                                check(total <= size) { "Получен неверный размер видео." }
-                                out.write(buffer, 0, n)
-                                val percent = (total * 99 / size).toInt()
-                                if (last != percent) { checkTransfer(size); progress(percent); last = percent }
-                            }
-                            out.fd.sync()
-                        }
-                        if (!completeVideo(file, size)) throw IOException("Incomplete MP4")
-                        val meta = JSONObject(video.toString()).put("saved_bytes", size).put("status", "ready")
-                        File(temp, "video.json").writeText(meta.toString())
-                    }
-                } finally { cancel.cancel() }
+                download(path, file, progress, checkTransfer)
+                val meta = JSONObject(video.toString()).put("saved_bytes", file.length()).put("status", "ready")
+                File(temp, "video.json").writeText(meta.toString())
                 checkOwner()
                 currentCoroutineContext().ensureActive()
                 if (target.exists()) target.deleteRecursively()

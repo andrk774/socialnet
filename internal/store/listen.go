@@ -10,13 +10,14 @@ import (
 // ListenSave contains only references to catalogue tracks, never client-provided
 // metadata, URLs, device identifiers or a history of earlier selections.
 type ListenSave struct {
-	IDs        []string `json:"ids"`
-	Index      int      `json:"index"`
-	PositionMS int      `json:"position_ms"`
-	Playing    bool     `json:"playing"`
-	Sharing    bool     `json:"sharing"`
-	Revision   string   `json:"revision,omitempty"`
-	Poll       []string `json:"poll,omitempty"`
+	ProfileStatus bool     `json:"profile_status,omitempty"`
+	IDs           []string `json:"ids"`
+	Index         int      `json:"index"`
+	PositionMS    int      `json:"position_ms"`
+	Playing       bool     `json:"playing"`
+	Sharing       bool     `json:"sharing"`
+	Revision      string   `json:"revision,omitempty"`
+	Poll          []string `json:"poll,omitempty"`
 }
 type ListenState struct {
 	Tracks      []Track `json:"tracks"`
@@ -54,7 +55,7 @@ func (s *Store) SaveListen(ctx context.Context, me int64, v ListenSave) (string,
 	if !available {
 		return "", ErrNotFound
 	}
-	if v.Sharing && !allowed {
+	if (v.Sharing || v.ProfileStatus) && !allowed {
 		return "", ErrListenPrivate
 	}
 	if len(v.Poll) == 0 {
@@ -71,21 +72,21 @@ func (s *Store) SaveListen(ctx context.Context, me int64, v ListenSave) (string,
 	}
 	if v.Revision == "" {
 		err = s.pool.QueryRow(ctx, `
-            INSERT INTO music_listen (user_id, ids, selected, position_ms, playing, sharing, poll)
-            VALUES ($1,$2::text[]::uuid[],$3,$4,$5,$6,$7::text[]::uuid[])
+            INSERT INTO music_listen (user_id, ids, selected, position_ms, playing, sharing, poll, profile_status)
+            VALUES ($1,$2::text[]::uuid[],$3,$4,$5,$6,$7::text[]::uuid[],$8)
             ON CONFLICT (user_id) DO UPDATE SET ids=excluded.ids, selected=excluded.selected,
                 position_ms=excluded.position_ms, playing=excluded.playing, sharing=excluded.sharing,
-                poll=excluded.poll,poll_round=excluded.poll_round, revision=excluded.revision, saved_at=now()
-            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Poll).Scan(&revision)
+                profile_status=excluded.profile_status,poll=excluded.poll,poll_round=excluded.poll_round, revision=excluded.revision, saved_at=now()
+            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Poll, v.ProfileStatus).Scan(&revision)
 	} else {
 		err = s.pool.QueryRow(ctx, `
             UPDATE music_listen SET ids=$2::text[]::uuid[], selected=$3, position_ms=$4,
-                playing=$5, sharing=$6, revision=gen_random_uuid(), saved_at=now(),poll=$8::text[]::uuid[],
+                playing=$5, sharing=$6, profile_status=$10, revision=gen_random_uuid(), saved_at=now(),poll=$8::text[]::uuid[],
                 poll_round=CASE WHEN poll IS NOT DISTINCT FROM $8::text[]::uuid[]
                   AND ids[selected+1]=$9::uuid AND saved_at>now()-interval '18 seconds'
                   THEN poll_round ELSE gen_random_uuid() END
             WHERE user_id=$1 AND revision=$7::uuid
-            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Revision, v.Poll, v.IDs[v.Index]).Scan(&revision)
+            RETURNING revision::text`, me, v.IDs, v.Index, v.PositionMS, v.Playing, v.Sharing, v.Revision, v.Poll, v.IDs[v.Index], v.ProfileStatus).Scan(&revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", ErrConflict
 		}
@@ -205,5 +206,39 @@ func (s *Store) FriendListen(ctx context.Context, me, owner int64) (*ListenLive,
 	}
 	result.Track = *track
 	result.PositionMS = listenPosition(result.PositionMS, age, track.DurationSec, result.Playing)
+	return &result, nil
+}
+
+// MusicProfileStatus never contains the playback queue, position or a media URL.
+type MusicProfileStatus struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+}
+
+// The profile badge and a friends-only joint session are separate opt-ins.
+// Evaluate visibility and blocks on every read, including after privacy changes.
+func (s *Store) ProfileMusic(ctx context.Context, me, owner int64) (*MusicProfileStatus, error) {
+	var result MusicProfileStatus
+	err := s.pool.QueryRow(ctx, `
+		SELECT t.id::text, t.title, t.artist
+		FROM music_listen l
+		JOIN users u ON u.id=l.user_id
+		JOIN tracks t ON t.id=l.ids[l.selected+1] AND t.removed_at IS NULL
+		WHERE u.id=$2 AND u.banned_at IS NULL AND l.playing AND l.profile_status AND `+listenFresh+`
+		  AND u.profile_visibility IN ('everyone','friends') AND u.online_visibility IN ('everyone','friends')
+		  AND (u.id=$1 OR (u.profile_visibility='everyone' AND u.online_visibility='everyone')
+		    OR (EXISTS (SELECT 1 FROM follows WHERE follower_id=$1 AND followee_id=u.id)
+		        AND EXISTS (SELECT 1 FROM follows WHERE follower_id=u.id AND followee_id=$1)))
+		  AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id=$1 AND blocked_id=u.id)
+		  AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id=u.id AND blocked_id=$1)
+		  AND NOT EXISTS (SELECT 1 FROM music_track_preferences WHERE user_id=u.id AND track_id=t.id AND hidden)`,
+		me, owner).Scan(&result.ID, &result.Title, &result.Artist)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	return &result, nil
 }

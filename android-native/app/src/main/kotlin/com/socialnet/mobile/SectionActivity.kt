@@ -45,8 +45,25 @@ class SectionActivity:ProtectedActivity(){
   }
  }
  override fun onCreate(state:Bundle?){super.onCreate(state);enableEdgeToEdge();val url=intent.getStringExtra("url")?:run{finish();return}
- setContent{com.socialnet.mobile.theme.MangoTheme{ProtectedContent{val uri=Uri.parse(url);val base=Uri.parse(BuildConfig.SERVER_URL);val username=profileUsername(BuildConfig.SERVER_URL,url)
- if(username!=null){NativeProfile(MobileSync.get(this@SectionActivity).api,username){finish()}}else if(uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null&&uri.path=="/photos"&&uri.query==null){NativePhotos(MobileSync.get(this@SectionActivity).api){finish()}}else SectionContent(url)}}}}
+ setContent {
+  com.socialnet.mobile.theme.MangoTheme {
+   ProtectedContent {
+    val username=profileUsername(BuildConfig.SERVER_URL,url)
+    val api=MobileSync.get(this@SectionActivity).api
+    val section=remember(url) { if(intent.getBooleanExtra("site",false)) null else nativeSection(BuildConfig.SERVER_URL,url) }
+    when {
+     username!=null -> NativeProfile(api,username){finish()}
+     section=="photos" -> NativePhotos(api){finish()}
+     section==null -> SectionContent(url)
+     section in collectionSections -> NativeCollections(api,section){finish()}
+     section in readingSections -> NativeReading(api,section){finish()}
+     section in travelSections || section.startsWith("p/") || section.startsWith("c/") -> SectionFrame(api,section){finish()}
+     else -> NativeServices(api,section,onBack={finish()})
+    }
+   }
+  }
+ }
+ }
  @Composable private fun SectionContent(url:String){
  var allowed by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var loading by remember{mutableStateOf(true)}
  var retry by remember{mutableIntStateOf(0)}

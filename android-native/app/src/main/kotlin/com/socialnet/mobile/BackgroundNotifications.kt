@@ -79,7 +79,7 @@ class BackgroundNotificationWorker(c: Context, p: WorkerParameters) : CoroutineW
             val last = if (prefs.contains(key)) prefs.getLong(key, 0) else null
             val muted = settings.optJSONArray("muted_types")
             val types = (0 until (muted?.length() ?: 0)).map { muted!!.getString(it) }.toSet()
-            val update = notificationDecision(rows.map { NotificationItem(it.getLong("id"), it.optBoolean("read"), it.optString("type")) }, last, types)
+            val update = notificationDecision(rows.map { it.deviceNotification(c, account) }, last, types)
             // A logout/account switch while HTTP was in flight must not publish anything.
             if (!api.hasSession() || api.request("/users/me").getLong("id") != account ||
                 !BackgroundNotifications.enabled(c) || prefs.getString("generation", null) != generation) return Result.success()

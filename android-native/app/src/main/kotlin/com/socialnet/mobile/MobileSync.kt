@@ -157,6 +157,14 @@ class MobileSync private constructor(private val context:Context){
   }catch(e:Exception){created.forEach{it.delete()};throw e}
   removeDraftFile(s,old)
  }}
+ internal suspend fun moveDraftAttachment(owner:Long,conversation:Long,id:String,offset:Int)=withContext(Dispatchers.IO){mutex.withLock{
+  check(owner>0&&owner==active){"Аккаунт изменился"}
+  val s=state()
+  val draft=checkNotNull(drafts(s).optJSONObject(conversation.toString())){"Черновик не найден"}
+  val reordered=moveDraftUpload(draft,id,offset)
+  write(key(),s)
+  reordered
+ }}
  suspend fun removeDraftAttachment(owner:Long,conversation:Long,id:String)=withContext(Dispatchers.IO){mutex.withLock{
   check(owner>0&&owner==active){"Аккаунт изменился"}
   val s=state();val draft=drafts(s).optJSONObject(conversation.toString())?:return@withLock

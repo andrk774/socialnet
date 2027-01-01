@@ -11,7 +11,7 @@ import { ActionMark, Comments } from "./posts.js";
 import { FollowSource } from "./videojourney.js";
 import { FeedPreferences, reasonText } from "./feedprefs.js";
 import { navigate, usePath } from "./router.js";
-const modes = [["all", "Для вас"], ["subscriptions", "Подписки"], ["mine", "Мои клипы"], ["search", "Поиск клипов"]];
+const modes = [["all", "Для вас"], ["subscriptions", "Подписки"], ["friends", "Друзья"], ["mine", "Мои клипы"], ["search", "Поиск клипов"]];
 const count = (n) => new Intl.NumberFormat("ru", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 export function ClipsPage() {
     const path = usePath(), params = new URLSearchParams(path.split("?")[1] ?? "");
@@ -32,7 +32,7 @@ export function ClipsPage() {
                 h("span", null, "\u041E\u043F\u0443\u0431\u043B\u0438\u043A\u043E\u0432\u0430\u0442\u044C"))),
         h("nav", { class: "clips-mobile-nav", "aria-label": "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043A\u043B\u0438\u043F\u043E\u0432" }, modes.map(([id, label], i) => h("a", { key: id, href: `/clips?mode=${id}`, "aria-label": label, title: label, "aria-current": mode === id ? "page" : undefined }, i === 0 ? "Клипы" : i === 1 ? h(Fragment, null,
             h("span", null, "\u041F\u043E\u0434\u043F\u0438\u0441\u043A\u0438"),
-            h(Icon, { name: "people" })) : h(Icon, { name: i === 2 ? "profile" : "search" })))),
+            h(Icon, { name: "people" })) : h(Icon, { name: id === "friends" ? "heart" : id === "mine" ? "profile" : "search" })))),
         mode === "search" && h("form", { class: "clips-search", onSubmit: e => { e.preventDefault(); navigate(`/clips?mode=search&q=${encodeURIComponent(draft.trim())}`); } },
             h(Icon, { name: "search" }),
             h("input", { type: "search", "aria-label": "\u041F\u043E\u0438\u0441\u043A \u043A\u043B\u0438\u043F\u043E\u0432", placeholder: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043A\u043B\u0438\u043F\u0430 \u0438\u043B\u0438 \u0442\u0435\u043A\u0441\u0442 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438", maxLength: 64, value: draft, onInput: e => setDraft(e.currentTarget.value) }),
@@ -283,7 +283,7 @@ function ClipsFeed({ mode, search, navigation, refresh }) {
                             void like(); } })),
                     h("div", { key: clips.length ? "end" : "empty", class: "clips-end", role: "status" },
                         h(Icon, { name: "clips" }),
-                        h("strong", null, busy ? "Загружаем клипы…" : !clips.length ? mode === "mine" ? "Ваши клипы будут здесь" : mode === "subscriptions" ? "Пока нет клипов от подписок" : search ? "Клипы не найдены" : "Пока нет клипов" : "Вы посмотрели доступные клипы"),
+                        h("strong", null, busy ? "Загружаем клипы…" : !clips.length ? mode === "friends" ? "Здесь появятся доступные вам клипы взаимных подписок" : mode === "mine" ? "Ваши клипы будут здесь" : mode === "subscriptions" ? "Пока нет клипов от подписок" : search ? "Клипы не найдены" : "Пока нет клипов" : "Вы посмотрели доступные клипы"),
                         !busy && !clips.length && h("p", null, mode === "mine" ? "Загрузите видео до 3 минут и опубликуйте его в записи." : "Откройте «Для вас» или подпишитесь на авторов и сообщества."),
                         !busy && !clips.length && mode === "subscriptions" && h("a", { href: "/clips?mode=all" }, "\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u0438"),
                         h(ErrorLine, { error: error }),

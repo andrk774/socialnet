@@ -243,7 +243,7 @@ private fun CallRooms(vm: MobileModel, chat: Chat) {
                         IconButton(onClick = { scope.launch { load(false) } }, enabled = !busy) { Icon(Icons.Outlined.Refresh, "Обновить") }
                     }
                     if (rooms.isEmpty() && !busy && error.isBlank()) Text("Пока нет комнат")
-                    if (rooms.isNotEmpty()) Text("Для записи, эфира и демонстрации экрана используйте веб-версию комнаты.",
+                    if (rooms.isNotEmpty()) Text("Для показа экрана войдите с видео. Запись и эфир доступны в веб-версии.",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 items(rooms, key = { it.getString("id") }) { room ->
@@ -341,16 +341,46 @@ private fun ActiveCall(vm: MobileModel, call: CallSession) {
     val incoming = call.step == CallStep.Incoming
     val context = LocalContext.current
     var grantFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var explainShare by remember(call.key) { mutableStateOf(false) }
+    fun projectionTarget() = "${call.key}:${room?.presentationEpoch ?: -1L}"
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val requested = grantFor
         grantFor = null
         val data = result.data
         if (result.resultCode == android.app.Activity.RESULT_OK && data != null &&
-            requested == call.key && vm.calls.current === call && call.step == CallStep.Connected &&
-            media != null && !media.shareScreen(call.key, data)) {
-            android.widget.Toast.makeText(context, "Не удалось начать показ экрана", android.widget.Toast.LENGTH_SHORT).show()
+            vm.calls.current === call && call.step == CallStep.Connected && call.video &&
+            media != null && call.media === media && call.room === room) {
+            if (requested != projectionTarget() || call.interrupted) {
+                android.widget.Toast.makeText(context, "Условия звонка изменились. Повторите показ экрана.", android.widget.Toast.LENGTH_SHORT).show()
+            } else if (media.shareScreen(call.key, data) { room?.updateMedia() }) {
+                room?.updateMedia()
+            } else {
+                android.widget.Toast.makeText(context, "Не удалось начать показ экрана", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
+    if (explainShare) AlertDialog(onDismissRequest = { explainShare = false },
+        title = { Text("Показать экран?") },
+        text = {
+            Text(if (room != null) "Экран увидят участники этого зала, включая тех, кто подключится позже. Скройте личные данные. Камера будет выключена."
+                else "Собеседник увидит выбранное окно или экран. Скройте личные данные. Камера будет выключена.")
+        },
+        confirmButton = {
+            TextButton({
+                explainShare = false
+                if (grantFor == null && vm.calls.current === call && call.step == CallStep.Connected && !call.interrupted) {
+                    grantFor = projectionTarget()
+                    try {
+                        val projection = context.getSystemService(android.media.projection.MediaProjectionManager::class.java)
+                        capture.launch(checkNotNull(projection).createScreenCaptureIntent())
+                    } catch (_: Exception) {
+                        grantFor = null
+                        android.widget.Toast.makeText(context, "Показ экрана недоступен", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }, enabled = !call.interrupted && call.step == CallStep.Connected) { Text("Продолжить") }
+        },
+        dismissButton = { TextButton({ explainShare = false }) { Text("Отмена") } })
     var elapsed by remember { mutableLongStateOf(0) }
     LaunchedEffect(call.connectedAt) {
         if (call.connectedAt > 0) while (true) {
@@ -383,21 +413,11 @@ private fun ActiveCall(vm: MobileModel, call: CallSession) {
                             if (media.muted) "Включить микрофон" else "Выключить микрофон") { control { media.mute(); room?.updateMedia() } }
                         CallButton(if (media.speaker) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeDown,
                             if (media.speaker) "Выключить громкую связь" else "Включить громкую связь") { control { media.route(!media.speaker) } }
-                        if (call.video && room == null && (media.sharing || call.step == CallStep.Connected)) {
-                            if (media.sharing) {
-                                CallButton(Icons.Outlined.StopScreenShare, "Остановить показ экрана", red) { media.stopScreen() }
-                            } else {
-                                CallButton(Icons.Outlined.ScreenShare, "Показать экран") {
-                                    if (grantFor == null && vm.calls.current === call) {
-                                        grantFor = call.key
-                                        try {
-                                            capture.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java)!!.createScreenCaptureIntent())
-                                        } catch (_: Exception) {
-                                            grantFor = null
-                                            android.widget.Toast.makeText(context, "Показ экрана недоступен", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
+                        if (media.sharing) {
+                            CallButton(Icons.Outlined.StopScreenShare, "Остановить показ экрана", red) { media.stopScreen() }
+                        } else if (call.video && call.step == CallStep.Connected && !call.interrupted) {
+                            CallButton(Icons.Outlined.ScreenShare, "Показать экран") {
+                                if (grantFor == null && vm.calls.current === call) explainShare = true
                             }
                         }
                         if (call.video && !media.sharing) {

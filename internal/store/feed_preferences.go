@@ -5,6 +5,7 @@ import "context"
 type FeedPreferences struct {
 	OnboardingDone bool     `json:"onboarding_done"`
 	Topics         []string `json:"topics"`
+	ReducedTopics  []string `json:"reduced_topics"`
 	HiddenTopics   []string `json:"hidden_topics"`
 	HiddenWords    []string `json:"hidden_words"`
 	HiddenAuthors  []int64  `json:"hidden_authors"`
@@ -12,18 +13,19 @@ type FeedPreferences struct {
 
 func (s *Store) FeedPreferences(ctx context.Context, user int64) (FeedPreferences, error) {
 	p := FeedPreferences{}
-	err := s.pool.QueryRow(ctx, `SELECT COALESCE(f.topics,'{}'), COALESCE(f.hidden_topics,'{}'),
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(f.topics,'{}'), COALESCE(f.reduced_topics,'{}'), COALESCE(f.hidden_topics,'{}'),
  COALESCE(f.hidden_words,'{}'), COALESCE(f.hidden_authors,'{}'), COALESCE(f.onboarding_done,false) FROM users u
  LEFT JOIN feed_preferences f ON f.user_id=u.id WHERE u.id=$1`, user).
-		Scan(&p.Topics, &p.HiddenTopics, &p.HiddenWords, &p.HiddenAuthors, &p.OnboardingDone)
+		Scan(&p.Topics, &p.ReducedTopics, &p.HiddenTopics, &p.HiddenWords, &p.HiddenAuthors, &p.OnboardingDone)
 	return p, err
 }
 
 func (s *Store) SaveFeedPreferences(ctx context.Context, user int64, p FeedPreferences) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO feed_preferences(user_id,topics,hidden_topics,hidden_words,hidden_authors,onboarding_done)
- VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(user_id) DO UPDATE SET topics=excluded.topics,
- hidden_topics=excluded.hidden_topics, hidden_words=excluded.hidden_words, hidden_authors=excluded.hidden_authors, onboarding_done=true`,
-		user, p.Topics, p.HiddenTopics, p.HiddenWords, p.HiddenAuthors)
+	_, err := s.pool.Exec(ctx, `INSERT INTO feed_preferences(user_id,topics,hidden_topics,hidden_words,hidden_authors,onboarding_done,reduced_topics)
+ VALUES($1,$2,$3,$4,$5,true,COALESCE($6::text[],'{}')) ON CONFLICT(user_id) DO UPDATE SET topics=excluded.topics,
+ hidden_topics=excluded.hidden_topics, hidden_words=excluded.hidden_words, hidden_authors=excluded.hidden_authors, onboarding_done=true,
+ reduced_topics=COALESCE($6::text[],feed_preferences.reduced_topics)`,
+		user, p.Topics, p.HiddenTopics, p.HiddenWords, p.HiddenAuthors, p.ReducedTopics)
 	return err
 }
 
@@ -85,6 +87,9 @@ func (s *Store) ClipsFeed(ctx context.Context, viewer, before int64, limit int, 
 	return s.queryPosts(ctx, postSelect+` LEFT JOIN feed_preferences fp ON fp.user_id=$1
  WHERE p.id<$2 AND `+postVisible+trialDistribution+`
  AND ($4='all' OR ($4='mine' AND p.author_id=$1 AND p.community_id IS NULL)
+ OR ($4='friends' AND p.community_id IS NULL
+ AND EXISTS(SELECT 1 FROM follows WHERE follower_id=$1 AND followee_id=p.author_id)
+ AND EXISTS(SELECT 1 FROM follows WHERE follower_id=p.author_id AND followee_id=$1))
  OR ($4='subscriptions' AND ((p.community_id IS NULL AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=$1 AND f.followee_id=p.author_id))
  OR EXISTS(SELECT 1 FROM community_members m WHERE m.user_id=$1 AND m.community_id=p.community_id))))
  AND EXISTS(SELECT 1 FROM post_videos pv JOIN videos v ON v.id=pv.video_id
@@ -95,4 +100,16 @@ func (s *Store) ClipsFeed(ctx context.Context, viewer, before int64, limit int, 
  AND NOT EXISTS(SELECT 1 FROM post_hashtags ph JOIN hashtags h ON h.id=ph.hashtag_id
  WHERE ph.post_id=p.id AND lower(h.tag::text)=ANY(COALESCE(fp.hidden_topics,'{}')))))
  ORDER BY p.id DESC LIMIT $3`, viewer, before, limit, mode, pattern)
+}
+
+// Reset only recommendation signals. The posts, votes, bookmarks, analytics
+// and explicit author, word and topic filters remain untouched.
+func (s *Store) ResetFeedRecommendations(ctx context.Context, user int64) error {
+	_, err := s.pool.Exec(ctx, `WITH reset AS (
+ INSERT INTO feed_preferences(user_id,recommendation_reset_at)
+ VALUES($1,now()) ON CONFLICT(user_id) DO UPDATE SET
+ topics='{}', reduced_topics='{}', recommendation_reset_at=now()
+ RETURNING user_id)
+ DELETE FROM feed_hidden_posts WHERE user_id IN (SELECT user_id FROM reset)`, user)
+	return err
 }

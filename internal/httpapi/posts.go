@@ -505,7 +505,7 @@ func (s *Server) handleClips(w http.ResponseWriter, r *http.Request) {
 	if mode == "" {
 		mode = "all"
 	}
-	if mode != "all" && mode != "subscriptions" && mode != "mine" {
+	if mode != "all" && mode != "subscriptions" && mode != "friends" && mode != "mine" {
 		writeError(w, http.StatusBadRequest, "invalid_mode", "unknown clips mode")
 		return
 	}

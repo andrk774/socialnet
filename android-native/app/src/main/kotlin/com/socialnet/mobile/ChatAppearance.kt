@@ -72,6 +72,8 @@ internal data class ChatColors(val background:Color,val bottom:Color,val glass:C
      if(chat.kind=="direct"&&chat.username.isNotBlank()&&chat.username!="null"){
       SocialDropdownMenuItem(text={Text("Профиль собеседника")},leadingIcon={Icon(Icons.Default.Person,null)},onClick={menu=false;openSection(context,"u/${android.net.Uri.encode(chat.username)}")})
      }
+     if(chat.kind=="group") SocialDropdownMenuItem(text={Text("Участники")},leadingIcon={Icon(Icons.Default.Groups,null)},onClick={menu=false;vm.chatPanel="members"})
+     SocialDropdownMenuItem(text={Text("Фон и уведомления")},leadingIcon={Icon(Icons.Default.Palette,null)},onClick={menu=false;vm.chatPanel="preferences"})
      SocialDropdownMenuItem(text={Text("Информация и поиск")},leadingIcon={Icon(Icons.Default.Search,null)},onClick={menu=false;onInfo()})
      SocialDropdownMenuItem(text={Text("Возможности чата")},leadingIcon={Icon(Icons.Default.Apps,null)},onClick={menu=false;vm.chatPanel="Возможности чата"})
      SocialDropdownMenuItem(text={Text("Обновить сообщения")},leadingIcon={Icon(Icons.Default.Refresh,null)},enabled=!vm.busy,onClick={menu=false;vm.refresh()})

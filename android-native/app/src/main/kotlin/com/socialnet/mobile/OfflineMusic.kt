@@ -15,7 +15,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-data class MusicDownload(val track:JSONObject, val state:String, val percent:Int, val active:Boolean, val bytes:Long, val reason:String="")
+data class MusicDownload(val track:JSONObject, val state:String, val percent:Int, val active:Boolean, val bytes:Long, val reason:String="",val paused:Boolean=false,val priority:Boolean=false)
 
 /** App-private, account-scoped audio. A durable request survives WorkManager's terminal-job pruning. */
 class OfflineMusic(private val context:Context,val owner:Long) {
@@ -53,7 +53,7 @@ class OfflineMusic(private val context:Context,val owner:Long) {
  private fun write(file:File,value:JSONObject){val atomic=AtomicFile(file);val out=atomic.startWrite();try{out.write(value.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}}
  private fun readRequest(key:String)=runCatching{JSONObject(AtomicFile(File(requests,"$key.json")).openRead().bufferedReader().use{it.readText()})}.getOrNull()
  fun requestedTrack(key:String)=readRequest(UUID.fromString(key).toString())?.optJSONObject("track")
- suspend fun enqueue(track:JSONObject):Boolean=withContext(Dispatchers.IO){
+ suspend fun enqueue(track:JSONObject,priority:Boolean=false):Boolean=withContext(Dispatchers.IO){
   val key=id(track)
   val mutex=lock(key)
   fun active()=wm.getWorkInfosForUniqueWork(name(key)).get().any{!it.state.isFinished}
@@ -63,19 +63,55 @@ class OfflineMusic(private val context:Context,val owner:Long) {
    if(audio(track)!=null || active())return@withLock false
    // Keep only identifiers in WorkManager Data (10 KB limit); covers/lyrics stay on disk.
    val request=OneTimeWorkRequestBuilder<MusicDownloadWorker>()
-    .setInputData(workDataOf("owner" to owner,"track_id" to key))
+    .setInputData(workDataOf("owner" to owner,"track_id" to key,"priority" to priority))
+    .apply { if(priority && android.os.Build.VERSION.SDK_INT>=31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
     .setConstraints(Constraints.Builder().setRequiredNetworkType(if(wifiOnly)NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresStorageNotLow(true).build())
     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
     .addTag("music-download").addTag(name(key)).build()
-   write(File(requests,"$key.json"),JSONObject().put("track",track).put("work_id",request.id.toString()))
-   wm.enqueueUniqueWork(name(key),ExistingWorkPolicy.KEEP,request).result.get()
+   val file=File(requests,"$key.json")
+   val old=readRequest(key)
+   write(file,JSONObject().put("track",track).put("work_id",request.id.toString()).put("priority",priority))
+   if(old?.optBoolean("paused")==true) MusicDownloadNotifications.cancel(context,owner,key)
+   try { wm.enqueueUniqueWork(name(key),ExistingWorkPolicy.KEEP,request).result.get() }
+   catch(e:Exception){ if(old!=null) write(file,old); throw e }
    true
   }
+ }
+ suspend fun pause(track:JSONObject, expected:String?=null, notify:Boolean=true):Boolean=withContext(Dispatchers.IO){
+  val key=id(track)
+  val job=readRequest(key)?:return@withContext false
+  if(job.optBoolean("paused") || (expected!=null&&job.optString("work_id")!=expected))return@withContext false
+  val info=wm.getWorkInfosForUniqueWork(name(key)).get().firstOrNull{
+   !it.state.isFinished && it.id.toString()==job.optString("work_id")
+  }?:return@withContext false
+  wm.cancelWorkById(info.id).result.get()
+  lock(key).withLock {
+   if(audio(track)!=null||readRequest(key)?.optString("work_id")!=info.id.toString())return@withLock false
+   val percent=info.progress.getInt("percent",0).coerceIn(0,99)
+   write(File(requests,"$key.json"),job.put("paused",true).put("percent",percent))
+   MusicDownloadNotifications.cancel(context,owner,key)
+   if(notify)MusicDownloadNotifications(context,owner,key,info.id.toString()).paused(track,percent)
+   true
+  }
+ }
+ suspend fun resume(track:JSONObject,priority:Boolean=false,expected:String?=null):Boolean=withContext(Dispatchers.IO){
+  val job=readRequest(id(track))?:return@withContext false
+  if(!job.optBoolean("paused")||(expected!=null&&job.optString("work_id")!=expected))return@withContext false
+  enqueue(track,priority||job.optBoolean("priority"))
+ }
+ suspend fun prioritize(track:JSONObject){
+  if(pause(track,notify=false)) resume(track,priority=true)
  }
  suspend fun cancel(track:JSONObject)=withContext(Dispatchers.IO){
   val key=id(track)
   wm.cancelUniqueWork(name(key)).result.get()
-  MusicDownloadNotifications.cancel(context,owner,key)
+  lock(key).withLock {
+   val job=readRequest(key)
+   if(job?.optBoolean("paused")==true)write(File(requests,"$key.json"),job.put("paused",false))
+   discard(partial(key))
+   discard(partial(key).musicValidator())
+   MusicDownloadNotifications.cancel(context,owner,key)
+  }
  }
  suspend fun remove(track:JSONObject)=withContext(Dispatchers.IO){
   val key=id(track);cancel(track)
@@ -91,6 +127,7 @@ class OfflineMusic(private val context:Context,val owner:Long) {
     MusicDownloadNotifications.cancel(context, owner, key)
     discard(File(requests, "$key.json"))
     discard(partial(key))
+    discard(partial(key).musicValidator())
    }
   }
  }
@@ -102,7 +139,8 @@ class OfflineMusic(private val context:Context,val owner:Long) {
    val key=tag.removePrefix("music-$owner-")
    requestedTrack(key)?:JSONObject().put("id",key).put("title","Трек из предыдущей очереди")
   }.distinctBy{it.optString("id")}
-  active.forEach{cancel(it)};active.forEach{enqueue(it)}
+  val restart=active.filter{pause(it,notify=false)}
+  restart.forEach{resume(it)}
  }
  fun rows(infos:List<WorkInfo>):List<MusicDownload>{
   val saved=requests.listFiles()?.filter{it.extension=="json"}?.mapNotNull{readRequest(it.nameWithoutExtension)}?:emptyList()
@@ -117,31 +155,35 @@ class OfflineMusic(private val context:Context,val owner:Long) {
   val rows=jobs.mapNotNull{job->
    val track=job.optJSONObject("track")?:return@mapNotNull null
    val info=byId[job.optString("work_id")];val file=audio(track)
-   val active=info!=null&&!info.state.isFinished
+   val paused=file==null&&job.optBoolean("paused")
+   val active=file==null&&!paused&&info!=null&&!info.state.isFinished
    val state=when{
     file!=null->"Скачано"
-    info?.state==WorkInfo.State.RUNNING->"Скачивается"
+    paused->"На паузе"
+    info?.state==WorkInfo.State.RUNNING && info.progress.getBoolean("started",false)->"Скачивается"
     active->if(wifiOnly)"Ожидание Wi-Fi / повтора"else "В очереди / ожидание сети"
     info?.state==WorkInfo.State.FAILED->"Ошибка"
     info?.state==WorkInfo.State.CANCELLED->"Отменено"
     info?.state==WorkInfo.State.SUCCEEDED->"Файл отсутствует"
     else->"Не загружено"
    }
-   MusicDownload(track,state,if(file!=null)100 else info?.progress?.getInt("percent",0)?.coerceIn(0,100)?:0,active,bytes(file),info?.outputData?.getString("error").orEmpty())
+   val percent=when { file!=null->100; paused->job.optInt("percent"); else->info?.progress?.getInt("percent",0)?:0 }
+   MusicDownload(track,state,percent.coerceIn(0,100),active,bytes(file),info?.outputData?.getString("error").orEmpty(),paused,(active||paused)&&job.optBoolean("priority"))
   }
   val known=rows.map{it.track.optString("id")}.toSet()
   return (rows+tracks().filter{it.optString("id") !in known}.map{MusicDownload(it,"Скачано",100,false,bytes(audio(it)))})
-   .sortedWith(compareByDescending<MusicDownload>{it.active}.thenBy{it.track.optString("title").lowercase()})
+   .sortedWith(compareByDescending<MusicDownload>{it.active}.thenByDescending{it.paused}.thenByDescending{it.priority}.thenBy{it.track.optString("title").lowercase()})
  }
  suspend fun save(track:JSONObject,api:SocialnetApi,progress:suspend(Int)->Unit)=withContext(Dispatchers.IO){
   val key=id(track)
   lock(key).withLock{
    if(audio(track)!=null)return@withLock
    val temp=partial(key)
-   discard(temp) // Also recover a staging directory left after process death.
+
    val url=track.getString("url")
    val hls=isMusicStream(url,track.optString("mime"))
    val dest=if(hls)hlsFolder(key) else audioFile(key)
+   if(temp.exists() && temp.isDirectory!=hls) { discard(temp); discard(temp.musicValidator()) }
    val sync=MobileSync.get(context)
    fun checkNetwork(){
     check(sync.api===api){"Аккаунт изменился"}
@@ -163,7 +205,7 @@ class OfflineMusic(private val context:Context,val owner:Long) {
       }
       auth
      },::checkNetwork).save(source,temp,progress)
-    }else api.downloadAudio(url,temp){percent->
+    }else api.downloadAudio(url,temp,resume=true){percent->
      checkNetwork()
      progress(percent)
     }
@@ -174,7 +216,16 @@ class OfflineMusic(private val context:Context,val owner:Long) {
     discard(hlsFolder(key))
     write(File(root,"$key.json"),track)
     check(temp.renameTo(dest)){"Не удалось сохранить трек"}
-   }finally{temp.deleteRecursively()}
+    temp.musicValidator().delete()
+   }catch(e:Exception){
+    // Cancellation can represent a pause or WorkManager changing constraints.
+    // Only explicit cancellation purges a resumable transfer.
+    if(currentCoroutineContext().isActive && e !is java.io.IOException){
+     temp.deleteRecursively()
+     temp.musicValidator().delete()
+    }
+    throw e
+   }
   }
  }
 }
@@ -186,14 +237,16 @@ internal fun hasUnmeteredWifi(context:Context):Boolean {
 }
 
 class MusicDownloadWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
- override suspend fun doWork():Result=withContext(Dispatchers.IO){
+ companion object { private val slots=MusicSlots() }
+ override suspend fun doWork():Result = slots.withSlot(inputData.getBoolean("priority",false)) { transfer() }
+ private suspend fun transfer():Result=withContext(Dispatchers.IO){
   var notice:MusicDownloadNotifications?=null
   try{
    val sync=MobileSync.get(applicationContext);val owner=inputData.getLong("owner",0)
    // The legacy payload remains readable for work enqueued by the preceding app version.
    val raw=inputData.getString("track_id")?:inputData.getString("track")?.let{JSONObject(it).getString("id")}?:return@withContext Result.failure()
    val key=UUID.fromString(raw).toString()
-   val notifications=MusicDownloadNotifications(applicationContext,owner,key)
+   val notifications=MusicDownloadNotifications(applicationContext,owner,key,id.toString())
    notice=notifications
    val api=sync.api
    fun hasSession()=api===sync.api&&api.hasSession()
@@ -204,10 +257,11 @@ class MusicDownloadWorker(context:Context,params:WorkerParameters):CoroutineWork
    check(UUID.fromString(track.getString("id")).toString()==key){"Сервер вернул другой трек"}
    check(sync.cached().optJSONObject("user")?.optLong("id")==owner&&hasSession()){"Аккаунт изменился"}
    currentCoroutineContext().ensureActive()
+   setProgress(workDataOf("started" to true))
    notifications.start(track)
    store.save(track,api){percent->
     check(hasSession()){"Аккаунт изменился"}
-    setProgress(workDataOf("percent" to percent))
+    setProgress(workDataOf("percent" to percent,"started" to true))
     notifications.progress(percent)
    }
    currentCoroutineContext().ensureActive()

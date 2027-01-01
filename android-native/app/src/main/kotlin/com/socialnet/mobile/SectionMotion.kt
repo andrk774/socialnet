@@ -15,14 +15,15 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun Modifier.sectionEntrance(destination: Any): Modifier {
     val progress = remember { Animatable(1f) }
-    LaunchedEffect(destination) {
-        if (ValueAnimator.areAnimatorsEnabled()) {
+    val motion = com.socialnet.mobile.theme.LocalMotion.current
+    LaunchedEffect(destination, motion) {
+        if (motion.distance > 0 && ValueAnimator.areAnimatorsEnabled()) {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(175))
+            progress.animateTo(1f, tween(motion.ms(175)))
         } else progress.snapTo(1f)
     }
     return graphicsLayer {
         alpha = .52f + .48f * progress.value
-        translationY = (1f - progress.value) * 9.dp.toPx()
+        translationY = (1f - progress.value) * 9.dp.toPx() * motion.distance
     }
 }

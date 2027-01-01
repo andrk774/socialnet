@@ -11,7 +11,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -28,7 +28,8 @@ private const val listenPath = "/music/listen"
 private data class ListenSnapshot(
     val ids: List<String>, val index: Int, val ms: Long, val playing: Boolean
 ) {
-    fun body(sharing: Boolean, revision: String?) = JSONObject()
+    fun body(sharing: Boolean, revision: String?, status: Boolean = false) = JSONObject()
+        .apply { if (status) put("profile_status", true) }
         .put("ids", JSONArray(ids)).put("index", index).put("position_ms", ms)
         .put("playing", playing).put("sharing", sharing).put("revision", revision)
 }
@@ -43,12 +44,11 @@ private fun MusicSession.listenSnapshot(): ListenSnapshot? {
 private sealed interface ListenMode {
     val owner: Long
     class Source(override val owner: Long, var revision: String, val sharing: Boolean,
-                 var last: ListenSnapshot, var saved: Long = SystemClock.elapsedRealtime()) : ListenMode
+                 var last: ListenSnapshot, var status: Boolean = false, var saved: Long = SystemClock.elapsedRealtime()) : ListenMode
     class Guest(override val owner: Long, val friend: Long, val name: String, var expected: JSONObject) : ListenMode
 }
 
-// Shared by the library, full player and the one observer attached to the app.
-// An opt-in lasts only while the app is in the foreground, never across accounts.
+// Only the playback service synchronizes. Opt-ins are deliberately not persisted.
 private object Listening {
     var mode by mutableStateOf<ListenMode?>(null)
     var notice by mutableStateOf("")
@@ -60,7 +60,7 @@ private object Listening {
 }
 
 private fun listenMessage(e: Exception) = when ((e as? ApiFailure)?.status) {
-    403 -> "Для совместного прослушивания откройте друзьям профиль и статус онлайн."
+    403 -> "Откройте друзьям профиль и статус онлайн в настройках приватности."
     404 -> "Трек или сеанс больше недоступен."
     409 -> "Синхронизация перешла на другое устройство или была выключена."
     else -> "Не удалось синхронизировать музыку. Проверьте соединение."
@@ -93,7 +93,7 @@ private suspend fun syncSource(api: SocialnetApi, s: MusicSession, mode: ListenM
         mode.last.playing == value.playing && abs(expected - value.ms) < 1250L &&
         (age < 6000L || (!mode.sharing && !value.playing))) return
     val start = SystemClock.elapsedRealtime()
-    val response = api.update(listenPath, value.body(mode.sharing, mode.revision))
+    val response = api.update(listenPath, value.body(mode.sharing, mode.revision, mode.status))
     mode.revision = response.getString("revision")
     mode.last = value
     mode.saved = start
@@ -113,44 +113,40 @@ private suspend fun syncGuest(api: SocialnetApi, s: MusicSession, mode: ListenMo
     mode.expected = value
 }
 
-@Composable
-internal fun ListenObserver(api: SocialnetApi, s: MusicSession) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val owner = s.offline?.owner
-    val mode = Listening.mode
-    DisposableEffect(owner, lifecycle) {
-        onDispose { Listening.reset() }
-    }
-    if (mode == null || mode.owner != owner) return
-    LaunchedEffect(mode, lifecycle, api) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            try {
-                while (currentCoroutineContext().isActive && Listening.mode === mode) {
-                    delay(if (mode is ListenMode.Guest) 2500L else 1000L)
-                    Listening.lock.withLock {
-                        if (Listening.mode !== mode || s.offline?.owner != owner) return@withLock
-                        when (mode) {
-                            is ListenMode.Source -> syncSource(api, s, mode)
-                            is ListenMode.Guest -> syncGuest(api, s, mode)
-                        }
+internal fun endListening() = Listening.reset()
+
+// Session identity and owner are checked again after each network suspension.
+// A screen rotation, profile activity or task switch must not create another poller.
+internal suspend fun observeListening(sync: MobileSync, s: MusicSession) {
+    snapshotFlow { Listening.mode }.collectLatest { mode ->
+        if (mode == null) return@collectLatest
+        val api = sync.api
+        fun current() = Listening.mode === mode && mode.owner == s.offline?.owner && sync.api === api
+        try {
+            while (currentCoroutineContext().isActive && current()) {
+                delay(if (mode is ListenMode.Guest) 2500L else 1000L)
+                Listening.lock.withLock {
+                    if (!current()) return@withLock
+                    when (mode) {
+                        is ListenMode.Source -> syncSource(api, s, mode)
+                        is ListenMode.Guest -> syncGuest(api, s, mode)
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (Listening.mode === mode) {
-                    if (mode is ListenMode.Guest || (e is ApiFailure && e.status == 409)) s.pause()
-                    Listening.reset(listenMessage(e))
-                }
-            } finally {
-                if (Listening.mode === mode) Listening.reset()
+            }
+            if (Listening.mode === mode) Listening.reset()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (current()) {
+                if (mode is ListenMode.Guest || (e is ApiFailure && e.status == 409)) s.pause()
+                Listening.reset(listenMessage(e))
             }
         }
     }
 }
 
 @Composable
-internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
+internal fun ListenControls(api: SocialnetApi, s: MusicSession, profile: Boolean = false) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val owner = s.offline?.owner
     val scope = rememberCoroutineScope()
@@ -158,11 +154,17 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
     var busy by remember(owner) { mutableStateOf(false) }
     var overview by remember(owner) { mutableStateOf<JSONObject?>(null) }
     var confirm by remember(owner) { mutableStateOf(false) }
+    var showStatus by remember(owner) { mutableStateOf(false) }
     val mode = Listening.mode
     val label = when (mode) {
         is ListenMode.Guest -> "Слушаем вместе · ${mode.name}"
-        is ListenMode.Source -> if (mode.sharing) "В эфире для друзей" else "Синхронизация включена"
-        null -> "Слушать вместе · Мои устройства"
+        is ListenMode.Source -> when {
+            mode.status && mode.sharing -> "В эфире · Статус в профиле"
+            mode.status -> "Музыка в профиле"
+            mode.sharing -> "В эфире для друзей"
+            else -> "Синхронизация включена"
+        }
+        null -> if (profile) "Музыкальный статус" else "Слушать вместе · Мои устройства"
     }
 
     fun action(close: Boolean = true, block: suspend (Long) -> Unit) {
@@ -192,8 +194,11 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     fun publish(sharing: Boolean) = action { id ->
         val value = requireNotNull(s.listenSnapshot())
-        val response = api.update(listenPath, value.body(sharing, null))
-        if (ready(id)) Listening.mode = ListenMode.Source(id, response.getString("revision"), sharing, value)
+        val response = api.update(listenPath, value.body(sharing, null, showStatus))
+        if (ready(id) && s.current != null) {
+            s.preparePlayback()
+            Listening.mode = ListenMode.Source(id, response.getString("revision"), sharing, value, showStatus)
+        }
     }
     fun transfer() = action { id ->
         val saved = api.request(listenPath, allowOffline = false).getJSONObject("state")
@@ -228,6 +233,7 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         TextButton(enabled = !busy && owner != null, onClick = {
             overview = null
+            showStatus = false
             confirm = false
             open = true
             if (mode == null) refresh()
@@ -250,13 +256,24 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
                         mode is ListenMode.Source && mode.sharing -> "Друзья видят текущий трек и могут слушать одновременно с вами."
                         else -> "Очередь и позиция сохраняются только для вас."
                     })
+                    if (mode is ListenMode.Source) {
+                        StatusConsent(mode.status, !busy) { show ->
+                            action(close = false) { id ->
+                                val value = requireNotNull(s.listenSnapshot())
+                                val reply = api.update(listenPath, value.body(mode.sharing, mode.revision, show))
+                                if (s.offline?.owner == id && Listening.mode === mode)
+                                    Listening.mode = ListenMode.Source(id, reply.getString("revision"), mode.sharing, value, show)
+                            }
+                        }
+                    }
                     if (mode is ListenMode.Guest) ListenVote(api, mode.friend, s.current?.optString("id"))
                     OutlinedButton(enabled = !busy, onClick = { stop() }) {
                         Text(if (mode is ListenMode.Guest) "Выйти из сеанса" else "Отключить синхронизацию")
                     }
                 } else {
+                    StatusConsent(showStatus, !busy && s.current != null) { showStatus = it }
                     Text("Мои устройства", style = MaterialTheme.typography.titleMedium)
-                    Text("Сохраняйте позицию и до 200 треков, пока приложение на экране. На другом устройстве нажмите «Продолжить здесь».")
+                    Text("Сохраняйте позицию и до 200 треков, в том числе в фоне. На другом устройстве нажмите «Продолжить здесь».")
                     val saved = overview?.optJSONObject("state")
                     if (saved != null) {
                         val t = saved.objectItems("tracks").getOrNull(saved.optInt("index"))
@@ -267,11 +284,11 @@ internal fun ListenControls(api: SocialnetApi, s: MusicSession) {
                             else action { api.update(listenPath, JSONObject(), "DELETE"); Listening.reset("Сохранённая очередь удалена.") }
                         }) { Text(if (confirm) "Удалить со всех устройств?" else "Удалить сохранение") }
                     }
-                    OutlinedButton(enabled = !busy && s.current != null, onClick = { publish(false) }) { Text("Сохранять с телефона") }
+                    OutlinedButton(enabled = !busy && s.current != null, onClick = { publish(false) }) { Text(if (showStatus) "Показывать статус и сохранять очередь" else "Сохранять с телефона") }
                     HorizontalDivider()
                     Text("Слушать вместе", style = MaterialTheme.typography.titleMedium)
-                    Text("Друзья увидят текущий трек и смогут подключиться. Очередь останется личной. Сеанс завершится, когда вы свернёте приложение.")
-                    OutlinedButton(enabled = !busy && s.current != null, onClick = { publish(true) }) { Text("Включить для друзей") }
+                    Text("Друзья увидят текущий трек и смогут подключиться. Очередь останется личной. Сеанс продолжится в фоне, пока работает плеер.")
+                    OutlinedButton(enabled = !busy && s.current != null, onClick = { publish(true) }) { Text(if (showStatus) "Включить сеанс и статус" else "Включить для друзей") }
                     if (s.current == null) Text("Сначала выберите трек в плеере.")
                     val friends = overview?.objectItems("friends")
                     if (friends?.isEmpty() == true) Text("Сейчас никто из друзей не ведёт сеанс.")
@@ -321,4 +338,14 @@ private fun ListenVote(api: SocialnetApi, host: Long, current: String?) {
         }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
     }
+}
+
+@Composable
+private fun StatusConsent(show: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("Текущий трек в профиле", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = show, onCheckedChange = change, enabled = enabled)
+    }
+    Text("При воспроизведении название и исполнителя увидят все, кому видны и профиль, и статус онлайн. Отключается при закрытии плеера.",
+        style = MaterialTheme.typography.bodySmall)
 }

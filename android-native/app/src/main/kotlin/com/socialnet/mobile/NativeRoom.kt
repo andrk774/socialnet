@@ -44,6 +44,14 @@ internal class NativeRoom(
     private var revision = -1L
     private var muteVersion = 0
     private var cameraVersion = 0
+    // Any pending projection consent belongs to a specific room and audience.
+    var presentationEpoch = 0L
+        private set
+
+    private fun invalidateProjection() {
+        presentationEpoch++
+        if (media.sharing) media.stopScreen()
+    }
     private val media get() = checkNotNull(call.media)
     var mine by mutableStateOf<RoomMember?>(null)
         private set
@@ -86,8 +94,12 @@ internal class NativeRoom(
                     throw e
                 } catch (e: ApiFailure) {
                     if (e.status in listOf(401, 403, 404, 409)) end("Комната недоступна или звонок завершён")
-                    else call.interrupted = true
+                    else {
+                        invalidateProjection()
+                        call.interrupted = true
+                    }
                 } catch (_: java.io.IOException) {
+                    invalidateProjection()
                     call.interrupted = true
                 } catch (_: Exception) {
                     end("Не удалось обновить комнату. Микрофон и камера выключены.")
@@ -97,10 +109,12 @@ internal class NativeRoom(
     }
 
     private fun applyRoom(room: JSONObject) {
-        if (closed || room.getLong("revision") <= revision) return
-        revision = room.getLong("revision")
+        val received = room.getLong("revision")
+        if (closed || received < revision) return
         call.signalAt = SystemClock.elapsedRealtime()
         call.interrupted = false
+        if (received == revision) return
+        revision = received
         val participants = room.objectItems("people")
         val self = participants.firstOrNull { it.optString("client") == client && it.optLong("id") == call.owner }
         if (room.optBoolean("ended") || self == null || self.optBoolean("viewer")) {
@@ -112,7 +126,10 @@ internal class NativeRoom(
                 it.optBoolean("viewer"), it.optBoolean("mic"), it.optBoolean("camera"), it.optBoolean("hand"))
         }
         val me = all.single { it.client == client }
-        if (mine?.zone != me.zone) disconnectAll()
+        if (mine?.zone != me.zone) {
+            invalidateProjection()
+            disconnectAll()
+        }
         mine = me
         host = room.optLong("owner") == call.owner
         zone = room.objectItems("zones").find { it.optInt("id") == me.zone }?.optString("name").orEmpty()
@@ -135,8 +152,10 @@ internal class NativeRoom(
         }
         if (self.optInt("camera_version") != cameraVersion) {
             cameraVersion = self.optInt("camera_version")
+            val presenting = media.sharing
+            invalidateProjection()
             if (media.cameraOn) media.toggleCamera()
-            message = "Организатор выключил вашу камеру"
+            message = if (presenting) "Организатор остановил показ экрана" else "Организатор выключил вашу камеру"
         }
         chat = room.objectItems("chat").filter { it.optInt("zone") == me.zone }.map {
             RoomMessage(it.getLong("id"), it.optString("name"), it.optString("text"))
@@ -211,12 +230,13 @@ internal class NativeRoom(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                if (action == "media" && media.sharing) invalidateProjection()
                 message = "Действие не выполнено. Проверьте связь и права доступа."
             }
         }
     }
 
-    fun updateMedia() = perform("media", JSONObject().put("mic", !media.muted).put("camera", media.cameraOn))
+    fun updateMedia() = perform("media", JSONObject().put("mic", !media.muted).put("camera", media.cameraOn || media.sharing))
     fun raiseHand() = perform("hand", JSONObject().put("value", mine?.hand != true))
     fun muteAll() { if (host) perform("mute") }
     fun endForAll() { if (host) perform("end") }

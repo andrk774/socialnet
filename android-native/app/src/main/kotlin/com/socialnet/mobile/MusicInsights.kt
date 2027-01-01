@@ -122,6 +122,7 @@ private fun ListeningSummary(api: SocialnetApi, data: JSONObject, heading: Strin
         if (data.optInt("days") == 0) {
             Text(stringResource(R.string.music_insights_empty))
         } else {
+            MusicRecapCard(data)
             Row(Modifier.fillMaxWidth().background(colors.secondaryContainer, RoundedCornerShape(18.dp))
                 .padding(horizontal = 12.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("days" to R.string.music_insights_days, "tracks" to R.string.music_insights_tracks,
@@ -215,4 +216,74 @@ private fun MusicMonthChart(months: List<JSONObject>) {
             Text(days.toString(), style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+/** Only fields shown on the card may enter the user's Android share sheet. */
+internal fun musicRecapText(data: JSONObject): String {
+    if (data.optInt("days") <= 0) return ""
+    val period = when (data.optString("period")) {
+        "year" -> data.optInt("year").toString()
+        "30" -> "30 дней"
+        "90" -> "90 дней"
+        else -> "Всё время"
+    }
+    val track = data.objectItems("top_tracks").firstOrNull()
+    val artist = data.objectItems("top_artists").firstOrNull()?.optString("artist").orEmpty()
+    fun clean(s: String) = s.replace(Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+"), " ").trim().take(120)
+    return buildList {
+        add("Моя музыка · $period")
+        add("Дней с музыкой — ${data.optInt("days")} · Треков — ${data.optInt("tracks")}")
+        if (artist.isNotBlank()) add("Артист № 1 — ${clean(artist)}")
+        if (track != null) {
+            val label = listOf("artist","title").map { clean(track.optString(it)) }.filter(String::isNotBlank)
+            if (label.isNotEmpty()) add("Трек № 1 — ${label.joinToString(" — ")}")
+        }
+    }.joinToString("\n")
+}
+
+@Composable
+internal fun MusicRecapCard(data: JSONObject) {
+    val recap = remember(data) { musicRecapText(data) }
+    if (recap.isBlank()) return
+    val lines = recap.lines()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val tracks = data.objectItems("top_tracks")
+    val peak = tracks.maxOfOrNull { it.optInt("days") }?.coerceAtLeast(1) ?: 1
+    var preview by remember(data) { mutableStateOf(false) }
+    var failed by remember(data) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(
+        Brush.linearGradient(listOf(colors.primaryContainer,colors.tertiaryContainer)))
+        .padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text(lines.first(),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=colors.onPrimaryContainer)
+        if (tracks.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().height(54.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),
+                verticalAlignment=Alignment.Bottom) {
+                tracks.forEachIndexed { index, track ->
+                    val fraction = (track.optInt("days").toFloat()/peak).coerceIn(.05f,1f)
+                    Box(Modifier.weight(1f).fillMaxHeight(fraction)
+                        .background(if(index==0)colors.primary else colors.tertiary.copy(alpha=.65f),RoundedCornerShape(6.dp)))
+                }
+            }
+            Text("Любимые треки по дням прослушивания",style=MaterialTheme.typography.labelMedium,color=colors.onPrimaryContainer)
+        }
+        for (line in lines.drop(2)) Text(line,style=MaterialTheme.typography.titleMedium,
+            maxLines=2,overflow=TextOverflow.Ellipsis,color=colors.onPrimaryContainer)
+        Button(onClick={preview=true;failed=false}) { Text("Поделиться итогами") }
+    }
+    if (preview) AlertDialog(onDismissRequest={preview=false},
+        title={Text("Ваши итоги")},
+        text={Column(Modifier.verticalScroll(rememberScrollState())){
+            Text(recap)
+            if(failed) Text("Не удалось открыть меню отправки",color=colors.error)
+        }},
+        confirmButton={TextButton(onClick={
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,recap)
+            try {
+                context.startActivity(android.content.Intent.createChooser(send,"Поделиться итогами"))
+                preview=false
+            } catch (_: android.content.ActivityNotFoundException) { failed=true }
+        }) {Text("Выбрать приложение")}},
+        dismissButton={TextButton(onClick={preview=false}) {Text("Отмена")}})
 }

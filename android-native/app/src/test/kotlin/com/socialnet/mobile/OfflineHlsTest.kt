@@ -139,4 +139,38 @@ class OfflineHlsTest {
         assertTrue(job.isCancelled)
         assertFalse(folder.exists())
     }
+
+    @Test fun resumesOnlyWholeSegmentsAndRejectsAChangedPlaylist() = runBlocking {
+        val manifest = playlist("part-a.ts?ticket=private\n#EXTINF:4,\npart-b.ts")
+        suspend fun interruptAfterFirst() {
+            val interrupted = runCatching {
+                save { req ->
+                    when (req.url.encodedPath) {
+                        "/album/index.m3u8" -> req.reply(manifest)
+                        "/album/part-a.ts" -> req.reply("AAA")
+                        else -> throw java.io.IOException("paused")
+                    }
+                }
+            }
+            assertTrue(interrupted.exceptionOrNull() is java.io.IOException)
+            assertFalse(File(folder, "resume").readText().contains("private"))
+            File(folder, "media.bin").appendText("partial bytes")
+        }
+        interruptAfterFirst()
+        save { req ->
+            when (req.url.encodedPath) {
+                "/album/index.m3u8" -> req.reply(manifest)
+                "/album/part-b.ts" -> req.reply("BBB")
+                else -> error("already downloaded")
+            }
+        }
+        assertEquals("AAABBB", File(folder, "media.bin").readText())
+        assertFalse(File(folder, "resume").exists())
+        assertTrue(folder.deleteRecursively())
+        interruptAfterFirst()
+        save { req ->
+            if (req.url == source) req.reply(playlist("new.ts")) else req.reply("CCC")
+        }
+        assertEquals("CCC", File(folder, "media.bin").readText())
+    }
 }

@@ -12,31 +12,48 @@ import (
 	"testing"
 	"time"
 
+	"socialnet/internal/antivirus"
 	"socialnet/internal/av"
 )
 
-// Never send real files to a daemon in CI. This fixture understands exactly
-// one bounded INSTREAM frame sequence and reports the marker as rejected.
-func serveScanFixture(conn net.Conn) {
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
+// Consume a complete, bounded INSTREAM request. Only the loopback daemon
+// is substituted. Upload spooling, digest comparison and cleanup stay real.
+func readScanFixture(conn net.Conn, dst io.Writer, limit int64) bool {
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	reader := bufio.NewReader(conn)
-	command, err := reader.ReadString(0)
-	if err != nil || command != "zINSTREAM\x00" {
-		return
+	command, err := reader.ReadSlice(0)
+	if err != nil || string(command) != "zINSTREAM\x00" {
+		return false
 	}
-	var got bytes.Buffer
+	var total int64
 	for {
 		var size uint32
-		if binary.Read(reader, binary.BigEndian, &size) != nil || size > 4096 || got.Len()+int(size) > 4096 {
-			return
+		if binary.Read(reader, binary.BigEndian, &size) != nil || size > 64<<10 || total+int64(size) > limit {
+			return false
 		}
 		if size == 0 {
-			break
+			return total > 0
 		}
-		if _, err = io.CopyN(&got, reader, int64(size)); err != nil {
-			return
+		if _, err = io.CopyN(dst, reader, int64(size)); err != nil {
+			return false
 		}
+		total += int64(size)
+	}
+}
+
+func serveUploadScan(conn net.Conn) {
+	defer conn.Close()
+	if readScanFixture(conn, io.Discard, antivirus.MaxBytes) {
+		_, _ = io.WriteString(conn, "stream: OK\x00")
+	}
+}
+
+// The rejection test accepts only its two exact fixtures.
+func serveScanFixture(conn net.Conn) {
+	defer conn.Close()
+	var got bytes.Buffer
+	if !readScanFixture(conn, &got, 4096) {
+		return
 	}
 	switch got.String() {
 	case "Mango control sample":
@@ -48,8 +65,8 @@ func serveScanFixture(conn net.Conn) {
 	}
 }
 
-func TestScanRoutesBeforePublishing(t *testing.T) {
-	needFFmpeg(t)
+func startTestScanner(t *testing.T, scan func(net.Conn)) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -62,13 +79,17 @@ func TestScanRoutesBeforePublishing(t *testing.T) {
 			if err != nil {
 				return
 			}
-			serveScanFixture(conn)
+			scan(conn)
 		}
 	}()
 	t.Cleanup(func() { _ = listener.Close(); <-done })
 	t.Setenv("MANGO_ANTIVIRUS_MODE", "required")
 	t.Setenv("MANGO_ANTIVIRUS_ADDR", listener.Addr().String())
-	ts, srv, _ := setupFull(t, 1000)
+}
+
+func TestScanRoutesBeforePublishing(t *testing.T) {
+	needFFmpeg(t)
+	ts, srv, _ := setupFullWithScanner(t, 1000, serveScanFixture)
 	srv.uploadLimiter = newIPRateLimiter(100, 100)
 	person := register(t, ts, "uploader")
 	for _, path := range []string{"/documents", "/media", "/videos", "/stories/video", "/video-messages", "/voice", "/tracks", "/routes"} {

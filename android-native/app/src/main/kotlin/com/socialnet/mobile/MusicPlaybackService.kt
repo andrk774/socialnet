@@ -60,10 +60,12 @@ class MusicPlaybackService : MediaLibraryService() {
     private var notificationShade: Int? = null
     private var artworkJob: Job? = null
     private var pausedSince = 0L
-    private var lastSaved: Boolean? = null
+    private var lastButtons: MusicButtons? = null
     private var lastQueue: List<*>? = null
     private var lastDownloads: List<*>? = null
     private val saveCommand = SessionCommand("socialnet.music.save", Bundle.EMPTY)
+    private val shuffleCommand = SessionCommand("socialnet.music.shuffle", Bundle.EMPTY)
+    private val repeatCommand = SessionCommand("socialnet.music.repeat", Bundle.EMPTY)
     private val stopCommand = SessionCommand("socialnet.music.close", Bundle.EMPTY)
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { music.pausePlayback() }
@@ -106,7 +108,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailablePlayerCommands(player.build())
                         .setAvailableSessionCommands(if (local) commands.buildUpon()
-                            .add(saveCommand).add(stopCommand).build() else commands).build()
+                            .add(saveCommand).add(stopCommand).add(shuffleCommand).add(repeatCommand).build() else commands).build()
                 }
                 override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
                     customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
@@ -114,6 +116,8 @@ class MusicPlaybackService : MediaLibraryService() {
                         return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
                     when (customCommand.customAction) {
                         saveCommand.customAction -> music.toggleSaved()
+                        shuffleCommand.customAction -> music.changeShuffle(!music.shuffle)
+                        repeatCommand.customAction -> music.cycleRepeat()
                         stopCommand.customAction -> { music.close(); stopPlaybackHost() }
                         else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
                     }
@@ -127,6 +131,7 @@ class MusicPlaybackService : MediaLibraryService() {
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         music.changed = { update() }
+        scope.launch { observeListening(MobileSync.get(this@MusicPlaybackService), music) }
         scope.launch {
             var nextRefresh = 0L
             while (isActive) {
@@ -170,6 +175,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private fun stopPlaybackHost() {
         // Media3 retains foreground status briefly after pause. Disable that timeout,
         // and release bound controllers, before requesting service destruction.
+        endListening()
         music.pausePlayback(); music.releaseController()
         // A bound car browser may continue using this session after stopSelf.
         pauseAllPlayersAndStopSelf()
@@ -257,20 +263,38 @@ class MusicPlaybackService : MediaLibraryService() {
                 }
             }
         }
-        if (lastSaved != music.saved) {
-            lastSaved = music.saved
-            session?.setMediaButtonPreferences(listOf(
-                CommandButton.Builder(if (music.saved) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-                    .setDisplayName(if (music.saved) "Убрать из моей музыки" else "Добавить в мою музыку")
-                    .setSessionCommand(saveCommand).setSlots(CommandButton.SLOT_OVERFLOW).build(),
-                CommandButton.Builder(CommandButton.ICON_UNDEFINED).setIconResId(R.drawable.ic_music_close).setDisplayName("Закрыть плеер")
-                    .setSessionCommand(stopCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()))
+        val buttons = MusicButtons(music.saved, music.lockAction, music.shuffle, music.repeatAll, music.repeat)
+        if (buttons != lastButtons) {
+            lastButtons = buttons
+            val favorite = CommandButton.Builder(if (buttons.saved) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+                .setDisplayName(if (buttons.saved) "Убрать из моей музыки" else "Добавить в мою музыку")
+                .setSessionCommand(saveCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()
+            val close = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setIconResId(R.drawable.ic_music_close).setDisplayName("Закрыть плеер")
+                .setSessionCommand(stopCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()
+            val action = when (buttons.mode) {
+                "shuffle" -> CommandButton.Builder(if (buttons.shuffle) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+                    .setDisplayName(if (buttons.shuffle) "По порядку" else "Перемешать")
+                    .setSessionCommand(shuffleCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()
+                "repeat" -> CommandButton.Builder(when {
+                    buttons.one -> CommandButton.ICON_REPEAT_ONE
+                    buttons.all -> CommandButton.ICON_REPEAT_ALL
+                    else -> CommandButton.ICON_REPEAT_OFF
+                }).setDisplayName(when {
+                    buttons.one -> "Без повтора"
+                    buttons.all -> "Повторять трек"
+                    else -> "Повторять очередь"
+                }).setSessionCommand(repeatCommand).setSlots(CommandButton.SLOT_OVERFLOW).build()
+                else -> close
+            }
+            session?.setMediaButtonPreferences(listOf(favorite,action))
         }
         sessionPlayer.refresh()
         MusicWidgetProvider.publish(this, music, sessionPlayer.artwork)
     }
 
     override fun onDestroy() {
+        endListening()
         music.changed = null
         scope.cancel(); unregisterReceiver(noisy)
         session?.release(); session = null

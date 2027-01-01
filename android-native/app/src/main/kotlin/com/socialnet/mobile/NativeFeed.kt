@@ -27,15 +27,17 @@ private fun JSONObject.rows(key:String)=objectItems(key)
 fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm",java.util.Locale.forLanguageTag("ru")))}.getOrDefault(value)
 @Composable fun NativeFeed(api:SocialnetApi,clips:Boolean=false,authorId:Long?=null,
  ownWall:Boolean=false,postRequested:Boolean=false,onPostRequestHandled:()->Unit={},
- header:(@Composable ()->Unit)?=null){
+ singlePost:Long?=null,header:(@Composable ()->Unit)?=null){
     if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.FEED)
  val context=LocalContext.current
  fun open(path:String){openSection(context,path)}
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var mode by remember{mutableStateOf("subscriptions")};var revision by remember{mutableIntStateOf(0)}
- val home=!clips&&authorId==null
- val canPost=canCreatePersonalPost(clips,authorId,ownWall)
+ val home=!clips&&authorId==null&&singlePost==null
+ val canPost=singlePost==null&&canCreatePersonalPost(clips,authorId,ownWall)
  var dialog by rememberSaveable(clips,authorId){mutableStateOf("")}
+ var repost by remember(clips,authorId){mutableStateOf("")}
+ var repostId by remember(clips,authorId){mutableLongStateOf(0L)}
  var published by remember(clips,authorId){mutableStateOf<JSONObject?>(null)}
  LaunchedEffect(postRequested){
   if(postRequested){if(home)dialog="post";onPostRequestHandled()}
@@ -77,12 +79,20 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  suspend fun load(reset:Boolean,forceOnline:Boolean=false){
   val generation=if(reset)++loadGeneration else loadGeneration
   busy=true;refreshing=reset;lastLoadWasReset=reset;error=""
-  val source="$clips:$authorId:$mode"
+  val source="$clips:$authorId:$mode:$singlePost"
   if(reset&&source!=loadedSource){posts=emptyList();cursor=null;loadedSource=source}
   // A late or cached first page must not displace the post just accepted by the server.
   val accepted=published.takeIf{reset&&mode=="subscriptions"}
   if(accepted!=null)posts=prependPublished(accepted,posts){it.optLong("id")}
   try{
+   if (singlePost != null) {
+    val post=api.request("/posts/$singlePost",allowOffline=false)
+    if (generation==loadGeneration) {
+     posts=listOf(post)
+     cursor=null
+    }
+    return
+   }
    val page=api.request((if(authorId!=null)"/users/$authorId/posts?limit=20"else if(clips)"/clips?limit=10"else "/feed?mode=$mode&limit=20")+if(!reset&&cursor!=null)"&before=$cursor"else "",allowOffline=!forceOnline&&accepted==null)
    if(generation==loadGeneration){
     val rows=((if(reset)emptyList()else posts)+page.rows("items")).distinctBy{it.optLong("id")}
@@ -91,11 +101,11 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
    }
   }catch(e:CancellationException){throw e}catch(e:Exception){if(generation==loadGeneration)error=mobileOperationError(e)}finally{if(generation==loadGeneration){busy=false;refreshing=false;if(reset)published=null}}
  }
- LaunchedEffect(clips,authorId,mode,revision){load(true)}
+ LaunchedEffect(clips,authorId,mode,revision,singlePost){load(true)}
  SocialRefreshBox(refreshing=refreshing,onRefresh={if(!busy)scope.launch{load(true,true)}},modifier=Modifier.fillMaxSize()){
  LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(8.dp)){
  if(header!=null)item{header()}
- if(!clips&&authorId==null){
+ if(home){
   item{
    val modes=listOf("subscriptions","recommendations","friends","communities","interests")
    SocialTabs(listOf("Подписки","Рекомендации","Друзья","Сообщества","По интересам"),modes.indexOf(mode)){mode=modes[it]}
@@ -127,7 +137,7 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
    TextButton(enabled=!feedbackBusy&&!busy,onClick={val previous=hiddenRecommendation?:return@TextButton;feedbackBusy=true;scope.launch{try{api.update("/posts/${previous.getLong("id")}/recommendation-hide",JSONObject(),"DELETE");hiddenRecommendation=null;load(true,true)}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{feedbackBusy=false}}}){Text("Отменить")}
   }
  }
- if(!clips&&authorId==null)item(key="test-advertisement"){NativeAdvertisement(api)}
+ if(home)item(key="test-advertisement"){NativeAdvertisement(api)}
  if(busy&&!refreshing)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
  if(error.isNotBlank())item{Column(Modifier.padding(16.dp)){
   Text(error,color=MaterialTheme.colorScheme.error)
@@ -149,26 +159,39 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(mode=="recommendations")SocialDropdownMenuItem(text={Text("Не интересно")},leadingIcon={Icon(Icons.Outlined.NotInterested,null)},enabled=!pending&&!feedbackBusy,onClick={
   menu=false;feedbackBusy=true;scope.launch{try{api.update("/posts/${p.getLong("id")}/recommendation-hide",JSONObject());posts=posts.filter{it.optLong("id")!=p.optLong("id")};hiddenRecommendation=p}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{feedbackBusy=false}}
  })
- SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_open))},onClick={menu=false;open("p/$id")})
+ if(singlePost==null) SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_open))},onClick={menu=false;open("p/$id")})
  SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_copy))},onClick={
   menu=false
   context.getSystemService(android.content.ClipboardManager::class.java)
    .setPrimaryClip(android.content.ClipData.newPlainText("SocialNet",postLink(id)))
   recordShare(id)
  })
+ if(canPost&&community==null&&p.optString("audience")=="everyone")SocialDropdownMenuItem(
+  text={Text("Поделиться у себя")},onClick={
+   menu=false;repost="Автор · $name\n${postLink(id)}";repostId=id;dialog="post"
+  })
  SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_share))},onClick={menu=false;sharePost(id)})
  }}}
  if(mode=="recommendations"&&p.optString("recommendation_reason").isNotBlank())Text(p.getString("recommendation_reason"),Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
- p.rows("photos").let{photos->photos.forEachIndexed{index,_->NativePhoto(api,photos,index)}}
- p.rows("videos").forEachIndexed { index,video ->
+ val photos=p.rows("photos")
+ val videos=p.rows("videos")
+ val videoCard:@Composable (Int, JSONObject, Boolean)->Unit={index,video,settled->
   val key="${p.optLong("id")}:$index"
   if(limited && selectedVideo!=key) {
    Box(Modifier.padding(horizontal=8.dp).fillMaxWidth().aspectRatio(16f/9f),contentAlignment=Alignment.Center) {
     RemoteArtwork(api,video.optString("poster_url"),Modifier.fillMaxSize(),fit=true)
     Button(onClick={selectedVideo=key}) { Text("Загрузить видео") }
    }
-  } else FeedVideoCard(api,video,active=likesPost==null&&comments==null&&(if(selectedVideo!=null)selectedVideo==key else visiblePost==p.optLong("id")&&index==0),onActivate={selectedVideo=key})
+  } else FeedVideoCard(api,video,active=settled&&likesPost==null&&comments==null&&dialog.isEmpty()&&(if(selectedVideo!=null&&limited)selectedVideo==key else visiblePost==id||selectedVideo==key),onActivate={selectedVideo=key})
+ }
+ when {
+  photos.size+videos.size>1 -> FeedCarousel(api,photos,videos,videoCard)
+  photos.isNotEmpty() -> NativePhoto(api,photos,0)
+  videos.isNotEmpty() -> videoCard(0,videos.first(),true)
+ }
+ FeedPostAttachments(api,p){poll->
+  posts=posts.map{row->if(row.optLong("id")==id)JSONObject(row.toString()).put("poll",poll) else row}
  }
  PostActions(
   date=p.optString("created_at"),liked=p.optBoolean("liked_by_me"),likes=p.optInt("likes_count"),
@@ -179,7 +202,7 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
     JSONObject(p.toString()).put("liked_by_me",response.getBoolean("liked_by_me")).put("likes_count",response.getInt("likes_count"))
    }
   },
-  onLikes={likesPost=p},onComments={comments=p},onShare={sharePost(id)},onOpen={open("p/$id")}
+  onLikes={likesPost=p},onComments={comments=p},onShare={sharePost(id)},onOpen={if(singlePost!=null)comments=p else open("p/$id")}
  )
  HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
  }}
@@ -187,8 +210,15 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(cursor!=null&&!busy&&error.isBlank())item{TextButton(onClick={scope.launch{load(false)}}){Text("Показать ещё")}}
  }
  }
- if(dialog=="interests")FeedPreferencesEditor(api,onClose={dialog=""},onSaved={dialog="";revision++})
- if(canPost&&dialog=="post")PostComposer(api,onClose={dialog=""}){post->
+ if(dialog=="interests")FeedPreferencesEditor(api,onClose={dialog=""},onSaved={dialog="";hiddenRecommendation=null;revision++})
+ if(canPost&&dialog=="post")PostComposer(api,source=repost,onClose={dialog="";repost="";repostId=0L}){post->
+  if(repostId>0L&&repost.isNotBlank()&&post.optString("text").endsWith(repost))recordShare(repostId)
+  repost="";repostId=0L
+  if(post.has("publish_at")){
+   dialog=""
+   android.widget.Toast.makeText(context,"Запись запланирована · ${feedDate(post.getString("publish_at"))}",android.widget.Toast.LENGTH_LONG).show()
+   return@PostComposer
+  }
   // Invalidate older in-flight requests, including pagination from a different tab.
   loadGeneration++
   dialog=""

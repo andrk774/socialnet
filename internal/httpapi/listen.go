@@ -34,6 +34,15 @@ func (s *Server) handleFriendListen(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.URL.Query().Get("status") == "1" {
+		status, err := s.store.ProfileMusic(r.Context(), userIDFrom(r.Context()), id)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"status": status})
+		return
+	}
 	live, err := s.store.FriendListen(r.Context(), userIDFrom(r.Context()), id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, 404, "not_found", "listening session unavailable")

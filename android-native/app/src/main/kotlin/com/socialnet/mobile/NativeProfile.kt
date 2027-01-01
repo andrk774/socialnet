@@ -19,6 +19,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(key)
@@ -26,6 +30,8 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
 @Composable fun NativeProfile(api:SocialnetApi,username:String,onBack:()->Unit){
  androidx.activity.compose.BackHandler(onBack=onBack)
  val context=LocalContext.current;val scope=rememberCoroutineScope();val music=remember{MusicSession.get(context)}
+ var writeTo by remember(api,username) { mutableStateOf<ChatContact?>(null) }
+ writeTo?.let { person -> ProfileConversation(api,person) { writeTo=null } }
  var edit by remember{mutableStateOf(false)}
  var imageEdit by remember{mutableStateOf("")};var story by remember{mutableStateOf(false)}
 
@@ -50,6 +56,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
  Text(name,style=MaterialTheme.typography.headlineSmall,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
  AccountBadges(api,id)
+ ProfileMusicStatus(api,id,music,status=="self"){full=true}
  Text("@$username"+if(u.optJSONObject("presence")?.optBoolean("online")==true)" · в сети"else "",color=MaterialTheme.colorScheme.onSurfaceVariant)
  if(u.profileText("status_text").isNotBlank())Text(u.profileText("status_text"),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
  if(u.profileText("about").isNotBlank())Text(u.profileText("about"),style=MaterialTheme.typography.bodyMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -68,7 +75,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  }
  if(status!="self")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
  Button(modifier=Modifier.weight(1f),enabled=!busy,onClick={busy=true;scope.launch{try{if(status in listOf("none","request_received"))api.request("/users/$id/friend",JSONObject())else api.update("/users/$id/friend",JSONObject(),"DELETE");revision++}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}finally{busy=false}}}){Text(when(status){"friends"->"Удалить из друзей";"request_sent"->"Отменить заявку";"request_received"->"Принять заявку";else->"Добавить в друзья"})}
- if(rel.optBoolean("can_write"))FilledTonalIconButton(onClick={openSection(context,"im/u/$id")}){Icon(Icons.Outlined.ChatBubbleOutline,"Написать")}
+ if(rel.optBoolean("can_write"))FilledTonalIconButton(onClick={writeTo=u.toContact()}){Icon(Icons.Outlined.ChatBubbleOutline,"Написать")}
  }
  }
  val tabs=if(status=="self")listOf("Записи","Фото","Музыка","Друзья","Видео")else listOf("Записи","Музыка","Друзья","Видео")
@@ -101,11 +108,105 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
 
 @Composable private fun ProfileEditDialog(api:SocialnetApi,user:JSONObject,onClose:()->Unit,onSaved:()->Unit){
  val context=LocalContext.current
+ var privacy by remember { mutableStateOf(false) }
  val fields=listOf(Triple("first_name","Имя",64),Triple("last_name","Фамилия",64),Triple("status_text","Статус",140),Triple("city","Город",64),Triple("about","О себе",1000))
  var values by remember{mutableStateOf(fields.associate{it.first to user.profileText(it.first)})};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Редактировать профиль")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
  fields.forEach{(key,label,limit)->SocialTextField(values[key].orEmpty(),{if(it.length<=limit)values=values+(key to it)},label={Text(label)},enabled=!busy,singleLine=key!="about",modifier=Modifier.fillMaxWidth())}
- TextButton(enabled=!busy,onClick={openSection(context,"edit")}){Text("Другие сведения и приватность")}
+ TextButton(enabled=!busy,onClick={privacy=true}){Text("Приватность профиля")}
+ TextButton(enabled=!busy,onClick={openSection(context,"edit")}){Text("Дополнительные сведения на сайте")}
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  }},confirmButton={TextButton(enabled=!busy&&values["first_name"].orEmpty().isNotBlank(),onClick={busy=true;scope.launch{try{val body=JSONObject();values.forEach{(key,value)->body.put(key,value.trim())};api.update("/users/me",body,"PATCH");onSaved()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте."else e.message.orEmpty()}finally{busy=false}}}){Text(if(busy)"Сохранение…"else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
+ if(privacy) androidx.compose.ui.window.Dialog(onDismissRequest={privacy=false}) {
+  Surface(shape=MaterialTheme.shapes.extraLarge) {
+   Column(Modifier.fillMaxWidth().heightIn(max=600.dp)) {
+    Box(Modifier.weight(1f)) {
+     NativeSettings(api,onBack={privacy=false},onLogout={privacy=false},privacyOnly=true)
+    }
+    TextButton(onClick={privacy=false},modifier=Modifier.align(androidx.compose.ui.Alignment.End).padding(8.dp)){Text("Готово")}
+   }
+  }
+ }
+}
+
+@Composable
+private fun ProfileMusicStatus(api: SocialnetApi, owner: Long, music: MusicSession, self: Boolean, open: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    var track by remember(api,owner) { mutableStateOf<JSONObject?>(null) }
+    var busy by remember(api,owner) { mutableStateOf(false) }
+    var error by remember(api,owner) { mutableStateOf("") }
+    LaunchedEffect(api,owner,lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                while (true) {
+                    track = try {
+                        api.request("/music/listen/$owner?status=1", allowOffline=false).optJSONObject("status")
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                    delay(10_000)
+                }
+            } finally { track = null }
+        }
+    }
+    track?.let { now ->
+        val title = listOf(now.optString("artist"),now.optString("title")).filter { it.isNotBlank() }.joinToString(" — ")
+        Surface(onClick = {
+            val id = now.getString("id")
+            if (music.current?.optString("id") == id) open()
+            else scope.launch {
+                busy = true
+                try {
+                    val resolved = api.request("/tracks/$id",allowOffline=false)
+                    if (track?.optString("id") == id) {
+                        music.start(listOf(resolved),0,source="Музыка профиля")
+                        open()
+                    }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    error = mobileOperationError(e)
+                } finally { busy = false }
+            }
+        }, enabled = !busy, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(Modifier.padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Outlined.PlayCircleOutline,"Слушать")
+                Column(Modifier.padding(start=10.dp)) {
+                    Text("Сейчас играет", style = MaterialTheme.typography.labelSmall)
+                    Text(title,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (error.isNotEmpty()) Text(error,style=MaterialTheme.typography.bodySmall)
+    }
+    if (self) ListenControls(api,music,profile=true)
+}
+
+@Composable
+private fun ProfileConversation(api: SocialnetApi, person: ChatContact, close: () -> Unit) {
+    val context = LocalContext.current
+    var owner by remember(person) { mutableLongStateOf(0L) }
+    var failure by remember(person) { mutableStateOf("") }
+    fun openConversation(id: Long) {
+        if (id<=0L || owner<=0L || MobileSync.get(context).api !== api) return
+        context.startActivity(android.content.Intent(context, MainActivity::class.java)
+            .setAction(MainActivity.OPEN_CONVERSATION)
+            .putExtra("owner",owner).putExtra("conversation",id)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        close()
+    }
+    LaunchedEffect(api, person.id) {
+        try {
+            val sync = MobileSync.get(context)
+            val cache = sync.cached()
+            val current = cache.getJSONObject("user").getLong("id")
+            check(current>0 && sync.api===api && api.hasSession())
+            val conversation = cache.optJSONObject("chats")?.objectItems()?.firstOrNull {
+                it.optJSONObject("peer")?.optLong("id")==person.id
+            }
+            owner=current
+            if (conversation!=null) openConversation(conversation.getLong("id"))
+        } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+        catch(_:Exception) { failure="Не удалось открыть чат. Проверьте вход в аккаунт." }
+    }
+    if(failure.isNotBlank()) AlertDialog(onDismissRequest=close,text={Text(failure)},
+        confirmButton={TextButton(close){Text("Закрыть")}})
+    else if(owner>0) DirectMessageDialog(api,person,close=close,open=::openConversation)
 }

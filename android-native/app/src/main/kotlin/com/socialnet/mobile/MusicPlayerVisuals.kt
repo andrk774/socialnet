@@ -38,7 +38,7 @@ import kotlin.math.sin
 
 @Composable
 internal fun playerMotionAllowed(style: String): Boolean {
-    if (style == "line") return false
+    if (style == "line" || com.socialnet.mobile.theme.LocalMotion.current.distance < 1f) return false
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     if (!lifecycle.isAtLeast(Lifecycle.State.RESUMED)) return false

@@ -177,3 +177,68 @@ func TestMusicPoll(t *testing.T) {
 	}
 	call("GET", votes, friend.Token, nil, 404)
 }
+
+func TestMusicProfilePrivacy(t *testing.T) {
+	ts, s, _ := setupFull(t, 1000)
+	host, visitor := register(t, ts, "status_host"), register(t, ts, "status_viewer")
+	c := newClient(t, ts.URL)
+	ctx := t.Context()
+	if err := s.store.CreateTrack(ctx, store.NewTrack{ID: listenID, UploaderID: host.ID, Title: "Test", Artist: "Artist", DurationSec: 120, Size: 50, SourceSHA: []byte(listenID)}); err != nil {
+		t.Fatal(err)
+	}
+	const base = "/api/v1/music/listen"
+	live := fmt.Sprintf("%s/%d", base, host.ID)
+	status := func(want bool) {
+		t.Helper()
+		code, out := c.do("GET", live+"?status=1", visitor.Token, nil)
+		track, ok := out["status"].(map[string]any)
+		if code != 200 || len(out) != 1 || ok != want || (ok && (len(track) != 3 || track["id"] != listenID)) {
+			t.Fatalf("visibility %v: %d %v", want, code, out)
+		}
+	}
+	set := func(query string) {
+		t.Helper()
+		if _, err := s.store.Pool().Exec(ctx, query, host.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := map[string]any{"ids": []string{listenID}, "playing": true}
+	save := func(want int) {
+		t.Helper()
+		if code, out := c.do("PUT", base, host.Token, body); code != want {
+			t.Fatalf("update: %d %v", code, out)
+		}
+	}
+	save(200)
+	status(false)
+	body["profile_status"] = true
+	save(200)
+	status(true)
+	if code, _ := c.do("GET", live, visitor.Token, nil); code != 404 {
+		t.Fatal("profile status exposed joint playback")
+	}
+	set("UPDATE music_listen SET saved_at=now()-interval '25 seconds' WHERE user_id=$1")
+	status(false)
+	body["playing"] = false
+	save(200)
+	status(false)
+	body["playing"] = true
+	save(200)
+	set("UPDATE users SET online_visibility='only_me' WHERE id=$1")
+	status(false)
+	save(403)
+	set("UPDATE users SET online_visibility='everyone',profile_visibility='friends' WHERE id=$1")
+	status(false)
+	if _, err := s.store.Follow(ctx, visitor.ID, host.ID); err != nil {
+		t.Fatal(err)
+	}
+	status(false)
+	if _, err := s.store.Follow(ctx, host.ID, visitor.ID); err != nil {
+		t.Fatal(err)
+	}
+	status(true)
+	if err := s.store.Block(ctx, host.ID, visitor.ID); err != nil {
+		t.Fatal(err)
+	}
+	status(false)
+}
