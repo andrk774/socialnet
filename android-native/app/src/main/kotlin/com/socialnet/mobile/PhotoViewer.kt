@@ -18,7 +18,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
-@Composable fun PhotoViewer(api:SocialnetApi,photos:List<JSONObject>,initial:Int,onClose:()->Unit){
+@Composable fun PhotoViewer(api:SocialnetApi,photos:List<JSONObject>,initial:Int,editLocation:((JSONObject)->Unit)?=null,onClose:()->Unit){
  if(photos.isEmpty())return
  val pager=rememberPagerState(initialPage=initial.coerceIn(0,photos.lastIndex),pageCount={photos.size})
  val scope=rememberCoroutineScope();var zoomed by remember{mutableStateOf(false)}
@@ -29,6 +29,12 @@ import org.json.JSONObject
  Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
  IconButton(onClick=onClose){Icon(Icons.Outlined.Close,"Закрыть фото")}
  Text("${pager.currentPage+1} из ${photos.size}",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+ if(editLocation!=null) {
+  val activePhoto=photos.getOrNull(pager.currentPage)
+  var edit by remember(activePhoto){mutableStateOf(false)}
+  TextButton({edit=true},enabled=activePhoto!=null){Text("Место")}
+  if(edit && activePhoto!=null)AtlasEditLocation(api,activePhoto,true,{edit=false},editLocation)
+ }
  IconButton(enabled=pager.currentPage>0,onClick={scope.launch{pager.animateScrollToPage(pager.currentPage-1)}}){Icon(Icons.Outlined.ChevronLeft,"Предыдущее фото")}
  IconButton(enabled=pager.currentPage<photos.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.currentPage+1)}}){Icon(Icons.Outlined.ChevronRight,"Следующее фото")}
  }

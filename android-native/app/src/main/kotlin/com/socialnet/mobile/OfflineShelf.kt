@@ -40,7 +40,10 @@ internal fun OfflineShelf(api: SocialnetApi) {
         SectionTabs(listOf("Музыка · "+tracks.size,"Видео · "+videos.size),tab){tab=it}
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
-        TextButton({revision++},enabled=!busy){Text("Обновить список")}
+        Row {
+            TextButton({revision++},enabled=!busy){Text("Обновить список")}
+            TextButton({openSection(context,"offline/routes")}){Text("Карты маршрутов")}
+        }
         val rows=if(tab==0) tracks else videos
         if(!busy && rows.isEmpty()) Text("Здесь появятся скачанные файлы этого аккаунта.")
         LazyColumn {

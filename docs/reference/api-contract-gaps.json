@@ -773,13 +773,6 @@
       "api_token_scope": null
     },
     {
-      "operation": "POST /api/v1/market/orders",
-      "sections": [
-        "requestBody"
-      ],
-      "api_token_scope": null
-    },
-    {
       "operation": "POST /api/v1/market/orders/{id}/status",
       "sections": [
         "requestBody"

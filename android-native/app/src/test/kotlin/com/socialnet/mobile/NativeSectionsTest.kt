@@ -13,9 +13,9 @@ class NativeSectionsTest {
             assertEquals(it,nativeSection(server,server+it))
         }
         listOf("https://foreign.example/feeds", "http://social.example/feeds",
-            "https://alice@social.example/feeds",server+"scheduled?community=42",server+"rides#ride-1",
+            "https://alice@social.example/feeds",server+"scheduled?community=0",server+"rides#ride-1",
             server+"services?tab=other",server+"services?tab=game&next=2",server+"photos/1",
-            server+"photos%2F","https://social.example:9080/feeds",server+"p/-1",server+"p/9999999999999999999",server+"c/..",server+"admin").forEach { assertNull(nativeSection(server,it)) }
+            server+"photos%2F","https://social.example:9080/feeds",server+"p/-1",server+"p/9999999999999999999",server+"c/..",server+"admin?tab=users&user=-5").forEach { assertNull(nativeSection(server,it)) }
     }
 
     @Test fun commandsRespectDatesAndCapacity() {

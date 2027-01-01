@@ -45,7 +45,7 @@ private fun StudioLink(title: String, path: String) {
 }
 
 @Composable
-internal fun CreatorStudio(api: SocialnetApi) {
+internal fun CreatorStudio(api: SocialnetApi, detailed: Boolean = false) {
     var group by rememberSaveable { mutableLongStateOf(0L) }
     var area by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -106,10 +106,13 @@ internal fun CreatorStudio(api: SocialnetApi) {
                     StudioLink("По датам", "statistics")
                     if (group != 0L && error.isNotEmpty()) TextButton(onClick = { group = 0L }) { Text("К личным") }
                 }
+                if (!detailed) StudioLink("Аналитика клипов и пробных показов", "studio/insights")
+                StudioLink("Материалы и платные подписки", "digital")
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
             if (data == null || error.isNotEmpty()) return@LazyColumn
+            if (posts.any { it.optBoolean("trial") }) item { TrialComparison(posts) }
             item {
                 StudioCard {
                     Text("Аудитория", style = MaterialTheme.typography.titleLarge)
@@ -188,10 +191,11 @@ private fun StudioPost(post: JSONObject, personal: Boolean, shops: List<JSONObje
             Text("Начали за 30 дней · $total")
             for ((field, title) in listOf("quarter" to "25%", "half" to "50%", "three" to "75%", "finish" to "Досмотрели ≥ 95%")) {
                 val count = video.optLong(field)
-                Text("$title · $count")
+                Text("$title · $count · ${clipPercent(count, total)}%")
                 LinearProgressIndicator(progress = { (count.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth())
             }
+            ClipInsights(video)
             Text("Подписались в течение суток · ${video.optLong("converted")}")
         }
         if (personal) {

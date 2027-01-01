@@ -64,6 +64,11 @@ func TestDiscoveryMarket(t *testing.T) {
 	buyer.req("PUT", p("/market/cart"), map[string]any{"product_id": id, "quantity": 2}, 204)
 	buyer.req("POST", p("/market/orders"), map[string]any{"request_key": "checkout-0001", "expected_total": 900}, 409)
 	checkout := map[string]any{"request_key": "checkout-0001", "expected_total": 1000}
+	expected := []map[string]any{{"id": id, "title": "Чужой товар", "price": 500, "seller_id": seller.ID, "quantity": 2}}
+	checkout["expected_items"] = expected
+	// The same total is insufficient if the confirmed product changed underneath the app.
+	buyer.req("POST", p("/market/orders"), checkout, 409)
+	expected[0]["title"] = "Рюкзак"
 	buyer.req("POST", p("/market/orders"), checkout, 402)
 	if len(items(buyer.req("GET", p("/market/cart"), nil, 200))) != 1 {
 		t.Fatal("failed checkout cleared cart")

@@ -97,7 +97,14 @@ private data class TripAction(val title:String, val path:String, val method:Stri
     val data:JSONObject=JSONObject(), val message:String?=null)
 
 @Composable
-internal fun TravelBoard(api: SocialnetApi, section: String) {
+internal fun TravelBoard(api: SocialnetApi, section: String, eventID:Long?=null) {
+    val context=LocalContext.current
+    var maxDifficulty by remember{mutableIntStateOf(0)}
+    var freeSeats by remember{mutableIntStateOf(0)}
+    var expandedFilters by remember{mutableStateOf(false)}
+    var selectedDate by remember{mutableStateOf<LocalDate?>(null)}
+    var month by remember{mutableStateOf(YearMonth.now())}
+    var listing by remember{mutableIntStateOf(0)}
     val scope=rememberCoroutineScope()
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var own by remember { mutableLongStateOf(0L) }
@@ -126,14 +133,22 @@ internal fun TravelBoard(api: SocialnetApi, section: String) {
     val rides=section=="rides"
     val hikes=section=="hikes"
     val path=if (hikes) "/events" else "/" + section
-    LaunchedEffect(section,revision,mine) {
+    LaunchedEffect(section,revision,mine,eventID,maxDifficulty,listing) {
         busy=true
         error=""
         rows=emptyList()
         expanded=0
         try {
             own=api.request("/users/me").getLong("id")
-            rows=api.request(if(mine) "/companions/mine" else "/" + section,allowOffline=false).objectItems()
+            val source=when {
+                rides && eventID!=null -> "/rides?event_id="+eventID
+                hikes && listing==1 -> "/events"
+                hikes && listing==2 -> "/events/due"
+                hikes && maxDifficulty>0 -> "/hikes?max_difficulty="+maxDifficulty
+                mine -> "/companions/mine"
+                else -> "/"+section
+            }
+            rows=api.request(source,allowOffline=false).objectItems()
         } catch(e:CancellationException){throw e}
         catch(e:Exception){error=mobileOperationError(e)}
         finally {busy=false}
@@ -148,7 +163,7 @@ internal fun TravelBoard(api: SocialnetApi, section: String) {
         notice=if(value.message=="text") "Отклик отправлен в личные сообщения" else "Изменения сохранены"
         revision++
     }
-    if(editor) TravelEditor(section,busy,error,{editor=false;error=""}) { send(TripAction("Создать",path,data=it.body())) }
+    if(editor) TravelEditor(section,busy,error,{editor=false;error=""}) { send(TripAction("Создать",path,data=it.body().also { body->if(rides && eventID!=null)body.put("event_id",eventID) })) }
     action?.let { task ->
         AlertDialog(onDismissRequest={if(!busy)action=null},title={Text(task.title)},text={
             Column {
@@ -158,14 +173,37 @@ internal fun TravelBoard(api: SocialnetApi, section: String) {
         },confirmButton={Button({send(task)},enabled=!busy && (task.message!="text" || note.isNotBlank())){Text("Подтвердить")}},
             dismissButton={TextButton({action=null;error=""},enabled=!busy){Text("Отмена")}})
     }
-    val filtered=rows.filter { row -> listOf("title","place","description","region","body","from","to","note").any { row.optString(it).contains(query.trim(),true) } }
+    fun startDay(row:JSONObject)=runCatching { OffsetDateTime.parse(row.getString("starts_at")).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+    val filtered=rows.filter { row ->
+        listOf("title","place","description","region","body","from","to","note","meeting_point","gear").any{row.optString(it).contains(query.trim(),true)} &&
+            (!hikes || (selectedDate==null || startDay(row)==selectedDate) &&
+                (freeSeats==0 || row.isNull("capacity") || row.optInt("capacity")-row.optInt("going_count")>=freeSeats))
+    }
     LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=24.dp)) {
         item {
             SocialSearch(query,{query=it.take(80)},"Поиск по месту и описанию",Modifier.fillMaxWidth())
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton({error="";editor=true},enabled=!busy){ Text(if(hikes)"Создать поход" else if(rides)"Предложить подвоз" else "Разместить объявление") }
+                FilledTonalButton({error="";if(hikes)openSection(context,"hikes/new")else editor=true},enabled=!busy){ Text(if(hikes)"Создать поход" else if(rides)"Предложить подвоз" else "Разместить объявление") }
                 if(section=="companions") FilterChip(mine,{mine=!mine},label={Text("Мои")},enabled=!busy)
                 TextButton({revision++},enabled=!busy){Text("Обновить")}
+            }
+            if(hikes) {
+                AtlasChips(listOf("Походы","Все события","Скоро"),listing){listing=it}
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    TextButton({expandedFilters=!expandedFilters}){Text(if(expandedFilters)"Скрыть фильтры" else "Календарь и фильтры")}
+                    TextButton({openSection(context,"trails")}){Text("Маршруты и команды")}
+                }
+                if(expandedFilters) {
+                    CalendarMonth(month,selectedDate,rows.mapNotNull{startDay(it)}.groupingBy{it}.eachCount(),{month=it},{selectedDate=it})
+                    if(listing==0) {
+                        Text("Максимальная сложность")
+                        AtlasChips(listOf("Любая","1","2","3","4","5"),maxDifficulty){maxDifficulty=it}
+                    }
+                    Text("Минимум свободных мест")
+                    val options=listOf(0,1,2,3,4,5,6,8,10)
+                    AtlasChips(options.map{if(it==0)"Любое" else it.toString()},options.indexOf(freeSeats)){freeSeats=options[it]}
+                    TextButton({freeSeats=0;selectedDate=null;maxDifficulty=0;query=""}){Text("Сбросить подбор")}
+                }
             }
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
@@ -185,6 +223,7 @@ internal fun TravelBoard(api: SocialnetApi, section: String) {
                         hikes -> row.optString("place")+" · "+localTravelTime(row.optString("starts_at"))+" · идут "+row.optInt("going_count")
                         else -> row.optString("region")+" · "+row.optString("date_from")+" · мест "+row.optInt("seats")
                     },style=MaterialTheme.typography.bodyMedium)
+                    if(hikes) TextButton({openSection(context,"events/"+id)}){Text("Подробности и участники →")}
                     val detail=row.optString(if(rides) "note" else if(hikes) "description" else "body")
                     if(detail.isNotBlank()) Text(detail)
                     if(status.isNotBlank()) Text(when(status) {
@@ -216,7 +255,7 @@ internal fun TravelBoard(api: SocialnetApi, section: String) {
                         rides && status.isEmpty() -> FilledTonalButton({ask(TripAction("Запросить место?",record+"/request",message="note"))},
                             enabled=!busy && row.optInt("taken")<row.optInt("seats")){Text("Попроситься")}
                         rides -> TextButton({ask(TripAction("Отказаться от поездки?",record+"/request","DELETE"))}){Text("Отказаться")}
-                        owned && hikes -> Text("Ваш поход",color=MaterialTheme.colorScheme.primary)
+                        owned && hikes -> Text(if(row.optString("kind")=="hike")"Ваш поход" else "Ваше событие",color=MaterialTheme.colorScheme.primary)
                         hikes && status.isBlank() -> {
                             FilledTonalButton({ask(TripAction("Участвовать в походе?",record+"/rsvp",data=JSONObject().put("status","going"),message="note"))}){Text("Я иду")}
                             TextButton({ask(TripAction("Отметить интерес?",record+"/rsvp",data=JSONObject().put("status","maybe")))}){Text("Возможно, пойду")}

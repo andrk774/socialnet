@@ -405,29 +405,32 @@ class MainActivity:ProtectedActivity(){
  private var destinationRequest by mutableStateOf<String?>(null)
  private fun readDestinationIntent(intent: android.content.Intent) {
   when (intent.action) {
+   android.content.Intent.ACTION_VIEW -> pendingLink=socialLink(BuildConfig.SERVER_URL,intent.dataString)
    OPEN_DESTINATION -> destinationRequest = intent.getStringExtra("destination")?.takeIf { it in mainDestinations }
    MusicDownloadNotifications.OPEN_DOWNLOADS -> destinationRequest = MusicDownloadNotifications.OPEN_DOWNLOADS
   }
  }
+ private var pendingLink by mutableStateOf<String?>(null)
  private var sharedTrack by mutableStateOf<String?>(null)
  private var conversationRequest by mutableStateOf<Pair<Long,Long>?>(null)
  private fun readConversationIntent(intent:android.content.Intent){if(intent.action==OPEN_CONVERSATION){val owner=intent.getLongExtra("owner",0);val chat=intent.getLongExtra("conversation",0);conversationRequest=if(owner>0&&chat>0)owner to chat else null}}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   if(savedInstanceState==null)UpdateAlerts.schedule(applicationContext)
+  pendingLink=savedInstanceState?.getString("pendingLink")
   destinationRequest=savedInstanceState?.getString("destinationRequest")
   if(savedInstanceState==null)readDestinationIntent(intent)
   if(savedInstanceState==null)readConversationIntent(intent)else{val owner=savedInstanceState.getLong("notificationOwner");val chat=savedInstanceState.getLong("notificationChat");if(owner>0&&chat>0)conversationRequest=owner to chat}
   openNotifications=savedInstanceState?.getBoolean("openNotifications") ?: (intent.action==OPEN_NOTIFICATIONS)
   openMusic=savedInstanceState?.getBoolean("openMusic") ?: (intent.action==OPEN_MUSIC)
   sharedTrack=if(savedInstanceState!=null)savedInstanceState.getString("sharedTrack")else MusicLinks.request(intent.dataString,BuildConfig.SERVER_URL)
-  enableEdgeToEdge();setContent{MangoTheme{Box(Modifier.fillMaxSize()){ProtectedContent{Surface(Modifier.fillMaxSize()){MobileApp(openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null},destinationRequest=destinationRequest,onDestinationOpened={destinationRequest=null})}};UpdatePrompt()}}}
+  enableEdgeToEdge();setContent{MangoTheme{Box(Modifier.fillMaxSize()){ProtectedContent{Surface(Modifier.fillMaxSize()){MobileApp(pendingLink=pendingLink,consumeLink={pendingLink=null},openNotifications=openNotifications,onNotificationsOpened={openNotifications=false},openMusic=openMusic,onMusicOpened={openMusic=false},sharedTrack=sharedTrack,onSharedTrackOpened={sharedTrack=null},conversationRequest=conversationRequest,onConversationOpened={conversationRequest=null},destinationRequest=destinationRequest,onDestinationOpened={destinationRequest=null})}};UpdatePrompt()}}}
  }
  override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);setIntent(intent);readConversationIntent(intent);readDestinationIntent(intent);if(intent.action==OPEN_NOTIFICATIONS)openNotifications=true;if(intent.action==OPEN_MUSIC)openMusic=true;MusicLinks.request(intent.dataString,BuildConfig.SERVER_URL)?.let{sharedTrack=it}}
- override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putBoolean("openNotifications",openNotifications);outState.putString("sharedTrack",sharedTrack);outState.putString("destinationRequest",destinationRequest);super.onSaveInstanceState(outState)}
+ override fun onSaveInstanceState(outState:Bundle){outState.putLong("notificationOwner",conversationRequest?.first?:0);outState.putLong("notificationChat",conversationRequest?.second?:0);outState.putBoolean("openMusic",openMusic);outState.putBoolean("openNotifications",openNotifications);outState.putString("sharedTrack",sharedTrack);outState.putString("pendingLink",pendingLink);outState.putString("destinationRequest",destinationRequest);super.onSaveInstanceState(outState)}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={},conversationRequest:Pair<Long,Long>?=null,onConversationOpened:()->Unit={},destinationRequest:String?=null,onDestinationOpened:()->Unit={}){
+@Composable fun MobileApp(vm:MobileModel=viewModel(),openNotifications:Boolean=false,onNotificationsOpened:()->Unit={},openMusic:Boolean=false,onMusicOpened:()->Unit={},sharedTrack:String?=null,onSharedTrackOpened:()->Unit={},conversationRequest:Pair<Long,Long>?=null,onConversationOpened:()->Unit={},destinationRequest:String?=null,onDestinationOpened:()->Unit={},pendingLink:String?=null,consumeLink:()->Unit={}){
  var mesh by remember{mutableStateOf(false)}
  if(mesh){BackHandler{mesh=false};MeshScreen(onClose={mesh=false});return}
  val widgetContext=LocalContext.current.applicationContext
@@ -446,6 +449,10 @@ class MainActivity:ProtectedActivity(){
  if (accounts) AccountPicker(vm) { accounts = false }
  if(!vm.ready){AuthScreen(vm,onMesh={mesh=true},onAccounts={accounts=true});return}
  key(vm.api) {
+ val linkContext=LocalContext.current
+ LaunchedEffect(pendingLink) {
+  pendingLink?.let { path -> consumeLink(); openSection(linkContext,path) }
+ }
  NotificationOnboarding()
  val lifecycle=LocalLifecycleOwner.current
  LaunchedEffect(lifecycle,vm.recordingOwner){
@@ -569,7 +576,7 @@ class MainActivity:ProtectedActivity(){
  }else if(directory=="ideas"){key(vm.api,vm.recordingOwner){NativeIdeas(vm.api)}
  }else if(directory=="studio"){CreatorStudio(vm.api)
  }else if(directory=="assistant"){NativeAssistant(vm.api,ownerId=vm.recordingOwner,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,ownerId=vm.recordingOwner,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onDownloads={showMusicDownloads=true},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onCall={vm.calls.dial(vm.recordingOwner,it.toContact(),false)},onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api, onBack = { selectTab("Главная") })else NativeFeed(vm.api,postRequested=newFeedPost,onPostRequestHandled={newFeedPost=false})}}else if(settings && vm.selected==null){
- SocialMenu(vm.name,vm.api,onAccounts={accounts=true},onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="calls")directory="calls" else if(path=="ideas")directory="ideas" else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
+ SocialMenu(vm.name,vm.api,onAccounts={accounts=true},onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="calls")directory="calls" else if(path=="ideas")directory="ideas" else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="friends")directory="friends" else if(path=="search"){directory="";selectTab("Поиск")} else openSection(context,path)},onLogout={confirmExit=true})
  }else{
  ChatContent(vm,onAttach={pickerOwner=vm.recordingOwner;pickerChat=vm.selected?.id?:0;picker.launch(arrayOf("*/*"))})
  }

@@ -78,6 +78,8 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  if(rel.optBoolean("can_write"))FilledTonalIconButton(onClick={writeTo=u.toContact()}){Icon(Icons.Outlined.ChatBubbleOutline,"Написать")}
  }
  }
+ if(status!="self") CoinActionButton(api,CoinAction.Person(id,u.optString("username",username)),enabled=!busy)
+ TextButton(onClick={openSection(context,"digital?author=$id")}){Text(if(status=="self")"Мои материалы и подписки" else "Материалы автора")}
  val tabs=if(status=="self")listOf("Записи","Фото","Музыка","Друзья","Видео")else listOf("Записи","Музыка","Друзья","Видео")
  SocialTabs(tabs,tabs.indexOf(tab).coerceAtLeast(0)){tab=tabs[it]}
  HorizontalDivider()
@@ -87,6 +89,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
   Column(verticalArrangement=Arrangement.spacedBy(4.dp)){Text(name,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurface);Text("@$username",color=MaterialTheme.colorScheme.primary)}
   if(u.profileText("city").isNotBlank())Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.LocationOn,null);Column{Text("Город",style=MaterialTheme.typography.labelSmall);Text(u.profileText("city"),style=MaterialTheme.typography.bodyLarge)}}}
   Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("О себе",style=MaterialTheme.typography.labelLarge);Text(u.profileText("about").ifBlank{"Пока не заполнено"},style=MaterialTheme.typography.bodyMedium)}
+  VisibleProfileFields(api,id)
  }},confirmButton={TextButton(onClick={details=false}){Text("Готово")}})
  if(tab=="Записи"){key(id){NativeFeed(api,authorId=id,ownWall=status=="self",header=header)}}else if(tab=="Фото"&&status=="self"){key(id){ProfilePhotoCollection(api,header)}}else{key(id,tab){ProfileCollection(api,id,when(tab){"Музыка"->1;"Друзья"->2;else->3},header,music)}}
  }else if(!busy&&error.isBlank())Text("Профиль недоступен",Modifier.padding(16.dp))
@@ -114,7 +117,7 @@ private fun JSONObject.profileText(key:String)=if(isNull(key))"" else optString(
  AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Редактировать профиль")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
  fields.forEach{(key,label,limit)->SocialTextField(values[key].orEmpty(),{if(it.length<=limit)values=values+(key to it)},label={Text(label)},enabled=!busy,singleLine=key!="about",modifier=Modifier.fillMaxWidth())}
  TextButton(enabled=!busy,onClick={privacy=true}){Text("Приватность профиля")}
- TextButton(enabled=!busy,onClick={openSection(context,"edit")}){Text("Дополнительные сведения на сайте")}
+ TextButton(enabled=!busy,onClick={openSection(context,"edit")}){Text("Расширенная анкета")}
  if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
  }},confirmButton={TextButton(enabled=!busy&&values["first_name"].orEmpty().isNotBlank(),onClick={busy=true;scope.launch{try{val body=JSONObject();values.forEach{(key,value)->body.put(key,value.trim())};api.update("/users/me",body,"PATCH");onSaved()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiFailure&&e.status==428)"Подтвердите актуальные условия в аккаунте."else e.message.orEmpty()}finally{busy=false}}}){Text(if(busy)"Сохранение…"else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
  if(privacy) androidx.compose.ui.window.Dialog(onDismissRequest={privacy=false}) {
@@ -180,7 +183,7 @@ private fun ProfileMusicStatus(api: SocialnetApi, owner: Long, music: MusicSessi
 }
 
 @Composable
-private fun ProfileConversation(api: SocialnetApi, person: ChatContact, close: () -> Unit) {
+internal fun ProfileConversation(api: SocialnetApi, person: ChatContact, close: () -> Unit) {
     val context = LocalContext.current
     var owner by remember(person) { mutableLongStateOf(0L) }
     var failure by remember(person) { mutableStateOf("") }

@@ -103,6 +103,12 @@ class MobileSync private constructor(private val context:Context){
   active = id
   FirebasePush.schedule(context)
  }}
+ internal suspend fun <T> withTrails(session:SocialnetApi,action:(OfflineTrails)->T):T = withContext(Dispatchers.IO) {
+  mutex.withLock {
+   check(active>0 && session===api && session.hasSession()){"Войдите в аккаунт"}
+   action(OfflineTrails(context,active))
+  }
+ }
  internal suspend fun videoOwner(session: SocialnetApi): Long = mutex.withLock {
   check(active > 0 && session === api && api.hasSession()) { "Войдите в аккаунт, чтобы открыть скачанные видео." }
   active
@@ -313,7 +319,7 @@ class MobileSync private constructor(private val context:Context){
  suspend fun logout()=withContext(Dispatchers.IO){mutex.withLock{try{FirebasePush.disconnect(context);api.logout()}finally{
   transfers.value=emptyMap()
   BackgroundNotifications.clear(context)
-  if(active>0){file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;persistSelection(0, api.profile, saved);File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
+  if(active>0){OfflineTrails(context,active).clear();file(key()).delete();root.listFiles()?.filter{it.name.startsWith("attachment-$active-")}?.forEach{it.delete()}};active=0;persistSelection(0, api.profile, saved);File(context.cacheDir,"shared").listFiles()?.forEach{it.delete()}
  }}}
  fun schedule(changed: Boolean = false){
   val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

@@ -143,11 +143,14 @@ fun NativeNotifications(api: SocialnetApi, onConversation: (Long, JSONObject?) -
                         val name = actor?.let { (it.optString("first_name") + " " + it.optString("last_name")).trim() }.orEmpty()
                         val label = notificationLabel(n.optString("type"))
                         Row(Modifier.fillMaxWidth().clickable {
-                            if (n.optLong("conversation_id") > 0) onConversation(n.getLong("conversation_id"), actor)
+                            if (n.optLong("ticket_id") > 0) openSection(context,
+                                (if(n.optBoolean("ticket_staff")) "admin?tab=tickets&ticket=" else "support?ticket=")+n.getLong("ticket_id"))
+                            else if (n.optLong("conversation_id") > 0) onConversation(n.getLong("conversation_id"), actor)
                             else openSection(context, when {
                                 !n.isNull("post_id") -> "p/" + n.getLong("post_id")
-                                !n.isNull("ride_id") -> "rides"
-                                !n.isNull("event_id") -> "hikes"
+                                n.optLong("event_id")>0 -> "events/"+n.getLong("event_id")
+                                n.optLong("ride_id")>0 -> "rides#ride-"+n.getLong("ride_id")
+                                n.optString("type")=="video_ready" -> "videos"
                                 actor != null -> "u/" + actor.optString("username")
                                 else -> "notifications"
                             })

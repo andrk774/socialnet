@@ -98,7 +98,7 @@ internal fun CollectionConfirm(title: String, detail: String, label: String, clo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NativeCollections(api: SocialnetApi, section: String, onBack: () -> Unit) {
-    val title = collectionNames[section] ?: return
+    val title = collectionNames[section.substringBefore('?')] ?: return
     val context = LocalContext.current
     val session = remember(context) { MusicSession.get(context) }
     var full by remember { mutableStateOf(false) }
@@ -111,11 +111,11 @@ internal fun NativeCollections(api: SocialnetApi, section: String, onBack: () ->
         bottomBar={MusicMini(api,session){full=true}}) { padding ->
         key(api,section) {
             Column(Modifier.fillMaxSize().padding(padding)) {
-                when (section) {
+                when (section.substringBefore('?')) {
                     "feeds" -> CustomFeeds(api,refresh)
                     "bookmarks" -> SavedBookmarks(api,refresh,session)
                     "documents" -> DocumentLibrary(api,refresh)
-                    "scheduled" -> PublicationCalendar(api,refresh)
+                    "scheduled" -> PublicationCalendar(api,refresh,section.substringAfter("?community=","").toLongOrNull())
                 }
             }
         }

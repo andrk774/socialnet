@@ -31,6 +31,8 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
     if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.FEED)
  val context=LocalContext.current
  fun open(path:String){openSection(context,path)}
+ var geoOwner by remember(api){mutableLongStateOf(0L)}
+ LaunchedEffect(api){geoOwner=runCatching{MobileSync.get(context).withTrails(api){it.owner}}.getOrDefault(0L)}
  var posts by remember(clips,authorId){mutableStateOf(emptyList<JSONObject>())};var cursor by remember(clips,authorId){mutableStateOf<String?>(null)}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var mode by remember{mutableStateOf("subscriptions")};var revision by remember{mutableIntStateOf(0)}
  val home=!clips&&authorId==null&&singlePost==null
@@ -151,6 +153,10 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
      color=MaterialTheme.colorScheme.surface){Column{
  val id=p.getLong("id")
  val author=p.optJSONObject("author")?:JSONObject();val community=p.optJSONObject("community")
+ var locationDialog by remember(id){mutableStateOf(false)}
+ if(locationDialog)AtlasEditLocation(api,p,false,{locationDialog=false}){updated->
+  posts=posts.map{if(it.optLong("id")==id)updated else it}
+ }
  val name=community?.optString("name")?:"${author.optString("first_name")} ${author.optString("last_name")}"
  Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
  Row(Modifier.weight(1f).clickable{open(if(community!=null)"c/${community.optString("slug")}"else "u/${author.optString("username")}")},verticalAlignment=Alignment.CenterVertically){if((community?:author).optString("avatar_url").isNotBlank()&&!(community?:author).isNull("avatar_url"))RemoteArtwork(api,(community?:author).optString("avatar_url"),Modifier.size(42.dp).clip(CircleShape))else Icon(Icons.Outlined.AccountCircle,null,Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant);Column(Modifier.weight(1f).padding(start=10.dp)){Text(name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Text(feedDate(p.optString("created_at")),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
@@ -159,6 +165,8 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  if(mode=="recommendations")SocialDropdownMenuItem(text={Text("Не интересно")},leadingIcon={Icon(Icons.Outlined.NotInterested,null)},enabled=!pending&&!feedbackBusy,onClick={
   menu=false;feedbackBusy=true;scope.launch{try{api.update("/posts/${p.getLong("id")}/recommendation-hide",JSONObject());posts=posts.filter{it.optLong("id")!=p.optLong("id")};hiddenRecommendation=p}catch(e:CancellationException){throw e}catch(e:Exception){error=mobileOperationError(e)}finally{feedbackBusy=false}}
  })
+ if(geoOwner>0 && author.optLong("id")==geoOwner && community==null)
+  SocialDropdownMenuItem(text={Text("Место на карте")},onClick={menu=false;locationDialog=true})
  if(singlePost==null) SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_open))},onClick={menu=false;open("p/$id")})
  SocialDropdownMenuItem(text={Text(stringResource(R.string.post_row_copy))},onClick={
   menu=false
@@ -174,6 +182,14 @@ fun feedDate(value:String):String=runCatching{java.time.Instant.parse(value).atZ
  }}}
  if(mode=="recommendations"&&p.optString("recommendation_reason").isNotBlank())Text(p.getString("recommendation_reason"),Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
  if(p.optString("text").isNotBlank())SafeLinkText(p.optString("text"),Modifier.padding(horizontal=16.dp,vertical=8.dp))
+ p.optJSONObject("location")?.let { loc -> loc.atlasPoint()?.let { pt ->
+  TextButton({open(pt.atlasUrl())}){Text("На карте · "+loc.optString("name").ifBlank{pt.label})}
+ }}
+ p.rows("routes").forEach{route->
+  videoKey(route.optString("id"))?.let{rid->
+   TextButton({open("routes/"+rid)}){Text(route.optString("title")+" · "+route.optInt("distance_m")+" м →")}
+  }
+ }
  val photos=p.rows("photos")
  val videos=p.rows("videos")
  val videoCard:@Composable (Int, JSONObject, Boolean)->Unit={index,video,settled->

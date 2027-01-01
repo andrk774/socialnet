@@ -39,8 +39,8 @@ internal fun scheduledSummary(payload: JSONObject?): String {
 }
 
 @Composable
-internal fun PublicationCalendar(api: SocialnetApi, refresh: Int) {
-    val page=collectionPage(api,"/scheduled-posts",refresh)
+internal fun PublicationCalendar(api: SocialnetApi, refresh: Int, community:Long?=null) {
+    val page=collectionPage(api,"/scheduled-posts" + (community?.let { "?community_id=$it" } ?: ""),refresh)
     var composer by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LocalDate?>(null) }
     var month by remember { mutableStateOf(YearMonth.now()) }

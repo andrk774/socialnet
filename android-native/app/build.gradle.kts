@@ -9,7 +9,15 @@ val vkImportAssets=tasks.register<Copy>("vkImportAssets") {
  from(rootProject.file("../web/static")) { include("mobile-layout.css") }
  into(layout.buildDirectory.dir("generated/vkImportAssets/vk-import"))
 }
-tasks.configureEach { if(name=="preBuild")dependsOn(vkImportAssets) }
+// Ship the same client modules and game engines used by this server revision.
+val sectionAssets=tasks.register<Sync>("sectionAssets") {
+ from(rootProject.file("../web/static")) {
+  include("index.html","*.js","*.css","*.svg","app/*.js","vendor/**","games/**")
+  exclude("games/**/sw.js","games/sw.js","games/offline.mjs","**/*.map")
+ }
+ into(layout.buildDirectory.dir("generated/sectionAssets/client"))
+}
+tasks.configureEach { if(name=="preBuild")dependsOn(vkImportAssets,sectionAssets) }
 val serverUrl = providers.gradleProperty("socialnetServerUrl")
  .orElse(providers.environmentVariable("SOCIALNET_SERVER_URL")).orElse("https://social.mangoecosystem.ru/").orNull?.trim()?.trimEnd('/')?.plus("/")
 if (serverUrl != null) {
@@ -29,10 +37,11 @@ android {
  // Keep gallery requests static. LiveGif explicitly opts in after validating frame limits.
  packaging.resources.excludes += "META-INF/services/coil3.util.DecoderServiceLoaderTarget"
  sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/vkImportAssets").get().asFile)
+ sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/sectionAssets").get().asFile)
  sourceSets.getByName("test").resources.srcDir(rootProject.file("../testdata"))
  compileSdk { version = release(37) { minorApiLevel = 1 } }
  buildToolsVersion = "36.0.0"
- defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("56").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.41").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
+ defaultConfig { applicationId = "com.socialnet.mobile"; minSdk = 26; targetSdk = 37; versionCode = providers.gradleProperty("socialnetVersionCode").orElse("57").get().toInt(); versionName = providers.gradleProperty("socialnetVersionName").orElse("0.2.42").get(); testInstrumentationRunner = "com.socialnet.mobile.MusicInstrumentation" }
  buildFeatures { compose = true; buildConfig = true }
  defaultConfig { manifestPlaceholders["musicLinkHost"] = URI(serverUrl ?: "https://social.mangoecosystem.ru/").host }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

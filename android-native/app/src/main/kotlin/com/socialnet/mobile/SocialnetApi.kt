@@ -3,6 +3,7 @@ package com.socialnet.mobile
 import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -213,6 +214,38 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
   if(token.isEmpty())refresh()
   try{raw(path,body,method=method)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,body,method=method)}
  }}
+ internal suspend fun ownComments(owner:Long,after:Long):JSONObject {
+  require(after>=0L)
+  return underAccount(owner,"/users/me/comments?after=$after",null,"GET") {}
+ }
+ internal suspend fun ownerWrite(owner:Long,path:String,body:JSONObject,method:String="POST"):JSONObject {
+  require(method in setOf("PUT","POST","PATCH","DELETE") && path.startsWith("/") && !path.startsWith("//"))
+  return underAccount(owner,path,body,method) {}
+ }
+ // Keep the account check and debit together. Never replay a POST under a refreshed session.
+ internal suspend fun walletWrite(owner: Long, path: String, body: JSONObject, method: String = "POST",
+                                  allowed: () -> Boolean): JSONObject {
+  require(walletEndpoint(path,method))
+  return underAccount(owner,path,body,method) { me ->
+   if (!allowed()) throw ApiFailure(401, "Аккаунт изменился")
+   if (walletNeedsVerification(path) && !me.optBoolean("email_verified")) throw ApiFailure(403, "Подтвердите почту")
+  }
+ }
+ private suspend fun underAccount(owner:Long,path:String,body:JSONObject?,method:String,check:(JSONObject)->Unit):JSONObject = withContext(Dispatchers.IO) {
+  lock.withLock {
+   require(owner > 0)
+   if (token.isEmpty()) refresh()
+   val me = try { raw("/users/me") } catch (e: ApiFailure) {
+    if (e.status != 401) throw e
+    refresh()
+    raw("/users/me")
+   }
+   if (me.getLong("id") != owner) throw ApiFailure(401, "Аккаунт изменился")
+   check(me)
+   coroutineContext.ensureActive()
+   raw(path, body, method = method)
+  }
+ }
  internal suspend fun markReadFromNotification(owner:Long,conversation:Long,message:Long):Boolean=withContext(Dispatchers.IO){lock.withLock{
   require(owner>0&&conversation>0&&message>0)
   if(token.isEmpty())refresh()
@@ -274,6 +307,16 @@ class SocialnetApi(context: Context, internal val profile: String = "session") {
   val body=attachmentForm(path,name,payload,purpose="message")
   if(token.isEmpty())refresh()
   try{raw(path,upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw(path,upload=body)}
+ }}
+ internal suspend fun uploadTrail(bytes:ByteArray, hiddenEnds:Int):JSONObject=withContext(Dispatchers.IO){lock.withLock{
+  requireActive()
+  require(hiddenEnds in listOf(0,200,500,1000))
+  validateTrail(bytes)
+  if(token.isEmpty())refresh()
+  val body=MultipartBody.Builder().setType(MultipartBody.FORM)
+   .addFormDataPart("hidden_ends_m",hiddenEnds.toString())
+   .addFormDataPart("file","track.gpx",bytes.toRequestBody("application/gpx+xml".toMediaType())).build()
+  try{raw("/routes",upload=body)}catch(e:ApiFailure){if(e.status!=401)throw e;refresh();raw("/routes",upload=body)}
  }}
  suspend fun download(path:String):ByteArray=withContext(Dispatchers.IO){lock.withLock{
   require(path.startsWith("/")&&!path.startsWith("//")&&!path.contains(".."))

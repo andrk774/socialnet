@@ -98,18 +98,54 @@ func (s *Server) marketCart(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	s.discoveryJSON(w, r, `SELECT jsonb_build_object('payment_mode','coins','items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT p.id,p.title,p.price,p.stock,p.active,p.is_service,c.quantity,p.seller_id FROM market_cart c JOIN market_products p ON p.id=c.product_id WHERE c.user_id=$1 ORDER BY p.id) x`, uid)
+	s.discoveryJSON(w, r, `SELECT jsonb_build_object('payment_mode','coins','items',COALESCE(jsonb_agg(x ORDER BY x.id),'[]')) FROM (SELECT p.id,p.title,p.price,p.stock,p.active,p.is_service,c.quantity,p.seller_id FROM market_cart c JOIN market_products p ON p.id=c.product_id WHERE c.user_id=$1) x`, uid)
 }
 func (s *Server) marketOrders(w http.ResponseWriter, r *http.Request) {
 	s.discoveryJSON(w, r, `SELECT jsonb_build_object('items',COALESCE(jsonb_agg(x),'[]')) FROM (SELECT o.*,p.is_service,b.username AS buyer,s.username AS seller FROM market_orders o JOIN market_products p ON p.id=o.product_id JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.buyer_id=$1 OR o.seller_id=$1 ORDER BY o.id DESC LIMIT 100) x`, userIDFrom(r.Context()))
 }
+
+type checkoutLine struct {
+	id, seller, price           int64
+	title                       string
+	qty, stock                  int
+	active, sellerOK, unblocked bool
+}
+
+type expectedCheckoutItem struct {
+	ID       int64  `json:"id"`
+	Seller   int64  `json:"seller_id"`
+	Title    string `json:"title"`
+	Price    int64  `json:"price"`
+	Quantity int    `json:"quantity"`
+}
+
+// Both the cart response and the locked checkout query use product ID order.
+// Older clients only supplied the total. A supplied empty list never matches a purchase.
+func sameMarketCart(expected []expectedCheckoutItem, locked []checkoutLine) bool {
+	if expected == nil {
+		return true
+	}
+	if len(expected) != len(locked) {
+		return false
+	}
+	for i, actual := range locked {
+		line := expected[i]
+		if line.ID != actual.id || line.Seller != actual.seller || line.Title != actual.title ||
+			line.Price != actual.price || line.Quantity != actual.qty {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireVerified(w, r); !ok {
 		return
 	}
 	var v struct {
-		Key   string `json:"request_key"`
-		Total int64  `json:"expected_total"`
+		Key   string                 `json:"request_key"`
+		Total int64                  `json:"expected_total"`
+		Items []expectedCheckoutItem `json:"expected_items"`
 	}
 	if !decodeJSON(w, r, &v) {
 		return
@@ -154,16 +190,10 @@ func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	type line struct {
-		id, seller, price           int64
-		title                       string
-		qty, stock                  int
-		active, sellerOK, unblocked bool
-	}
-	items := []line{}
+	items := []checkoutLine{}
 	var total int64
 	for rows.Next() {
-		var x line
+		var x checkoutLine
 		if err = rows.Scan(&x.id, &x.seller, &x.title, &x.price, &x.qty, &x.stock, &x.active, &x.sellerOK, &x.unblocked); err != nil {
 			break
 		}
@@ -184,7 +214,7 @@ func (s *Server) marketCheckout(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	if len(items) == 0 || len(items) > 50 || total != v.Total {
+	if len(items) == 0 || len(items) > 50 || total != v.Total || !sameMarketCart(v.Items, items) {
 		writeError(w, 409, "cart_changed", "Корзина изменилась. Обновите её и подтвердите итог заново")
 		return
 	}

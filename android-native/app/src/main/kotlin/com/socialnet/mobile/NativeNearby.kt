@@ -49,7 +49,7 @@ internal fun nearbySnapshot(data: JSONObject): NearbySnapshot {
 private const val LOCATION = Manifest.permission.ACCESS_COARSE_LOCATION
 
 // One foreground fix after a positive UI action. No location history or periodic GPS jobs.
-private suspend fun approximateFix(context: Context): Pair<Double, Double>? {
+internal suspend fun approximateFix(context: Context): Pair<Double, Double>? {
     if (context.checkSelfPermission(LOCATION) != PackageManager.PERMISSION_GRANTED) return null
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
     val provider = listOf(LocationManager.NETWORK_PROVIDER, "fused")

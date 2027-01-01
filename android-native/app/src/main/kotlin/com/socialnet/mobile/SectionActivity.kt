@@ -48,28 +48,46 @@ class SectionActivity:ProtectedActivity(){
  setContent {
   com.socialnet.mobile.theme.MangoTheme {
    ProtectedContent {
-    val username=profileUsername(BuildConfig.SERVER_URL,url)
+    val full=intent.getBooleanExtra("fullClient",false)
+    val username=if(full) null else profileUsername(BuildConfig.SERVER_URL,url)
     val api=MobileSync.get(this@SectionActivity).api
-    val section=remember(url) { if(intent.getBooleanExtra("site",false)) null else nativeSection(BuildConfig.SERVER_URL,url) }
-    when {
+    val section=remember(url) { if(full || intent.getBooleanExtra("site",false)) null else nativeSection(BuildConfig.SERVER_URL,url) }
+    key(api,url) { when {
      username!=null -> NativeProfile(api,username){finish()}
      section=="photos" -> NativePhotos(api){finish()}
-     section==null -> SectionContent(url)
-     section in collectionSections -> NativeCollections(api,section){finish()}
-     section in readingSections -> NativeReading(api,section){finish()}
+     section==null -> SectionContent(url,api,full)
+     section==arcadeRoot -> OfflineArcade {finish()}
+     isArcadePath(section) -> SectionContent(url,api,full)
+     section.substringBefore('?') in setOf("coins","digital","loyalty") || section.startsWith("wallet?") -> NativeCoinStore(api, section){finish()}
+     section.substringBefore('?') in setOf("ads","admin","admin/users","admin/errors") -> ManagementSection(api,section){finish()}
+     section.substringBefore('?') in setOf("forms","booking","workflows") -> BusinessSection(api,section){finish()}
+     section.substringBefore('?')=="market" -> NativeMarket(api){finish()}
+     section=="spoken" -> NativeSpoken(api){finish()}
+     section=="hikes/new" || section.startsWith("events/") -> NativeHike(api,section){finish()}
+     section in setOf("studio","statistics","studio/insights") -> NativeInsights(api,section){finish()}
+     section=="profile-preview" -> AudienceView(api){finish()}
+     section=="help/comments" -> CommentHistory(api){finish()}
+     section=="games" -> GameRankings(api){finish()}
+     section=="dating" -> MeetPeople(api){finish()}
+     section.substringBefore('?')=="edit" -> ProfileSections(api,section){finish()}
+     section.substringBefore('?')=="support" || section=="reports/mine" -> SupportDesk(api,section){finish()}
+     section.substringBefore('/')=="collections" -> PersonalCollections(api,section){finish()}
+     section.substringBefore('?')=="search/geo" || section=="offline/routes" ||
+         section.substringBefore('/') in setOf("routes","trails") -> NativeAtlas(api,section){finish()}
+     section.substringBefore('?') in collectionSections -> NativeCollections(api,section){finish()}
+     section.substringBefore('/') in readingSections -> NativeReading(api,section){finish()}
      section in travelSections || section.startsWith("p/") || section.startsWith("c/") -> SectionFrame(api,section){finish()}
      else -> NativeServices(api,section,onBack={finish()})
-    }
+    } }
    }
   }
  }
  }
- @Composable private fun SectionContent(url:String){
+ @Composable private fun SectionContent(url:String,api:SocialnetApi,full:Boolean){
  var allowed by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var loading by remember{mutableStateOf(true)}
  var retry by remember{mutableIntStateOf(0)}
  var hasShell by remember{mutableStateOf(false)}
  var unread by remember{mutableIntStateOf(0)}
- val api=remember{MobileSync.get(this@SectionActivity).api}
  val nativeCSS=remember{(assets.open("vk-import/mobile-layout.css").bufferedReader().use{it.readText()}+"\n"+assets.open("native-diamond.css").bufferedReader().use{it.readText()}).toByteArray(Charsets.UTF_8)}
  val music=remember{MusicSession.get(this@SectionActivity)}
  var fullMusic by remember{mutableStateOf(false)}
@@ -88,7 +106,21 @@ class SectionActivity:ProtectedActivity(){
   }
  }){Text("Разрешить")}},dismissButton={TextButton(onClick={cancelMediaRequest()}){Text("Не сейчас")}}) }
  fun internal(uri:Uri):Boolean{val base=Uri.parse(BuildConfig.SERVER_URL);return uri.scheme==base.scheme&&uri.host==base.host&&uri.port==base.port&&uri.userInfo==null}
- LaunchedEffect(url,retry){loading=true;error="";try{require(internal(Uri.parse(url)));if(Uri.parse(url).path?.startsWith("/admin")==true){val role=MobileSync.get(this@SectionActivity).api.request("/users/me").optString("role");require(role in listOf("admin","moderator")){"Нет доступа"}};val offlineGame=Uri.parse(url).path in setOf("/static/games/index.html","/static/games/fleet/index.html","/static/games/tetris/index.html","/static/games/snake/index.html","/static/games/merge/index.html","/static/games/mines/index.html","/static/games/sudoku/index.html");if(offlineGame){allowed=true;try{MobileSync.get(this@SectionActivity).api.prepareWebSession()}catch(e:CancellationException){throw e}catch(_:Exception){}}else if(MobileSync.get(this@SectionActivity).api.hasSession()){MobileSync.get(this@SectionActivity).api.prepareWebSession()};allowed=true}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Раздел недоступен";loading=false}}
+ val client=remember(url) { if(intent.getBooleanExtra("site",false)) null else SectionAssets(assets, Uri.parse(url)) }
+ LaunchedEffect(url,retry){
+  loading=true
+  error=""
+  try {
+   require(internal(Uri.parse(url)))
+   if(Uri.parse(url).path?.startsWith("/admin")==true)
+    require(canManageSocial(api.request("/users/me",allowOffline=false))){"Нет доступа"}
+   // Local games start immediately. Cloud saves and rankings still require the session.
+   if(client?.game==true) allowed=true
+   if(api.hasSession())api.prepareWebSession()
+   allowed=true
+  }catch(e:CancellationException){throw e}
+  catch(e:Exception){if(!allowed){error=e.message?:"Раздел недоступен";loading=false}}
+ }
  BackHandler{if(web?.canGoBack()==true)web?.goBack()else finish()}
  val keyboardVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
  val config=androidx.compose.ui.platform.LocalConfiguration.current
@@ -110,12 +142,14 @@ class SectionActivity:ProtectedActivity(){
   // Serve bundled styling as a same-origin stylesheet, preserving the site's CSP.
   if(request.method=="GET"&&internal(request.url)&&request.url.path=="/static/android-native-shell.css"&&request.url.query==null)
    return WebResourceResponse("text/css","UTF-8",java.io.ByteArrayInputStream(nativeCSS))
+  if(request.method=="GET" && internal(request.url)) client?.load(request)?.let { return it }
   return resourceCache.load(request)
  }
  // pushState/replaceState from the web router bypass shouldOverrideUrlLoading.
  private var returningFromProfile=false
  override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){
   super.doUpdateVisitedHistory(view,url,isReload)
+  if(full)return
   val username=profileUsername(BuildConfig.SERVER_URL,url)
   if(username==null){returningFromProfile=false;return}
   if(returningFromProfile || isFinishing || isDestroyed)return
@@ -133,12 +167,22 @@ class SectionActivity:ProtectedActivity(){
  }
  override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
  if(request.isForMainFrame && request.method=="GET" && internal(request.url)){
-  profileUsername(BuildConfig.SERVER_URL,request.url.toString())?.let{
+  if(client?.game==true && request.url.path=="/"+arcadeRoot) {
+   finish()
+   return true
+  }
+  if(!full && request.hasGesture() && request.url.toString()!=url) {
+   nativeSection(BuildConfig.SERVER_URL,request.url.toString())?.let {
+    openSection(this@SectionActivity,it)
+    return true
+   }
+  }
+  if(!full)profileUsername(BuildConfig.SERVER_URL,request.url.toString())?.let{
    openSection(this@SectionActivity,"/u/$it")
    return true
   }
  }
- if(request.isForMainFrame&&internal(request.url)&&request.hasGesture()&&request.url.query==null){
+ if(!full&&request.isForMainFrame&&internal(request.url)&&request.hasGesture()&&request.url.query==null){
   nativeDestination(request.url.path)?.let{openMainDestination(this@SectionActivity,it);return true}
  }
  if(request.isForMainFrame&&internal(request.url)&&request.url.path?.matches(Regex("/calls/room/[0-9a-fA-F-]{36}"))==true&&request.url.getQueryParameter("open_browser")=="1"){

@@ -65,7 +65,7 @@ internal fun plusDetails(response: JSONObject): PlusDetails {
         .also { require(it.price >= 0 && it.days > 0) }
 }
 
-private fun coinDate(value: String) = runCatching {
+internal fun coinDate(value: String) = runCatching {
     DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(value))
 }.getOrDefault("Дата недоступна")
 
@@ -83,6 +83,7 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
     var foreground by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
     var wallet by remember { mutableStateOf<CoinPage?>(null) }
+    var subscriber by remember { mutableLongStateOf(0L) }
     var subscription by remember { mutableStateOf<PlusDetails?>(null) }
     var proposal by remember { mutableStateOf<PlusDetails?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -106,6 +107,7 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
                 foreground = false
                 hide()
                 proposal = null
+                subscriber = 0L
                 subscription = null
                 notice = ""
             }
@@ -117,8 +119,9 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
         if (!premium || !current()) return@LaunchedEffect
         try {
             notice = ""
+            val me = api.fresh("/users/me").getLong("id")
             val fresh = plusDetails(api.request("/plus", allowOffline = false))
-            if (current()) subscription = fresh
+            if (current()) { subscriber = me; subscription = fresh }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { notice = "Не удалось проверить подписку." }
     }
@@ -155,8 +158,9 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
                             Switch(plus.renew, { proposal = plus }, enabled = !changing)
                         }
                     }
-                    Button({ openSiteSection(context, "plus") }, enabled = !changing) {
-                        Text(if (plus.active) "Продлить на сайте" else "Подключить на сайте")
+                    CoinActionButton(api, CoinAction.Plus(plus), enabled = !changing) {
+                        cursor = null
+                        reload++
                     }
                 }
                 item {
@@ -198,8 +202,11 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
             }
         }
         item {
-            OutlinedButton({ openSiteSection(context, "wallet") }, Modifier.fillMaxWidth()) {
-                Text("Пополнить или перевести на сайте")
+            Button({ openSection(context, "coins") }, Modifier.fillMaxWidth()) { Text("Пополнить и проверить заказы") }
+            if (!premium) {
+                CoinActionButton(api, CoinAction.Person()) { cursor = null; reload++ }
+                CoinActionButton(api, CoinAction.Bonus) { cursor = null; reload++ }
+                TextButton({ openSection(context, "digital") }) { Text("Материалы авторов") }
             }
         }
         val account = wallet
@@ -214,6 +221,7 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
                     Column(Modifier.weight(1f)) {
                         Text(tx.title, style = MaterialTheme.typography.titleMedium)
                         Text(coinDate(tx.date), style = MaterialTheme.typography.bodySmall)
+                        CoinReceipt("Операция №${tx.id}", "${tx.title} · ${tx.amount} монет\n${coinDate(tx.date)}")
                     }
                     Text(if (tx.amount > 0) "+${tx.amount}" else tx.amount.toString())
                 }
@@ -221,9 +229,13 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
             if (account.before != null && !walletError) item {
                 TextButton({ cursor = account.before }, enabled = !loading) { Text("Показать ещё") }
             }
+            if (account.entries.isNotEmpty()) item {
+                CoinActionButton(api, CoinAction.Clear) { hide(); reload++ }
+            }
         }
     }
     proposal?.let { approved ->
+        val owner = subscriber
         AlertDialog(onDismissRequest = { proposal = null },
             title = { Text(if (approved.renew) "Отключить автопродление?" else "Включить автопродление?") },
             text = { Text(if (approved.renew) "Оплаченный период не изменится. Подписка больше не будет продлеваться автоматически."
@@ -242,7 +254,8 @@ private fun AccountBenefitsContent(api: SocialnetApi, premium: Boolean) {
                                 notice = "Условия изменились. Проверьте их и подтвердите выбор заново."
                                 return@launch
                             }
-                            val updated = plusDetails(api.update("/plus", JSONObject().put("auto_renew", !approved.renew), "PATCH"))
+                            val updated = plusDetails(api.walletWrite(owner, "/plus",
+                                JSONObject().put("auto_renew", !approved.renew), "PATCH") { current() && owner == subscriber })
                             if (current()) {
                                 subscription = updated
                                 notice = if (updated.renew) "Автопродление включено" else "Автопродление отключено"

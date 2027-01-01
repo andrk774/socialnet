@@ -326,6 +326,9 @@ r("DELETE", A + "/scheduled-posts/{sid}", "posts", "Отменить отлож�
 r("POST", A + "/routes", "routes", "Загрузить GPX (до 15 МБ): сервер считает статистику и хранит очищенный трек — без автора, устройства, времени и без концов (hidden_ends_m, по умолчанию 200 м)",
   resp=S("Route"), code=201, content=upload_form(**{"title?": str_, "hidden_ends_m?": enum("0", "200", "500", "1000")}))
 r("GET", A + "/routes", "routes", "Мои маршруты", resp=lst(S("Route")))
+r("GET", A + "/routes/catalog", "routes", "Открытые маршруты с учётом блокировок", resp=lst(S("Route")),
+  parameters=[{"name":"q","in":"query","schema":{"type":"string","maxLength":100}},
+              {"name":"limit","in":"query","schema":int_},{"name":"before","in":"query","schema":int_}])
 r("GET", A + "/routes/{rid}", "routes", "Маршрут с подробной геометрией (владелец и зрители записи)", resp=S("Route"))
 r("PATCH", A + "/routes/{rid}", "routes", "Название; public — показать в открытом каталоге /trails (без входа и поисковикам)",
   obj(**{"title?": str_, "public?": bool_, "public_note?": str_}), S("Route"))
@@ -1276,7 +1279,16 @@ r("PUT", A+"/market/products/{id}", "discovery", "Изменить свой то
 r("GET", A+"/market/cart", "discovery", "Своя корзина", resp="json")
 r("PUT", A+"/market/cart", "discovery", "Изменить количество товара", body={"type":"object"}, code=204)
 r("GET", A+"/market/orders", "discovery", "Свои покупки и продажи", resp="json")
-r("POST", A+"/market/orders", "discovery", "Оплатить корзину монетами с резервированием", body={"type":"object"}, code=201)
+r("POST", A+"/market/orders", "discovery", "Оплатить корзину монетами с резервированием",
+  body={"type":"object","description":"Как и в предыдущих версиях, сервер требует request_key и expected_total. Для сверки состава добавьте expected_items.","properties":{
+      "request_key":{"type":"string","minLength":8,"maxLength":64},
+      "expected_total":{"type":"integer","minimum":1},
+      "expected_items":{"type":"array","minItems":1,"maxItems":50,
+        "description":"Подтверждённые позиции в порядке ID товара. При изменении корзины сервер возвращает 409.",
+        "items":{"type":"object","additionalProperties":False,"required":["id","seller_id","title","price","quantity"],
+                 "properties":{"id":int_,"seller_id":int_,"title":str_,"price":{"type":"integer","minimum":1,"maximum":1000000},
+                               "quantity":{"type":"integer","minimum":1,"maximum":99}}}}
+  }},code=201)
 r("POST", A+"/market/orders/{id}/status", "discovery", "Перевести заказ на следующий этап", body={"type":"object"}, code=204)
 r("GET", A+"/loyalty", "discovery", "Баллы и история кешбэка", resp="json")
 r("POST", A+"/loyalty/redeem", "discovery", "Обменять 50 баллов на продвижение", body={"type":"object"}, code=204)

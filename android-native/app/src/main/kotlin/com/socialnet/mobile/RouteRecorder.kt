@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -51,6 +52,8 @@ internal fun RouteRecorder(api: SocialnetApi) {
     val points=remember { mutableStateListOf<TrailPoint>() }
     var recording by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
+    var cutoff by remember { mutableIntStateOf(1) }
+    val hidden=listOf(0,200,500,1000)[cutoff]
     var consent by remember { mutableStateOf(false) }
     var metres by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
@@ -108,14 +111,14 @@ internal fun RouteRecorder(api: SocialnetApi) {
         onDispose { lifecycle.removeObserver(watcher);manager.removeUpdates(listener) }
     }
     if(consent) AlertDialog(onDismissRequest={consent=false},title={Text("Сохранить маршрут в профиле?")},
-        text={Text("На сервер будет передан весь трек с координатами и временем. Сервер скроет по 200 м в начале и конце. Маршрут останется закрытым.")},
+        text={Text("На сервер будет передан весь трек с координатами и временем. "+(if(hidden==0)"Начало и конец не будут скрыты." else "Сервер скроет по "+hidden+" м с каждого конца.")+" Маршрут останется закрытым.")},
         confirmButton={Button({
             consent=false
             busy=true
             error=""
             scope.launch {
                 try {
-                    api.upload("/routes","Маршрут.gpx","application/gpx+xml",buildTrailFile(points.toList()))
+                    api.uploadTrail(buildTrailFile(points.toList()),hidden)
                     notice="Маршрут сохранён"
                     points.clear()
                     metres=0f
@@ -140,16 +143,18 @@ internal fun RouteRecorder(api: SocialnetApi) {
             }
             if(recording && points.isEmpty()) Text("Ждём сигнал GPS…")
             if(!recording && points.isNotEmpty()) {
-                FilledTonalButton({consent=true},enabled=points.size>=2 && metres>400f && !busy) {Text("Сохранить трек")}
-                if(metres<=400f) Text("Пройдите больше 400 м, чтобы можно было скрыть начало и конец пути.")
+                Text("Скрыть с каждого конца")
+                AtlasChips(listOf("Не скрывать","200 м","500 м","1 км"),cutoff){if(!busy)cutoff=it}
+                FilledTonalButton({consent=true},enabled=points.size>=2 && metres>2*hidden && !busy) {Text("Сохранить трек")}
+                if(metres<=2*hidden) Text("Пройдите больше "+(2*hidden)+" м или выберите меньший отступ.")
             }
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
             if(notice.isNotEmpty()) Text(notice)
-            Text("Мои маршруты",style=MaterialTheme.typography.titleLarge)
+            TextButton({openSection(context,"routes")},enabled=!recording){Text("Мои маршруты и каталог →")}
         }
         items(saved,key={it.getString("id")}) { route ->
-            ListItem(headlineContent={Text(route.optString("title"))},supportingContent={
+            ListItem(modifier=Modifier.clickable(enabled=!recording){openSection(context,"routes/"+route.getString("id"))},headlineContent={Text(route.optString("title"))},supportingContent={
                 Text(route.optInt("distance_m").toString()+" м · набор высоты "+route.optInt("gain_m")+" м")
             })
         }

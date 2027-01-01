@@ -59,7 +59,30 @@
     android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
 <activity android:name=".UpdateActivity" android:launchMode="singleTop" android:exported="false"/>
 <activity android:name=".SectionActivity" android:windowSoftInputMode="adjustResize" android:exported="false"/><service android:name=".MusicPlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="androidx.media3.session.MediaSessionService"/><action android:name="androidx.media3.session.MediaLibraryService"/><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service><activity android:launchMode="singleTop" android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:exported="true"><meta-data android:name="android.app.shortcuts" android:resource="@xml/social_shortcuts"/>
-<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="${musicLinkHost}" android:path="/music"/></intent-filter></activity>
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="${musicLinkHost}" android:path="/music"/>
+ <data android:pathPrefix="/u/" />
+ <data android:pathPrefix="/p/" />
+ <data android:pathPrefix="/c/" />
+ <data android:pathPrefix="/collections/" />
+ <data android:pathPrefix="/articles/" />
+ <data android:pathPrefix="/events/" />
+ <data android:pathPrefix="/trails/" />
+ <data android:pathPrefix="/routes/" />
+ <data android:pathPrefix="/fundraisers/" />
+ <data android:path="/search/geo" />
+ <data android:path="/market" />
+ <data android:path="/digital" />
+ <data android:path="/support" />
+ <data android:path="/scheduled" />
+ <data android:path="/hikes" />
+ <data android:path="/booking" />
+ <data android:path="/forms" />
+ <data android:path="/workflows" />
+ <data android:path="/games" />
+ <data android:path="/spoken" />
+ <data android:path="/wallet" />
+ <data android:path="/loyalty" />
+</intent-filter></activity>
 <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider><activity android:name=".MangoLoginActivity" android:exported="false"/><activity android:name=".MangoLoginCallbackActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="com.socialnet.mobile" android:host="login"/></intent-filter></activity><receiver android:name=".MessagesWidget" android:exported="false" android:label="@string/quick_messages">
  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
  <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_messages"/>

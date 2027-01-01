@@ -294,3 +294,29 @@ func (s *Store) RouteAccess(ctx context.Context, viewer int64, id string) (bool,
 		               WHERE e.route_id = $2::uuid AND `+eventVisible+`)`, viewer, id).Scan(&ok)
 	return ok, err
 }
+
+// RouteCatalog returns public previews only. A team invitation or a shared
+// post grants access to a route but must never make it discoverable here.
+func (s *Store) RouteCatalog(ctx context.Context, viewer, before int64, limit int, query string) ([]Route, error) {
+	if before <= 0 {
+		before = 1<<63 - 1
+	}
+	var pattern *string
+	if query != "" {
+		value := likePattern(query)
+		pattern = &value
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+routeCols+` FROM routes r
+		JOIN users u ON u.id = r.owner_id
+		WHERE`+publicWhere+`
+		  AND r.seq < $2
+		  AND NOT EXISTS (SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = $1 AND b.blocked_id = r.owner_id)
+		       OR (b.blocker_id = r.owner_id AND b.blocked_id = $1))
+		  AND ($4::text IS NULL OR lower(r.title || ' ' || r.public_note) LIKE $4)
+		ORDER BY r.seq DESC LIMIT $3`, viewer, before, limit, pattern)
+	if err != nil {
+		return nil, err
+	}
+	return scanRoutes(rows, false)
+}

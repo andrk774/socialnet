@@ -528,6 +528,7 @@ func (s *Server) Router() http.Handler {
 
 				// маршруты (GPX)
 				r.Get("/routes", s.handleMyRoutes)
+				r.Get("/routes/catalog", s.handleRouteCatalog)
 				r.Get("/routes/{rid}", s.handleGetRoute)
 				r.Patch("/routes/{rid}", s.handleRenameRoute)
 				r.Delete("/routes/{rid}", s.handleDeleteRoute)

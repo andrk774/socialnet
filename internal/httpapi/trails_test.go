@@ -83,3 +83,34 @@ func TestPublicTrails(t *testing.T) {
 		t.Errorf("bad page: %d", code)
 	}
 }
+
+func TestRouteCatalogPrivacy(t *testing.T) {
+	ts, srv, _ := setupFull(t, 1000)
+	srv.uploadLimiter = newIPRateLimiter(100, 100)
+	anna, bob := register(t, ts, "anna"), register(t, ts, "bob")
+	_, route := uploadFile(t, ts, anna, "/api/v1/routes", "track.gpx", []byte(hikeGPX()), nil)
+	id := route["id"].(string)
+	catalog := func(query string) []any { return items(bob.req("GET", p("/routes/catalog")+"?q="+query, nil, 200)) }
+	if len(catalog("")) != 0 {
+		t.Fatal("private route appeared in catalog")
+	}
+	anna.req("PATCH", p("/routes/%s", id), map[string]any{"public": true, "public_note": "Nordic trail"}, 200)
+	found := catalog("nordic")
+	if len(found) != 1 || len(catalog("missing")) != 0 || len(catalog("%25")) != 0 {
+		t.Fatal("unexpected catalog search result")
+	}
+	item := found[0].(map[string]any)
+	if item["id"] != id || item["detail"] != nil || item["waypoints"] != nil {
+		t.Fatal("expected public preview only")
+	}
+	bob.req("GET", p("/routes/catalog")+"?q="+strings.Repeat("a", 101), nil, 400)
+	anna.req("PATCH", p("/routes/%s", id), map[string]any{"public": false}, 200)
+	if len(catalog("")) != 0 {
+		t.Fatal("unlisted route appears in catalog")
+	}
+	anna.req("PATCH", p("/routes/%s", id), map[string]any{"public": true}, 200)
+	anna.req("POST", p("/users/%d/block", bob.ID), nil, 204)
+	if len(catalog("")) != 0 || len(items(anna.req("GET", p("/routes/catalog"), nil, 200))) != 1 {
+		t.Fatal("block did not restrict catalog per viewer")
+	}
+}

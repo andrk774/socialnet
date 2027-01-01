@@ -13,21 +13,34 @@ import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.CancellationException
 
 @Composable fun SocialMenu(name:String,api:SocialnetApi,onOpen:(String)->Unit,onLogout:()->Unit,onAccounts:()->Unit = {}){
+ val context=androidx.compose.ui.platform.LocalContext.current
+ var full by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+ fun openMenuItem(path:String) {
+    val section=if(path=="feed") "" else path
+    val route=section.substringBefore('?')
+    if(!full || path=="trails" || isArcadePath(path) || path=="workshops" ||
+        (bundledEntry("/"+route)==null && route!="wallet")) { onOpen(path);return }
+    context.startActivity(android.content.Intent(context,SectionActivity::class.java)
+        .putExtra("url",BuildConfig.SERVER_URL.trimEnd('/')+"/"+section).putExtra("fullClient",true))
+ }
  var accountMenu by remember{mutableStateOf(false)}
  var aiSupported by remember{mutableStateOf(false)}
  LaunchedEffect(api){try{aiSupported=api.request("/ai/status").optBoolean("text")}catch(e:CancellationException){throw e}catch(_:Exception){aiSupported=false}}
  var advertisingSupported by remember{mutableStateOf(false)}
  var avatar by remember{mutableStateOf("")}
- var role by remember{mutableStateOf("")};var username by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var query by remember{mutableStateOf("")}
- LaunchedEffect(Unit){try{val me=api.request("/users/me");username=me.getString("username");role=me.optString("role");avatar=me.optString("avatar_url")}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}}
+ var staff by remember(api){mutableStateOf(false)};var username by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var query by remember{mutableStateOf("")}
+ LaunchedEffect(api){try{val me=api.request("/users/me",allowOffline=false);username=me.getString("username");staff=canManageSocial(me);avatar=me.optString("avatar_url")}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message.orEmpty()}}
  LaunchedEffect(api){try{advertisingSupported=api.request("/ads/settings").optString("mode")=="test"}catch(e:CancellationException){throw e}catch(_:Exception){advertisingSupported=false}}
  var tv by remember { mutableStateOf(false) }
  if (tv) TvOutput(null) { tv = false }
  val groups=listOf(
- "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Люди" to "search"),
- "Путешествия" to listOf("Походы" to "hikes","Записать трек" to "record","Попутчики" to "companions","Подвоз" to "rides","Статьи" to "articles","Сборы" to "fundraisers","Офлайн" to "offline"),
+ "Общение" to listOf("ИИ-ассистент" to "assistant","Лента" to "feed","Мои ленты" to "feeds","Сообщения" to "im","Люди рядом" to "nearby","Звонки" to "calls","Уведомления" to "notifications","Сообщества" to "communities","Друзья" to "friends","Поиск" to "search","Знакомства" to "dating","Эфиры" to "live"),
+ "Путешествия" to listOf("Карта публикаций" to "search/geo","Маршруты" to "trails","Походы" to "hikes","Записать трек" to "record","Попутчики" to "companions","Подвоз" to "rides","Статьи" to "articles","Сборы" to "fundraisers","Офлайн" to "offline"),
  "Медиатека" to listOf("Идеи" to "ideas","Мастер-классы" to "workshops","Кабинет автора" to "studio","Фото" to "photos","Музыка" to "music","Видео" to "videos","Клипы" to "clips","Закладки" to "bookmarks","Документы" to "documents","Отложенные" to "scheduled"),
- "Игры" to listOf("Ледовый рейд · Морской бой" to "static/games/fleet/index.html","Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
+ "Профиль" to listOf("Расширенная анкета" to "edit","Как видят мой профиль" to "profile-preview","Подборки" to "collections","История комментариев" to "help/comments","Обращения" to "support","Мои жалобы" to "reports/mine","Управление данными" to "data_protection"),
+ "Инструменты" to listOf("Заявки" to "forms","Запись и расписание" to "booking","Согласования" to "workflows","Аналитика автора" to "studio/insights","Статистика" to "statistics","Обучение" to "learn","Подкасты и книги" to "spoken"),
+ "Покупки" to listOf("Маркет" to "market","Цифровые товары" to "digital","Мои покупки" to "digital?library=1","Монеты" to "coins","Бонусы" to "loyalty"),
+ "Игры" to listOf("Достижения и рекорды" to "games","Ледовый рейд · Морской бой" to "static/games/fleet/index.html","Офлайн-игры" to "static/games/index.html","Тетрис" to "static/games/tetris/index.html","Все игры" to "services?tab=game"),
  "Сервисы" to listOf("Реклама" to "ads","Сервисы" to "services","Кошелёк" to "wallet","Плюс" to "plus","Настройки" to "settings","Админка" to "admin"),
  "Информация" to listOf("Авторам" to "authors","Для сообществ" to "business","Разработчикам" to "developers","О socialnet" to "about","Правовая информация" to "legal-info","Защита данных" to "legal/privacy","Цифровой комфорт" to "safety","Помощь" to "help"))
 
@@ -58,12 +71,20 @@ import kotlinx.coroutines.CancellationException
   Text("На телевизор")
  }
  SocialSearch(query,{query=it},"Найти раздел",Modifier.fillMaxWidth())
+ SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    listOf("Приложение","Все функции сайта").forEachIndexed { index,label ->
+        SegmentedButton(selected=full==(index==1),onClick={full=index==1},
+            shape=SegmentedButtonDefaults.itemShape(index,2)) {Text(label)}
+    }
+ }
+ if(full) Text("Полные версии разделов откроются внутри SocialNet. Для работы с данными нужен интернет.",
+     style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
  val term = query.trim()
  val visible = groups.mapNotNull { (group, entries) ->
     val links = entries.filter { (title, path) ->
         (title.contains(term, true) || group.contains(term, true)) &&
             (path != "assistant" || aiSupported) && (path != "ads" || advertisingSupported) &&
-            (path != "admin" || role in listOf("admin", "moderator"))
+            (path != "admin" || staff)
     }
     if (links.isEmpty()) null else group to links
  }
@@ -93,7 +114,7 @@ import kotlinx.coroutines.CancellationException
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         linksInRow.forEach { (title, path) ->
-                            Surface(onClick = { onOpen(path) }, shape = RoundedCornerShape(16.dp),
+                            Surface(onClick = { openMenuItem(path) }, shape = RoundedCornerShape(16.dp),
                                 color = colors.surfaceContainerLow,
                                 modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 Row(Modifier.heightIn(min = 60.dp).padding(10.dp),
@@ -120,6 +141,18 @@ import kotlinx.coroutines.CancellationException
 
 private fun sectionIcon(path:String)=when(path){
  "static/games/fleet/index.html","static/games/tetris/index.html","services?tab=game"->Icons.Outlined.SportsEsports
+ "games","static/games/index.html" -> Icons.Outlined.SportsEsports
+ "edit","profile-preview" -> Icons.Outlined.Person
+ "market","digital","digital?library=1" -> Icons.Outlined.ShoppingBag
+ "loyalty","coins" -> Icons.Outlined.Stars
+ "support","reports/mine","help/comments" -> Icons.Outlined.Forum
+ "collections","learn","spoken" -> Icons.Outlined.CollectionsBookmark
+ "forms","booking","workflows" -> Icons.Outlined.EventNote
+ "statistics","studio/insights" -> Icons.Outlined.BarChart
+ "friends","dating" -> Icons.Outlined.People
+ "live" -> Icons.Outlined.LiveTv
+ "search/geo","trails" -> Icons.Outlined.Map
+ "data_protection" -> Icons.Outlined.Shield
  "ideas"->Icons.Outlined.Dashboard
  "studio"->Icons.Outlined.BarChart
  "assistant"->Icons.Outlined.AutoAwesome

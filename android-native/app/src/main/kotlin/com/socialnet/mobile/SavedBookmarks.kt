@@ -71,7 +71,7 @@ internal fun SavedBookmarks(api: SocialnetApi, refresh: Int, session: MusicSessi
 }
 
 @Composable
-private fun CollectionVideo(api:SocialnetApi,video:JSONObject) {
+internal fun CollectionVideo(api:SocialnetApi,video:JSONObject) {
     var open by remember { mutableStateOf(false) }
     if (open) VideoDetail(api,video){open=false}
     Box(Modifier.fillMaxWidth().aspectRatio(16f/9f).background(Color.Black,RoundedCornerShape(16.dp))

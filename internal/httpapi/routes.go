@@ -352,3 +352,19 @@ func (s *Server) handleRouteGPX(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "private, max-age=3600")
 	s.serveAVFile(w, r, "routes", route.ID, "route.gpx", "application/gpx+xml")
 }
+
+func (s *Server) handleRouteCatalog(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if !utf8.ValidString(q) || utf8.RuneCountInString(q) > 100 || strings.IndexByte(q, 0) >= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_query", "Нужна строка поиска до 100 символов")
+		return
+	}
+	p := pageParams(r)
+	routes, err := s.store.RouteCatalog(r.Context(), userIDFrom(r.Context()), p.Before, p.Limit, q)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, list(routes, p.Limit, store.Route.Cursor))
+}
