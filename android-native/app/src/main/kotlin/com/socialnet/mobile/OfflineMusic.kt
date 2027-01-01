@@ -72,7 +72,11 @@ class OfflineMusic(private val context:Context,val owner:Long) {
    true
   }
  }
- suspend fun cancel(track:JSONObject)=withContext(Dispatchers.IO){wm.cancelUniqueWork(name(id(track))).result.get();Unit}
+ suspend fun cancel(track:JSONObject)=withContext(Dispatchers.IO){
+  val key=id(track)
+  wm.cancelUniqueWork(name(key)).result.get()
+  MusicDownloadNotifications.cancel(context,owner,key)
+ }
  suspend fun remove(track:JSONObject)=withContext(Dispatchers.IO){
   val key=id(track);cancel(track)
   lock(key).withLock{
@@ -84,6 +88,7 @@ class OfflineMusic(private val context:Context,val owner:Long) {
   lock(key).withLock {
    // A row may have finished between rendering and tapping. Never delete playable audio here.
    if (audio(track) == null && wm.getWorkInfosForUniqueWork(name(key)).get().all { it.state.isFinished }) {
+    MusicDownloadNotifications.cancel(context, owner, key)
     discard(File(requests, "$key.json"))
     discard(partial(key))
    }
@@ -137,11 +142,13 @@ class OfflineMusic(private val context:Context,val owner:Long) {
    val url=track.getString("url")
    val hls=isMusicStream(url,track.optString("mime"))
    val dest=if(hls)hlsFolder(key) else audioFile(key)
+   val sync=MobileSync.get(context)
    fun checkNetwork(){
+    check(sync.api===api){"Аккаунт изменился"}
     if(wifiOnly&&!hasUnmeteredWifi(context))throw java.io.IOException("Ожидание Wi-Fi")
    }
    suspend fun checkOwner(){
-    check(MobileSync.get(context).cached().optJSONObject("user")?.optLong("id")==owner){"Аккаунт изменился"}
+    check(sync.cached().optJSONObject("user")?.optLong("id")==owner&&sync.api===api){"Аккаунт изменился"}
    }
    try{
     currentCoroutineContext().ensureActive()
@@ -180,22 +187,35 @@ internal fun hasUnmeteredWifi(context:Context):Boolean {
 
 class MusicDownloadWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
  override suspend fun doWork():Result=withContext(Dispatchers.IO){
+  var notice:MusicDownloadNotifications?=null
   try{
    val sync=MobileSync.get(applicationContext);val owner=inputData.getLong("owner",0)
-   if(owner<=0||sync.cached().optJSONObject("user")?.optLong("id")!=owner||!sync.api.hasSession())return@withContext Result.failure(workDataOf("error" to "Войдите в аккаунт, запустивший загрузку"))
+   // The legacy payload remains readable for work enqueued by the preceding app version.
+   val raw=inputData.getString("track_id")?:inputData.getString("track")?.let{JSONObject(it).getString("id")}?:return@withContext Result.failure()
+   val key=UUID.fromString(raw).toString()
+   val notifications=MusicDownloadNotifications(applicationContext,owner,key)
+   notice=notifications
+   val api=sync.api
+   fun hasSession()=api===sync.api&&api.hasSession()
+   if(owner<=0||sync.cached().optJSONObject("user")?.optLong("id")!=owner||!hasSession())return@withContext Result.failure(workDataOf("error" to "Войдите в аккаунт, запустивший загрузку"))
    val store=OfflineMusic(applicationContext,owner)
    if(store.wifiOnly&&!hasUnmeteredWifi(applicationContext))return@withContext Result.retry()
-   // The legacy payload remains readable for work enqueued by the preceding app version.
-   val old=inputData.getString("track")?.let{JSONObject(it)}
-   val key=inputData.getString("track_id")?:old?.getString("id")?:return@withContext Result.failure()
-   val track=sync.api.request("/tracks/${UUID.fromString(key)}",allowOffline=false)
-   check(UUID.fromString(track.getString("id"))==UUID.fromString(key)){"Сервер вернул другой трек"}
-   check(sync.cached().optJSONObject("user")?.optLong("id")==owner){"Аккаунт изменился"}
-   store.save(track,sync.api){setProgress(workDataOf("percent" to it))}
+   val track=api.request("/tracks/$key",allowOffline=false)
+   check(UUID.fromString(track.getString("id")).toString()==key){"Сервер вернул другой трек"}
+   check(sync.cached().optJSONObject("user")?.optLong("id")==owner&&hasSession()){"Аккаунт изменился"}
+   currentCoroutineContext().ensureActive()
+   notifications.start(track)
+   store.save(track,api){percent->
+    check(hasSession()){"Аккаунт изменился"}
+    setProgress(workDataOf("percent" to percent))
+    notifications.progress(percent)
+   }
+   currentCoroutineContext().ensureActive()
+   if(!isStopped&&hasSession()&&store.audio(track)!=null&&sync.cached().optJSONObject("user")?.optLong("id")==owner)notifications.complete()
    Result.success()
   }catch(e:CancellationException){throw e}catch(e:Exception){
    if((e is java.io.IOException||e is ApiFailure&&(e.status==429||e.status>=500))&&runAttemptCount<5)Result.retry()
    else Result.failure(workDataOf("error" to when{e is ApiFailure->"Сервер вернул ${e.status}. Повторите позже или проверьте доступ к треку.";e is java.io.IOException->"Не удалось завершить загрузку. Проверьте сеть и повторите.";else->(e.message?:"Ошибка скачивания").take(180)}))
-  }
+  }finally{notice?.close()}
  }
 }

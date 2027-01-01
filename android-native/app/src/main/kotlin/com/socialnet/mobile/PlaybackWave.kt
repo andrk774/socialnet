@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,7 +39,8 @@ import kotlin.math.*
         !view.context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
     val haptics by rememberUpdatedState(hapticSeek)
     val waveColor by animateColorAsState(color,tween(650),label="wave color")
-    val playedColor=androidx.compose.ui.graphics.lerp(waveColor,Color.White,.45f)
+    val playedColor = if (compact && waveColor.luminance() < .2f) waveColor
+        else androidx.compose.ui.graphics.lerp(waveColor, Color.White, .45f)
     val seek by rememberUpdatedState(onSeek)
     val preview by rememberUpdatedState(onPreview)
     val seekLabel = stringResource(R.string.player_seek)

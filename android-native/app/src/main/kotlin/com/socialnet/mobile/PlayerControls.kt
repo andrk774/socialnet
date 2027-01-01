@@ -79,7 +79,7 @@ internal fun PlayerTimeline(s: MusicSession, waveColor: Color, compact: Boolean 
 }
 
 @Composable
-internal fun PlayerTransport(s: MusicSession, compact: Boolean, accent: Color) {
+internal fun PlayerTransport(s: MusicSession, compact: Boolean, accent: Color, motion: Boolean) {
     val muted = Color.White.copy(alpha = .62f)
     Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 6.dp else 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -93,8 +93,7 @@ internal fun PlayerTransport(s: MusicSession, compact: Boolean, accent: Color) {
             modifier = Modifier.size(if (compact) 60.dp else 72.dp), shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = Color(0xFF131218))) {
             if (s.loading) CircularProgressIndicator(Modifier.size(27.dp), color = accent, strokeWidth = 3.dp)
-            else Icon(if (s.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                stringResource(if (s.playing) R.string.player_pause else R.string.player_play), Modifier.size(40.dp))
+            else PlaybackGlyph(s.playing, motion, LocalContentColor.current, Modifier.size(40.dp))
         }
         IconButton(onClick = { s.next() }) {
             Icon(Icons.Default.SkipNext, stringResource(R.string.player_next), Modifier.size(36.dp))

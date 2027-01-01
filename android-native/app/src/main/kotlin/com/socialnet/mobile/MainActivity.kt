@@ -396,7 +396,12 @@ class MainActivity:ProtectedActivity(){
  private var openNotifications by mutableStateOf(false)
  private var openMusic by mutableStateOf(false)
  private var destinationRequest by mutableStateOf<String?>(null)
- private fun readDestinationIntent(intent:android.content.Intent){if(intent.action==OPEN_DESTINATION)destinationRequest=intent.getStringExtra("destination")?.takeIf{it in mainDestinations}}
+ private fun readDestinationIntent(intent: android.content.Intent) {
+  when (intent.action) {
+   OPEN_DESTINATION -> destinationRequest = intent.getStringExtra("destination")?.takeIf { it in mainDestinations }
+   MusicDownloadNotifications.OPEN_DOWNLOADS -> destinationRequest = MusicDownloadNotifications.OPEN_DOWNLOADS
+  }
+ }
  private var sharedTrack by mutableStateOf<String?>(null)
  private var conversationRequest by mutableStateOf<Pair<Long,Long>?>(null)
  private fun readConversationIntent(intent:android.content.Intent){if(intent.action==OPEN_CONVERSATION){val owner=intent.getLongExtra("owner",0);val chat=intent.getLongExtra("conversation",0);conversationRequest=if(owner>0&&chat>0)owner to chat else null}}
@@ -474,10 +479,11 @@ class MainActivity:ProtectedActivity(){
  if(vm.ready)AudienceObserver(vm.api,tab,directory)
  vm.newConversation?.let{CreateChatDialog(vm,it)}
  var fullMusic by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
+ var showMusicDownloads by androidx.compose.runtime.saveable.rememberSaveable(sectionKey) { mutableStateOf(false) }
  var chatInfo by remember{mutableStateOf(false)}
  if(chatInfo&&vm.selected!=null)FullChatInformation(vm){chatInfo=false}
  LaunchedEffect(music){music.activate()}
- LaunchedEffect(openMusic){if(openMusic){fullMusic=true;onMusicOpened()}}
+ LaunchedEffect(openMusic){if(openMusic){showMusicDownloads=false;fullMusic=true;onMusicOpened()}}
  var sharedError by remember(sharedTrack){mutableStateOf("")}
  var sharedRetry by remember{mutableIntStateOf(0)}
  LaunchedEffect(sharedTrack,sharedRetry){sharedTrack?.let{id->
@@ -490,12 +496,14 @@ class MainActivity:ProtectedActivity(){
 
 
  if(fullMusic)MusicFull(vm.api,music,onClose={fullMusic=false})
+ if(showMusicDownloads) MusicDownloadCenter(music) { showMusicDownloads = false }
  fun selectTab(destination: String) {
   if (destination !in mainDestinations) return
   vm.back()
   chatInfo=false
   communitySlug=""
   fullMusic=false
+  showMusicDownloads=false
   directory=tabDirectories[destination].orEmpty()
   tab=if(directory.isEmpty())destination else "Меню"
   settings=tab=="Меню"
@@ -511,7 +519,10 @@ class MainActivity:ProtectedActivity(){
  val unread=vm.chats.sumOf{it.unread}
  LaunchedEffect(vm.recordingOwner,unread,directory) { MessagesWidget().update(widgetContext,unread) }
  LaunchedEffect(destinationRequest){destinationRequest?.let{destination->
-  selectTab(destination)
+  if (destination == MusicDownloadNotifications.OPEN_DOWNLOADS) {
+   fullMusic = false
+   showMusicDownloads = true
+  } else selectTab(destination)
   onDestinationOpened()
  }}
  LaunchedEffect(openNotifications){if(openNotifications){selectTab("Уведомления");onNotificationsOpened()}}
@@ -553,7 +564,7 @@ class MainActivity:ProtectedActivity(){
   }
  }else if(directory=="ideas"){key(vm.api,vm.recordingOwner){NativeIdeas(vm.api)}
  }else if(directory=="studio"){CreatorStudio(vm.api)
- }else if(directory=="assistant"){NativeAssistant(vm.api,ownerId=vm.recordingOwner,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,ownerId=vm.recordingOwner,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onCall={vm.calls.dial(vm.recordingOwner,it.toContact(),false)},onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api, onBack = { selectTab("Главная") })else NativeFeed(vm.api,postRequested=newFeedPost,onPostRequestHandled={newFeedPost=false})}}else if(settings && vm.selected==null){
+ }else if(directory=="assistant"){NativeAssistant(vm.api,ownerId=vm.recordingOwner,newDialogRequest=newAssistantDialog,onNewDialogHandled={newAssistantDialog=false},onCanStartNewDialog={assistantCanStartNewDialog=it})}else if(directory=="settings"){NativeSettings(vm.api,ownerId=vm.recordingOwner,onBack={directory=""},onLogout={confirmExit=true})}else if(directory=="videos"){NativeVideos(vm.api)}else if(directory=="music"){NativeMusic(vm.api,music,onBack={directory="";communitySlug=""},onDownloads={showMusicDownloads=true},onFull={fullMusic=true})}else if(communitySlug.isNotBlank()){key(communitySlug){CommunityScreen(vm.api,communitySlug,onBack={communitySlug=""})}}else if(directory=="notifications"){NativeNotifications(vm.api){id,actor->directory="";settings=false;searching=false;tab="Чаты";vm.open(vm.chats.find{it.id==id}?:Chat(id,actor?.optString("first_name")?:"SocialNet","",0,username=actor?.optString("username").orEmpty(),peerId=actor?.optLong("id")?:0))}}else if(vm.selected==null&&(tab=="Поиск"||directory.isNotBlank())){NativeDirectory(vm.api,if(tab=="Поиск")"search" else directory,onCall={vm.calls.dial(vm.recordingOwner,it.toContact(),false)},onOpen={path->if(path.startsWith("c/"))communitySlug=path.removePrefix("c/") else openSection(context,path)})}else if(vm.selected==null&&(tab=="Главная"||tab=="Клипы")){key(tab){if(tab=="Клипы")NativeClips(vm.api, onBack = { selectTab("Главная") })else NativeFeed(vm.api,postRequested=newFeedPost,onPostRequestHandled={newFeedPost=false})}}else if(settings && vm.selected==null){
  SocialMenu(vm.name,vm.api,onAccounts={accounts=true},onOpen={path->if(path in listOf("feed","im","clips")){directory="";settings=false;searching=false;tab=when(path){"feed"->"Главная";"im"->"Чаты";else->"Клипы"}}else if(path=="calls")directory="calls" else if(path=="ideas")directory="ideas" else if(path=="studio")directory="studio" else if(path=="assistant")directory="assistant" else if(path=="nearby")directory="nearby" else if(path=="music")directory="music" else if(path=="settings")directory="settings" else if(path=="notifications")directory="notifications" else if(path=="videos")directory="videos" else if(path=="communities")directory="communities" else if(path=="search")directory="friends" else openSection(context,path)},onLogout={confirmExit=true})
  }else{
  ChatContent(vm,onAttach={pickerOwner=vm.recordingOwner;pickerChat=vm.selected?.id?:0;picker.launch(arrayOf("*/*"))})

@@ -168,7 +168,11 @@ class PlayerPanelTest {
             ui.onNodeWithText("Sample").assertIsDisplayed()
             ui.onNode(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,name)).assertIsDisplayed()
         }
-        ui.onNodeWithText("Sample").performTouchInput { swipeRight() }
+        // The first 24 dp belong to the system. Lyrics start at 20 dp.
+        val sample = ui.onNodeWithText("Sample")
+        sample.performTouchInput { swipeRight() }
+        ui.runOnIdle { assertEquals(true, lyrics) }
+        sample.performTouchInput { swipe(center.copy(x = width * .2f), center.copy(x = width * .85f)) }
         ui.runOnIdle { assertEquals(false,lyrics) }
         tabs.performTouchInput { swipe(center,center.copy(y=center.y+300f)) }
         ui.runOnIdle { assertEquals(1,closed);session.changeAnimationStyle("wave") }
@@ -185,9 +189,10 @@ class PlayerPanelTest {
             }
         }
         val list=ui.onNodeWithTag("playlist")
-        list.performTouchInput { swipeDown() }
+        // Exercise the list itself, outside the system gesture inset.
+        list.performTouchInput { swipe(center.copy(y = height * .2f), center.copy(y = height * .9f)) }
         ui.runOnIdle { assertEquals(0,closed) }
-        list.performTouchInput { swipeDown() }
+        list.performTouchInput { swipe(center.copy(y = height * .2f), center.copy(y = height * .9f)) }
         ui.runOnIdle { assertEquals(1,closed) }
     }
 

@@ -88,7 +88,18 @@ internal fun shareMusic(context:android.content.Context,t:JSONObject,clip:Pair<I
  LaunchedEffect(s){while(true){s.refreshDownloads();delay(2000)}}
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
   Surface(Modifier.fillMaxSize().systemBarsPadding()) {Column(Modifier.fillMaxSize().padding(horizontal=16.dp)){
-   Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.Default.ArrowBack,"Закрыть загрузки")};Text("Центр загрузок",style=MaterialTheme.typography.titleLarge)}
+   val context = LocalContext.current
+   Row(verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Закрыть загрузки") }
+    Text("Центр загрузок", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    IconButton(onClick = {
+     try {
+      context.startActivity(MusicDownloadNotifications.settingsIntent(context))
+     } catch (_: android.content.ActivityNotFoundException) {
+      android.widget.Toast.makeText(context, R.string.music_download_settings_help, android.widget.Toast.LENGTH_LONG).show()
+     }
+    }) { Icon(Icons.Default.Notifications, stringResource(R.string.music_download_notifications)) }
+   }
    Row(verticalAlignment=Alignment.CenterVertically){Text("Только Wi-Fi",Modifier.weight(1f));Switch(s.wifiDownloads,{s.changeWifiDownloads(it)},enabled=!s.downloadsBusy)}
    Text("При включении — только Wi-Fi, не отмеченный как лимитный. Это настройка скачивания; воспроизведение и кэш настраиваются в плеере.",style=MaterialTheme.typography.bodySmall)
    val rows=s.downloadRows;val active=rows.count{it.active};val done=rows.count{it.bytes>0};val retry=rows.filter{!it.active&&it.bytes==0L}

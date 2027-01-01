@@ -5,4 +5,10 @@
     <string name="music_widget_empty">Choose music</string>
     <string name="music_widget_previous">Previous track</string>
     <string name="music_cover_description">Cover · %1$s</string>
+    <string name="music_playback_channel">Music</string>
+    <string name="music_download_channel">Music downloads</string>
+    <string name="music_download_active">Downloading music</string>
+    <string name="music_download_complete">Download complete</string>
+    <string name="music_download_notifications">Music download notifications</string>
+    <string name="music_download_settings_help">Open SocialNet notifications in Android settings</string>
 </resources>

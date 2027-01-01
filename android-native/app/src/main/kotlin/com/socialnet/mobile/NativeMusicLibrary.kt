@@ -55,7 +55,7 @@ private enum class LibraryTab(val label: Int) {
  )
 }
 
-@Composable fun NativeMusic(api:SocialnetApi,s:MusicSession,onBack:()->Unit={},onFull:()->Unit){
+@Composable fun NativeMusic(api:SocialnetApi,s:MusicSession,onBack:()->Unit={},onDownloads:()->Unit,onFull:()->Unit){
  var tab by remember{mutableStateOf(LibraryTab.HOME)}
  var recognition by remember{mutableStateOf(false)}
  if(recognition) MusicRecognitionDialog(api,s,{recognition=false},onFull)
@@ -68,7 +68,6 @@ private enum class LibraryTab(val label: Int) {
  val myTracks=tab==LibraryTab.TRACKS||tab==LibraryTab.DOWNLOADED
  var cabinet by remember{mutableStateOf(false)}
  var transfer by remember{mutableStateOf(false)}
- var center by remember{mutableStateOf(false)}
  var addTracks by remember{mutableStateOf<List<JSONObject>?>(null)}
  var selecting by remember{mutableStateOf(false)}
  var selected by remember{mutableStateOf(emptySet<String>())}
@@ -141,7 +140,7 @@ private enum class LibraryTab(val label: Int) {
    switchTab(LibraryTab.entries[it])
   }
   if(tab==LibraryTab.PLAYLISTS){
-   MusicPlaylists(api,s,library,query,onPlaylistChanged={insidePlaylist=it;query=""},onFull=onFull)
+   MusicPlaylists(api,s,library,query,onPlaylistChanged={insidePlaylist=it;query=""},onDownloads=onDownloads,onFull=onFull)
   }else if(tab==LibraryTab.HOME){
    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=20.dp)){
     item{
@@ -165,7 +164,7 @@ private enum class LibraryTab(val label: Int) {
   }else{
    if(selecting)MusicSelectionBar(pickedIds,visibleIds,changing||s.downloadsBusy,
     onSelectAll={selected=selectVisibleMusic(pickedIds,visibleIds)},onClear={clear()},
-    onDownload={focus.clearFocus();s.downloadMany(picked);center=true},onPlaylist={addTracks=picked},onRemove={remove=true})
+    onDownload={focus.clearFocus();s.downloadMany(picked);onDownloads()},onPlaylist={addTracks=picked},onRemove={remove=true})
    if(changing||busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    if(error.isNotBlank() && source.isEmpty() && tab==LibraryTab.TRACKS) MangoStatus("Музыка недоступна",error){revision++} else if(error.isNotBlank())Text(error,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.error)
    LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(bottom=20.dp)){
@@ -193,23 +192,22 @@ private enum class LibraryTab(val label: Int) {
  }}
  if(toolsMenu)MyTracksMenu(selecting,!busy&&!s.downloadsBusy&&tracks.isNotEmpty(),canEdit,
   !s.downloadsBusy&&s.downloads.isNotEmpty(),s.downloadRows.count{it.active},
-  dismiss={toolsMenu=false},download={s.downloadMany(tracks);center=true},edit=::editList,
-  remove={purge=s.downloads.toList()},center={center=true},transfer={transfer=true},
+  dismiss={toolsMenu=false},download={s.downloadMany(tracks);onDownloads()},edit=::editList,
+  remove={purge=s.downloads.toList()},center=onDownloads,transfer={transfer=true},
   sort={order=it},cabinet={cabinet=true})
  purge?.let{copies->AlertDialog(onDismissRequest={purge=null},
   title={Text("Удалить скачанные треки?")},
   text={Text("Будут удалены все скачанные копии с этого устройства, включая скрытые поиском. Файлов: "+copies.size+". Треки останутся в вашей музыке.")},
-  confirmButton={TextButton(enabled=!s.downloadsBusy,onClick={s.removeDownloads(copies);purge=null;clear();center=true}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},
+  confirmButton={TextButton(enabled=!s.downloadsBusy,onClick={s.removeDownloads(copies);purge=null;clear();onDownloads()}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},
   dismissButton={TextButton(onClick={purge=null}){Text("Отмена")}})}
  if(catalog)CatalogSearch(api,query,dismiss={catalog=false}){items,index->
   catalog=false;s.start(items,index,source="Общий поиск");onFull()
  }
- if(center)MusicDownloadCenter(s){center=false}
  if(transfer)MusicTransfer(api){transfer=false;clear();query="";tab=LibraryTab.TRACKS;revision++}
  if(cabinet)ArtistCabinet(api){cabinet=false;revision++}
  addTracks?.let{PlayerPlaylistDialog(api,it){addTracks=null}}
  if(remove)AlertDialog(onDismissRequest={if(!changing)remove=false},title={Text(if(tab==LibraryTab.DOWNLOADED)"Удалить скачанные файлы?"else stringResource(R.string.library_remove))},text={Text("Выбрано: ${picked.size}. "+if(tab==LibraryTab.DOWNLOADED)"Записи на сервере и плейлисты сохранятся."else "Скачанные файлы и плейлисты сохранятся.")},confirmButton={TextButton(enabled=!changing&&!s.downloadsBusy&&picked.isNotEmpty(),onClick={
-  if(tab==LibraryTab.DOWNLOADED){s.removeDownloads(picked);remove=false;clear();center=true}else{
+  if(tab==LibraryTab.DOWNLOADED){s.removeDownloads(picked);remove=false;clear();onDownloads()}else{
    changing=true;error="";val targets=picked.toList();scope.launch{val completed=mutableSetOf<String>();try{
     for(t in targets){val id=t.getString("id");api.update("/tracks/$id/my-music",JSONObject(),"DELETE");completed.add(id);tracks=tracks.filter{it.optString("id")!=id};s.libraryRemoved(setOf(id))}
     clear()

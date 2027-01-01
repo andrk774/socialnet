@@ -9,6 +9,9 @@ import android.media.audiofx.Equalizer
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -63,22 +66,28 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
     val track = s.current ?: return
     if (BuildConfig.DEBUG) MeasurePanel(MeasuredPanel.MINI)
     val colors = MaterialTheme.colorScheme
+    val light = colors.surface.luminance() > .5f
+    val motion = playerMotionAllowed(s.animationStyle)
+    var artwork by remember(api, track.optString("id")) { mutableStateOf(DefaultMusicShade) }
+    val shade by animateColorAsState(artwork, tween(if (motion) 560 else 0), label = "Обложка мини-плеера")
+    val accent = musicAccent(shade, lightSurface = light)
     Surface(color = colors.surface) {
         Column {
             TrackConcertBanner(api, track)
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                color = lerp(colors.surface, colors.primary, .08f),
+                color = lerp(colors.surface, shade, if (light) .12f else .24f),
                 contentColor = colors.onSurface,
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = .13f))
+                border = BorderStroke(1.dp, accent.copy(alpha = .16f))
             ) {
                 Column {
-                    CompactPlayback(api, track, s, onOpen, mini = true)
+                    CompactPlayback(api, track, s, onOpen, mini = true, accent = accent,
+                        motion = motion, onColor = { artwork = it })
                     if (s.duration > 0) {
                         key(track.optString("id")) {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
-                                PlayerTimeline(s, colors.primary, compact = true)
+                                PlayerTimeline(s, musicAccent(artwork, lightSurface = light), compact = true)
                             }
                         }
                     }
@@ -89,7 +98,8 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
 }
 
 @Composable internal fun CompactPlayback(
-    api: SocialnetApi, track: JSONObject, s: MusicSession, onOpen: () -> Unit, mini: Boolean = false
+    api: SocialnetApi, track: JSONObject, s: MusicSession, onOpen: () -> Unit, mini: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary, motion: Boolean = false, onColor: (Color) -> Unit = {}
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -99,7 +109,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
         Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
             .clickable(onClickLabel = stringResource(if (mini) R.string.player_expand else R.string.player_back), onClick = onOpen)
             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(api, track, Modifier.size(44.dp), emitColor = false, activeTrack = true)
+            Cover(api, track, Modifier.size(44.dp), emitColor = mini, activeTrack = true, onColor = onColor)
             Column(Modifier.weight(1f).padding(start = 9.dp, end = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(track.optString("title"), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
@@ -114,15 +124,18 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
         IconButton(onClick = { s.toggleSaved() }, enabled = !s.saving) {
             Icon(if (s.saved) Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,
                 stringResource(if (s.saved) R.string.player_unsave else R.string.player_save_track),
-                tint = if (mini && s.saved && !s.saving) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                tint = if (mini && s.saved && !s.saving) accent else LocalContentColor.current)
         }
         IconButton(onClick = { s.toggle() }, enabled = !s.loading) {
-            val ink = if (mini) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current
-            Box(Modifier.size(40.dp).background(if (mini) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+            val ink = when {
+                !mini -> LocalContentColor.current
+                accent.luminance() > .18f -> Color.Black
+                else -> Color.White
+            }
+            Box(Modifier.size(40.dp).background(if (mini) accent else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center) {
                 if (s.loading) CircularProgressIndicator(Modifier.size(20.dp), color = ink, strokeWidth = 2.dp)
-                else Icon(if (s.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    stringResource(if (s.playing) R.string.player_pause else R.string.player_play), Modifier.size(26.dp), tint = ink)
+                else PlaybackGlyph(s.playing, motion, ink, Modifier.size(26.dp))
             }
         }
         MiniPlayerAction(mini, s.playing, s.loading, onNext = { s.next() }, onClose = { s.close() })
@@ -167,8 +180,8 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
   if(names.size==1) artistPage=names.first()
  }
  var playlist by remember{mutableStateOf<List<JSONObject>?>(null)}
- var coverColor by remember(s.current?.optString("id")){mutableStateOf(Color(0xFF354B43))}
- var waveColor by remember(s.current?.optString("id")){mutableStateOf(Color(0xFF65E5A5))}
+ var coverColor by remember(api, s.current?.optString("id")) { mutableStateOf(DefaultMusicShade) }
+ val waveColor = musicAccent(coverColor)
  MaterialTheme(colorScheme=com.socialnet.mobile.theme.SocialDarkColors){
  val showPanel=sheet=="lyrics" || sheet=="queue"
  val panelTrack=s.current
@@ -184,11 +197,14 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
    select={sheet=if(it)"lyrics" else "queue"},savePlaylist={playlist=s.queue.toList()},dismiss={sheet=""})
   return@Dialog
  }
- val shade by androidx.compose.animation.animateColorAsState(lerp(Color(0xFF14151D),coverColor,.55f),label="Цвет обложки")
- val accent by androidx.compose.animation.animateColorAsState(lerp(waveColor, Color.White, .55f), label="Акцент плеера")
+ val motion = playerMotionAllowed(s.animationStyle)
+ val moving = motion && s.playing && !s.loading && sheet.isEmpty()
+ val tint by animateColorAsState(coverColor, tween(if (motion) 650 else 0), label = "Цвет обложки")
+ val shade = lerp(Color(0xFF14151D), tint, .58f)
+ val accent = musicAccent(tint)
  Surface(Modifier.fillMaxSize(),color=Color.Black,contentColor=Color.White){
  Column(Modifier.fillMaxSize().then(if(sheet=="actions") Modifier.blur(10.dp) else Modifier)
-     .background(Brush.verticalGradient(listOf(shade, Color(0xFF121219), Color(0xFF0C0D12))))
+     .then(musicBackdrop(shade, moving))
      .systemBarsPadding()){
  MusicPlayerHeader(s,onClose,{sheet="tv"}){s.current?.let{shareMusic(context,it)}}
  if(mixing)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -228,7 +244,8 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
  }){
  Cover(api,track,Modifier.size(side).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel=if(page==s.index)"Увеличить обложку" else "Включить трек"){
      if(page==s.index)sheet="cover" else mixScope.launch{pager.animateScrollToPage(page)}
- },fit=true,animate=s.animationStyle!="line" && s.playing && page==s.index && sheet.isEmpty(),emitColor=page==s.index,onLoaded={preview=it},onColor={coverColor=it;val hsv=FloatArray(3);android.graphics.Color.RGBToHSV((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt(),hsv);hsv[2]=.95f;waveColor=Color(android.graphics.Color.HSVToColor(hsv))})
+ }, fit = true, animate = moving && page == s.index, emitColor = page == s.index,
+    onLoaded = { preview = it }, onColor = { coverColor = it })
  if(page==s.index) CoverExpandButton(Modifier.align(Alignment.BottomEnd).padding(8.dp)){sheet="cover"}
  }
  }
@@ -260,7 +277,7 @@ private val VkBlue: Color @Composable get() = MaterialTheme.colorScheme.primary
         PlayerTimeline(s, waveColor)
     }
     MusicAnalysisSummary(s)
-    PlayerTransport(s, compact, accent)
+    PlayerTransport(s, compact, accent, motion)
     s.current?.let { t ->
         val stored = s.downloaded(t)
         val transfer = s.downloadState(t)

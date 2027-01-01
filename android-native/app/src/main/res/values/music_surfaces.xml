@@ -5,4 +5,10 @@
     <string name="music_widget_empty">Выбрать музыку</string>
     <string name="music_widget_previous">Предыдущий трек</string>
     <string name="music_cover_description">Обложка · %1$s</string>
+    <string name="music_playback_channel">Музыка</string>
+    <string name="music_download_channel">Скачивание музыки</string>
+    <string name="music_download_active">Скачивается музыка</string>
+    <string name="music_download_complete">Скачивание завершено</string>
+    <string name="music_download_notifications">Уведомления о скачивании музыки</string>
+    <string name="music_download_settings_help">Откройте уведомления SocialNet в настройках Android</string>
 </resources>

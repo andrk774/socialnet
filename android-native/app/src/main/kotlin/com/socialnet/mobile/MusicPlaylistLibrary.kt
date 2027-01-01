@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable fun MusicPlaylists(api:SocialnetApi,s:MusicSession,library:List<JSONObject>,query:String="",onPlaylistChanged:(Boolean)->Unit={},onFull:()->Unit){
+@Composable fun MusicPlaylists(api:SocialnetApi,s:MusicSession,library:List<JSONObject>,query:String="",onPlaylistChanged:(Boolean)->Unit={},onDownloads:()->Unit,onFull:()->Unit){
  var lists by remember{mutableStateOf(emptyList<JSONObject>())}
  var playlist by remember{mutableStateOf<JSONObject?>(null)}
  var busy by remember{mutableStateOf(false)}
@@ -36,7 +36,6 @@ import org.json.JSONObject
  var selected by remember{mutableStateOf(emptySet<String>())}
  var removeIds by remember{mutableStateOf(emptySet<String>())}
  var addTracks by remember{mutableStateOf<List<JSONObject>?>(null)}
- var center by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
  suspend fun refresh(){val me=api.request("/users/me").getLong("id");lists=api.request("/users/$me/playlists").objectItems()}
  suspend fun reload(id:Long){playlist=api.request("/playlists/$id")}
@@ -72,7 +71,7 @@ import org.json.JSONObject
    Text("${tracks.size} треков · ${musicDuration(tracks.sumOf{it.optLong("duration_sec")})} · скачано ${tracks.count{s.downloaded(it)}}",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
    Row(Modifier.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
     IconButton(onClick={s.start(shown,0,source=p.optString("title"));onFull()},enabled=shown.isNotEmpty()){Icon(Icons.Default.PlayArrow,"Слушать найденные треки")}
-    IconButton(onClick={s.downloadMany(tracks);center=true},enabled=tracks.isNotEmpty()&&!s.downloadsBusy){Icon(Icons.Default.Download,"Скачать весь плейлист")}
+    IconButton(onClick={s.downloadMany(tracks);onDownloads()},enabled=tracks.isNotEmpty()&&!s.downloadsBusy){Icon(Icons.Default.Download,"Скачать весь плейлист")}
     IconButton(onClick={dialog="add"},enabled=!busy){Icon(Icons.Default.PlaylistAdd,"Добавить треки из медиатеки")}
     IconButton(onClick={selecting=!selecting;selected=emptySet()},enabled=!busy){Icon(Icons.Default.Checklist,"Выбрать несколько треков")}
     Box{IconButton(onClick={sorting=true},enabled=!busy){Icon(Icons.Default.Sort,"Сортировка")};SocialDropdownMenu(sorting,{sorting=false}){MusicOrder.entries.forEach{o->SocialDropdownMenuItem(text={Text(o.label)},onClick={order=o;sorting=false})}}}
@@ -82,7 +81,7 @@ import org.json.JSONObject
    if(query.isNotBlank())Text("Найдено ${shown.size} из ${tracks.size}",Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.bodySmall)
    if(selecting)MusicSelectionBar(selected,shown.map{it.getString("id")}.toSet(),busy||s.downloadsBusy,
     onSelectAll={selected=selectVisibleMusic(selected,shown.map{it.getString("id")}.toSet())},onClear={clear()},
-    onDownload={s.downloadMany(picked);center=true},onPlaylist={addTracks=picked},onRemove={removeIds=selected;dialog="remove"})
+    onDownload={s.downloadMany(picked);onDownloads()},onPlaylist={addTracks=picked},onRemove={removeIds=selected;dialog="remove"})
    if(shown.isEmpty()&&!busy)Text(if(query.isEmpty())"Добавьте треки из вашей музыки"else "Ничего не найдено",Modifier.padding(16.dp))
    val canDrag = !busy && !selecting && query.isBlank() && order==MusicOrder.SAVED
    var preview by remember(p, query, order, busy, selecting){mutableStateOf<List<JSONObject>?>(null)}
@@ -117,7 +116,6 @@ import org.json.JSONObject
    }}
   }
  }
- if(center)MusicDownloadCenter(s){center=false}
  addTracks?.let{PlayerPlaylistDialog(api,it){addTracks=null;playlist?.let{p->action{reload(p.getLong("id"));refresh()}}}}
  if(dialog.isNotEmpty())AlertDialog(onDismissRequest={if(!busy)dialog=""},title={Text(when(dialog){"edit"->if(playlist==null)"Новый плейлист"else "Название плейлиста";"delete"->"Удалить плейлист?";"remove"->"Убрать выбранные треки?";else->"Добавить треки"})},text={Column{
   if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)

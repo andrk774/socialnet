@@ -107,27 +107,6 @@ internal fun artworkSampleSize(width:Int,height:Int,target:Int):Int {
  return sample
 }
 
-private fun coverShade(bitmap: Bitmap): Color {
-    var r = 0L
-    var g = 0L
-    var b = 0L
-    var count = 0
-    for (y in 0 until bitmap.height step maxOf(1, bitmap.height / 24)) {
-        for (x in 0 until bitmap.width step maxOf(1, bitmap.width / 24)) {
-            val pixel = bitmap.getPixel(x, y)
-            val red = android.graphics.Color.red(pixel)
-            val green = android.graphics.Color.green(pixel)
-            val blue = android.graphics.Color.blue(pixel)
-            val weight = 1 + (maxOf(red, green, blue) - minOf(red, green, blue)) / 24
-            r += red * weight
-            g += green * weight
-            b += blue * weight
-            count += weight
-        }
-    }
-    return Color(android.graphics.Color.rgb((r / count * .65).toInt(), (g / count * .65).toInt(), (b / count * .65).toInt()))
-}
-
 internal fun musicCoverScale(phase: Float, beat: Float): Float =
     1f + phase.coerceIn(0f, 1f) * .032f + beat.coerceIn(0f, 1f) * .012f
 
@@ -180,12 +159,12 @@ internal fun Cover(
     }
     var targetPixels by remember { mutableIntStateOf(0) }
     var bitmap by remember(api,id,candidates) { mutableStateOf<Bitmap?>(null) }
-    var shade by remember(api,id,candidates) { mutableStateOf(Color(0xFF354B43)) }
+    var shade by remember(api,id,candidates) { mutableStateOf(DefaultMusicShade) }
     var attempt by remember(id) { mutableIntStateOf(0) }
     var status by remember(id,candidates) { mutableStateOf("") }
     val notifyColor by rememberUpdatedState(onColor)
     val notifyImage by rememberUpdatedState(onLoaded)
-    LaunchedEffect(shade, emitColor) { if (emitColor) notifyColor(shade) }
+    LaunchedEffect(id, shade, emitColor) { if (emitColor) notifyColor(shade) }
     LaunchedEffect(bitmap,emitColor) { if (emitColor) bitmap?.let { notifyImage(it) } }
     LaunchedEffect(api,id,candidates,targetPixels,attempt) {
         if (targetPixels == 0) return@LaunchedEffect
@@ -199,7 +178,7 @@ internal fun Cover(
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = artworkSampleSize(bounds.outWidth, bounds.outHeight, target)
                 }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { it to coverShade(it) }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { it to musicCoverShade(it.width, it.height, it::getPixel) }
             }
         }
         var result: Pair<Bitmap,Color>? = null

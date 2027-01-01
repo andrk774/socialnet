@@ -213,6 +213,7 @@ class MusicSession private constructor(private val context:Context){
   val id=MobileSync.get(context).cached().optJSONObject("user")?.optLong("id")?:0
   if(id<=0)return
   if(offline?.owner!=id){
+   MusicDownloadNotifications.clearOtherAccounts(context,id)
    if(offline!=null)close(preserveResume=true)
    cacheJob?.cancelAndJoin();offline=OfflineMusic(context,id)
    audioCache=AudioCache(java.io.File(context.filesDir,"audio-cache/$id"))
@@ -521,7 +522,7 @@ class MusicSession private constructor(private val context:Context){
   changed?.invoke()
   if(changed==null) MusicWidgetProvider.clear(context)
  }
- fun logout(preserveResume:Boolean=false){ScreenLink.clear();if (TvSender.session() != null) TvSender.stop();close(preserveResume);MusicWidgetProvider.clear(context);transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
+ fun logout(preserveResume:Boolean=false){ScreenLink.clear();if (TvSender.session() != null) TvSender.stop();close(preserveResume);MusicWidgetProvider.clear(context);MusicDownloadNotifications.clearAll(context);transport.disconnect();cacheJob?.cancel();audioCache=null;cacheBytes=0;cachedTracks=emptyList();cacheStatus="";savedOverrides=emptyMap();offline=null;downloads=emptyList();downloadRows=emptyList();downloadNotice="";androidx.work.WorkManager.getInstance(context).cancelAllWorkByTag("music-download");context.stopService(Intent(context,MusicPlaybackService::class.java))}
 }
 
 /** Media3 treats a seek to duration as ended, potentially advancing the queue. */

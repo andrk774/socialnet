@@ -9,7 +9,10 @@ import android.os.Build
 import android.os.Binder
 import android.os.Process
 import android.content.pm.PackageManager
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.app.NotificationCompat
 import androidx.media3.common.Player
+import com.google.common.collect.ImmutableList
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import com.google.android.gms.common.GoogleSignatureVerifier
 import android.os.Bundle
@@ -54,6 +57,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var artworkKey = ""
+    private var notificationShade: Int? = null
     private var artworkJob: Job? = null
     private var pausedSince = 0L
     private var lastSaved: Boolean? = null
@@ -69,9 +73,22 @@ class MusicPlaybackService : MediaLibraryService() {
         super.onCreate()
         music = MusicSession.get(this); music.attachHost()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(MUSIC_CHANNEL, "Музыка", NotificationManager.IMPORTANCE_LOW))
-        setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this)
-            .setNotificationId(MUSIC_NOTIFICATION_ID).setChannelId(MUSIC_CHANNEL).build().apply { setSmallIcon(R.drawable.ic_music_notification) })
+            NotificationChannel(MUSIC_CHANNEL, getString(R.string.music_playback_channel), NotificationManager.IMPORTANCE_LOW))
+        // On Android 13+ SystemUI derives the media card from the session artwork.
+        // Older devices can also use an explicit tint. Retain all Media3 actions.
+        setMediaNotificationProvider(object : DefaultMediaNotificationProvider(
+            this@MusicPlaybackService, { MUSIC_NOTIFICATION_ID }, MUSIC_CHANNEL, R.string.music_playback_channel
+        ) {
+            init { setSmallIcon(R.drawable.ic_music_notification) }
+
+            override fun addNotificationActions(
+                mediaSession: MediaSession, mediaButtons: ImmutableList<CommandButton>,
+                builder: NotificationCompat.Builder, actionFactory: MediaNotification.ActionFactory
+            ): IntArray {
+                notificationShade?.let { builder.setColor(it).setColorized(true) }
+                return super.addNotificationActions(mediaSession, mediaButtons, builder, actionFactory)
+            }
+        })
         sessionPlayer = MusicSessionPlayer(music)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.OPEN_MUSIC)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -194,14 +211,14 @@ class MusicPlaybackService : MediaLibraryService() {
         val covers = playerArtCandidates(id, ArtworkVariant.LARGE, musicArtworkUrls(music.current, ArtworkVariant.LARGE))
         val key = id + ":" + covers.joinToString("|")
         if (key != artworkKey) {
-            artworkKey = key; sessionPlayer.artwork = null; artworkJob?.cancel()
+            artworkKey = key; sessionPlayer.artwork = null; notificationShade = null; artworkJob?.cancel()
             if (covers.isNotEmpty()) artworkJob = scope.launch {
                 // Retry only temporary failures. A changed track cancels this job;
                 // the key check also prevents a late image from replacing a newer cover.
                 for (attempt in 0..2) {
                     try {
                         val api = MobileSync.get(this@MusicPlaybackService).api
-                        val thumbnail = playerArt(covers) { cover ->
+                        val artwork = playerArt(covers) { cover ->
                             val bytes = api.download(api.mediaPath(cover))
                             withContext(Dispatchers.Default) {
                                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -211,11 +228,20 @@ class MusicPlaybackService : MediaLibraryService() {
                                 }
                                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                                     ?: return@withContext null
-                                try { ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it); it.toByteArray() } }
-                                finally { bitmap.recycle() }
+                                try {
+                                    val shade = if (Build.VERSION.SDK_INT < 33)
+                                        musicCoverShade(bitmap.width, bitmap.height, bitmap::getPixel).toArgb() else null
+                                    val thumbnail = ByteArrayOutputStream().use {
+                                        bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                                        it.toByteArray()
+                                    }
+                                    thumbnail to shade
+                                } finally { bitmap.recycle() }
                             }
                         }
                         if (artworkKey == key) {
+                            val thumbnail = artwork?.first
+                            notificationShade = artwork?.second
                             sessionPlayer.artwork = thumbnail
                             sessionPlayer.refresh()
                             MusicWidgetProvider.publish(this@MusicPlaybackService, music, thumbnail)

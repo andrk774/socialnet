@@ -8,6 +8,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.work.WorkManager
 import androidx.work.WorkInfo
@@ -99,7 +101,11 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   passed+="Wi-Fi setting persists/requeues running jobs; account isolation"
   val music=main{MusicSession.get(context)};runBlocking{withContext(Dispatchers.Main){music.activate();music.refreshDownloads()}}
   activity=i.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-  fun render(dark:Boolean,center:Boolean=false){main{activity.setContent{MangoTheme(darkTheme=dark){Surface(Modifier.fillMaxSize().systemBarsPadding()){if(center)MusicDownloadCenter(music){}else MusicPlaylists(api,music,rows){}}}}};Thread.sleep(1200)}
+  fun render(dark:Boolean,center:Boolean=false){main{activity.setContent{MangoTheme(darkTheme=dark){Surface(Modifier.fillMaxSize().systemBarsPadding()){
+   val downloads = remember { mutableStateOf(center) }
+   if(downloads.value) MusicDownloadCenter(music) { downloads.value = false }
+   else MusicPlaylists(api,music,rows,onDownloads={downloads.value=true}){}
+  }}}};Thread.sleep(1200)}
   fun find(label:String):AccessibilityNodeInfo? {
    fun walk(n:AccessibilityNodeInfo?):AccessibilityNodeInfo? {if(n==null)return null;if(n.text?.toString()==label||n.contentDescription?.toString()==label)return n;for(j in 0 until n.childCount){walk(n.getChild(j))?.let{return it}};return null}
    return walk(i.uiAutomation.rootInActiveWindow)
@@ -107,7 +113,9 @@ internal fun verifyMusicLibrary(i:Instrumentation):String {
   fun click(label:String){await("UI missing: $label"){find(label)!=null};var n=find(label);while(n!=null&&!n.isClickable)n=n.parent;check(n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true){"Cannot click $label"};Thread.sleep(650)}
   fun shot(name:String){i.uiAutomation.takeScreenshot().let{bitmap->File(context.getExternalFilesDir(null),"library-$name.png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}}
   main{activity.setContent{MangoTheme(darkTheme=true){Surface(Modifier.fillMaxSize().systemBarsPadding()){
-   NativeMusic(api,music){error("Unexpected playback while selecting")}
+   val downloads = remember { mutableStateOf(false) }
+   if (downloads.value) MusicDownloadCenter(music) { downloads.value = false }
+   NativeMusic(api,music,onDownloads={downloads.value=true}){error("Unexpected playback while selecting")}
   }}}}
   fun searchBox(n:AccessibilityNodeInfo?):AccessibilityNodeInfo? {
    if(n==null||n.isEditable)return n
